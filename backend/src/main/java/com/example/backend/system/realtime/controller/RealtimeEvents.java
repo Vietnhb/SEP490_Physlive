@@ -6,7 +6,7 @@ import java.time.Instant;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
-import org.springframework.context.event.EventListener;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -15,7 +15,9 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 public class RealtimeEvents {
     private static final long STREAM_TIMEOUT_MS = 30L * 60L * 1000L;
     private final AtomicLong revision = new AtomicLong();
+    private final AtomicLong supportRevision = new AtomicLong();
     private final Set<SseEmitter> emitters = ConcurrentHashMap.newKeySet();
+    public long currentSupportRevision() { return supportRevision.get(); }
 
     public SseEmitter connect() {
         SseEmitter emitter = new SseEmitter(STREAM_TIMEOUT_MS);
@@ -34,11 +36,12 @@ public class RealtimeEvents {
     }
 
     public void publish(String path, String clientId) {
+        if (path != null && path.matches("/api/(?:appeals|admin/appeals|support)(?:/.*)?")) supportRevision.incrementAndGet();
         RealtimeEvent change = new RealtimeEvent(revision.incrementAndGet(), path, clientId, Instant.now());
         broadcast(SseEmitter.event().id(Long.toString(change.revision())).name("change").data(change));
     }
 
-    @EventListener
+    @TransactionalEventListener(phase = org.springframework.transaction.event.TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onChange(RealtimeEvent.Change change) {
         publish(change.path(), change.clientId());
     }

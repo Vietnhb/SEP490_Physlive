@@ -1,9 +1,12 @@
-import { Badge, Button, Heading, Select, TextField } from "@radix-ui/themes";
+import PageActions from "../../../shared/layout/PageActions";
+import { Badge, Heading, Select, TextField } from "@radix-ui/themes";
 import type { ComponentProps, ReactNode } from "react";
 import { reviewerStatusLabel } from "../model/reviewerUtils";
+import RefreshButton from "../../../shared/ui/RefreshButton";
 
 const PATHS = {
   queue: "M4 5h16v14H4z M8 9h8 M8 13h5",
+  message: "M4 5h16v11H8l-4 4V5z M8 9h8 M8 12h5",
   schema: "M4 4h7v6H4z M14 4h6v6h-6z M4 14h7v6H4z M14 14h6v6h-6z",
   solver: "M5 4h14v16H5z M8 8h8 M8 12h2 M14 12h2 M8 16h2 M14 16h2",
   module: "M4 5h7l2 2h7v13H4z M8 13l3 3 5-6",
@@ -49,10 +52,11 @@ export function ReviewerFilter({ label, value, onChange, statuses }: Readonly<{ 
 }
 
 export function ReviewStatus({ status }: Readonly<{ status: string }>) {
-  const color = ["APPROVED", "FEATURED", "GOLD_READY", "COMPLETED", "SUCCESS", "SUCCEEDED"].includes(status) ? "cyan" : ["RETIRED", "REJECTED", "REMOVED", "FAILED", "ARCHIVED"].includes(status) ? "gray" : ["PENDING", "DRAFT", "DISAGREEMENT"].includes(status) ? "amber" : "indigo";
+  const color = ["APPROVED", "FEATURED", "GOLD_READY", "COMPLETED", "SUCCESS", "SUCCEEDED"].includes(status) ? "green" : ["RETIRED", "REJECTED", "REMOVED", "FAILED", "ARCHIVED"].includes(status) ? "gray" : ["PENDING", "DRAFT", "DISAGREEMENT"].includes(status) ? "amber" : "indigo";
   return <Badge color={color} variant="soft" size="2">{reviewerStatusLabel(status)}</Badge>;
 }
 
+/** Sits in the area's top bar with the page's other main actions, as on every management page. */
 export function ReviewerRefresh({ refresh, loading }: Readonly<{ refresh: () => void; loading: boolean }>) {
-  return <Button type="button" variant="soft" color="gray" size="2" onClick={refresh} disabled={loading}><ReviewerIcon name="refresh" size={16} />Làm mới</Button>;
+  return <PageActions><RefreshButton onClick={refresh} disabled={loading} /></PageActions>;
 }

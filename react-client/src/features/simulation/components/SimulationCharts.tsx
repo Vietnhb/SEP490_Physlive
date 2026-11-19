@@ -117,7 +117,7 @@ function Chart({ group, duration, time, onSeek, values }: Readonly<{ group: Grou
 }
 
 function interpolate(points: Array<[number, number]>, t: number) {
-  if (!points.length) return NaN;
+  if (!points.length) return Number.NaN;
   if (t <= points[0][0]) return points[0][1];
   for (let i = 1; i < points.length; i++) if (points[i][0] >= t) {
     const [t0, v0] = points[i - 1], [t1, v1] = points[i];
@@ -169,7 +169,7 @@ export default function SimulationCharts({ scene, timeline, time, theme, onSeek,
       <p className="sim-analysis__hint">Đồ thị {active.title.toLowerCase()} từ số liệu mô phỏng đã tính · kéo trên đồ thị để tua thời gian.</p>
     </> : <div className="sim-table-wrap">
       <label className="sim-analysis__hint" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-        Xem giá trị tại thời điểm
+        Xem giá trị tại thời điểm{" "}
         <input type="number" inputMode="decimal" min={0} max={timeline.durationSeconds} step="any" aria-label="Thời điểm cần xem (giây)"
           value={draft ?? shownTime.toFixed(2)} onChange={event => seekTo(event.target.value)} onBlur={() => setDraft(null)}
           style={{ width: 96, padding: "4px 8px", font: "inherit" }} />

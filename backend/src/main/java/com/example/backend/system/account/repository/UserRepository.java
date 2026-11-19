@@ -1,8 +1,6 @@
 package com.example.backend.system.account.repository;
 
 import com.example.backend.system.account.model.entity.User;
-import com.example.backend.system.school.model.entity.ClassEnrollment;
-import com.example.backend.system.school.model.entity.ClassTeacherAssignment;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -12,7 +10,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 @Repository
-public interface UserRepository extends JpaRepository<User, Integer> {
+public interface UserRepository extends JpaRepository<User, Integer>, org.springframework.data.jpa.repository.JpaSpecificationExecutor<User> {
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from User u where u.id = :id")
     Optional<User> findByIdForUpdate(@Param("id") Integer id);
@@ -22,6 +20,18 @@ public interface UserRepository extends JpaRepository<User, Integer> {
     @Query("select count(u) from User u where u.school.id = :schoolId and u.role.name = 'STUDENT' and (u.active = true or u.active is null)")
     long countActiveStudents(@Param("schoolId") UUID schoolId);
 
+    @Query("select count(u) from User u where u.school.id = :schoolId and u.role.name = :roleName and (u.active = true or u.active is null)")
+    long countReportAccounts(@Param("schoolId") UUID schoolId, @Param("roleName") String roleName);
+
+    interface RoleCount { String getRole(); Boolean getActive(); long getTotal(); }
+    @Query("select r.name as role, u.active as active, count(u) as total from User u left join u.role r where (:schoolId is null or u.school.id = :schoolId) group by r.name, u.active")
+    List<RoleCount> accountCounts(@Param("schoolId") UUID schoolId);
+
+    /**
+     * Read on every authenticated request (JwtFilter), so the role, school and permissions it always needs come in
+     * the same statement: one round trip to the database instead of four.
+     */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"role", "school", "permissions"})
     Optional<User> findByEmail(String email);
 
     @Query("select u from User u join u.role r where lower(r.name) = lower(:roleName) and (u.active = true or u.active is null) order by u.fullName")

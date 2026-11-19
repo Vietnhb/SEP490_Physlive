@@ -40,12 +40,13 @@ export function ContentModeration() {
     const index = rows.findIndex(item => item.id === id);
     const next = rows[index + 1] ?? rows[index - 1];
     setSelectedId(next?.id ?? "");
-    resource.refresh();
+    resource.setData(prev => (prev ?? []).filter(item => item.id !== id));
+    void resource.refresh();
   };
 
   return <div className="reviewer-stack">
     <header className="reviewer-page-head">
-      <div><Heading as="h1" size="6">Mô phỏng chờ duyệt</Heading><Text as="p" size="2" color="gray" mt="1">Giáo viên chia sẻ mô phỏng lên thư viện công khai. Hãy chạy thử mô phỏng trước khi quyết định.</Text></div>
+      <div><Heading as="h1" className="admin-content-title" size="6">Mô phỏng chờ duyệt</Heading><Text as="p" size="2" color="gray" mt="1">Giáo viên chia sẻ mô phỏng lên thư viện công khai. Hãy chạy thử mô phỏng trước khi quyết định.</Text></div>
       <ReviewerRefresh refresh={resource.refresh} loading={resource.loading} />
     </header>
     <div className="reviewer-toolbar">

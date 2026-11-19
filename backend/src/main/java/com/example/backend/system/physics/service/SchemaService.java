@@ -28,6 +28,16 @@ public class SchemaService {
                 .map(SchemaContracts.Response::from).toList();
     }
 
+    /** The names screens show for topic codes; the same versions as {@link #listVisible}, only three columns of each. */
+    @Transactional(readOnly = true)
+    public List<SchemaContracts.TopicName> topicNames() {
+        boolean privileged = access.canEditContext(currentUser.requireCurrentUser());
+        return schemaRepository.findTopicNames().stream()
+                .filter(row -> privileged || row.getLifecycleStatus() == LifecycleStatus.APPROVED)
+                .map(row -> new SchemaContracts.TopicName(row.getTopic(), row.getName(), row.getLifecycleStatus()))
+                .toList();
+    }
+
     @Transactional(readOnly = true)
     public List<SchemaVersion> list(boolean enabledOnly) {
         return enabledOnly
@@ -106,5 +116,15 @@ public class SchemaService {
         schemaDefinitions.validateDefinition(request.definition(), request.schemaId(), request.version(), request.topic());
         schema.setName(request.name().trim()); schema.setTopic(request.topic().trim()); schema.setDefinition(request.definition());
         return schemaRepository.save(schema);
+    }
+
+    @Transactional
+    public void deleteDraft(java.util.UUID id) {
+        SchemaVersion schema = schemaRepository.findById(id)
+                .orElseThrow(() -> ApiException.notFound("Không tìm thấy phiên bản mô hình"));
+        if (schema.getLifecycleStatus() != LifecycleStatus.DRAFT) {
+            throw ApiException.conflict("Chỉ có thể xóa phiên bản ở trạng thái bản nháp");
+        }
+        schemaRepository.delete(schema);
     }
 }

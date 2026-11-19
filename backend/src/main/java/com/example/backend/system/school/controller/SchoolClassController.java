@@ -21,10 +21,35 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class SchoolClassController {
     private final SchoolClassService service;
+    private final com.example.backend.system.school.service.SchoolClassGradeService grades;
+
+    @GetMapping("/{classId}/grades")
+    public com.example.backend.system.school.dto.ClassGradebook grades(@PathVariable UUID schoolId, @PathVariable UUID classId) {
+        return grades.get(schoolId, classId);
+    }
+
+    @GetMapping(value = "/{classId}/grades.csv", produces = "text/csv")
+    public ResponseEntity<byte[]> exportGrades(@PathVariable UUID schoolId, @PathVariable UUID classId) {
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=class-grades-" + classId + ".csv")
+                .body(grades.csv(schoolId, classId));
+    }
 
     @GetMapping
     public List<SchoolClassContracts.ClassSummary> list(@PathVariable UUID schoolId,
             @RequestParam(defaultValue = "false") boolean includeInactive) { return service.list(schoolId, includeInactive); }
+    @GetMapping("/page")
+    public SchoolClassService.ClassPage page(@PathVariable UUID schoolId,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) Integer grade, @RequestParam(defaultValue = "ALL") String year,
+            @RequestParam(defaultValue = "ACTIVE") String status, @RequestParam(defaultValue = "") String query) {
+        return service.page(schoolId, page, size, grade, year, status, query);
+    }
+
+    @GetMapping("/{classId}/overview")
+    public SchoolClassContracts.ClassOverview overview(@PathVariable UUID schoolId, @PathVariable UUID classId) {
+        return service.overview(schoolId, classId);
+    }
     @GetMapping("/{classId}")
     public SchoolClassContracts.ClassDetail get(@PathVariable UUID schoolId, @PathVariable UUID classId) { return service.get(schoolId, classId); }
     @GetMapping(value = "/{classId}/students.csv", produces = "text/csv")
@@ -47,6 +72,11 @@ public class SchoolClassController {
     public SchoolClassContracts.ClassSummary restore(@PathVariable UUID schoolId, @PathVariable UUID classId) { return service.restore(schoolId, classId); }
     @PostMapping("/{classId}/teachers")
     public SchoolClassContracts.TeacherAssignment assignTeacher(@PathVariable UUID schoolId, @PathVariable UUID classId, @Valid @RequestBody AssignTeacherRequest request) { return service.assignTeacher(schoolId, classId, request.teacherId()); }
+    @PutMapping("/{classId}/teacher")
+    public SchoolClassContracts.TeacherAssignment replaceTeacher(@PathVariable UUID schoolId, @PathVariable UUID classId,
+            @Valid @RequestBody SchoolClassContracts.ReplaceTeacherRequest request) {
+        return service.replaceTeacher(schoolId, classId, request.teacherId(), request.expectedTeacherId());
+    }
     @DeleteMapping("/{classId}/teachers/{teacherId}")
     @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
     public void unassignTeacher(@PathVariable UUID schoolId, @PathVariable UUID classId, @PathVariable Integer teacherId) { service.unassignTeacher(schoolId, classId, teacherId); }

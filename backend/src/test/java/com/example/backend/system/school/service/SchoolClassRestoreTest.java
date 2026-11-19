@@ -28,7 +28,7 @@ class SchoolClassRestoreTest {
     private final RoleValidationService roles = mock(RoleValidationService.class);
     private final LicenseCheckService license = mock(LicenseCheckService.class);
     private final SchoolClassService service = new SchoolClassService(classes, enrollments, assignments, schools,
-            mock(UserRepository.class), currentUser, roles, license, mock(AccountAccessService.class), mock(EntityManager.class));
+            mock(UserRepository.class), currentUser, roles, license, mock(AccountAccessService.class), mock(EntityManager.class), mock(com.example.backend.system.assignment.repository.AssignmentRepository.class));
     private final UUID schoolId = UUID.randomUUID(), classId = UUID.randomUUID();
     private final SchoolClass classroom = new SchoolClass();
     private final User actor = new User();
@@ -43,6 +43,19 @@ class SchoolClassRestoreTest {
         when(roles.canManageSchool(actor, schoolId)).thenReturn(true);
         when(schools.findByIdForUpdate(schoolId)).thenReturn(Optional.of(school));
         when(classes.findById(classId)).thenReturn(Optional.of(classroom));
+    }
+
+    @Test
+    void classListIncludesTeacherNamesInOneBatchedRead() {
+        classroom.setIsActive(true);
+        when(classes.findBySchoolIdAndIsActiveTrue(schoolId)).thenReturn(List.of(classroom));
+        var name = mock(ClassTeacherAssignmentRepository.ClassTeacherName.class);
+        when(name.getClassId()).thenReturn(classId); when(name.getFullName()).thenReturn("Nguyễn Văn An");
+        when(assignments.activeTeacherNames(List.of(classId))).thenReturn(List.of(name));
+        var result = service.list(schoolId).getFirst();
+        assertEquals(List.of("Nguyễn Văn An"), result.teacherNames()); assertEquals(1, result.teacherCount());
+        verify(assignments).activeTeacherNames(List.of(classId));
+        verify(assignments, never()).findByClassIdAndIsActiveTrue(any());
     }
 
     @Test
@@ -87,6 +100,33 @@ class SchoolClassRestoreTest {
         doThrow(ApiException.forbidden("Gói dịch vụ không cho phép cập nhật.")).when(license).requireWriteAccess(actor);
         assertThrows(ApiException.class, () -> service.restore(schoolId, classId));
         assertFalse(classroom.getIsActive()); verifyNoInteractions(classes, schools);
+    }
+
+    @Test
+    void managerCanReadArchivedClassWithoutChangingMemberships() {
+        actor.getRole().setName("MANAGER");
+        User teacher = new User(); teacher.setId(7); teacher.setFullName("Teacher Demo"); teacher.setEmail("teacher@test");
+        var link = new com.example.backend.system.school.model.entity.ClassTeacherAssignment(); link.setTeacher(teacher);
+        when(assignments.findByClassIdAndIsActiveTrue(classId)).thenReturn(List.of(link));
+        User student = new User(); student.setId(8); student.setFullName("Student Demo"); student.setEmail("student@test");
+        var enrollment = new com.example.backend.system.school.model.entity.ClassEnrollment(); enrollment.setStudent(student);
+        when(enrollments.countActiveByClass(classId)).thenReturn(1L);
+        var detail = service.overview(schoolId, classId);
+        assertFalse(detail.active());
+        assertEquals("Teacher Demo", detail.teachers().getFirst().fullName());
+        assertEquals(1, detail.studentCount());
+        verify(classes, never()).save(any()); verify(assignments, never()).save(any()); verify(enrollments, never()).save(any());
+    }
+
+    @Test
+    void readOnlyArchivedClassStillRejectsUpdatesAndWrongSchool() {
+        actor.getRole().setName("MANAGER");
+        var request = new com.example.backend.system.school.dto.SchoolClassContracts.SchoolClassRequest("New name", 10, "2026-2027", "Physics");
+        assertThrows(ApiException.class, () -> service.update(schoolId, classId, request));
+        UUID otherSchool = UUID.randomUUID();
+        when(roles.canManageSchool(actor, otherSchool)).thenReturn(true);
+        assertThrows(ApiException.class, () -> service.overview(otherSchool, classId));
+        verify(classes, never()).save(any());
     }
 
     @Test

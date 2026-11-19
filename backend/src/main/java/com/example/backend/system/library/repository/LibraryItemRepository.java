@@ -3,7 +3,6 @@ package com.example.backend.system.library.repository;
 import com.example.backend.system.library.model.entity.LibraryItem;
 import com.example.backend.system.library.model.enums.LibraryModerationStatus;
 import com.example.backend.system.library.model.enums.Visibility;
-import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -12,12 +11,52 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface LibraryItemRepository extends JpaRepository<LibraryItem, UUID> {
+    interface DashboardPosts {
+        long getCumTotal();
+        long getCumPub();
+        long getCumPriv();
+        long getCumDeleted();
+        long getWeekTotal();
+        long getWeekPub();
+        long getWeekPriv();
+        long getWeekDeleted();
+        long getMonthTotal();
+        long getMonthPub();
+        long getMonthPriv();
+        long getMonthDeleted();
+        long getPostsW4();
+        long getPostsW3();
+        long getPostsW2();
+        long getPostsW1();
+    }
+    @Query("""
+        select coalesce(sum(case when (true) and (true) then 1L else 0L end), 0L) as cumTotal,
+            coalesce(sum(case when (true) and (i.active = true and i.visibility = 'PUBLIC') then 1L else 0L end), 0L) as cumPub,
+            coalesce(sum(case when (true) and (i.active = true and i.visibility <> 'PUBLIC') then 1L else 0L end), 0L) as cumPriv,
+            coalesce(sum(case when (true) and (i.active = false) then 1L else 0L end), 0L) as cumDeleted,
+            coalesce(sum(case when (coalesce(i.createdAt, :now) >= :weekStart) and (true) then 1L else 0L end), 0L) as weekTotal,
+            coalesce(sum(case when (coalesce(i.createdAt, :now) >= :weekStart) and (i.active = true and i.visibility = 'PUBLIC') then 1L else 0L end), 0L) as weekPub,
+            coalesce(sum(case when (coalesce(i.createdAt, :now) >= :weekStart) and (i.active = true and i.visibility <> 'PUBLIC') then 1L else 0L end), 0L) as weekPriv,
+            coalesce(sum(case when (coalesce(i.createdAt, :now) >= :weekStart) and (i.active = false) then 1L else 0L end), 0L) as weekDeleted,
+            coalesce(sum(case when (coalesce(i.createdAt, :now) >= :monthStart) and (true) then 1L else 0L end), 0L) as monthTotal,
+            coalesce(sum(case when (coalesce(i.createdAt, :now) >= :monthStart) and (i.active = true and i.visibility = 'PUBLIC') then 1L else 0L end), 0L) as monthPub,
+            coalesce(sum(case when (coalesce(i.createdAt, :now) >= :monthStart) and (i.active = true and i.visibility <> 'PUBLIC') then 1L else 0L end), 0L) as monthPriv,
+            coalesce(sum(case when (coalesce(i.createdAt, :now) >= :monthStart) and (i.active = false) then 1L else 0L end), 0L) as monthDeleted,
+            coalesce(sum(case when coalesce(i.createdAt, :now) >= :w4 then 1L else 0L end), 0L) as postsW4,
+            coalesce(sum(case when coalesce(i.createdAt, :now) >= :w3 and coalesce(i.createdAt, :now) < :w4 then 1L else 0L end), 0L) as postsW3,
+            coalesce(sum(case when coalesce(i.createdAt, :now) >= :w2 and coalesce(i.createdAt, :now) < :w3 then 1L else 0L end), 0L) as postsW2,
+            coalesce(sum(case when coalesce(i.createdAt, :now) >= :monthAgo and coalesce(i.createdAt, :now) < :w2 then 1L else 0L end), 0L) as postsW1
+        from LibraryItem i
+        """)
+    DashboardPosts dashboardPosts(@Param("now") java.time.Instant now, @Param("weekStart") java.time.Instant weekStart,
+            @Param("monthStart") java.time.Instant monthStart, @Param("w4") java.time.Instant w4,
+            @Param("w3") java.time.Instant w3, @Param("w2") java.time.Instant w2, @Param("monthAgo") java.time.Instant monthAgo);
+
     @Query(value = "select count(*) from library_likes where item_id = :itemId", nativeQuery = true)
     long countLikes(@Param("itemId") UUID itemId);
 
@@ -35,10 +74,22 @@ public interface LibraryItemRepository extends JpaRepository<LibraryItem, UUID> 
     @EntityGraph(attributePaths = {"specification", "owner", "owner.school"})
     @Query("select i from LibraryItem i where i.visibility = com.example.backend.system.library.model.enums.Visibility.SHARED and i.moderationStatus = :status and i.owner.school.id = :schoolId and (i.active = true or i.moderationStatus = com.example.backend.system.library.model.enums.LibraryModerationStatus.REMOVED) order by i.createdAt asc")
     List<LibraryItem> findSchoolModerationItems(@Param("schoolId") UUID schoolId, @Param("status") LibraryModerationStatus status);
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    /**
+     * The item, locked for this transaction, with its owner and specification. Only the item row is locked:
+     * a JPA lock on the joined query made Hibernate lock the owner, their school and the specification too,
+     * one database round trip each, and made every like on a school's items wait on that school's row.
+     */
+    default Optional<LibraryItem> findByIdForUpdate(UUID id) {
+        lockRow(id);
+        return findWithRelationsById(id);
+    }
+
+    @Query(value = "select 1 from library_items where id = :id for update", nativeQuery = true)
+    Optional<Integer> lockRow(@Param("id") UUID id);
+
     @EntityGraph(attributePaths = {"specification", "owner", "owner.school"})
     @Query("select i from LibraryItem i where i.id = :id")
-    Optional<LibraryItem> findByIdForUpdate(@Param("id") UUID id);
+    Optional<LibraryItem> findWithRelationsById(@Param("id") UUID id);
     Optional<LibraryItem> findBySimulationIdAndOwnerId(UUID simulationId, Integer ownerId);
     @EntityGraph(attributePaths = {"simulation", "simulation.specification", "owner", "owner.school"})
     Optional<LibraryItem> findFirstBySimulationId(UUID simulationId);
@@ -108,6 +159,12 @@ public interface LibraryItemRepository extends JpaRepository<LibraryItem, UUID> 
     boolean existsByFolderIdAndActiveTrue(UUID folderId);
 
     long countByFolderIdAndActiveTrue(UUID folderId);
+
+    interface FolderCount { UUID getFolderId(); long getTotal(); }
+
+    /** Active items per folder, for a whole folder list in one statement. */
+    @Query("select i.folder.id as folderId, count(i) as total from LibraryItem i where i.folder.id in :folderIds and i.active = true group by i.folder.id")
+    List<FolderCount> countActiveByFolderIds(@Param("folderIds") java.util.Collection<UUID> folderIds);
 
     @Query("select i from LibraryItem i where i.visibility in :visibilities and i.moderationStatus = :status and (i.active = true or i.moderationStatus = com.example.backend.system.library.model.enums.LibraryModerationStatus.REMOVED) order by i.createdAt asc")
     List<LibraryItem> findByVisibilityInAndModerationStatusOrderByCreatedAtAsc(@Param("visibilities") java.util.Set<Visibility> visibilities, @Param("status") LibraryModerationStatus status);

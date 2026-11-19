@@ -3,15 +3,18 @@ import { Link } from "react-router-dom";
 import { Badge, Button, Callout, Dialog, Flex, IconButton, TextArea, TextField } from "@radix-ui/themes";
 import { Cross2Icon, ExclamationTriangleIcon, LockClosedIcon } from "@radix-ui/react-icons";
 import { useSessionStore } from "../../../shared/auth/sessionStore";
-import { createAppeal } from "../api/appealApi";
-import { apiMessage } from "../../../shared/lib/apiError";
+import { createAppeal, appealErrorMessage } from "../api/appealApi";
+import { AppealEvidencePicker } from "./AppealEvidence";
+import modal from "../../../shared/ui/ModalScroll.module.css";
 
 export default function AccountSuspendedBanner() {
   const user = useSessionStore(state => state.user);
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("Yêu cầu xem xét mở khóa tài khoản");
   const [content, setContent] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [progress, setProgress] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
@@ -25,16 +28,18 @@ export default function AccountSuspendedBanner() {
     setError("");
     setNotice("");
     try {
-      await createAppeal({ reason: reason.trim(), content: content.trim() });
+      await createAppeal({ reason: reason.trim(), content: content.trim() }, files, setProgress);
       setNotice("Đã gửi đơn khiếu nại thành công! Quản trị viên sẽ xem xét và phản hồi sớm.");
       setContent("");
+      setFiles([]);
     } catch (err) {
-      setError(apiMessage(err, "Không thể gửi khiếu nại lúc này. Vui lòng thử lại."));
+      setError(appealErrorMessage(err, "Không thể gửi khiếu nại lúc này. Vui lòng thử lại."));
     } finally {
       setSubmitting(false);
     }
   };
 
+  const internalAdmin = ["MANAGER", "ADMIN"].includes(user.role);
   const expirationText = user.suspendedUntil
     ? `Thời hạn: đến ${new Date(user.suspendedUntil).toLocaleString("vi-VN")}`
     : "Thời hạn: Đến khi có quyết định xử lý từ Quản trị viên";
@@ -61,13 +66,13 @@ export default function AccountSuspendedBanner() {
             <LockClosedIcon /> TÀI KHOẢN TẠM KHÓA
           </Badge>
           <div>
-            <strong>Bạn chỉ có thể gửi và theo dõi khiếu nại tài khoản:</strong>{" "}
+            <strong>{internalAdmin ? "Tài khoản quản trị đang bị tạm khóa:" : "Bạn chỉ có thể gửi và theo dõi yêu cầu mở khóa:"}</strong>{" "}
             {user.suspensionReason ? user.suspensionReason : "Chưa có lý do cụ thể."}{" "}
             <span style={{ opacity: 0.85 }}>({expirationText})</span>
           </div>
         </Flex>
 
-        <Button
+        {!internalAdmin && <Button
           type="button"
           size="2"
           variant="solid"
@@ -76,12 +81,13 @@ export default function AccountSuspendedBanner() {
           style={{ cursor: "pointer" }}
         >
           <ExclamationTriangleIcon /> Gửi khiếu nại tài khoản
-        </Button>
+        </Button>}
+        {internalAdmin && <span>Vui lòng liên hệ quản trị viên hệ thống để mở lại tài khoản.</span>}
         <Link to="/support">Xem lịch sử và phản hồi</Link>
       </div>
 
       <Dialog.Root open={open} onOpenChange={setOpen}>
-        <Dialog.Content maxWidth="520px">
+        <Dialog.Content maxWidth="600px" className={modal.dialog}><div className={modal.body}>
           <Flex justify="between" align="center" mb="3">
             <Dialog.Title mb="0">Khiếu nại tài khoản tạm khóa</Dialog.Title>
             <Dialog.Close>
@@ -90,7 +96,7 @@ export default function AccountSuspendedBanner() {
           </Flex>
 
           <Dialog.Description size="2" mb="4">
-            Gửi yêu cầu xem xét mở khóa. Admin xử lý tài khoản Manager; Manager xử lý các tài khoản thuộc phạm vi quản lý. Mỗi tài khoản chỉ có một đơn đang chờ.
+            Gửi yêu cầu xem xét mở khóa. Nhà trường xử lý quyết định khóa của nhà trường; Bộ phận vận hành xử lý quyết định khóa cấp hệ thống. Mỗi tài khoản chỉ có một đơn đang chờ.
           </Dialog.Description>
 
           {notice && (
@@ -130,6 +136,8 @@ export default function AccountSuspendedBanner() {
               />
             </label>
 
+            <AppealEvidencePicker files={files} onChange={setFiles} disabled={submitting} />
+            {submitting && <p role="status" style={{ margin: 0, fontSize: 13 }}>{progress}</p>}
             <Flex justify="end" gap="3" mt="2">
               <Dialog.Close>
                 <Button variant="soft" color="gray" disabled={submitting}>Hủy</Button>
@@ -139,7 +147,7 @@ export default function AccountSuspendedBanner() {
               </Button>
             </Flex>
           </form>
-        </Dialog.Content>
+        </div></Dialog.Content>
       </Dialog.Root>
     </>
   );

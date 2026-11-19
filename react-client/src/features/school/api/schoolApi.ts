@@ -1,22 +1,19 @@
 import axiosClient from "../../../shared/api/client";
-import type { SchoolClassDetail, SchoolClassRequest, SchoolClassSummary } from "../types";
+import { saveFile } from "../../../shared/lib/saveFile";
+import type { SchoolClassDetail, SchoolClassRequest, SchoolClassSummary, SchoolClassOverview } from "../types";
 
 const classesPath = (schoolId: string) => `/schools/${schoolId}/classes`;
 
-export const schoolClasses = (schoolId: string, includeInactive = false) => axiosClient.get<SchoolClassSummary[]>(classesPath(schoolId), { params: { includeInactive } }).then(r => r.data);
+export const schoolClasses = (schoolId: string, includeInactive = false, signal?: AbortSignal) => axiosClient.get<SchoolClassSummary[]>(classesPath(schoolId), { params: { includeInactive }, signal }).then(r => r.data);
 
 export const schoolClass = (schoolId: string, classId: string) => axiosClient.get<SchoolClassDetail>(`${classesPath(schoolId)}/${classId}`).then(r => r.data);
 
+export const schoolClassOverview = (schoolId: string, classId: string, signal?: AbortSignal) => axiosClient.get<SchoolClassOverview>(`${classesPath(schoolId)}/${classId}/overview`, { signal }).then(r => r.data);
+
 export const downloadSchoolClassStudentsCsv = async (schoolId: string, classId: string, className: string, schoolYear: string) => {
   const response = await axiosClient.get<Blob>(`${classesPath(schoolId)}/${classId}/students.csv`, { responseType: "blob" });
-  const url = URL.createObjectURL(response.data);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  const fileName = `${className}-${schoolYear}`.replace(/[^\p{L}\p{N}._-]+/gu, "-").slice(0, 120);
-  anchor.download = `danh-sach-hoc-sinh-${fileName || classId}.csv`;
-  document.body.append(anchor);
-  anchor.click(); anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const fileName = `${className}-${schoolYear}`.replaceAll(/[^\p{L}\p{N}._-]+/gu, "-").slice(0, 120);
+  saveFile(`danh-sach-hoc-sinh-${fileName || classId}.csv`, response.data);
 };
 
 export const createSchoolClass = (schoolId: string, payload: SchoolClassRequest) => axiosClient.post<SchoolClassDetail>(classesPath(schoolId), payload).then(r => r.data);
@@ -28,6 +25,8 @@ export const archiveSchoolClass = (schoolId: string, classId: string) => axiosCl
 export const restoreSchoolClass = (schoolId: string, classId: string) => axiosClient.post<SchoolClassSummary>(`${classesPath(schoolId)}/${classId}/restore`).then(r => r.data);
 
 export const assignClassTeacher = (schoolId: string, classId: string, teacherId: number) => axiosClient.post(`${classesPath(schoolId)}/${classId}/teachers`, { teacherId }).then(r => r.data);
+export const replaceClassTeacher = (schoolId: string, classId: string, teacherId: number, expectedTeacherId: number) =>
+  axiosClient.put(`${classesPath(schoolId)}/${classId}/teacher`, { teacherId, expectedTeacherId }).then(r => r.data);
 
 export const removeClassTeacher = (schoolId: string, classId: string, teacherId: number) => axiosClient.delete(`${classesPath(schoolId)}/${classId}/teachers/${teacherId}`).then(r => r.data);
 
@@ -63,14 +62,7 @@ export const schoolReportTokenOptions = (schoolId: string) => axiosClient.get<Sc
 
 export const downloadSchoolClassesCsv = async (schoolId: string, params?: { grade?: number; year?: string; query?: string }) => {
   const response = await axiosClient.get<Blob>(`${reportPath(schoolId)}/classes.csv`, { responseType: "blob", params });
-  const url = URL.createObjectURL(response.data);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = "danh-sach-lop.csv";
-  document.body.append(anchor);
-  anchor.click();
-  anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  saveFile("danh-sach-lop.csv", response.data);
 };
 
 export type ManagedSchool = { id: string; code: string; name: string; address?: string | null; active: boolean; licenseStart?: string | null; licenseEnd?: string | null; monthlyTokenQuota?: number | null; studentQuota?: number | null; planCode?: string | null; annualPriceVnd?: number | null; nextPlanCode?: string | null; subscriptionStatus?: "ACTIVE" | "UPCOMING" | "EXPIRED" | "UNLICENSED" | "SUSPENDED" };

@@ -2,6 +2,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import type { LibraryFolder, LibraryItem } from "../../../shared/types/physlive";
 import Icon from "../../../shared/ui/LearningIcon";
 import LibraryFolderView from "./LibraryFolder";
+import { useTopicName } from "../../../shared/hooks/useTopicName";
 
 type Props = {
   folders: LibraryFolder[];
@@ -21,10 +22,11 @@ export default function TeacherLibraryPane({ folders, items, currentSimulationId
   const [creatorOpen, setCreatorOpen] = useState(false);
   const [name, setName] = useState("");
   const [query, setQuery] = useState("");
+  const topicName = useTopicName();
   const normalizedQuery = query.trim().toLocaleLowerCase("vi");
   const visibleItems = useMemo(() => normalizedQuery
-    ? items.filter(item => `${item.title} ${item.topic ?? ""}`.toLocaleLowerCase("vi").includes(normalizedQuery))
-    : items, [items, normalizedQuery]);
+    ? items.filter(item => `${item.title} ${topicName(item.topic)}`.toLocaleLowerCase("vi").includes(normalizedQuery))
+    : items, [items, normalizedQuery, topicName]);
   const grouped = useMemo(() => new Map(folders.map(folder => [folder.id, visibleItems.filter(item => item.folderId === folder.id)])), [folders, visibleItems]);
   const unassignedItems = useMemo(() => visibleItems.filter(item => !item.folderId), [visibleItems]);
   const visibleFolders = useMemo(() => normalizedQuery
@@ -55,7 +57,7 @@ export default function TeacherLibraryPane({ folders, items, currentSimulationId
       <label className="learn-library-search"><Icon name="search" /><span className="learn-sr-only">Tìm trong thư viện</span><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Tìm trong thư viện" /></label>
       {creatorOpen && <form id="new-library-folder-form" className="learn-folder-popover" onSubmit={create}>
         <label htmlFor="new-library-folder">Tạo thư mục mới</label>
-        <input id="new-library-folder" autoFocus value={name} maxLength={120} onChange={event => setName(event.target.value)} placeholder="Ví dụ: Chuyển động lớp 10" disabled={creating} />
+        <input id="new-library-folder" value={name} maxLength={120} onChange={event => setName(event.target.value)} placeholder="Ví dụ: Chuyển động lớp 10" disabled={creating} />
         <div><button type="button" onClick={() => { setCreatorOpen(false); setName(""); }} disabled={creating}>Hủy</button><button className="primary" type="submit" disabled={!name.trim() || creating}>{creating ? "Đang tạo…" : "Tạo thư mục"}</button></div>
       </form>}
     </div>

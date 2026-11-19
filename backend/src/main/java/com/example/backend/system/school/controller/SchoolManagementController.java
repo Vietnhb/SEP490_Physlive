@@ -22,6 +22,22 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class SchoolManagementController {
     private final AdminService adminService;
+    private final com.example.backend.system.school.service.SchoolAccountProfileService profileService;
+
+    @GetMapping("/{userId}/profile")
+    public com.example.backend.system.school.dto.SchoolAccountProfile profile(@PathVariable UUID schoolId,
+            @PathVariable Integer userId) {
+        return profileService.profile(schoolId, userId);
+    }
+
+    @GetMapping("/page")
+    public AdminService.UserPage page(@PathVariable UUID schoolId,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "0") int page,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "10") int size,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "") String query,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "ALL") String role) {
+        return adminService.usersPage(schoolId, page, size, query, role, "ALL", "");
+    }
 
     @GetMapping
     public List<UserStatusResponse> list(@PathVariable UUID schoolId) {
@@ -47,8 +63,8 @@ public class SchoolManagementController {
     }
 
     @PutMapping("/{userId}/suspend")
-    public UserStatusResponse suspend(@PathVariable UUID schoolId, @PathVariable Integer userId) {
-        return adminService.setActiveForSchool(schoolId, userId, false);
+    public UserStatusResponse suspend(@PathVariable UUID schoolId, @PathVariable Integer userId, @Valid @RequestBody com.example.backend.system.account.dto.SuspendAccountRequest request) {
+        return adminService.suspendForSchool(schoolId, userId, request.reason());
     }
 
     @PutMapping("/{userId}/restore")

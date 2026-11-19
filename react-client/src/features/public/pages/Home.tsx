@@ -69,7 +69,7 @@ function HomePlanCatalog() {
             <p className={s.planPrice}>{money(plan.annualPriceVnd)}<span>/ năm</span></p>
             <dl className={s.planFacts}>
               <div><dt>Học sinh</dt><dd>{count(plan.studentQuota)}</dd></div>
-              <div><dt>Token AI / tháng</dt><dd>{plan.monthlyTokenQuota === null ? "Không giới hạn" : count(plan.monthlyTokenQuota)}</dd></div>
+              <div><dt>Hạn mức AI / tháng (token)</dt><dd>{plan.monthlyTokenQuota === null ? "Không giới hạn" : count(plan.monthlyTokenQuota)}</dd></div>
             </dl>
             <Link className={s.ghost} to="/signup">Chọn gói {plan.name}</Link>
           </SpotlightCard>
@@ -189,7 +189,7 @@ export default function Home() {
         <section className={s.section} aria-labelledby="home-plans">
           <Reveal className={s.sectionHead}>
             <h2 id="home-plans">Gói dành cho nhà trường.</h2>
-            <p>Giáo viên và lớp học không giới hạn; token AI tính theo mức sử dụng thực tế.</p>
+            <p>Giáo viên, lớp học và AI theo mức sử dụng.</p>
           </Reveal>
           <HomePlanCatalog />
         </section>

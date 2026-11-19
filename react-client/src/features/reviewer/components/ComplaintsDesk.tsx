@@ -1,31 +1,29 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import PageActions from "../../../shared/layout/PageActions";
+import { useResource } from "../../../shared/hooks/operationsData";
+import { useMemo, useState } from "react";
 import axios from "axios";
 import { Button, Card, Heading, SegmentedControl, Text, TextArea } from "@radix-ui/themes";
-import { complaintsForReview, resolveComplaint, type SimulationComplaint, type SupportStatus } from "../../support/api/supportApi";
+import { resolveComplaint, type SimulationComplaint, type SupportStatus } from "../../support/api/supportApi";
 import { COMPLAINT_STATUS } from "../../support/model/complaintStatus";
 import { CardLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
+import RefreshButton from "../../../shared/ui/RefreshButton";
 
 type Filter = "todo" | "done";
 
 /** Reviewer side: answer teachers' complaints about simulations and mark them resolved. */
 export function ComplaintsDesk() {
-  const [items, setItems] = useState<SimulationComplaint[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [filter, setFilter] = useState<Filter>("todo");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState("");
   const [actionError, setActionError] = useState<{ id: string; message: string } | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true); setError("");
-    try { setItems(await complaintsForReview()); }
-    catch { setError("Chưa tải được danh sách khiếu nại. Vui lòng thử lại."); }
-    finally { setLoading(false); }
-  }, []);
-  useEffect(() => { void load(); }, [load]);
-
+  const complaintsResource = useResource<SimulationComplaint[]>("/support/complaints/review", true);
+  const items = useMemo(() => complaintsResource.data ?? [], [complaintsResource.data]);
+  const setItems = complaintsResource.setData;
+  const loading = complaintsResource.loading;
+  const error = complaintsResource.error || "";
+  const load = complaintsResource.refresh;
   const visible = useMemo(() => items.filter(item => (item.status === "RESOLVED") === (filter === "done")), [items, filter]);
   const todo = items.filter(item => item.status !== "RESOLVED").length;
 
@@ -41,7 +39,7 @@ export function ComplaintsDesk() {
       const updated = await resolveComplaint(item.id, status, response || undefined);
       setItems(current => current.map(value => value.id === updated.id ? updated : value));
       setDrafts(current => ({ ...current, [item.id]: "" }));
-      setNotice("Đã lưu kết quả kiểm tra. Manager và người gửi có thể xem phản hồi.");
+      setNotice("Đã lưu kết quả kiểm tra. Bộ phận vận hành và người gửi có thể xem phản hồi.");
     } catch (cause) {
       const message = axios.isAxiosError<{ message?: string }>(cause) ? cause.response?.data?.message : undefined;
       setActionError({ id: item.id, message: message || "Chưa lưu được. Vui lòng thử lại." });
@@ -51,10 +49,10 @@ export function ComplaintsDesk() {
   return <div className="reviewer-stack">
     <div className="reviewer-toolbar">
       <div style={{ flex: 1, minWidth: 0 }}>
-        <Heading as="h1" size="6">Khiếu nại mô phỏng</Heading>
-        <Text as="p" size="2" color="gray" mt="1">Các báo lỗi mô phỏng được Manager chuyển đến. Kiểm tra, phản hồi và đánh dấu khi đã giải quyết.</Text>
+        <Heading as="h1" className="admin-content-title" size="6">Khiếu nại mô phỏng</Heading>
+        <Text as="p" size="2" color="gray" mt="1">Các báo lỗi mô phỏng do giáo viên gửi trực tiếp. Hãy kiểm tra, phản hồi và đánh dấu khi đã giải quyết.</Text>
       </div>
-      <Button variant="soft" color="gray" onClick={() => void load()} disabled={loading}>Làm mới</Button>
+      <PageActions><RefreshButton onClick={() => void load()} disabled={loading} /></PageActions>
     </div>
     <div className="reviewer-toolbar">
       <SegmentedControl.Root value={filter} onValueChange={value => setFilter(value as Filter)}>

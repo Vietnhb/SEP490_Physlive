@@ -2,7 +2,6 @@ package com.example.backend.config;
 
 import com.example.backend.base.web.dto.ErrorResponse;
 import com.example.backend.security.JwtFilter;
-import com.example.backend.system.school.model.entity.School;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -36,8 +35,10 @@ public class SecurityConfig {
     private static final String STAFF = "STAFF";
     private static final String STUDENT = "STUDENT";
     private static final String[] APPLICATION_ROLES = {MANAGER, REVIEWER, SCHOOL, STAFF, STUDENT};
-    private static final String LIBRARY = "/api/library", LIBRARY_ALL = "/api/library/**";
-    private static final String SCHEMAS = "/api/schemas", SCHEMAS_ALL = "/api/schemas/**";
+    private static final String LIBRARY = "/api/library";
+    private static final String LIBRARY_ALL = "/api/library/**";
+    private static final String SCHEMAS = "/api/schemas";
+    private static final String SCHEMAS_ALL = "/api/schemas/**";
     private final JwtFilter jwtFilter;
     private final ObjectMapper objectMapper;
     private final SecurityProperties securityProperties;
@@ -60,9 +61,12 @@ public class SecurityConfig {
                 .requestMatchers(POST, "/api/simulation/render-diagnostics").permitAll()
                 .requestMatchers("/swagger-ui/**", "/v3/api-docs/**", "/api/auth/**", "/ws/**", "/actuator/health").permitAll()
                 .requestMatchers("/api/user/me", "/api/user/me/**").hasAnyRole(ADMIN, MANAGER, REVIEWER, SCHOOL, STAFF, STUDENT)
+                .requestMatchers(GET, "/api/schools/*/users/*/profile").hasRole(SCHOOL)
+                .requestMatchers(GET, "/api/admin/appeals").hasAnyRole(MANAGER, SCHOOL)
+                .requestMatchers(PUT, "/api/admin/appeals/**").hasAnyRole(MANAGER, SCHOOL)
                 .requestMatchers("/api/appeals", "/api/appeals/**").hasAnyRole(ADMIN, MANAGER, REVIEWER, SCHOOL, STAFF, STUDENT)
                 // ADMIN manages only MANAGER accounts; target-role restrictions remain in the service.
-                .requestMatchers(GET, "/api/admin/users", "/api/admin/analytics", "/api/admin/appeals", "/api/admin/payments", "/api/admin/payment-report", "/api/admin/payment-analytics").hasAnyRole(ADMIN, MANAGER)
+                .requestMatchers(GET, "/api/admin/users", "/api/admin/users/page", "/api/admin/analytics", "/api/admin/overview-counts", "/api/admin/appeals", "/api/admin/payments", "/api/admin/payment-report", "/api/admin/payment-analytics").hasAnyRole(ADMIN, MANAGER)
                 .requestMatchers(PUT, "/api/admin/appeals/**").hasAnyRole(ADMIN, MANAGER)
                 .requestMatchers(POST, "/api/admin/users").hasAnyRole(ADMIN, MANAGER)
                 .requestMatchers(PUT, "/api/admin/users/**").hasAnyRole(ADMIN, MANAGER)
@@ -73,7 +77,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/reviewer/library", "/api/reviewer/library/**").hasRole(REVIEWER)
                 .requestMatchers("/api/reviewer/**").hasAnyRole(REVIEWER, MANAGER)
                 // School services validate membership, department-head permissions and class creation.
-                .requestMatchers(GET, "/api/schools/*/users").hasAnyRole(SCHOOL, MANAGER, STAFF)
+                .requestMatchers(GET, "/api/schools/*/users", "/api/schools/*/users/page").hasAnyRole(SCHOOL, MANAGER, STAFF)
                 .requestMatchers("/api/schools/*/users/**").hasAnyRole(SCHOOL, MANAGER)
                 .requestMatchers("/api/schools/*/classes/**").hasAnyRole(SCHOOL, MANAGER, STAFF)
                 .requestMatchers("/api/schools/*/library/**", "/api/schools/*/assignments", "/api/schools/*/imports/**")
@@ -83,10 +87,12 @@ public class SecurityConfig {
                 .requestMatchers("/api/evaluations", "/api/evaluations/**").hasAnyRole(REVIEWER, MANAGER)
                 .requestMatchers("/api/classes/*/students").hasAnyRole(STAFF, SCHOOL, MANAGER)
                 .requestMatchers("/api/student/**").hasRole(STUDENT)
+                .requestMatchers(GET, "/api/support/inbox", "/api/support/inbox/pending-count").hasAnyRole(MANAGER, SCHOOL)
                 .requestMatchers("/api/support/admin", "/api/support/admin/**").hasRole(MANAGER)
                 .requestMatchers("/api/support/**").hasAnyRole(APPLICATION_ROLES)
                 .requestMatchers("/api/school/billing", "/api/school/billing/**").hasRole(SCHOOL)
                 // Match assignment actions before the broader shared reads.
+                .requestMatchers(GET, "/api/assignments/*/submissions/*/grade-history").hasAnyRole(SCHOOL, STAFF, MANAGER)
                 .requestMatchers("/api/assignments/mine/teacher", "/api/assignments/mine/teacher/classes",
                     "/api/assignments/*/submissions", "/api/assignments/*/report",
                     "/api/assignments/*/submissions/*/grade", "/api/assignments/*/submissions/*/reopen").hasAnyRole(STAFF, MANAGER)
@@ -107,6 +113,8 @@ public class SecurityConfig {
                 .requestMatchers(POST, SCHEMAS, SCHEMAS_ALL).hasAnyRole(REVIEWER, MANAGER)
                 .requestMatchers(PUT, SCHEMAS, SCHEMAS_ALL).hasAnyRole(REVIEWER, MANAGER)
                 .requestMatchers(SCHEMAS, SCHEMAS_ALL).hasAnyRole(APPLICATION_ROLES)
+                // every signed-in role hears that data changed, the platform admin too; what changed is read through checked APIs
+                .requestMatchers(GET, "/api/realtime/events").hasAnyRole(ADMIN, MANAGER, REVIEWER, SCHOOL, STAFF, STUDENT)
                 .anyRequest().hasAnyRole(APPLICATION_ROLES))
             .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();

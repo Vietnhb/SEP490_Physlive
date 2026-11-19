@@ -34,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class SchoolClassService {
+    private static final String SCHOOL_NOT_FOUND = "Không tìm thấy trường.";
     private final SchoolClassRepository classes;
     private final ClassEnrollmentRepository enrollments;
     private final ClassTeacherAssignmentRepository teacherAssignments;
@@ -44,6 +45,7 @@ public class SchoolClassService {
     private final LicenseCheckService licenseCheck;
     private final AccountAccessService accountAccess;
     private final jakarta.persistence.EntityManager entityManager;
+    private final com.example.backend.system.assignment.repository.AssignmentRepository assignments;
 
     @Transactional(readOnly = true)
     public List<StudentClassSummary> mineForStudent() {
@@ -58,7 +60,7 @@ public class SchoolClassService {
                     SchoolClass schoolClass = item.getSchoolClass();
                     List<StudentClassTeacher> teachers = teacherAssignments.findByClassIdAndIsActiveTrue(schoolClass.getId()).stream()
                             .map(assignment -> new StudentClassTeacher(assignment.getTeacher().getId(), assignment.getTeacher().getFullName())).toList();
-                    long classmates = Math.max(0, enrollments.findActiveStudentsByClassId(schoolClass.getId()).size() - 1L);
+                    long classmates = Math.max(0, enrollments.countActiveByClass(schoolClass.getId()) - 1L);
                     return new StudentClassSummary(schoolClass.getId(), schoolClass.getName(), schoolClass.getGradeLevel(),
                             schoolClass.getSchoolYear(), schoolClass.getSubject(), schoolClass.getSchool().getId(),
                             schoolClass.getSchool().getName(), teachers, classmates);
@@ -74,13 +76,70 @@ public class SchoolClassService {
     @Transactional(readOnly = true)
     public List<ClassSummary> list(UUID schoolId, boolean includeInactive) {
         requireSchoolAccess(schoolId);
-        return (includeInactive ? classes.findBySchoolIdOrderByNameAsc(schoolId)
-                : classes.findBySchoolIdAndIsActiveTrue(schoolId)).stream().map(this::summary).toList();
+        List<SchoolClass> rows = includeInactive ? classes.findBySchoolIdOrderByNameAsc(schoolId)
+                : classes.findBySchoolIdAndIsActiveTrue(schoolId);
+        return summaries(rows);
+    }
+
+    public record ClassPage(List<ClassSummary> items, long totalElements, int totalPages, int page, int size, List<String> years, long totalClasses, long activeClasses) { }
+
+    @Transactional(readOnly = true)
+    public ClassPage page(UUID schoolId, int page, int size, Integer grade, String year, String status, String query) {
+        requireSchoolAccess(schoolId);
+        if (query != null && query.length() > 200) throw ApiException.badRequest("Search is too long.");
+        var request = com.example.backend.common.dto.PageResponse.request(page, size,
+                org.springframework.data.domain.Sort.by("name").and(org.springframework.data.domain.Sort.by("id")));
+        org.springframework.data.jpa.domain.Specification<SchoolClass> filter = (root, cq, cb) -> {
+            var predicates = new java.util.ArrayList<jakarta.persistence.criteria.Predicate>();
+            predicates.add(cb.equal(root.get("school").get("id"), schoolId));
+            if (grade != null) predicates.add(cb.equal(root.get("gradeLevel"), grade));
+            if (year != null && !year.equals("ALL")) predicates.add(cb.equal(root.get("schoolYear"), year));
+            if (status != null && !status.equals("ALL")) predicates.add(cb.equal(root.get("isActive"), status.equals("ACTIVE")));
+            if (query != null && !query.isBlank()) {
+                String needle = java.text.Normalizer.normalize(query.trim().toLowerCase(java.util.Locale.ROOT), java.text.Normalizer.Form.NFD)
+                        .replaceAll("\\p{M}", "").replace("!","!!").replace("%","!%").replace("_","!_");
+                var text = cb.concat(cb.concat(root.get("name"), " "), cb.coalesce(root.get("subject"), ""));
+                var normalized = cb.function("translate", String.class, cb.lower(text), cb.literal("àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵ"), cb.literal("aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyy"));
+                predicates.add(cb.like(normalized, "%" + needle + "%", '!'));
+            }
+            return cb.and(predicates.toArray(jakarta.persistence.criteria.Predicate[]::new));
+        };
+        var result = classes.findAll(filter, request);
+        if (page > 0 && result.isEmpty() && result.getTotalElements() > 0)
+            result = classes.findAll(filter, request.withPage(result.getTotalPages() - 1));
+        var stateCounts = classes.classStateCounts(schoolId);
+        long total = stateCounts.stream().mapToLong(SchoolClassRepository.StateCount::getTotal).sum();
+        long active = stateCounts.stream().filter(row -> Boolean.TRUE.equals(row.getActive())).mapToLong(SchoolClassRepository.StateCount::getTotal).sum();
+        return new ClassPage(summaries(result.getContent()), result.getTotalElements(), result.getTotalPages(), result.getNumber(), size, classes.schoolYears(schoolId), total, active);
+    }
+
+    private List<ClassSummary> summaries(List<SchoolClass> rows) {
+        if (rows.isEmpty()) return List.of();
+        var ids = rows.stream().map(SchoolClass::getId).toList();
+        var teachers = teacherAssignments.activeTeacherNames(ids).stream().collect(java.util.stream.Collectors.groupingBy(
+                ClassTeacherAssignmentRepository.ClassTeacherName::getClassId, java.util.stream.Collectors.mapping(
+                        ClassTeacherAssignmentRepository.ClassTeacherName::getFullName, java.util.stream.Collectors.toList())));
+        var students = enrollments.countActiveByClasses(ids).stream().collect(java.util.stream.Collectors.toMap(
+                ClassEnrollmentRepository.ClassCount::getClassId, ClassEnrollmentRepository.ClassCount::getTotal));
+        return rows.stream().map(row -> new ClassSummary(row.getId(), row.getName(), row.getGradeLevel(), row.getSchoolYear(),
+                row.getSubject(), Boolean.TRUE.equals(row.getIsActive()), teachers.getOrDefault(row.getId(), List.of()).size(),
+                students.getOrDefault(row.getId(), 0L), teachers.getOrDefault(row.getId(), List.of()))).toList();
     }
 
     @Transactional(readOnly = true)
     public ClassDetail get(UUID schoolId, UUID classId) {
         return getInternal(schoolId, classId);
+    }
+
+    @Transactional(readOnly = true)
+    public com.example.backend.system.school.dto.SchoolClassContracts.ClassOverview overview(UUID schoolId, UUID classId) {
+        requireSchoolAccess(schoolId);
+        SchoolClass classroom = classInSchool(schoolId, classId);
+        List<Person> teachers = teacherAssignments.findByClassIdAndIsActiveTrue(classId).stream()
+                .map(item -> person(item.getTeacher())).toList();
+        return new com.example.backend.system.school.dto.SchoolClassContracts.ClassOverview(classroom.getId(),
+                classroom.getName(), classroom.getGradeLevel(), classroom.getSchoolYear(), classroom.getSubject(),
+                Boolean.TRUE.equals(classroom.getIsActive()), teachers, enrollments.countActiveByClass(classId));
     }
 
     private ClassDetail getInternal(UUID schoolId, UUID classId) {
@@ -101,7 +160,7 @@ public class SchoolClassService {
             throw ApiException.forbidden("Chỉ SCHOOL được tạo lớp học.");
         requireWriteAccess(schoolId);
         School school = schools.findByIdForUpdate(schoolId)
-                .orElseThrow(() -> ApiException.notFound("Không tìm thấy trường."));
+                .orElseThrow(() -> ApiException.notFound(SCHOOL_NOT_FOUND));
         entityManager.refresh(school, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
         String name = clean(request.name());
         String year = clean(request.schoolYear());
@@ -132,7 +191,7 @@ public class SchoolClassService {
     @Transactional
     public void archive(UUID schoolId, UUID classId) {
         requireWriteAccess(schoolId);
-        schools.findByIdForUpdate(schoolId).orElseThrow(() -> ApiException.notFound("Không tìm thấy trường."));
+        schools.findByIdForUpdate(schoolId).orElseThrow(() -> ApiException.notFound(SCHOOL_NOT_FOUND));
         SchoolClass schoolClass = activeClassInSchool(schoolId, classId);
         schoolClass.setIsActive(false); classes.save(schoolClass);
         teacherAssignments.findByClassIdAndIsActiveTrue(classId).forEach(item -> { item.setIsActive(false); teacherAssignments.save(item); });
@@ -142,7 +201,7 @@ public class SchoolClassService {
     @Transactional
     public ClassSummary restore(UUID schoolId, UUID classId) {
         requireWriteAccess(schoolId);
-        schools.findByIdForUpdate(schoolId).orElseThrow(() -> ApiException.notFound("Không tìm thấy trường."));
+        schools.findByIdForUpdate(schoolId).orElseThrow(() -> ApiException.notFound(SCHOOL_NOT_FOUND));
         SchoolClass schoolClass = classInSchool(schoolId, classId);
         if (!Boolean.TRUE.equals(schoolClass.getIsActive())) {
             // Old memberships remain closed: people may have joined a different class since archiving.
@@ -157,7 +216,7 @@ public class SchoolClassService {
         requireWriteAccess(schoolId);
         // Serialize manual and CSV assignments so each class keeps at most one teacher.
         schools.findByIdForUpdate(schoolId)
-                .orElseThrow(() -> ApiException.notFound("Không tìm thấy trường."));
+                .orElseThrow(() -> ApiException.notFound(SCHOOL_NOT_FOUND));
         SchoolClass schoolClass = activeClassInSchool(schoolId, classId);
         User teacher = userInSchool(schoolId, teacherId, RoleName.STAFF.name());
         if (!accountAccess.canTeach(teacher))
@@ -171,8 +230,29 @@ public class SchoolClassService {
     }
 
     @Transactional
+    public TeacherAssignment replaceTeacher(UUID schoolId, UUID classId, Integer teacherId, Integer expectedTeacherId) {
+        requireWriteAccess(schoolId);
+        schools.findByIdForUpdate(schoolId).orElseThrow(() -> ApiException.notFound("Không tìm thấy trường."));
+        SchoolClass schoolClass = activeClassInSchool(schoolId, classId);
+        var current = teacherAssignments.findByClassIdAndIsActiveTrue(classId);
+        if (current.size() != 1 || !current.getFirst().getTeacher().getId().equals(expectedTeacherId))
+            throw ApiException.conflict("Phân công giáo viên đã thay đổi. Vui lòng tải lại lớp trước khi thay giáo viên.");
+        if (teacherId.equals(expectedTeacherId)) throw ApiException.badRequest("Hãy chọn giáo viên khác người đang phụ trách.");
+        User teacher = userInSchool(schoolId, teacherId, RoleName.STAFF.name());
+        if (!accountAccess.canTeach(teacher)) throw ApiException.badRequest("Giáo viên mới chưa có quyền giảng dạy.");
+        current.getFirst().setIsActive(false);
+        teacherAssignments.saveAndFlush(current.getFirst());
+        var next = teacherAssignments.findBySchoolClassIdAndTeacherId(classId, teacherId).orElseGet(ClassTeacherAssignment::new);
+        next.setSchoolClass(schoolClass); next.setTeacher(teacher); next.setIsActive(true);
+        next = teacherAssignments.save(next);
+        return new TeacherAssignment(next.getId(), teacher.getId(), teacher.getFullName(), true);
+    }
+
+    @Transactional
     public void unassignTeacher(UUID schoolId, UUID classId, Integer teacherId) {
-        requireWriteAccess(schoolId); activeClassInSchool(schoolId, classId);
+        requireWriteAccess(schoolId);
+        schools.findByIdForUpdate(schoolId).orElseThrow(() -> ApiException.notFound("Không tìm thấy trường."));
+        activeClassInSchool(schoolId, classId);
         ClassTeacherAssignment assignment = teacherAssignments.findBySchoolClassIdAndTeacherId(classId, teacherId)
                 .orElseThrow(() -> ApiException.notFound("Không tìm thấy phân công giáo viên."));
         assignment.setIsActive(false); teacherAssignments.save(assignment);
@@ -186,7 +266,7 @@ public class SchoolClassService {
     private Enrollment enrollStudentInternal(UUID schoolId, UUID classId, Integer studentId) {
         requireWriteAccess(schoolId);
         School school = schools.findByIdForUpdate(schoolId)
-                .orElseThrow(() -> ApiException.notFound("Không tìm thấy trường."));
+                .orElseThrow(() -> ApiException.notFound(SCHOOL_NOT_FOUND));
         SchoolClass schoolClass = activeClassInSchool(schoolId, classId);
         User student = userInSchool(schoolId, studentId, RoleName.STUDENT.name());
         Optional<ClassEnrollment> activeEnrollment = enrollments.findActiveEnrollment(studentId, schoolClass.getSchoolYear());
@@ -201,12 +281,19 @@ public class SchoolClassService {
                 .orElseGet(ClassEnrollment::new);
         enrollment.setSchoolClass(schoolClass); enrollment.setStudent(student); enrollment.setSchoolYear(schoolClass.getSchoolYear());
         enrollment.setStatus(ClassEnrollment.EnrollmentStatus.ACTIVE); enrollment = enrollments.save(enrollment);
+        // Joining after removal and direct transfers must receive the same open work.
+        // Existing recipients/submissions are preserved, including historical grades.
+        assignments.findOpenForTransfer(classId, java.time.Instant.now()).forEach(assignment -> {
+            if (assignment.getAssignedStudentIds().add(studentId)) assignments.save(assignment);
+        });
         return new Enrollment(enrollment.getId(), student.getId(), student.getFullName(), enrollment.getSchoolYear(), enrollment.getStatus().name());
     }
 
     @Transactional
     public Enrollment transferStudent(UUID schoolId, UUID targetClassId, Integer studentId) {
-        requireWriteAccess(schoolId); SchoolClass target = activeClassInSchool(schoolId, targetClassId);
+        requireWriteAccess(schoolId);
+        schools.findByIdForUpdate(schoolId).orElseThrow(() -> ApiException.notFound(SCHOOL_NOT_FOUND));
+        SchoolClass target = activeClassInSchool(schoolId, targetClassId);
         User student = userInSchool(schoolId, studentId, RoleName.STUDENT.name());
         enrollments.findActiveEnrollment(studentId, target.getSchoolYear()).ifPresent(existing -> {
             if (!existing.getSchoolClass().getId().equals(targetClassId)) {
@@ -225,10 +312,11 @@ public class SchoolClassService {
     }
 
     private ClassSummary summary(SchoolClass schoolClass) {
+        var names = teacherAssignments.activeTeacherNames(List.of(schoolClass.getId())).stream()
+                .map(ClassTeacherAssignmentRepository.ClassTeacherName::getFullName).toList();
         return new ClassSummary(schoolClass.getId(), schoolClass.getName(), schoolClass.getGradeLevel(), schoolClass.getSchoolYear(),
                 schoolClass.getSubject(), Boolean.TRUE.equals(schoolClass.getIsActive()),
-                teacherAssignments.findByClassIdAndIsActiveTrue(schoolClass.getId()).size(),
-                enrollments.findActiveStudentsByClassId(schoolClass.getId()).size());
+                names.size(), enrollments.countActiveByClass(schoolClass.getId()), names);
     }
 
     private User requireWriteAccess(UUID schoolId) {

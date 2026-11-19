@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { useResource } from "../../../shared/hooks/operationsData";
+import { useDebouncedValue } from "../../../shared/hooks/useDebouncedValue";
+import type { AccountPage } from "../../../shared/api/page";
+import { useState } from "react";
 import { Avatar, Badge, Button, Callout, Card, Dialog, Flex, Heading, IconButton, Select, Table, Text, TextField } from "@radix-ui/themes";
-import { ArrowRightIcon, CheckCircledIcon, Cross2Icon, ExclamationTriangleIcon, LockClosedIcon, MagnifyingGlassIcon, PersonIcon, ReloadIcon } from "@radix-ui/react-icons";
-import { motion } from "motion/react";
-import { adminUsers } from "../api/userApi";
-import { apiMessage } from "../../../shared/lib/apiError";
+import { ArrowRightIcon, CheckCircledIcon, Cross2Icon, ExclamationTriangleIcon, LockClosedIcon, MagnifyingGlassIcon, ReloadIcon } from "@radix-ui/react-icons";
 import LearningIcon from "../../../shared/ui/LearningIcon";
 import { ROLE_NAMES, getRoleLabel } from "../../../shared/auth/roles";
 import type { User, AccountStatus } from "../../../shared/auth/types";
@@ -13,13 +13,14 @@ import { TableLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
 import { useSessionStore } from "../../../shared/auth/sessionStore";
 import ManagerAccountActions from "../components/ManagerAccountActions";
 import modal from "../../../shared/ui/ModalScroll.module.css";
+import PageActions from "../../../shared/layout/PageActions";
 
 type UserTier = "ALL" | "SYSTEM" | "SCHOOL" | "INDIVIDUAL";
 
 const USER_TIERS: Record<UserTier, { id: UserTier; label: string; roles: string[]; icon: Parameters<typeof LearningIcon>[0]["name"]; desc: string }> = {
   ALL: { id: "ALL", label: "Tất cả tài khoản", roles: [], icon: "grid", desc: "Toàn bộ tài khoản trong nền tảng" },
-  SYSTEM: { id: "SYSTEM", label: "Quản trị hệ thống", roles: [ROLE_NAMES.ADMIN, ROLE_NAMES.MANAGER], icon: "shield", desc: "Quản trị viên nền tảng và quản lý vận hành" },
-  SCHOOL: { id: "SCHOOL", label: "Trường học", roles: [ROLE_NAMES.SCHOOL, ROLE_NAMES.STAFF], icon: "book", desc: "Tài khoản đại diện trường và giáo viên bộ môn" },
+  SYSTEM: { id: "SYSTEM", label: "Tài khoản nền tảng", roles: [ROLE_NAMES.ADMIN, ROLE_NAMES.MANAGER], icon: "shield", desc: "Quản trị viên nền tảng và quản lý vận hành" },
+  SCHOOL: { id: "SCHOOL", label: "Tài khoản trường", roles: [ROLE_NAMES.SCHOOL, ROLE_NAMES.STAFF], icon: "book", desc: "Tài khoản đại diện trường và giáo viên bộ môn" },
   INDIVIDUAL: { id: "INDIVIDUAL", label: "Cá nhân", roles: [ROLE_NAMES.STUDENT, ROLE_NAMES.REVIEWER], icon: "users", desc: "Học sinh và chuyên gia thẩm định độc lập" },
 };
 
@@ -38,77 +39,63 @@ const roleColors: Record<string, "iris" | "indigo" | "amber" | "cyan" | "green" 
   ADMIN: "iris", MANAGER: "indigo", REVIEWER: "amber", SCHOOL: "cyan", STAFF: "green", STUDENT: "gray"
 };
 
+function accountStatus(user: User): AccountStatus {
+  return user.accountStatus ?? (user.active === false ? "SUSPENDED_READ_ONLY" : "ACTIVE");
+}
+
+function statusLabel(user: User) {
+  const status = accountStatus(user);
+  if (status === "SUSPENDED_READ_ONLY" || user.active === false) return "Tạm khóa (chỉ xem, không thao tác được)";
+  return status === "WARNED" ? "Đã bị cảnh báo" : "Hoạt động";
+}
+
 function accountStatusBadge(user: User) {
-  const status: AccountStatus = user.accountStatus ?? (user.active === false ? "SUSPENDED_READ_ONLY" : "ACTIVE");
+  const status = accountStatus(user);
   if (status === "SUSPENDED_READ_ONLY" || user.active === false) {
-    return <Badge color="red" variant="soft"><LockClosedIcon /> Tạm khóa (Chỉ xem)</Badge>;
+    return <Badge color="red" variant="soft"><LockClosedIcon /> Tạm khóa</Badge>;
   }
   if (status === "WARNED") {
     return <Badge color="amber" variant="soft"><ExclamationTriangleIcon /> Cảnh báo</Badge>;
   }
-  return <Badge color="cyan" variant="soft"><CheckCircledIcon /> Hoạt động</Badge>;
+  return <Badge color="green" variant="soft"><CheckCircledIcon /> Hoạt động</Badge>;
 }
 
 export default function AdminDirectory() {
   const canManageManagers = useSessionStore(state => state.user?.role === "ADMIN");
-  const [users, setUsers] = useState<User[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
   const [tier, setTier] = useState<UserTier>("ALL");
   const [role, setRole] = useState("");
   const [status, setStatus] = useState("");
+  const [selectedSnapshot, setSelectedSnapshot] = useState<User | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [pageSize, setPageSize] = useState<number>(10);
   const [page, setPage] = useState(1);
 
-  const selected = users.find(item => item.id === selectedId);
-  const openDetails = (id: number) => { setNotice(""); setSelectedId(id); };
+  const search = useDebouncedValue(query);
+  const resource = useResource<AccountPage<User>>("/admin/users/page?" + new URLSearchParams({
+    page: String(page - 1), size: String(pageSize), query: search, tier, role, status }));
+  const users = resource.data?.items ?? [];
+  const counts = resource.data?.counts ?? {};
+  const total = resource.data?.totalElements ?? 0;
+  const loading = resource.loading;
+  const error = resource.error;
+  const load = resource.refresh;
+  const selected = users.find(item => item.id === selectedId) ?? (selectedSnapshot?.id === selectedId ? selectedSnapshot : undefined);
+  const openDetails = (id: number) => { setNotice(""); setSelectedSnapshot(users.find(item => item.id === id) ?? null); setSelectedId(id); };
   const managerSaved = (saved: User, message: string) => {
     const exists = users.some(item => item.id === saved.id);
-    setUsers(current => exists ? current.map(item => item.id === saved.id ? saved : item) : [saved, ...current]);
-    setSelectedId(saved.id); setNotice(message);
+    load();
+    setSelectedSnapshot(saved); setSelectedId(saved.id); setNotice(message);
     if (!exists) { setQuery(""); setTier("SYSTEM"); setRole("MANAGER"); setStatus(""); setPage(1); }
   };
 
-  const load = async () => {
-    setLoading(true); setError("");
-    try { setUsers(await adminUsers()); }
-    catch (err) { setError(apiMessage(err, "Không thể tải danh sách tài khoản. Vui lòng thử lại.")); }
-    finally { setLoading(false); }
-  };
-
-  useEffect(() => { void load(); }, []);
-
-  // Filter accounts by tier, role, status and search query
-  const filtered = users.filter(item => {
-    if (tier !== "ALL" && !USER_TIERS[tier].roles.includes(item.role)) return false;
-    if (role && item.role !== role) return false;
-    if (status) {
-      const userStatus: AccountStatus = item.accountStatus ?? (item.active === false ? "SUSPENDED_READ_ONLY" : "ACTIVE");
-      if (status === "ACTIVE" && (userStatus !== "ACTIVE" || item.active === false)) return false;
-      if (status === "WARNED" && userStatus !== "WARNED") return false;
-      if (status === "SUSPENDED" && userStatus !== "SUSPENDED_READ_ONLY" && item.active !== false) return false;
-    }
-    if (query.trim()) {
-      const q = query.trim().toLowerCase();
-      const match = `${item.fullName} ${item.email} ${item.id} ${item.schoolName ?? ""}`.toLowerCase();
-      if (!match.includes(q)) return false;
-    }
-    return true;
-  });
-
-  const tierCounts = {
-    ALL: users.length,
-    SCHOOL: users.filter(u => USER_TIERS.SCHOOL.roles.includes(u.role)).length,
-    SYSTEM: users.filter(u => USER_TIERS.SYSTEM.roles.includes(u.role)).length,
-    INDIVIDUAL: users.filter(u => USER_TIERS.INDIVIDUAL.roles.includes(u.role)).length,
-  };
-  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const currentPage = Math.min(page, pageCount);
+  const tierCounts = { ALL: counts.total ?? 0, SCHOOL: (counts.SCHOOL ?? 0) + (counts.STAFF ?? 0),
+    SYSTEM: (counts.ADMIN ?? 0) + (counts.MANAGER ?? 0), INDIVIDUAL: (counts.STUDENT ?? 0) + (counts.REVIEWER ?? 0) };
+  const pageCount = Math.max(1, resource.data?.totalPages ?? 1);
+  const currentPage = resource.data ? resource.data.page + 1 : page;
   const pageStart = (currentPage - 1) * pageSize;
-  const visibleUsers = filtered.slice(pageStart, pageStart + pageSize);
+  const visibleUsers = users;
 
   return (
     <div className="directory-main">
@@ -117,59 +104,19 @@ export default function AdminDirectory() {
         <div className="directory-heading">
           <div>
             <Flex align="center" gap="3">
-              <Heading as="h1" size="7">Tài khoản người dùng</Heading>
-              <Badge color="amber" size="2" variant="surface">
-                <LearningIcon name="shield" /> Quản lý Manager
-              </Badge>
+              <Heading as="h1" className="admin-content-title" size="7">Tài khoản người dùng</Heading>
             </Flex>
             <Text as="p" size="2" color="gray" mt="1">
-              Tra cứu tài khoản toàn hệ thống. Admin có thể tạo và quản lý Manager; các vai trò khác chỉ được xem.
+              Tra cứu tài khoản toàn hệ thống. Bạn quản lý được tài khoản vận hành (chọn "Quản lý" ở từng dòng); các vai trò khác chỉ xem.
             </Text>
           </div>
-          {canManageManagers && <ManagerAccountActions onSaved={managerSaved} />}
+          {canManageManagers && <PageActions><ManagerAccountActions onSaved={managerSaved} /></PageActions>}
         </div>
         {notice && <Callout.Root color="green" role="status"><Callout.Text>{notice}</Callout.Text></Callout.Root>}
-
-        {/* High-level Stats */}
-        <div className="directory-stats" aria-label="Thống kê tài khoản">
-          {[
-            { label: "Tổng tài khoản", value: users.length, icon: <PersonIcon /> },
-            { label: "Trường học", value: tierCounts.SCHOOL, icon: <LearningIcon name="book" /> },
-            { label: "Hệ thống", value: tierCounts.SYSTEM, icon: <LearningIcon name="shield" /> },
-            { label: "Cá nhân", value: tierCounts.INDIVIDUAL, icon: <PersonIcon /> },
-          ].map((stat, i) => (
-            <motion.div key={stat.label} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * .035 }} whileHover={{ y: -2 }}>
-              <Card size="3" className="directory-stat">
-                <Flex justify="between" align="center" gap="3">
-                  <Text size="2" color="gray" weight="medium">{stat.label}</Text>
-                  <Badge color="gray" size="3" className="directory-stat-icon">{stat.icon}</Badge>
-                </Flex>
-                <Heading as="h2" size="8" mt="3">{loading ? "—" : stat.value}</Heading>
-              </Card>
-            </motion.div>
-          ))}
-        </div>
-
-        {/* View-Only Audit Callout */}
-        <div className="directory-readonly-notice" role="status">
-          <LockClosedIcon />
-          <span>Chọn <strong>Quản lý</strong> trên tài khoản Manager để sửa hồ sơ, đặt lại mật khẩu hoặc khóa/mở tài khoản. Các vai trò khác chỉ cho phép tra cứu.</span>
-        </div>
 
         {/* Full-width User List & Detail Panel */}
         <div className="directory-workspace">
             <Card className="directory-panel" size="1" aria-label="Danh sách tài khoản">
-              <div className="directory-panel-heading">
-                <div>
-                  <Heading as="h2" size="4">
-                    {USER_TIERS[tier].label}
-                  </Heading>
-                  <Text as="p" size="2" color="gray">
-                    {loading ? "Đang tải dữ liệu…" : `${filtered.length} / ${users.length} tài khoản`}
-                  </Text>
-                </div>
-              </div>
-
               <div className="directory-tier-tabs" role="tablist" aria-label="Lọc theo cấp bậc tài khoản">
                 {TIER_ORDER.map(key => {
                   const item = USER_TIERS[key];
@@ -204,7 +151,7 @@ export default function AdminDirectory() {
                   <Select.Content>
                     <Select.Item value="all">Tất cả vai trò</Select.Item>
                     {(tier === "ALL" ? Object.values(ROLE_NAMES) : USER_TIERS[tier].roles).map(value => (
-                      <Select.Item key={value} value={value}>{getRoleLabel(value)} ({value})</Select.Item>
+                      <Select.Item key={value} value={value}>{getRoleLabel(value)}</Select.Item>
                     ))}
                   </Select.Content>
                 </Select.Root>
@@ -213,9 +160,9 @@ export default function AdminDirectory() {
                   <Select.Trigger aria-label="Lọc trạng thái" />
                   <Select.Content>
                     <Select.Item value="all">Tất cả trạng thái</Select.Item>
-                    <Select.Item value="ACTIVE">Hoạt động (ACTIVE)</Select.Item>
-                    <Select.Item value="WARNED">Cảnh báo (WARNED)</Select.Item>
-                    <Select.Item value="SUSPENDED">Tạm khóa (SUSPENDED)</Select.Item>
+                    <Select.Item value="ACTIVE">Hoạt động</Select.Item>
+                    <Select.Item value="WARNED">Cảnh báo</Select.Item>
+                    <Select.Item value="SUSPENDED">Tạm khóa</Select.Item>
                   </Select.Content>
                 </Select.Root>
 
@@ -231,7 +178,7 @@ export default function AdminDirectory() {
                 </div>
               ) : loading ? (
                 <TableLoadingSkeleton label="Đang tải tài khoản…" headers={["Người dùng", "Vai trò", "Đơn vị trực thuộc", "Trạng thái", "Chi tiết"]} />
-              ) : filtered.length === 0 ? (
+              ) : total === 0 ? (
                 <div className="directory-empty">
                   <MagnifyingGlassIcon />
                   <Heading as="h3" size="4">Chưa tìm thấy tài khoản</Heading>
@@ -266,7 +213,6 @@ export default function AdminDirectory() {
                         <Table.Cell>
                           <Flex direction="column" gap="1" align="start">
                             <Badge color={roleColors[item.role]}>{getRoleLabel(item.role)}</Badge>
-                            <Text size="1" color="gray">{item.role}</Text>
                           </Flex>
                         </Table.Cell>
                         <Table.Cell><Text size="2" color="gray">{organizationLabel(item)}</Text></Table.Cell>
@@ -274,7 +220,7 @@ export default function AdminDirectory() {
                           {accountStatusBadge(item)}
                         </Table.Cell>
                         <Table.Cell>
-                          <Button variant="ghost" aria-label={`${canManageManagers && item.role === "MANAGER" ? "Quản lý Manager" : "Xem chi tiết"} ${item.fullName || item.email}`} onClick={() => openDetails(item.id)}>
+                          <Button variant="ghost" aria-label={`${canManageManagers && item.role === "MANAGER" ? "Quản lý tài khoản vận hành" : "Xem chi tiết"} ${item.fullName || item.email}`} onClick={() => openDetails(item.id)}>
                             {canManageManagers && item.role === "MANAGER" ? "Quản lý" : "Xem"} <ArrowRightIcon />
                           </Button>
                         </Table.Cell>
@@ -284,7 +230,7 @@ export default function AdminDirectory() {
                 </Table.Root>
               )}
 
-              {!error && !loading && filtered.length > 0 && (
+              {!error && !loading && total > 0 && (
                 <div className="directory-mobile-list" aria-label="Danh sách tài khoản">
                   {visibleUsers.map(item => (
                     <article key={item.id} className={`directory-user-card ${selectedId === item.id ? "selected" : ""}`}>
@@ -306,10 +252,10 @@ export default function AdminDirectory() {
                 </div>
               )}
 
-              {!error && !loading && filtered.length > 0 && (
+              {!error && !loading && total > 0 && (
                 <div className="directory-pagination">
                   <Text size="2" color="gray" aria-live="polite">
-                    Hiển thị {pageStart + 1}–{Math.min(pageStart + pageSize, filtered.length)} / {filtered.length} tài khoản
+                    Hiển thị {pageStart + 1}–{Math.min(pageStart + pageSize, total)} / {total} tài khoản
                   </Text>
                   <div className="directory-pagination__controls">
                     <label>
@@ -328,10 +274,6 @@ export default function AdminDirectory() {
                 </div>
               )}
 
-              <footer className="directory-table-footer">
-                <LearningIcon name="shield" />
-                <span>Admin quản lý tài khoản Manager · Các vai trò khác chỉ được xem</span>
-              </footer>
             </Card>
 
             {/* Open details immediately in view instead of below the full account list. */}
@@ -356,7 +298,6 @@ export default function AdminDirectory() {
                       <Heading as="h3" size="4" mt="3" mb="1">{selected.fullName || "Chưa có họ tên"}</Heading>
                       <Flex justify="center" gap="2" mt="1">
                         <Badge color={roleColors[selected.role]}>{getRoleLabel(selected.role)}</Badge>
-                        <Badge color="gray">{USER_TIERS[getUserTier(selected.role)].label.split(" ")[0]}</Badge>
                       </Flex>
                     </div>
 
@@ -366,8 +307,8 @@ export default function AdminDirectory() {
                         ["Mã tài khoản", `#${selected.id}`],
                         ["Email", selected.email],
                         ["Nhóm tài khoản", USER_TIERS[getUserTier(selected.role)].label],
-                        ["Vai trò", `${getRoleLabel(selected.role)} (${selected.role})`],
-                        ["Trạng thái", selected.accountStatus ?? (selected.active === false ? "SUSPENDED_READ_ONLY" : "ACTIVE")],
+                        ["Vai trò", getRoleLabel(selected.role)],
+                        ["Trạng thái", statusLabel(selected)],
                         ...(selected.suspensionReason ? [["Lý do tạm khóa", selected.suspensionReason]] : []),
                         ...(selected.suspendedUntil ? [["Thời hạn khóa", formatDate(selected.suspendedUntil)]] : []),
                         ["Trường / Tổ chức", organizationLabel(selected)],

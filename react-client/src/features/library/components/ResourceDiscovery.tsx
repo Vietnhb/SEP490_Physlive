@@ -1,7 +1,7 @@
 import SimulationThumb from "./SimulationThumb";
 import { useMemo, useRef, useState } from "react";
 import { Avatar, Badge, Button, Dialog, IconButton, SegmentedControl, Select, Spinner, TextField, Theme } from "@radix-ui/themes";
-import { ArrowTopRightIcon, ChevronRightIcon, Cross2Icon, MagnifyingGlassIcon, PauseIcon, PlayIcon, ReaderIcon, ResetIcon, StarFilledIcon } from "@radix-ui/react-icons";
+import { ChevronRightIcon, Cross2Icon, MagnifyingGlassIcon, PauseIcon, PlayIcon, ReaderIcon, ResetIcon, StarFilledIcon } from "@radix-ui/react-icons";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import PhysicsScene from "../../simulation/components/BackendSimulationView";
 import SavedScene from "../../simulation/components/SavedScene";
@@ -27,12 +27,16 @@ type Props = {
   /** Offer a copy of the open simulation for the viewer's own library. */
   canClone?: boolean;
   onRetry?: () => void;
+  /** A page that already has its own main heading shows this one as a section heading. */
+  headingLevel?: "h1" | "h2";
+  /** The area's breadcrumb already names the page: the heading stays for screen readers only. */
+  titleHidden?: boolean;
 };
 
 type Accent = "indigo" | "cyan" | "amber";
 function hashOf(value: string) {
   let hash = 0;
-  for (const character of value) hash = (hash * 31 + character.charCodeAt(0)) | 0;
+  for (const character of value) hash = Math.imul(hash, 31) + (character.codePointAt(0) ?? 0) >>> 0;
   return Math.abs(hash);
 }
 const resourceAccent = (moduleId: string): Accent => (["indigo", "cyan", "amber"] as const)[hashOf(moduleId) % 3];
@@ -114,7 +118,7 @@ function CatalogNav({ catalog, selection, total, counts, onSelect }: Readonly<Ca
   </nav>;
 }
 
-export function ResourceDiscovery({ items, curriculum = null, generated = null, loading, selectedItem, simulation, time, simulationLoading, simulationError, frame, playing, vectors, onOpen, onClose, onTogglePlaying, onReset, onFrameChange, onTimeChange, onPlaybackEnd, error = "", onRetry, allowSchoolScope = true, canClone = false }: Readonly<Props>) {
+export function ResourceDiscovery({ items, headingLevel = "h1", titleHidden = false, curriculum = null, generated = null, loading, selectedItem, simulation, time, simulationLoading, simulationError, frame, playing, vectors, onOpen, onClose, onTogglePlaying, onReset, onFrameChange, onTimeChange, onPlaybackEnd, error = "", onRetry, allowSchoolScope = true, canClone = false }: Readonly<Props>) {
   const [selection, setSelection] = useState<CatalogSelection>({});
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<LibraryScope>("ALL");
@@ -150,7 +154,7 @@ export function ResourceDiscovery({ items, curriculum = null, generated = null, 
   const resetFilters = () => { setQuery(""); setSelection({}); setScope("ALL"); };
 
   return <Theme asChild accentColor="indigo" grayColor="slate" radius="large" scaling="100%" hasBackground={false}><motion.section className={styles.discovery} aria-label="Kho cộng đồng" initial={reducedMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={transition}>
-    <header className={styles.pageHeading}><div><h1>Kho mô phỏng</h1><p>Khám phá mô phỏng vật lý được chia sẻ để quan sát, thực hành và củng cố bài học.</p></div><Badge size="2" variant="soft">{loading || error ? "Đang cập nhật" : `${scopedItems.length} mô phỏng khả dụng`}</Badge></header>
+    <header className={titleHidden ? "sr-only" : styles.pageHeading}><div>{headingLevel === "h1" ? <h1>Kho cộng đồng</h1> : <h2>Kho cộng đồng</h2>}<p>Mô phỏng giáo viên chia sẻ, đã được duyệt. Mở ra là chạy được ngay.</p></div>{!titleHidden && !loading && !error && <Badge size="2" variant="soft">{scopedItems.length} mô phỏng</Badge>}</header>
     <div className={`${styles.layout} ${curriculum ? "" : styles.withoutCatalog}`}>
       <div className={styles.results}>
         <div className={styles.toolbar}>
@@ -165,7 +169,8 @@ export function ResourceDiscovery({ items, curriculum = null, generated = null, 
           <p>{loading ? "Đang tải…" : <><strong>{visible.length}</strong> mô phỏng{breadcrumb.length > 0 && <> trong <span className={styles.crumbs}>{breadcrumb.join(" › ")}</span></>}</>}</p>
           {filtered && !loading && <button type="button" className={styles.navReset} onClick={resetFilters}><Cross2Icon /> Xóa bộ lọc</button>}
         </div>
-        {loading ? <div className={styles.loading} aria-label="Đang tải thư viện"><span /><span /><span /><span /><span /><span /></div> : error ? <div className={styles.empty}><h2>Không tải được tài nguyên</h2><p>{error}</p>{onRetry && <Button variant="soft" onClick={onRetry}>Thử lại</Button>}</div> : visible.length === 0 ? <div className={styles.empty}><span className={styles.emptyIcon}><ReaderIcon width="26" height="26" /></span><h2>{filtered ? "Không tìm thấy mô phỏng phù hợp" : "Chưa có mô phỏng nào"}</h2><p>{filtered ? "Thử từ khóa khác hoặc chọn mục khác trong mục lục." : scope === "SHARED" ? "Chưa có mô phỏng được chia sẻ trong trường." : "Mô phỏng do giáo viên chia sẻ và được kiểm duyệt sẽ xuất hiện tại đây."}</p>{filtered && <Button variant="soft" onClick={resetFilters}>Xóa bộ lọc</Button>}</div> : <motion.div layout className={styles.resourceGrid} transition={transition}><AnimatePresence initial={false} mode="popLayout">{visible.map((item, index) => {
+        {error && items.length > 0 && <div role="alert"><p>{error}</p>{onRetry && <Button variant="soft" onClick={onRetry}>Thử lại</Button>}</div>}
+        {loading ? <div className={styles.loading} aria-label="Đang tải thư viện"><span /><span /><span /><span /><span /><span /></div> : error && items.length === 0 ? <div className={styles.empty}><h2>Không tải được tài nguyên</h2><p>{error}</p>{onRetry && <Button variant="soft" onClick={onRetry}>Thử lại</Button>}</div> : visible.length === 0 ? <div className={styles.empty}><span className={styles.emptyIcon}><ReaderIcon width="26" height="26" /></span><h2>{filtered ? "Không tìm thấy mô phỏng phù hợp" : "Chưa có mô phỏng nào"}</h2><p>{filtered ? "Thử từ khóa khác hoặc chọn mục khác trong mục lục." : scope === "SHARED" ? "Chưa có mô phỏng được chia sẻ trong trường." : "Mô phỏng do giáo viên chia sẻ và được kiểm duyệt sẽ xuất hiện tại đây."}</p>{filtered && <Button variant="soft" onClick={resetFilters}>Xóa bộ lọc</Button>}</div> : <motion.div layout className={styles.resourceGrid} transition={transition}><AnimatePresence initial={false} mode="popLayout">{visible.map((item, index) => {
           const path = paths.get(item.lessonId);
           const seed = path?.moduleId || item.topic || item.id;
           const accent = resourceAccent(seed);
@@ -179,7 +184,7 @@ export function ResourceDiscovery({ items, curriculum = null, generated = null, 
                 {path?.lesson && <p className={styles.lesson}>Bài học: {path.lesson}</p>}
                 <div className={styles.resourceFooter}>
                   <div className={styles.author}><Avatar size="1" color={accent} radius="full" fallback={(item.sharedByName || "GV").trim().charAt(0).toUpperCase()} /><div><strong>{item.sharedByName || "Giáo viên"}</strong><span>{item.visibility === "PUBLIC" ? item.schoolName || "PhysLive" : "Trong trường"}</span></div></div>
-                  <Button size="2" variant="soft" onClick={event => { returnFocusRef.current = event.currentTarget; onOpen(item); }} aria-label={`Mở ${item.title}`}>Mở <ArrowTopRightIcon /></Button>
+                  <Button size="2" variant="soft" onClick={event => { returnFocusRef.current = event.currentTarget; onOpen(item); }} aria-label={`Xem ${item.title}`}><PlayIcon />Xem</Button>
                 </div>
               </div>
             </SpotlightCard>
