@@ -93,6 +93,6 @@
 
 ### 4.2. Tài liệu tham chiếu giữ lại trong `F:\Fcak\Code_final\SEP490_Physlive`
 - `Report/`: Bộ `Report1` – `Report5` làm nền để cập nhật và viết **Report 6**.
-- `docs/`: `README.md`, `adr/`, `curriculum/coverage.csv`, `physics/`, `implementation/`, `srs_screenshots/`.
-- Kiến trúc gốc: `ROLES_FINAL.md`, `core_erd.mmd`, `class_diagram.mmd`, `class_diagram_standard_uml.xml`, `sd_02_sequence.mmd`, `benchmark_pipeline.mmd`, `DATABASE_SCHEMA_VIEWER_VI.html`, `database_data_vi.js`.
-- Đã dọn bỏ toàn bộ tài liệu soạn thảo Review 2 cũ (`Review2/`, `Diagram/`, `Report_pre_feedback_backup/`, `Feedback/`, `SLIDE_REVIEW2_OFFICIAL.md`, `PLAN.md`, `PlanHung.md`, `B2B&token.md`, `RULES.md`, `HUONG_DAN_LUONG_KHIEU_NAI_SUPPORT.md`).
+- `docs/`: Chỉ giữ phần tài liệu gốc của nhóm (`README.md`, `adr/`, `curriculum/`, `physics/`, `implementation/`).
+- `ROLES_FINAL.md`: Tài liệu quy chuẩn 6 role DB của nhóm.
+- **Đã dọn sạch toàn bộ tệp phụ trợ cũ do HungNT tạo trước đây:** Các tệp Review 2 (`Review2/`, `Diagram/`, `Report_pre_feedback_backup/`, `Feedback/`, `SLIDE_REVIEW2_OFFICIAL.md`, `PLAN.md`, `PlanHung.md`, `B2B&token.md`, `RULES.md`, `HUONG_DAN_LUONG_KHIEU_NAI_SUPPORT.md`), cùng các file sơ đồ/viewer/ảnh cũ đã nhúng vào Report 3–4 (`DATABASE_SCHEMA_VIEWER_VI.html`, `database_data_vi.js`, `benchmark_pipeline.mmd`, `class_diagram.mmd`, `class_diagram_standard_uml.xml`, `core_erd.mmd`, `sd_02_sequence.mmd`, `docs/srs_screenshots/`). Toàn bộ mã nguồn và tài liệu của team không bị đụng chạm.
