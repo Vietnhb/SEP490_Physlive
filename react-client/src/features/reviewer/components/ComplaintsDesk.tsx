@@ -120,7 +120,6 @@ export function ComplaintsDesk({ canEdit = false }: Readonly<{ canEdit?: boolean
   const [filter, setFilter] = useState<Filter>("todo");
   const [quickFilter, setQuickFilter] = useState<QuickFilter>("ALL");
   const [showFilters, setShowFilters] = useState(false);
-  const [confirmTakeover, setConfirmTakeover] = useState(false);
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [status, setStatus] = useState("ALL");
@@ -264,17 +263,20 @@ export function ComplaintsDesk({ canEdit = false }: Readonly<{ canEdit?: boolean
     });
   };
 
-  const toggleClaim = async (release: boolean, force = false) => {
+  const toggleClaim = async (release: boolean) => {
     if (!selected || lock.current) return;
     lock.current = true; setBusy(true); setActionError(""); setNotice(""); setDialogNotice("");
     try {
-      const updated = await claimComplaint(selected.id, release, force);
+      const updated = await claimComplaint(selected.id, release, false);
       syncUpdatedItem(updated);
       void queryClient.invalidateQueries({ queryKey: apiKey("/support/complaints/counts") });
-      setConfirmTakeover(false);
-      const message = release ? "Đã bỏ nhận xử lý khiếu nại." : force ? "Đã tiếp nhận lại khiếu nại này." : "Đã nhận xử lý khiếu nại này.";
+      const message = release ? "Đã bỏ nhận xử lý khiếu nại." : "Đã nhận xử lý khiếu nại này.";
       setDialogNotice(message);
-    } catch (error) { setActionError(apiMessage(error, "Không cập nhật được trạng thái nhận xử lý.")); }
+    } catch (error) {
+      setActionError(apiMessage(error, "Không cập nhật được trạng thái nhận xử lý."));
+      void refreshAll();
+      void complaintForReview(selected.id).then(syncUpdatedItem).catch(() => {});
+    }
     finally { lock.current = false; setBusy(false); }
   };
 
@@ -295,7 +297,11 @@ export function ComplaintsDesk({ canEdit = false }: Readonly<{ canEdit?: boolean
       setEscalateNote("");
       const message = "Đã chuyển khiếu nại sang mục Định luật cần rà soát để bộ phận biên soạn xử lý.";
       setDialogNotice(message);
-    } catch (error) { setActionError(apiMessage(error, "Chưa chuyển được sang rà soát định luật. Vui lòng thử lại.")); }
+    } catch (error) {
+      setActionError(apiMessage(error, "Chưa chuyển được sang rà soát định luật. Vui lòng thử lại."));
+      void refreshAll();
+      void complaintForReview(selected.id).then(syncUpdatedItem).catch(() => {});
+    }
     finally { lock.current = false; setBusy(false); }
   };
 
@@ -316,7 +322,11 @@ export function ComplaintsDesk({ canEdit = false }: Readonly<{ canEdit?: boolean
       const message = nextStatus === "RESOLVED" ? "Đã giải quyết khiếu nại và gửi kết quả cho giáo viên." : "Đã gửi phản hồi. Khiếu nại tiếp tục được xem xét.";
       if (nextStatus === "RESOLVED") { setNotice(message); setDialogNotice(""); setSelectedId(""); }
       else setDialogNotice(message);
-    } catch (error) { setActionError(apiMessage(error, "Chưa lưu được phản hồi. Vui lòng thử lại.")); }
+    } catch (error) {
+      setActionError(apiMessage(error, "Chưa lưu được phản hồi. Vui lòng thử lại."));
+      void refreshAll();
+      void complaintForReview(selected.id).then(syncUpdatedItem).catch(() => {});
+    }
     finally { lock.current = false; setBusy(false); }
   };
 
@@ -709,7 +719,6 @@ export function ComplaintsDesk({ canEdit = false }: Readonly<{ canEdit?: boolean
         onOpenChange={open => {
           if (!open && !busy) {
             setSelectedId("");
-            setConfirmTakeover(false);
             setActionMode("reply");
             setEscalateNote("");
             setDialogNotice("");
@@ -735,16 +744,10 @@ export function ComplaintsDesk({ canEdit = false }: Readonly<{ canEdit?: boolean
               <Dialog.Description>{selected && code(selected.id)}</Dialog.Description>
             </div>
             <Flex gap="2" align="center">
-              {selected && selected.status !== "RESOLVED" && (
-                claimedByOther ? (
-                  <Button size="2" variant="soft" color="amber" disabled={busy} onClick={() => setConfirmTakeover(true)}>
-                    Tiếp nhận lại
-                  </Button>
-                ) : (
-                  <Button size="2" variant="soft" color={claimedByMe ? "gray" : "indigo"} loading={busy} disabled={busy} onClick={() => void toggleClaim(claimedByMe)}>
-                    {claimedByMe ? "Bỏ nhận xử lý" : "Nhận xử lý"}
-                  </Button>
-                )
+              {selected && selected.status !== "RESOLVED" && !claimedByOther && (
+                <Button size="2" variant="soft" color={claimedByMe ? "gray" : "indigo"} loading={busy} disabled={busy} onClick={() => void toggleClaim(claimedByMe)}>
+                  {claimedByMe ? "Bỏ nhận xử lý" : "Nhận xử lý"}
+                </Button>
               )}
               <Dialog.Close>
                 <Button variant="soft" color="gray" disabled={busy} aria-label="Đóng chi tiết khiếu nại">Đóng</Button>
@@ -757,15 +760,6 @@ export function ComplaintsDesk({ canEdit = false }: Readonly<{ canEdit?: boolean
               <>
                 {dialogNotice && <p role="status" className={styles.success}>{dialogNotice}</p>}
                 {actionError && <p role="alert" className={styles.error}>{actionError}</p>}
-                {confirmTakeover && claimedByOther && (
-                  <div className="reviewer-note" role="alert" style={{ marginBottom: 14 }}>
-                    <strong>Khiếu nại đang được {selected.assignedToName} nhận xử lý.</strong> Bạn có chắc muốn tiếp nhận lại không?
-                    <Flex gap="2" mt="2">
-                      <Button size="1" color="amber" disabled={busy} onClick={() => void toggleClaim(false, true)}>Xác nhận tiếp nhận</Button>
-                      <Button size="1" variant="soft" color="gray" disabled={busy} onClick={() => setConfirmTakeover(false)}>Hủy</Button>
-                    </Flex>
-                  </div>
-                )}
 
                 <h2 className={styles.subject}>{selected.subject}</h2>
                 <Flex gap="2" align="center" wrap="wrap">
@@ -863,7 +857,7 @@ export function ComplaintsDesk({ canEdit = false }: Readonly<{ canEdit?: boolean
                     </div>
                     {claimedByOther && (
                       <div className="reviewer-note" role="status">
-                        Khiếu nại đang được <strong>{selected.assignedToName}</strong> nhận xử lý. Hãy bấm <strong>Tiếp nhận lại</strong> ở góc trên nếu bạn cần trực tiếp xử lý.
+                        Khiếu nại này đã được <strong>{selected.assignedToName}</strong> nhận xử lý. Bạn chỉ có thể xem nội dung.
                       </div>
                     )}
                     {effectiveMode === "reply" ? (

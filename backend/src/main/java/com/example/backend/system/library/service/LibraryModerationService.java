@@ -114,8 +114,8 @@ public class LibraryModerationService {
         if (item.getOwner() != null && actor.getId().equals(item.getOwner().getId()))
             throw ApiException.conflict("Không thể tự duyệt mô phỏng của mình.");
         if (item.getAssignedTo() != null && !actor.getId().equals(item.getAssignedTo().getId()))
-            throw ApiException.conflict("Mô phỏng này đang được " + item.getAssignedTo().getFullName()
-                    + " nhận duyệt. Hãy bấm \"Tiếp nhận lại\" trước khi quyết định.");
+            throw ApiException.conflict("Mô phỏng này đã được " + item.getAssignedTo().getFullName()
+                    + " nhận duyệt. Vui lòng tải lại trang để cập nhật trạng thái mới nhất.");
         if (expectedStatus != null && item.getModerationStatus() != expectedStatus)
             throw ApiException.conflict("Trạng thái mô phỏng đã được người kiểm duyệt khác cập nhật. Hãy làm mới danh sách.");
         return decide(actor, item, status, comment);
@@ -139,8 +139,9 @@ public class LibraryModerationService {
             }
             item.setAssignedTo(null);
         } else {
-            if (!force && item.getAssignedTo() != null && !actor.getId().equals(item.getAssignedTo().getId())) {
-                throw ApiException.conflict("Mô phỏng này đang được " + item.getAssignedTo().getFullName() + " kiểm duyệt.");
+            if (item.getAssignedTo() != null && !actor.getId().equals(item.getAssignedTo().getId())) {
+                throw ApiException.conflict("Mô phỏng này đã được " + item.getAssignedTo().getFullName()
+                        + " nhận duyệt. Vui lòng tải lại trang để cập nhật trạng thái mới nhất.");
             }
             item.setAssignedTo(actor);
         }

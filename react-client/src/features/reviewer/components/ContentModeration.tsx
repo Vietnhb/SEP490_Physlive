@@ -359,6 +359,7 @@ export function ContentModeration() {
               item={selected}
               topic={catalog.topicName(selected.topic)}
               onUpdated={onItemUpdated}
+              onRefresh={refreshAll}
               onDone={decision => afterDecision(selected.id, decision)}
             />
           ) : (
@@ -378,11 +379,13 @@ function ModerationDetail({
   item,
   topic,
   onUpdated,
+  onRefresh,
   onDone,
 }: Readonly<{
   item: ModeratedItem;
   topic: string;
   onUpdated: (updated: ModeratedItem) => void;
+  onRefresh: () => Promise<unknown>;
   onDone: (decision: Decision) => void;
 }>) {
   const me = useSessionStore(state => state.user);
@@ -392,7 +395,6 @@ function ModerationDetail({
   const [checked, setChecked] = useState<boolean[]>(() => CHECKLIST.map(() => false));
   const [reviewNote, setReviewNote] = useState("");
   const [asking, setAsking] = useState<"REJECTED" | "REMOVED" | null>(null);
-  const [confirmTakeover, setConfirmTakeover] = useState(false);
   const [reason, setReason] = useState("");
 
   const historyResource = useResource<ModerationAudit[]>(`/reviewer/library/${item.id}/history`);
@@ -403,15 +405,16 @@ function ModerationDetail({
   const claimedByMe = Boolean(item.assignedToId && me?.id && Number(item.assignedToId) === Number(me.id));
   const claimedByOther = Boolean(item.assignedToId && !claimedByMe);
 
-  const toggleClaim = async (release: boolean, force = false) => {
+  const toggleClaim = async (release: boolean) => {
     let updated: ModeratedItem | undefined;
     const ok = await action.run(async () => {
-      const response = await api.post<ModeratedItem>(`/reviewer/library/${item.id}/claim`, null, { params: { release, force } });
+      const response = await api.post<ModeratedItem>(`/reviewer/library/${item.id}/claim`, null, { params: { release, force: false } });
       updated = response.data;
-    }, release ? "Đã bỏ nhận duyệt mô phỏng." : force ? "Đã tiếp nhận lại mô phỏng này." : "Đã nhận duyệt mô phỏng này.");
+    }, release ? "Đã bỏ nhận duyệt mô phỏng." : "Đã nhận duyệt mô phỏng này.");
     if (ok && updated) {
-      setConfirmTakeover(false);
       onUpdated(updated);
+    } else if (!ok) {
+      void onRefresh();
     }
   };
 
@@ -430,6 +433,8 @@ function ModerationDetail({
     if (ok) {
       void queryClient.invalidateQueries({ queryKey: apiKey(`/reviewer/library/${item.id}/history`) });
       onDone(decision);
+    } else {
+      void onRefresh();
     }
   };
 
@@ -472,29 +477,11 @@ function ModerationDetail({
               </>
             )}
           </div>
-          {claimedByOther ? (
-            <button type="button" className={`${s.surfaceBtn} ${s.surfaceBtnSm}`} disabled={action.busy} onClick={() => setConfirmTakeover(true)}>
-              Tiếp nhận lại
-            </button>
-          ) : (
+          {!claimedByOther && (
             <button type="button" className={`${s.surfaceBtn} ${s.surfaceBtnSm}`} disabled={action.busy} onClick={() => void toggleClaim(claimedByMe)}>
               {claimedByMe ? "Bỏ nhận duyệt" : "Nhận duyệt"}
             </button>
           )}
-        </div>
-      )}
-
-      {confirmTakeover && claimedByOther && (
-        <div className={s.takeoverBox} role="alert">
-          <strong>Mô phỏng đang được {item.assignedToName} nhận duyệt.</strong> Bạn có chắc muốn tiếp nhận lại không?
-          <div className={s.takeoverActions}>
-            <button type="button" className={`${s.primaryBtn} ${s.surfaceBtnSm}`} disabled={action.busy} onClick={() => void toggleClaim(false, true)}>
-              Xác nhận tiếp nhận
-            </button>
-            <button type="button" className={`${s.surfaceBtn} ${s.surfaceBtnSm}`} disabled={action.busy} onClick={() => setConfirmTakeover(false)}>
-              Hủy
-            </button>
-          </div>
         </div>
       )}
 
@@ -636,7 +623,7 @@ function ModerationDetail({
               {approveBlocked && !action.busy && (
                 <p className={s.decisionHint}>
                   {claimedByOther
-                    ? `Mô phỏng đang được ${item.assignedToName} nhận duyệt — bấm “Tiếp nhận lại” để xử lý.`
+                    ? `Mô phỏng này đã được ${item.assignedToName} nhận duyệt. Bạn chỉ có thể xem nội dung.`
                     : previewOk === null
                       ? "Đang mở mô phỏng…"
                       : previewOk === false

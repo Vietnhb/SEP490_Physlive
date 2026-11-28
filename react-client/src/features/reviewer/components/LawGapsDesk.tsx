@@ -274,6 +274,7 @@ export function LawGapsDesk() {
     } catch (cause) {
       const message = axios.isAxiosError<{ message?: string }>(cause) ? cause.response?.data?.message : undefined;
       setError(message || "Chưa cập nhật được trạng thái nhận xử lý.");
+      void load();
     } finally {
       setBusy("");
     }
@@ -297,6 +298,7 @@ export function LawGapsDesk() {
     } catch (cause) {
       const message = axios.isAxiosError<{ message?: string }>(cause) ? cause.response?.data?.message : undefined;
       setError(message || "Chưa lưu được. Vui lòng thử lại.");
+      void load();
     } finally {
       setBusy("");
     }

@@ -43,6 +43,9 @@ class User {
   bool get isSchool => role == 'SCHOOL';
   bool get isAdmin => role == 'ADMIN';
   bool get isReviewer => role == 'REVIEWER';
+  bool get canReviewContent => isReviewer && permissions.contains('CONTENT_REVIEW');
+  bool get canEditContent => isManager || (isReviewer && permissions.contains('CONTENT_EDIT'));
+  bool get canHandleComplaints => isReviewer && (canReviewContent || canEditContent);
 
   /// Every signed-in role is supported on mobile, including department-head-only staff.
   bool get usesApp => isStudent || isTeacher || isDepartmentHead || isManager || isSchool || isAdmin || isReviewer;
@@ -181,6 +184,13 @@ class SupportItem {
   String? get responderName => asString(json['responderName']);
   DateTime? get createdAt => asDate(json['createdAt']);
   DateTime? get respondedAt => asDate(json['respondedAt']);
+  String? get simulationId => asString(json['simulationId']);
+  bool get hasSimulationSnapshot => asBool(json['hasSimulationSnapshot']) || json['simulationSnapshot'] is Map;
+  Json? get simulationSnapshot => json['simulationSnapshot'] is Map ? asJson(json['simulationSnapshot']) : null;
+  int? get assignedToId => asInt(json['assignedToId']);
+  String? get assignedToName => asString(json['assignedToName']);
+  String? get lawGapId => asString(json['lawGapId']);
+  String? get lawGapStatus => asString(json['lawGapStatus']);
 
   /// Simulation complaints belong to reviewers; the operations team only reads them.
   bool get isComplaint => kind == 'COMPLAINT';
@@ -189,13 +199,13 @@ class SupportItem {
   String get kindLabel => switch (kind) {
         'FEEDBACK' => 'Góp ý',
         'MESSAGE' => 'Tin nhắn',
-        'COMPLAINT' => 'Báo lỗi mô phỏng',
+        'COMPLAINT' => 'Khiếu nại mô phỏng',
         _ => kind,
       };
   String get statusLabel => switch (status) {
-        'OPEN' => 'Mới',
+        'OPEN' => 'Chờ xử lý',
         'READ' => 'Đang xử lý',
-        'RESOLVED' => 'Đã xong',
+        'RESOLVED' => 'Đã giải quyết',
         _ => status,
       };
 }

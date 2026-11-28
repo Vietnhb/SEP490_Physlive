@@ -150,9 +150,9 @@ public class SupportService {
             }
             item.setAssignedTo(null);
         } else {
-            if (!force && item.getAssignedTo() != null && !item.getAssignedTo().getId().equals(reviewer.getId())) {
-                throw ApiException
-                        .conflict("Khiếu nại này đang được " + item.getAssignedTo().getFullName() + " xử lý.");
+            if (item.getAssignedTo() != null && !item.getAssignedTo().getId().equals(reviewer.getId())) {
+                throw ApiException.conflict("Khiếu nại này đã được " + item.getAssignedTo().getFullName()
+                        + " nhận xử lý. Vui lòng tải lại trang để cập nhật trạng thái mới nhất.");
             }
             item.setAssignedTo(reviewer);
         }
@@ -223,8 +223,8 @@ public class SupportService {
         if (item.getSender().getId().equals(reviewer.getId()))
             throw ApiException.conflict("Không thể tự chuyển khiếu nại của chính mình.");
         if (item.getAssignedTo() != null && !item.getAssignedTo().getId().equals(reviewer.getId()))
-            throw ApiException.conflict("Khiếu nại đang được " + item.getAssignedTo().getFullName()
-                    + " nhận xử lý. Hãy bấm \"Tiếp nhận lại\" trước khi chuyển.");
+            throw ApiException.conflict("Khiếu nại này đã được " + item.getAssignedTo().getFullName()
+                    + " nhận xử lý. Vui lòng tải lại trang để cập nhật trạng thái mới nhất.");
         if (item.getLawGap() != null)
             throw ApiException.conflict("Khiếu nại này đã được chuyển sang mục Định luật cần rà soát.");
 
@@ -271,8 +271,8 @@ public class SupportService {
         if (item.getSender().getId().equals(reviewer.getId()))
             throw ApiException.conflict("Không thể tự giải quyết khiếu nại của chính mình.");
         if (item.getAssignedTo() != null && !item.getAssignedTo().getId().equals(reviewer.getId()))
-            throw ApiException.conflict("Khiếu nại đang được " + item.getAssignedTo().getFullName()
-                    + " nhận xử lý. Hãy bấm \"Tiếp nhận lại\" trước khi cập nhật.");
+            throw ApiException.conflict("Khiếu nại này đã được " + item.getAssignedTo().getFullName()
+                    + " nhận xử lý. Vui lòng tải lại trang để cập nhật trạng thái mới nhất.");
         if (request != null && request.expectedStatus() != null && item.getStatus() != request.expectedStatus())
             throw ApiException.conflict("Trạng thái khiếu nại đã thay đổi bởi người kiểm duyệt khác. Hãy tải lại danh sách.");
         if (request != null && request.expectedRespondedAt() != null && item.getRespondedAt() != null

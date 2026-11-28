@@ -228,7 +228,8 @@ public class LawGapService implements LawGapSink {
             return saved;
         }
         if (gap.getAssignedToId() != null && actorId != null && !gap.getAssignedToId().equals(actorId)) {
-            throw ApiException.conflict("Mục này đã được " + resolveUserName(gap.getAssignedToId()) + " nhận xử lý. Không thể xử lý chung.");
+            throw ApiException.conflict("Mục này đã được " + resolveUserName(gap.getAssignedToId())
+                    + " nhận xử lý. Vui lòng tải lại trang để cập nhật trạng thái mới nhất.");
         }
         gap.setAssignedToId(actorId);
         gap.setAssignedAt(Instant.now());
@@ -246,7 +247,8 @@ public class LawGapService implements LawGapSink {
         Long actorId = actor == null ? null : actor.getId().longValue();
         if ("OPEN".equals(fromStatus) && !"OPEN".equals(status) && gap.getAssignedToId() != null && actorId != null
                 && !gap.getAssignedToId().equals(actorId)) {
-            throw ApiException.conflict("Mục này đã được " + resolveUserName(gap.getAssignedToId()) + " nhận xử lý. Không thể xử lý chung.");
+            throw ApiException.conflict("Mục này đã được " + resolveUserName(gap.getAssignedToId())
+                    + " nhận xử lý. Vui lòng tải lại trang để cập nhật trạng thái mới nhất.");
         }
         gap.setStatus(status);
         String cleanNote = note == null || note.isBlank() ? null : note.strip();

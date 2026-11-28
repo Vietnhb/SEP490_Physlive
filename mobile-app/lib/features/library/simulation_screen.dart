@@ -12,10 +12,12 @@ import '../simulation/scene.dart';
 /// A library simulation as its author saved it. A teacher can change its
 /// parameters; the backend computes the new run, the app only draws it.
 class SimulationScreen extends StatelessWidget {
-  const SimulationScreen({super.key, required this.item});
+  const SimulationScreen({super.key, required this.item, this.initialScene});
   final LibraryItem item;
+  final SimulationScene? initialScene;
 
   Future<SimulationScene> _load(ApiClient api) async {
+    if (initialScene != null) return initialScene!;
     Object? data;
     try {
       data = await api.get('/simulations/shared/${item.simulationId}', query: {'view': 'generated'},

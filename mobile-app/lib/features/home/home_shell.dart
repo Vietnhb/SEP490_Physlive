@@ -59,12 +59,39 @@ class _HomeShellState extends State<HomeShell> {
       ];
     }
     if (user.isReviewer) {
+      if (!user.canReviewContent && !user.canEditContent) {
+        return [
+          (label: 'Việc cần làm', icon: Icons.grid_view_outlined, selected: Icons.grid_view_rounded,
+              page: const ReviewerHomeScreen()),
+          (label: 'Cá nhân', icon: Icons.person_outline_rounded, selected: Icons.person_rounded,
+              page: const AccountScreen()),
+        ];
+      }
+      final moderationIdx = user.canReviewContent ? 1 : null;
+      final complaintsIdx = user.canHandleComplaints ? (moderationIdx != null ? 2 : 1) : null;
+      final gapsIdx = (!user.canReviewContent && user.canEditContent) ? (complaintsIdx != null ? complaintsIdx + 1 : 1) : null;
       return [
-        (label: 'Công việc', icon: Icons.grid_view_outlined, selected: Icons.grid_view_rounded,
-            page: ReviewerHomeScreen(onOpenModeration: () => _go(1), onOpenComplaints: () => _go(2))),
-        (label: 'Chờ duyệt', icon: Icons.fact_check_outlined, selected: Icons.fact_check_rounded, page: const ModerationScreen()),
-        (label: 'Báo lỗi', icon: Icons.report_outlined, selected: Icons.report_rounded, page: const ComplaintsScreen()),
-        (label: 'Thêm', icon: Icons.more_horiz_rounded, selected: Icons.more_horiz_rounded, page: const ReviewerMoreScreen()),
+        (
+          label: 'Việc cần làm',
+          icon: Icons.grid_view_outlined,
+          selected: Icons.grid_view_rounded,
+          page: ReviewerHomeScreen(
+            onOpenModeration: moderationIdx != null ? () => _go(moderationIdx) : null,
+            onOpenComplaints: complaintsIdx != null ? () => _go(complaintsIdx) : null,
+            onOpenGaps: gapsIdx != null ? () => _go(gapsIdx) : null,
+          ),
+        ),
+        if (user.canReviewContent)
+          (label: 'Chờ duyệt', icon: Icons.fact_check_outlined, selected: Icons.fact_check_rounded,
+              page: const ModerationScreen()),
+        if (user.canHandleComplaints)
+          (label: 'Khiếu nại', icon: Icons.report_outlined, selected: Icons.report_rounded,
+              page: const ComplaintsScreen()),
+        if (!user.canReviewContent && user.canEditContent)
+          (label: 'Định luật', icon: Icons.functions_rounded, selected: Icons.functions_rounded,
+              page: const ReviewerLawGapsScreen(embedded: true)),
+        (label: 'Thêm', icon: Icons.more_horiz_rounded, selected: Icons.more_horiz_rounded,
+            page: const ReviewerMoreScreen()),
       ];
     }
     if (user.isManager) {
