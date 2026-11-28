@@ -333,11 +333,11 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
         ],
         const SizedBox(height: 16),
         FilledButton.icon(
-          onPressed: busy ? null : _sendPrediction,
+          onPressed: busy || _a.closed ? null : _sendPrediction,
           icon: busy
               ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.2))
               : const Icon(Icons.lock_open_rounded),
-          label: const Text('Gửi dự đoán & mở mô phỏng'),
+          label: Text(_a.closed ? 'Bài đã đóng' : 'Gửi dự đoán & mở mô phỏng'),
         ),
       ]),
     );

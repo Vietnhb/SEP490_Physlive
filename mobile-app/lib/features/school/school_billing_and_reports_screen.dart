@@ -25,8 +25,41 @@ class _BillingData {
   final List<Json> plans;
 }
 
-class _SchoolBillingScreenState extends State<SchoolBillingScreen> {
+class _SchoolBillingScreenState extends State<SchoolBillingScreen> with WidgetsBindingObserver {
   String? _selectedPlan;
+  int _billingReload = 0;
+  bool _awaitingPayment = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // Back from the payment page: show the new licence, and let the account in if the payment unlocked it.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _awaitingPayment) {
+      _awaitingPayment = false;
+      _refreshAccount();
+    }
+  }
+
+  Future<void> _refreshAccount() async {
+    if (!mounted) return;
+    setState(() => _billingReload++);
+    try {
+      await SessionScope.read(context).refreshUser();
+    } on ApiException {
+      // the billing page still shows what the server says
+    }
+  }
   Json? _quote;
   bool _quoting = false;
   bool _paying = false;
@@ -75,8 +108,13 @@ class _SchoolBillingScreenState extends State<SchoolBillingScreen> {
         'expectedAmountVnd': asInt(q['amountVnd']),
       }));
       final url = asString(res['paymentUrl']);
-      if (url != null && url.isNotEmpty) {
-        await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      final uri = url == null ? null : Uri.tryParse(url);
+      if (uri != null && url!.isNotEmpty) {
+        _awaitingPayment = true;
+        if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+          _awaitingPayment = false;
+          if (mounted) setState(() => _error = 'Không mở được trang thanh toán trên máy này.');
+        }
       } else if (mounted) {
         showMessage(context, 'Đã tạo yêu cầu thanh toán.');
       }
@@ -135,6 +173,7 @@ class _SchoolBillingScreenState extends State<SchoolBillingScreen> {
       appBar: const RoleTopBar(subtitle: 'Quản lý trường', showBack: true),
       body: Loader<_BillingData>(
         load: _load,
+        reloadKey: _billingReload,
         skeleton: const SkeletonList(withStats: true),
         builder: (context, data, reload) {
           final b = data.billing;
@@ -145,7 +184,15 @@ class _SchoolBillingScreenState extends State<SchoolBillingScreen> {
           final payments = asJsonList(b['payments']);
 
           return RefreshIndicator(
-            onRefresh: reload,
+            onRefresh: () async {
+              await reload();
+              if (!context.mounted) return;
+              try {
+                await SessionScope.read(context).refreshUser();
+              } on ApiException {
+                // the billing page still shows what the server says
+              }
+            },
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
               children: [

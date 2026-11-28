@@ -82,7 +82,8 @@ class _NotifStore {
             ));
           } else if (!a.done && a.dueAt != null && a.dueAt!.difference(DateTime.now()).inHours <= 48) {
             list.add(_NotifItem(
-              id: 'due-${a.id}',
+              // a new id once it turns overdue, so the second warning is not hidden by reading the first
+              id: '${a.overdue ? 'overdue' : 'due'}-${a.id}',
               icon: Icons.schedule_rounded,
               title: a.overdue ? 'Bài tập đã quá hạn' : 'Hạn nộp bài sắp tới',
               subtitle: '${a.title} · ${formatDue(a.dueAt!)}',

@@ -28,6 +28,8 @@ class PhysLiveApp extends StatefulWidget {
 class _PhysLiveAppState extends State<PhysLiveApp> {
   Session? _session;
   int _generation = 0;
+  final _navigator = GlobalKey<NavigatorState>();
+  bool _signedIn = false;
 
   @override
   void initState() {
@@ -36,10 +38,28 @@ class _PhysLiveAppState extends State<PhysLiveApp> {
   }
 
   void _open(AppConfig config) {
+    _session?.removeListener(_sessionChanged);
     setState(() {
-      _session = Session(config)..restore();
+      _session = Session(config)
+        ..addListener(_sessionChanged)
+        ..restore();
+      _signedIn = false;
       _generation++;
     });
+  }
+
+  /// When the account goes away (sign-out, or the server rejects an expired token while a detail
+  /// screen is open), every screen pushed for it is closed, so the sign-in screen is what is left.
+  void _sessionChanged() {
+    final signedIn = _session?.user != null;
+    if (_signedIn && !signedIn) _navigator.currentState?.popUntil((route) => route.isFirst);
+    _signedIn = signedIn;
+  }
+
+  @override
+  void dispose() {
+    _session?.removeListener(_sessionChanged);
+    super.dispose();
   }
 
   @override
@@ -49,6 +69,7 @@ class _PhysLiveAppState extends State<PhysLiveApp> {
       valueListenable: appTheme,
       builder: (context, mode, _) => MaterialApp(
         key: ValueKey(_generation),
+        navigatorKey: _navigator,
         title: 'PhysLive',
         debugShowCheckedModeBanner: false,
         theme: buildTheme(Brightness.light),

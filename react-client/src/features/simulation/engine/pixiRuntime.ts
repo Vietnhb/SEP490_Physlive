@@ -120,8 +120,14 @@ async function start(message) {
     } catch (error) {fail(error);}
   };
   if (typeof requestAnimationFrame === 'function') {
-    const animate = () => {renderFrame(); if (!disposed) requestAnimationFrame(animate);};
-    requestAnimationFrame(animate);
+    // A worker's animation frames can stop arriving (Android WebView inside an app view), so a timer draws the next
+    // frame when one is late; whichever comes first runs, the other does nothing.
+    const schedule = () => {
+      let done = false;
+      const next = () => {if (done || disposed) return; done = true; renderFrame(); schedule();};
+      requestAnimationFrame(next); setTimeout(next, 20);
+    };
+    schedule();
     setInterval(() => send('tick', {t}), 1000);
   } else setInterval(renderFrame, 1000 / 60);
 }
