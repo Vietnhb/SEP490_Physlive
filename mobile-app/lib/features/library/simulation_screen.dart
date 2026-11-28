@@ -55,7 +55,7 @@ class SimulationScreen extends StatelessWidget {
         builder: (context, scene, _) => ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 32), children: [
           SimulationPlayer(
             scene: scene,
-            recompute: session.user!.isTeacher ? (scene, values) => _recompute(api, scene, values) : null,
+            recompute: (session.user?.isTeacher ?? false) ? (scene, values) => _recompute(api, scene, values) : null,
           ),
           const SizedBox(height: 12),
           _ExportBar(scene: scene, title: item.title),
