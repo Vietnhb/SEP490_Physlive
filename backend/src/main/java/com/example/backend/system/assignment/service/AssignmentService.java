@@ -205,6 +205,149 @@ public class AssignmentService {
         return toResponse(assignmentRepository.save(assignment));
     }
 
+    @Transactional
+    public AssignmentResponse update(UUID id, com.example.backend.system.assignment.dto.AssignmentContracts.UpdateAssignmentRequest request) {
+        User teacher = currentUserService.requireCurrentUser();
+        Assignment assignment = assignmentRepository.findById(id)
+                .orElseThrow(() -> ApiException.notFound(ASSIGNMENT_NOT_FOUND));
+        if (!canManageAssignment(teacher, assignment)) {
+            throw ApiException.forbidden("Bạn không có quyền chỉnh sửa bài tập này");
+        }
+        lockAssignmentSchool(assignment);
+
+        boolean hasActivity = submissionRepository.existsByAssignmentId(id);
+        boolean dueChanged = !java.util.Objects.equals(request.dueAt(), assignment.getDueAt());
+        if (dueChanged && request.dueAt() != null && !request.dueAt().isAfter(Instant.now())) {
+            throw ApiException.badRequest("Hạn nộp phải sau thời điểm hiện tại");
+        }
+
+        if (hasActivity) {
+            // Đã có học sinh bắt đầu/nộp bài: khóa đề bài, mô phỏng, hình thức hoạt động, thang điểm và không cho gỡ học sinh đã giao.
+            UUID currentLibId = assignment.getLibraryItem() == null ? null : assignment.getLibraryItem().getId();
+            if (request.libraryItemId() != null && !request.libraryItemId().equals(currentLibId)) {
+                throw ApiException.conflict("Đã có học sinh bắt đầu làm bài, không thể đổi mô phỏng. Hãy tạo bản sao để giao đề mới.");
+            }
+            if (request.title() != null && !request.title().trim().equals(assignment.getTitle())) {
+                throw ApiException.conflict("Đã có học sinh bắt đầu làm bài, không thể đổi tiêu đề. Hãy tạo bản sao để giao đề mới.");
+            }
+            if (request.questions() != null && !request.questions().equals(assignment.getQuestions())) {
+                throw ApiException.conflict("Đã có học sinh bắt đầu làm bài, không thể sửa đề bài hoặc hình thức hoạt động. Hãy tạo bản sao để giao đề mới.");
+            }
+            if (request.maxScore() != null && assignment.getMaxScore() != null
+                    && request.maxScore().compareTo(assignment.getMaxScore()) != 0) {
+                throw ApiException.conflict("Đã có học sinh bắt đầu làm bài, không thể đổi thang điểm.");
+            }
+            if (request.studentIds() != null) {
+                Set<Integer> currentIds = assignment.getAssignedStudentIds() == null ? Set.of() : assignment.getAssignedStudentIds();
+                if (!request.studentIds().containsAll(currentIds)) {
+                    throw ApiException.conflict("Đã có học sinh bắt đầu làm bài, chỉ có thể thêm học sinh mới.");
+                }
+                Set<Integer> added = new java.util.HashSet<>(request.studentIds());
+                added.removeAll(currentIds);
+                if (!added.isEmpty()) {
+                    validateAssignedStudents(teacher, assignment.getSchoolClass(), added);
+                    Set<Integer> merged = new java.util.HashSet<>(currentIds);
+                    merged.addAll(added);
+                    assignment.setAssignedStudentIds(merged);
+                }
+            }
+        } else {
+            // Chưa có học sinh nào bắt đầu/nộp bài: cho phép sửa toàn bộ.
+            if (request.title() != null) {
+                if (request.title().isBlank()) throw ApiException.badRequest("Vui lòng nhập tiêu đề bài tập");
+                assignment.setTitle(request.title().trim());
+            }
+            if (request.maxScore() != null) {
+                if (request.maxScore().signum() <= 0) throw ApiException.badRequest("Điểm tối đa phải lớn hơn 0");
+                assignment.setMaxScore(request.maxScore());
+            }
+            LibraryItem libraryItem = assignment.getLibraryItem();
+            UUID assignedRunId = assignment.getAssignedSimulationRunId();
+            if (request.libraryItemId() != null
+                    && (libraryItem == null || !request.libraryItemId().equals(libraryItem.getId()))) {
+                libraryItem = libraryItemRepository.findByIdAndOwnerIdAndActiveTrue(request.libraryItemId(), teacher.getId())
+                        .orElseThrow(() -> ApiException.notFound("Không tìm thấy mục trong thư viện cá nhân"));
+                Specification specification = libraryItem.getSpecification();
+                if (libraryItem.getSimulation() == null || libraryItem.getSimulation().getStatus() != SimulationStatus.READY
+                        || !java.util.Set.of("PASSED", "FLAGGED").contains(specification.getValidationStatus())) {
+                    throw ApiException.conflict("Chỉ có thể giao mô phỏng đã lưu và đã kiểm định");
+                }
+                assignedRunId = simulationService == null ? null : simulationService.latestRunId(libraryItem.getSimulation());
+                assignment.setLibraryItem(libraryItem);
+                assignment.setSpecification(specification);
+                assignment.setAssignedSimulationRunId(assignedRunId);
+            }
+            if (request.questions() != null) {
+                if (!request.questions().path("prompt").isTextual() || request.questions().path("prompt").asText().isBlank()) {
+                    throw ApiException.badRequest("Vui lòng nhập câu hỏi bài tập");
+                }
+                String activityType = activityType(request.questions());
+                JsonNode gradingCriteria = request.gradingCriteria();
+                if (MEASUREMENT.equals(activityType)) {
+                    JsonNode measurement = request.questions().path("measurement");
+                    String source = measurement.path("seriesSource").asText("");
+                    double sampleTime = measurement.path("sampleTime").asDouble(Double.NaN);
+                    double tolerance = measurement.path(TOLERANCE).asDouble(Double.NaN);
+                    if (source.isBlank() || !Double.isFinite(sampleTime) || !Double.isFinite(tolerance) || tolerance < 0) {
+                        throw ApiException.badRequest("Bài tập đo lường cần có chuỗi dữ liệu, thời điểm đo và sai số cho phép không âm");
+                    }
+                    SimulationResponse snapshot = simulationService.replay(libraryItem.getSimulation(), assignedRunId);
+                    double expected = sampleSeries(snapshot, source, sampleTime);
+                    ObjectNode derived = JsonNodeFactory.instance.objectNode();
+                    derived.put(EXPECTED_VALUE, expected);
+                    derived.put(TOLERANCE, tolerance);
+                    derived.put("seriesSource", source);
+                    derived.put("sampleTime", sampleTime);
+                    derived.put("unit", measurement.path("unit").asText(""));
+                    gradingCriteria = derived;
+                } else if ("PARAMETER_INVESTIGATION".equals(activityType)) {
+                    String parameterKey = request.questions().path("investigation").path("parameterKey").asText("");
+                    SimulationResponse snapshot = simulationService.replay(libraryItem.getSimulation(), assignedRunId);
+                    if (parameterKey.isBlank() || snapshot.adjustableParams() == null || !snapshot.adjustableParams().containsKey(parameterKey)) {
+                        throw ApiException.badRequest("Không thể điều chỉnh tham số khảo sát trong mô phỏng này");
+                    }
+                    gradingCriteria = null;
+                }
+                assignment.setQuestions(request.questions());
+                assignment.setGradingCriteria(gradingCriteria);
+            }
+            if (request.studentIds() != null) {
+                if (request.studentIds().isEmpty()) {
+                    throw ApiException.badRequest("Chọn ít nhất một học sinh nhận bài");
+                }
+                validateAssignedStudents(teacher, assignment.getSchoolClass(), request.studentIds());
+                assignment.setAssignedStudentIds(new java.util.HashSet<>(request.studentIds()));
+            }
+        }
+
+        // Các trường an toàn cho phép sửa ở cả 2 trạng thái
+        assignment.setDescription(request.description());
+        assignment.setDueAt(request.dueAt());
+        if (request.allowLateSubmission() != null) {
+            assignment.setAllowLateSubmission(request.allowLateSubmission());
+        }
+        return toResponse(assignmentRepository.save(assignment));
+    }
+
+    private void validateAssignedStudents(User teacher, SchoolClass targetClass, Set<Integer> studentIds) {
+        for (Integer studentId : studentIds) {
+            User student = userRepository.findById(studentId)
+                    .orElseThrow(() -> ApiException.badRequest("Không tìm thấy học sinh: " + studentId));
+            String role = student.getRole() == null ? "" : student.getRole().getName();
+            if (!RoleName.STUDENT.matches(role)) {
+                throw ApiException.badRequest("Tất cả người được giao bài phải có vai trò học sinh");
+            }
+            validateTeacherClassAccess(teacher, student);
+        }
+        if (targetClass != null) {
+            Set<Integer> classStudentIds = classEnrollments.findActiveStudentsByClassId(targetClass.getId()).stream()
+                    .map(item -> item.getStudent().getId()).collect(java.util.stream.Collectors.toSet());
+            if (!classStudentIds.containsAll(studentIds)) {
+                throw ApiException.badRequest("Tất cả học sinh được chọn phải thuộc lớp đã chọn");
+            }
+        }
+    }
+
     private void validateTeacherClassAccess(User teacher, User student) {
         if (classEnrollments == null || classTeacherAssignments == null)
             throw new IllegalStateException("Class authorization repositories are not configured");
@@ -576,6 +719,8 @@ public class AssignmentService {
     private AssignmentResponse toResponse(Assignment item, User current, AssignmentSubmission ownSubmission, boolean canManage) {
         boolean missed = AssignmentDeadlinePolicy.missed(item, ownSubmission, Instant.now());
         boolean predictionSubmitted = ownSubmission != null && ownSubmission.getGradingStatus() != GradingStatus.MISSED_DEADLINE;
+        boolean isStudent = current.getRole() != null && RoleName.STUDENT.matches(current.getRole().getName());
+        boolean hasStudentActivity = !isStudent && submissionRepository.existsByAssignmentId(item.getId());
         return new AssignmentResponse(item.getId(), item.getLibraryItem() == null ? null : item.getLibraryItem().getId(),
                 item.getLibraryItem() == null ? null : item.getLibraryItem().getTitle(),
                 item.getSchoolClass() == null ? null : item.getSchoolClass().getId(),
@@ -586,12 +731,11 @@ public class AssignmentService {
                 item.getStatus(), item.getAssignedAt(), item.getDueAt(),
                 predictionSubmitted, ownSubmission != null && ownSubmission.getCompletedAt() != null,
                 ownSubmission == null ? null : ownSubmission.getCompletedAt(),
-                current.getRole() != null && RoleName.STUDENT.matches(current.getRole().getName())
-                        ? null : item.getGradingCriteria(), item.getMaxScore(), false,
+                isStudent ? null : item.getGradingCriteria(), item.getMaxScore(), false,
                 missed ? BigDecimal.ZERO : ownSubmission == null ? null : ownSubmission.getScore(), missed ? AssignmentDeadlinePolicy.FEEDBACK : ownSubmission == null ? null : ownSubmission.getFeedback(),
                 missed ? GradingStatus.MISSED_DEADLINE : ownSubmission == null ? null : ownSubmission.getGradingStatus(), !missed && ownSubmission != null && ownSubmission.isRetryAllowed(),
                 ownSubmission == null ? null : ownSubmission.getPredictions(), canManage,
-                item.getTeacher().getId(), item.getTeacher().getFullName(), item.isAllowLateSubmission());
+                item.getTeacher().getId(), item.getTeacher().getFullName(), item.isAllowLateSubmission(), hasStudentActivity);
     }
 
     @Transactional(readOnly = true)

@@ -34,6 +34,12 @@ public class AssignmentController {
         return assignmentService.create(request);
     }
 
+    @PutMapping("/{id}")
+    public AssignmentResponse update(@PathVariable UUID id,
+                                     @Valid @RequestBody AssignmentContracts.UpdateAssignmentRequest request) {
+        return assignmentService.update(id, request);
+    }
+
     @GetMapping("/mine/teacher")
     public List<AssignmentResponse> teacherAssignments() {
         return assignmentService.forTeacher();
