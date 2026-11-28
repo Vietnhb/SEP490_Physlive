@@ -27,6 +27,7 @@ class TeacherClassesScreen extends StatefulWidget {
 
 class _TeacherClassesScreenState extends State<TeacherClassesScreen> {
   String _query = '';
+  int _reload = 0;
 
   Future<_ClassesData> _load() async {
     final api = SessionScope.api(context);
@@ -60,6 +61,7 @@ class _TeacherClassesScreenState extends State<TeacherClassesScreen> {
       appBar: const RoleTopBar(subtitle: 'Giảng dạy'),
       body: Loader<_ClassesData>(
         load: _load,
+        reloadKey: _reload,
         skeleton: const SkeletonList(withStats: true),
         builder: (context, data, reload) {
           final classes = data.classes;
@@ -114,7 +116,10 @@ class _TeacherClassesScreenState extends State<TeacherClassesScreen> {
                     item: c,
                     assignmentsCount: data.assignmentCount[c.name] ?? 0,
                     awaitingCount: data.awaitingCount[c.name] ?? 0,
-                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => TeacherClassScreen(item: c))),
+                    onTap: () async {
+                      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => TeacherClassScreen(item: c)));
+                      if (mounted) setState(() => _reload++);
+                    },
                   ),
                   const SizedBox(height: 10),
                 ],
@@ -326,14 +331,19 @@ class _TeacherClassScreenState extends State<TeacherClassScreen> {
                           final a = items[i];
                           return ListCard(
                             title: a.title,
-                            subtitle: a.dueAt == null ? 'Không giới hạn thời gian' : 'Hạn ${formatDateTime(a.dueAt)}',
+                            subtitle: a.dueAt == null
+                                ? 'Không giới hạn thời gian'
+                                : 'Hạn ${formatDateTime(a.dueAt)} · ${a.allowLateSubmission ? 'Nhận bài trễ' : 'Không nhận bài trễ'}',
                             trailing: a.closed
                                 ? const Pill('Đã đóng')
                                 : a.dueAt != null && a.dueAt!.isBefore(DateTime.now())
                                     ? const Pill('Hết hạn', tone: Tone.warning)
                                     : const Pill('Đang mở', tone: Tone.success),
-                            onTap: () => Navigator.of(context)
-                                .push(MaterialPageRoute(builder: (_) => TeacherAssignmentScreen(assignment: a))),
+                            onTap: () async {
+                              await Navigator.of(context)
+                                  .push(MaterialPageRoute(builder: (_) => TeacherAssignmentScreen(assignment: a)));
+                              if (mounted) setState(() => _reload++);
+                            },
                           );
                         },
                       ),
@@ -341,7 +351,7 @@ class _TeacherClassScreenState extends State<TeacherClassScreen> {
             ),
 
             // Tab 3: Gradebook (MTeacherGrades)
-            TeacherClassGradebookTab(classItem: c),
+            TeacherClassGradebookTab(key: ValueKey('gradebook-$_reload'), classItem: c),
           ],
         ),
       ),

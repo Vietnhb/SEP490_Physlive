@@ -733,6 +733,63 @@ class _TeacherClassGradebookTabState extends State<TeacherClassGradebookTab> {
     );
   }
 
+  ({String? scoreText, String statusLabel, Tone tone}) _gradeStatus(Assignment a, Submission? sub) {
+    final max = formatScore(sub?.maxScore ?? a.maxScore);
+    if (sub == null) {
+      return (scoreText: null, statusLabel: 'Chưa làm', tone: Tone.neutral);
+    }
+    if (sub.retryAllowed || sub.gradingStatus == 'RETURNED') {
+      return (scoreText: null, statusLabel: 'Trả làm lại', tone: Tone.danger);
+    }
+    if (sub.gradingStatus == 'MISSED_DEADLINE') {
+      return (scoreText: '0/$max', statusLabel: 'Quá hạn', tone: Tone.danger);
+    }
+    if (!sub.completed) {
+      return (scoreText: null, statusLabel: 'Đang làm', tone: Tone.accent);
+    }
+    if (sub.gradingStatus == 'TEACHER_CONFIRMED') {
+      return (
+        scoreText: '${formatScore(sub.score ?? 0)}/$max',
+        statusLabel: 'Đã xác nhận',
+        tone: Tone.success,
+      );
+    }
+    if (sub.gradingStatus == 'AI_GRADED' && sub.score != null) {
+      return (
+        scoreText: '${formatScore(sub.score!)}/$max',
+        statusLabel: 'Điểm tạm tính',
+        tone: Tone.warning,
+      );
+    }
+    return (scoreText: null, statusLabel: 'Chưa chấm', tone: Tone.warning);
+  }
+
+  Future<void> _openResultDetail(Assignment a, Json student, Submission? sub) async {
+    final status = _gradeStatus(a, sub);
+    final studentName = asString(student['fullName']) ?? 'Học sinh';
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (_) => _GradeResultDetailSheet(
+        assignment: a,
+        studentName: studentName,
+        submission: sub,
+        scoreText: status.scoreText,
+        statusLabel: status.statusLabel,
+        tone: status.tone,
+        onOpenGrading: () async {
+          Navigator.of(context).pop();
+          await Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => TeacherAssignmentScreen(assignment: a)),
+          );
+          if (mounted) await _loadSubs(a);
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -795,24 +852,23 @@ class _TeacherClassGradebookTabState extends State<TeacherClassGradebookTab> {
                     () {
                       final st = students[i];
                       final sub = subByStudent[asInt(st['id'])];
-                      final Pill badge;
-                      if (sub == null || !sub.completed) {
-                        badge = const Pill('Chưa nộp');
-                      } else if (sub.gradingStatus == 'TEACHER_CONFIRMED' && sub.score != null) {
-                        badge = Pill('${formatScore(sub.score!)}/${formatScore(sub.maxScore)}', tone: Tone.success);
-                      } else {
-                        badge = const Pill('Chờ chấm', tone: Tone.warning);
-                      }
+                      final info = _gradeStatus(_selected!, sub);
                       return ListTile(
                         leading: Avatar(name: asString(st['fullName']) ?? '?', url: asString(st['avatarUrl'])),
                         title: Text(asString(st['fullName']) ?? 'Học sinh', style: const TextStyle(fontWeight: FontWeight.w600)),
                         subtitle: Text(asString(st['email']) ?? '', style: TextStyle(color: p.muted, fontSize: 12)),
-                        trailing: badge,
-                        onTap: _selected == null
-                            ? null
-                            : () => Navigator.of(context).push(
-                                  MaterialPageRoute(builder: (_) => TeacherAssignmentScreen(assignment: _selected!)),
-                                ),
+                        trailing: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            if (info.scoreText != null) ...[
+                              Text(info.scoreText!, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: p.ink)),
+                              const SizedBox(height: 3),
+                            ],
+                            Pill(info.statusLabel, tone: info.tone),
+                          ],
+                        ),
+                        onTap: _selected == null ? null : () => _openResultDetail(_selected!, st, sub),
                       );
                     }(),
                   ],
@@ -826,6 +882,250 @@ class _TeacherClassGradebookTabState extends State<TeacherClassGradebookTab> {
             label: const Text('Xuất điểm CSV'),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Chi tiết kết quả của một học sinh trong Bảng điểm (giống modal Chi tiết kết quả trên Web).
+class _GradeResultDetailSheet extends StatefulWidget {
+  const _GradeResultDetailSheet({
+    required this.assignment,
+    required this.studentName,
+    required this.submission,
+    required this.scoreText,
+    required this.statusLabel,
+    required this.tone,
+    required this.onOpenGrading,
+  });
+
+  final Assignment assignment;
+  final String studentName;
+  final Submission? submission;
+  final String? scoreText;
+  final String statusLabel;
+  final Tone tone;
+  final VoidCallback onOpenGrading;
+
+  @override
+  State<_GradeResultDetailSheet> createState() => _GradeResultDetailSheetState();
+}
+
+class _GradeResultDetailSheetState extends State<_GradeResultDetailSheet> {
+  List<Json> _history = const [];
+  bool _loadingHistory = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadHistory();
+  }
+
+  Future<void> _loadHistory() async {
+    final sub = widget.submission;
+    if (sub == null || sub.id.isEmpty) return;
+    setState(() => _loadingHistory = true);
+    try {
+      final res = asJson(await SessionScope.api(context).get(
+        '/assignments/${widget.assignment.id}/submissions/${sub.id}/grade-history',
+        query: {'page': '0', 'size': '10'},
+      ));
+      if (mounted) {
+        setState(() => _history = asJsonList(res['items'] ?? res['content']));
+      }
+    } catch (_) {
+      if (mounted) setState(() => _history = const []);
+    } finally {
+      if (mounted) setState(() => _loadingHistory = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final a = widget.assignment;
+    final s = widget.submission;
+    final gradedBy = asString(s?.json['gradedByName']);
+    final gradedAt = asDate(s?.json['gradedAt']);
+
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 22),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Chi tiết kết quả', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 2),
+            Text('${widget.studentName} · ${a.title}', style: TextStyle(color: p.muted, fontSize: 13)),
+            const SizedBox(height: 16),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Điểm', style: TextStyle(color: p.muted, fontSize: 12)),
+                      const SizedBox(height: 4),
+                      Text(
+                        widget.scoreText ?? '—',
+                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: p.ink),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Trạng thái', style: TextStyle(color: p.muted, fontSize: 12)),
+                      const SizedBox(height: 4),
+                      Pill(widget.statusLabel, tone: widget.tone),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Người giao bài', style: TextStyle(color: p.muted, fontSize: 12)),
+                      const SizedBox(height: 3),
+                      Text(a.assignedByName ?? '—', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Người chấm', style: TextStyle(color: p.muted, fontSize: 12)),
+                      const SizedBox(height: 3),
+                      Text(gradedBy ?? '—', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Ngày nộp', style: TextStyle(color: p.muted, fontSize: 12)),
+                      const SizedBox(height: 3),
+                      Text(s?.completedAt == null ? '—' : formatDateTime(s!.completedAt),
+                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Ngày chấm', style: TextStyle(color: p.muted, fontSize: 12)),
+                      const SizedBox(height: 3),
+                      Text(gradedAt == null ? '—' : formatDateTime(gradedAt),
+                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if ((s?.feedback ?? '').trim().isNotEmpty) ...[
+              const SizedBox(height: 14),
+              Text('Nhận xét', style: TextStyle(color: p.muted, fontSize: 12)),
+              const SizedBox(height: 4),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(color: p.surface2, borderRadius: BorderRadius.circular(12)),
+                child: Text(s!.feedback!, style: const TextStyle(fontSize: 13.5, height: 1.45)),
+              ),
+            ],
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text('Lịch sử chấm và sửa điểm', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                ),
+                if (s != null)
+                  TextButton.icon(
+                    onPressed: _loadingHistory ? null : _loadHistory,
+                    icon: const Icon(Icons.refresh_rounded, size: 16),
+                    label: const Text('Làm mới'),
+                  ),
+              ],
+            ),
+            if (_loadingHistory)
+              const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Center(child: CircularProgressIndicator(strokeWidth: 2)))
+            else if (_history.isEmpty)
+              Text(
+                'Chưa có lịch sử được ghi nhận. Với điểm có sẵn trước khi bật chức năng này, lịch sử bắt đầu từ lần thay đổi tiếp theo.',
+                style: TextStyle(color: p.muted, fontSize: 12.5, height: 1.45),
+              )
+            else
+              Column(
+                children: [
+                  for (final h in _history)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(color: p.surface2, borderRadius: BorderRadius.circular(10)),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(asString(h['actorName']) ?? 'Hệ thống',
+                                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                              ),
+                              Text(formatDateTime(asDate(h['createdAt'])), style: TextStyle(color: p.muted, fontSize: 11.5)),
+                            ],
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            'Điểm: ${h['previousScore'] ?? '—'} → ${h['newScore'] ?? '—'}',
+                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                          ),
+                          if ((asString(h['reason']) ?? '').isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text('Lý do: ${asString(h['reason'])}', style: TextStyle(color: p.muted, fontSize: 12)),
+                          ],
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            const SizedBox(height: 18),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('Đóng'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  flex: 2,
+                  child: FilledButton(
+                    onPressed: widget.onOpenGrading,
+                    child: const Text('Xem bài nộp và chấm'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

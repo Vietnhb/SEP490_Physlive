@@ -12,8 +12,9 @@ import '../simulation/scene.dart';
 
 /// MTeacherComposer — Giao bài mô phỏng mới (POST /assignments).
 class TeacherComposerScreen extends StatefulWidget {
-  const TeacherComposerScreen({super.key, this.initialClass});
+  const TeacherComposerScreen({super.key, this.initialClass, this.duplicateFrom});
   final TeacherClass? initialClass;
+  final Assignment? duplicateFrom;
 
   @override
   State<TeacherComposerScreen> createState() => _TeacherComposerScreenState();
@@ -29,6 +30,7 @@ class _TeacherComposerScreenState extends State<TeacherComposerScreen> {
   final _title = TextEditingController();
   final _prompt = TextEditingController();
   final _note = TextEditingController();
+  final _maxScore = TextEditingController(text: '10');
 
   LibraryItem? _selectedSim;
   TeacherClass? _selectedClass;
@@ -37,13 +39,29 @@ class _TeacherComposerScreenState extends State<TeacherComposerScreen> {
   DateTime? _dueAt;
   bool _allowLate = true;
   bool _busy = false;
+  bool _prefilled = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final src = widget.duplicateFrom;
+    if (src != null) {
+      final copyTitle = src.title.startsWith('[Bản sao] ') ? src.title : '[Bản sao] ${src.title}';
+      _title.text = copyTitle.length > 160 ? copyTitle.substring(0, 160) : copyTitle;
+      _prompt.text = src.prompt;
+      _note.text = src.description ?? '';
+      _maxScore.text = formatScore(src.maxScore);
+      _allowLate = src.allowLateSubmission;
+    }
+  }
 
   @override
   void dispose() {
     _title.dispose();
     _prompt.dispose();
     _note.dispose();
+    _maxScore.dispose();
     super.dispose();
   }
 
@@ -66,14 +84,30 @@ class _TeacherComposerScreenState extends State<TeacherComposerScreen> {
     final classes = asJsonList(results[3]).map(TeacherClass.new).toList()
       ..sort((a, b) => a.name.compareTo(b.name));
 
-    if (_selectedSim == null && sims.isNotEmpty) {
-      _selectedSim = sims.first;
-      if (_title.text.isEmpty) _title.text = sims.first.title;
-    }
-    if (_selectedClass == null && classes.isNotEmpty) {
-      _selectedClass = widget.initialClass == null
-          ? classes.first
-          : classes.firstWhere((c) => c.id == widget.initialClass!.id, orElse: () => classes.first);
+    final src = widget.duplicateFrom;
+    if (!_prefilled) {
+      _prefilled = true;
+      if (_selectedSim == null && sims.isNotEmpty) {
+        _selectedSim = src?.libraryItemId == null
+            ? sims.first
+            : sims.firstWhere((s) => s.id == src!.libraryItemId, orElse: () => sims.first);
+        if (_title.text.isEmpty) _title.text = _selectedSim!.title;
+      }
+      if (_selectedClass == null && classes.isNotEmpty) {
+        final targetClassId = widget.initialClass?.id ?? src?.classId;
+        _selectedClass = targetClassId == null
+            ? classes.first
+            : classes.firstWhere((c) => c.id == targetClassId, orElse: () => classes.first);
+      }
+      if (src != null && _selectedClass != null && src.studentIds.isNotEmpty) {
+        final classStudentIds = _selectedClass!.students.map((s) => asInt(s['id'])).whereType<int>().toSet();
+        if (src.studentIds.length < classStudentIds.length) {
+          _allStudents = false;
+          _selectedStudentIds
+            ..clear()
+            ..addAll(src.studentIds.where(classStudentIds.contains));
+        }
+      }
     }
     return _ComposerSource(sims, classes);
   }
@@ -135,7 +169,7 @@ class _TeacherComposerScreenState extends State<TeacherComposerScreen> {
         },
         'studentIds': studentIds,
         if (_dueAt != null) 'dueAt': _dueAt!.toUtc().toIso8601String(),
-        'maxScore': 10,
+        'maxScore': double.tryParse(_maxScore.text.trim()) ?? 10,
         'autoGrade': false,
         'allowLateSubmission': _allowLate,
       });

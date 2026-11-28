@@ -170,9 +170,12 @@ class _TeacherOverviewScreenState extends State<TeacherOverviewScreen> {
                     detail: 'Trong ${data.classes.length} lớp phụ trách',
                     icon: Icons.rate_review_rounded,
                     tint: totalAwaiting > 0 ? p.amber : p.green,
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const TeacherAssignmentsScreen()),
-                    ),
+                    onTap: () async {
+                      await Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const TeacherAssignmentsScreen()),
+                      );
+                      if (mounted) setState(() => _reload++);
+                    },
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -199,7 +202,7 @@ class _TeacherOverviewScreenState extends State<TeacherOverviewScreen> {
                           ),
                         )
                       else ...[
-                        for (final a in needsGrading.take(2)) ...[
+                        for (final a in needsGrading) ...[
                           _PriorityRow(
                             icon: Icons.assignment_turned_in_outlined,
                             title: 'Chấm bài ${a.className ?? a.title}',
@@ -220,9 +223,12 @@ class _TeacherOverviewScreenState extends State<TeacherOverviewScreen> {
                             icon: Icons.schedule_rounded,
                             title: 'Bài sắp đến hạn',
                             subtitle: '${dueSoon.first.title} · ${formatDue(dueSoon.first.dueAt!)}',
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(builder: (_) => TeacherAssignmentScreen(assignment: dueSoon.first)),
-                            ),
+                            onTap: () async {
+                              await Navigator.of(context).push(
+                                MaterialPageRoute(builder: (_) => TeacherAssignmentScreen(assignment: dueSoon.first)),
+                              );
+                              if (mounted) setState(() => _reload++);
+                            },
                           ),
                       ],
                     ],
@@ -288,9 +294,12 @@ class _TeacherOverviewScreenState extends State<TeacherOverviewScreen> {
                             icon: Icons.menu_book_rounded,
                             title: classStats[i].cls.name,
                             subtitle: '${classStats[i].cls.students.length} học sinh · ${classStats[i].assignments} bài đã giao',
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(builder: (_) => TeacherClassScreen(item: classStats[i].cls)),
-                            ),
+                            onTap: () async {
+                              await Navigator.of(context).push(
+                                MaterialPageRoute(builder: (_) => TeacherClassScreen(item: classStats[i].cls)),
+                              );
+                              if (mounted) setState(() => _reload++);
+                            },
                           ),
                         ],
                     ],

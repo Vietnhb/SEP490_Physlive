@@ -96,6 +96,8 @@ class Assignment {
   final Json json;
 
   String get id => asString(json['id']) ?? '';
+  String? get libraryItemId => asString(json['libraryItemId']);
+  String? get classId => asString(json['classId']);
   String get title => asString(json['title']) ?? 'Bài tập';
   String? get description => asString(json['description']);
   String? get className => asString(json['className']);
@@ -103,6 +105,9 @@ class Assignment {
   String? get libraryItemTitle => asString(json['libraryItemTitle']);
   String get status => asString(json['status']) ?? '';
   bool get closed => status == 'CLOSED';
+  bool get canManage => json['canManage'] != false;
+  bool get allowLateSubmission => json['allowLateSubmission'] != false;
+  bool get hasStudentActivity => asBool(json['hasStudentActivity']);
   DateTime? get assignedAt => asDate(json['assignedAt']);
   DateTime? get dueAt => asDate(json['dueAt']);
   DateTime? get completedAt => asDate(json['completedAt']);
@@ -113,7 +118,8 @@ class Assignment {
   double? get score => asDouble(json['score']);
   String? get feedback => asString(json['feedback']);
   String? get gradingStatus => asString(json['gradingStatus']);
-  int get studentCount => json['studentIds'] is List ? (json['studentIds'] as List).length : 0;
+  List<int> get studentIds => (json['studentIds'] is List) ? (json['studentIds'] as List).map(asInt).whereType<int>().toList() : const [];
+  int get studentCount => studentIds.length;
   Json get predictions => asJson(json['predictions']);
 
   Json get _questions => json['questions'] is Map ? asJson(json['questions']) : const {};
@@ -131,6 +137,11 @@ class Assignment {
   /// Handed in and not sent back for another try.
   bool get done => submissionCompleted && !retryAllowed;
   bool get overdue => !done && dueAt != null && dueAt!.isBefore(DateTime.now());
+  /// Past due and late submissions are disallowed (or already marked MISSED_DEADLINE = 0 score).
+  bool get missedDeadline => !done && (gradingStatus == 'MISSED_DEADLINE' || (overdue && !allowLateSubmission));
+  /// Past due, but the teacher allows late submission.
+  bool get overdueCanSubmitLate => !done && !closed && overdue && allowLateSubmission && gradingStatus != 'MISSED_DEADLINE';
+  bool get canStillDo => !done && !closed && !missedDeadline;
   bool get needsPrediction => activity == ActivityType.predictObserveExplain && !(predictionSubmitted && !retryAllowed);
 
   Assignment copyWith(Json changes) => Assignment({...json, ...changes});
