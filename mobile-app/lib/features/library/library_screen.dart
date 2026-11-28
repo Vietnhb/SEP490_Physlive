@@ -143,12 +143,31 @@ class _ShelfViewState extends State<_ShelfView>
   ).map(LibraryItem.new).toList();
 
   String? _topic;
+  int _reload = 0;
+
+  Future<void> _share(LibraryItem item, String visibility) async {
+    try {
+      await SessionScope.api(context).patch('/library/${item.id}/visibility', {'visibility': visibility});
+      if (!mounted) return;
+      final msg = switch (visibility) {
+        'SHARED' => 'Đã gửi chia sẻ trong trường (chờ Tổ trưởng duyệt).',
+        'PUBLIC' => 'Đã gửi chia sẻ kho cộng đồng (chờ Reviewer duyệt).',
+        _ => 'Đã chuyển về chế độ Chỉ mình tôi.',
+      };
+      showMessage(context, msg);
+      setState(() => _reload++);
+    } catch (e) {
+      if (mounted) showMessage(context, errorText(e), error: true);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final isMine = widget.shelf.path == '/library/mine';
     return Loader<List<LibraryItem>>(
       load: _load,
+      reloadKey: _reload,
       builder: (context, items, reload) {
         final query = widget.query;
         final topicsHere =
@@ -199,7 +218,11 @@ class _ShelfViewState extends State<_ShelfView>
                 )
               else
                 for (final item in shown) ...[
-                  _ItemCard(item: item, topic: widget.topics[item.topic]),
+                  _ItemCard(
+                    item: item,
+                    topic: widget.topics[item.topic],
+                    onShare: isMine ? (vis) => _share(item, vis) : null,
+                  ),
                   const SizedBox(height: 12),
                 ],
             ],
@@ -211,9 +234,21 @@ class _ShelfViewState extends State<_ShelfView>
 }
 
 class _ItemCard extends StatelessWidget {
-  const _ItemCard({required this.item, this.topic});
+  const _ItemCard({required this.item, this.topic, this.onShare});
   final LibraryItem item;
   final String? topic;
+  final void Function(String visibility)? onShare;
+
+  Pill _sharePill() {
+    final vis = item.visibility;
+    final mod = (asString(item.json['moderationStatus']) ?? '').toUpperCase();
+    if (vis == 'PERSONAL') return const Pill('Chỉ mình tôi');
+    final scope = vis == 'PUBLIC' ? 'Cộng đồng' : 'Trong trường';
+    if (mod == 'PENDING') return Pill('$scope · Chờ duyệt', tone: Tone.warning);
+    if (mod == 'REJECTED') return Pill('$scope · Từ chối', tone: Tone.danger);
+    if (mod == 'REMOVED') return Pill('$scope · Đã gỡ', tone: Tone.danger);
+    return Pill(scope, tone: vis == 'PUBLIC' ? Tone.success : Tone.accent);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -291,21 +326,76 @@ class _ItemCard extends StatelessWidget {
                       const SizedBox(height: 8),
                       Row(
                         children: [
-                          if (by != null) ...[
-                            Avatar(name: by, size: 20),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                by,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(color: p.muted, fontSize: 12),
+                          if (onShare != null) ...[
+                            Expanded(child: Align(alignment: Alignment.centerLeft, child: _sharePill())),
+                            PopupMenuButton<String>(
+                              tooltip: 'Đổi phạm vi chia sẻ',
+                              padding: EdgeInsets.zero,
+                              onSelected: onShare,
+                              itemBuilder: (_) => [
+                                PopupMenuItem(
+                                  value: 'PERSONAL',
+                                  enabled: item.visibility != 'PERSONAL',
+                                  child: const Row(
+                                    children: [
+                                      Icon(Icons.lock_outline_rounded, size: 18),
+                                      SizedBox(width: 8),
+                                      Text('Chỉ mình tôi'),
+                                    ],
+                                  ),
+                                ),
+                                PopupMenuItem(
+                                  value: 'SHARED',
+                                  enabled: item.visibility != 'SHARED',
+                                  child: const Row(
+                                    children: [
+                                      Icon(Icons.apartment_rounded, size: 18),
+                                      SizedBox(width: 8),
+                                      Text('Chia sẻ trong trường'),
+                                    ],
+                                  ),
+                                ),
+                                PopupMenuItem(
+                                  value: 'PUBLIC',
+                                  enabled: item.visibility != 'PUBLIC',
+                                  child: const Row(
+                                    children: [
+                                      Icon(Icons.public_rounded, size: 18),
+                                      SizedBox(width: 8),
+                                      Text('Chia sẻ kho cộng đồng'),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.share_outlined, size: 15, color: p.accent),
+                                    const SizedBox(width: 4),
+                                    Text('Chia sẻ', style: TextStyle(color: p.accent, fontSize: 12, fontWeight: FontWeight.w700)),
+                                  ],
+                                ),
                               ),
                             ),
-                          ] else
-                            const Spacer(),
-                          if (item.visibility == 'PERSONAL')
-                            const Pill('Riêng tư'),
+                          ] else ...[
+                            if (by != null) ...[
+                              Avatar(name: by, size: 20),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  by,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(color: p.muted, fontSize: 12),
+                                ),
+                              ),
+                            ] else
+                              const Spacer(),
+                            if (item.visibility == 'PERSONAL')
+                              const Pill('Riêng tư'),
+                          ],
                         ],
                       ),
                       if (item.createdAt != null) ...[

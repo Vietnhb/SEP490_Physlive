@@ -50,6 +50,10 @@ class ApiClient {
       _send(() => _http.put(_uri(path, query), headers: _headers, body: body == null ? null : jsonEncode(body)),
           const Duration(seconds: 30));
 
+  Future<dynamic> patch(String path, [Object? body, Map<String, String>? query]) =>
+      _send(() => _http.patch(_uri(path, query), headers: _headers, body: body == null ? null : jsonEncode(body)),
+          const Duration(seconds: 30));
+
   Future<dynamic> delete(String path) =>
       _send(() => _http.delete(_uri(path), headers: _headers), const Duration(seconds: 20));
 
