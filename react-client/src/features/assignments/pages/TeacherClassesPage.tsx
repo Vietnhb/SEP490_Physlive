@@ -1,13 +1,14 @@
 import StudentProfileDialog from "../components/StudentProfileDialog";
+import EditAssignmentDialog from "../components/EditAssignmentDialog";
 import { useMemo, useRef, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useResource } from "../../../shared/hooks/operationsData";
 import { queryClient } from "../../../shared/api/queryClient";
 import PageActions from "../../../shared/layout/PageActions";
 import type { Assignment, AssignmentSubmission, StudentOption, TeacherClassOption } from "../../../shared/types/physlive";
 import { TeacherSubmissionTable } from "../components/TeacherSubmissionTable";
 import StudioTableSkeleton from "../components/StudioTableSkeleton";
-import { downloadAssignmentGrades, gradeAssignmentSubmission, reopenAssignmentSubmission } from "../api/assignmentApi";
+import { downloadAssignmentGrades, gradeAssignmentSubmission, reopenAssignmentSubmission, setAssignmentOpen } from "../api/assignmentApi";
 import { classReportUrl, type ClassReport } from "../api/classReportApi";
 import type { SubmissionFilter } from "../model/teacherSubmissionTypes";
 import TeacherGradebook from "../components/TeacherGradebook";
@@ -112,7 +113,10 @@ function ClassList({ classes, loading, error, work, workLoading, progress, onRef
 }
 
 function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, assignmentsError, onRefresh }: Readonly<{ classroom: TeacherClassOption; assignments: Assignment[]; progress: Map<string, Progress>; assignmentsLoading: boolean; assignmentsError?: string; onRefresh: () => void }>) {
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
+  const [editingAssignment, setEditingAssignment] = useState<Assignment | null>(null);
+  const [togglingOpen, setTogglingOpen] = useState(false);
   const tab = ["students", "assignments", "grades", "report"].includes(params.get("tab") ?? "") ? params.get("tab")! : "students";
   const ordered = useMemo(() => [...assignments].sort((a, b) => Date.parse(b.assignedAt) - Date.parse(a.assignedAt)), [assignments]);
   const selected = ordered.find(item => item.id === params.get("assignment")) ?? ordered[0];
@@ -164,11 +168,40 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
     submissions.setData(previous => previous.map(item => item.id === result.id ? result : item));
     invalidateGrades();
   };
+  const toggleOpen = async () => {
+    if (!selected || togglingOpen) return;
+    setTogglingOpen(true); setExportError(""); setExportNotice("");
+    try {
+      const opening = selected.status !== "ACTIVE";
+      await setAssignmentOpen(selected.id, opening);
+      setExportNotice(opening ? "Đã mở lại bài tập để học sinh nộp tiếp." : "Đã đóng bài tập.");
+      onRefresh();
+    } catch (error) {
+      setExportError(apiMessage(error, "Không thể đổi trạng thái bài tập."));
+    } finally {
+      setTogglingOpen(false);
+    }
+  };
+  const openDuplicate = (item: Assignment) => {
+    navigate("/assignments/workspace?classId=" + encodeURIComponent(classroom.id) + "&duplicateFrom=" + encodeURIComponent(item.id));
+  };
   const tabs: [string, string][] = [["students", "Học sinh"], ["assignments", "Bài tập & chấm bài"], ["grades", "Bảng điểm"], ["report", "Báo cáo"]];
   const filters: [SubmissionFilter, string, number][] = selected ? [["all", "Tất cả", selected.studentIds.length], ["submitted", "Đã nộp", submittedCount], ["pending", "Chưa nộp", selected.studentIds.length - submittedCount]] : [];
 
   return <main className="page">
     {profileId != null && <StudentProfileDialog classId={classroom.id} userId={profileId} onClose={() => setProfileId(null)} />}
+    {editingAssignment && (
+      <EditAssignmentDialog
+        assignment={{
+          ...editingAssignment,
+          hasStudentActivity: Boolean(editingAssignment.hasStudentActivity || (submissions.data?.length ?? 0) > 0),
+        }}
+        students={classroom.students}
+        onClose={() => setEditingAssignment(null)}
+        onSaved={() => { setExportNotice("Đã cập nhật bài tập."); onRefresh(); }}
+        onDuplicate={openDuplicate}
+      />
+    )}
     {tab !== "grades" && tab !== "report" && <PageActions><button type="button" className="btn btn-sm btn-ghost" disabled={submissions.refreshing} onClick={() => { onRefresh(); if (tab === "assignments" && selected) void submissions.refresh(); }}>{icon("refresh")}Làm mới</button></PageActions>}
     <Link className="link" to="/lab/classes">{icon("back")}Lớp học</Link>
     <div className="ph ph-spot" style={{ "--spot": "url(/studio/il-users.svg)" } as React.CSSProperties}>
@@ -219,7 +252,15 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
               <span className="row-t"><b>{item.title}</b><small>{item.dueAt ? "Hạn " + due(item.dueAt) : "Không giới hạn"}{p ? ` · ${p.submitted}/${p.recipients} đã nộp` : ""}</small></span><span className={"badge " + s.tone}>{s.label}</span></a></li>; })}</ul>
         </section>
         <section className="card" style={{ flex: "1 1 520px", minWidth: 0 }} aria-label="Bài nộp">
-          <div className="card-h"><div><h2 className="h2 clamp-2" title={selected.title}>{selected.title}</h2></div><button type="button" className="btn btn-sm" disabled={exporting || selected.canManage === false} onClick={() => void exportGrades()}>{icon("download")}{exporting ? "Đang xuất…" : "Xuất điểm"}</button></div>
+          <div className="card-h">
+            <div><h2 className="h2 clamp-2" title={selected.title}>{selected.title}</h2></div>
+            <span className="actions" style={{ gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
+              {selected.canManage !== false && <button type="button" className="btn btn-sm" onClick={() => setEditingAssignment(selected)}>Sửa bài</button>}
+              {selected.canManage !== false && <button type="button" className="btn btn-sm btn-ghost" onClick={() => openDuplicate(selected)}>Tạo bản sao</button>}
+              {selected.canManage !== false && <button type="button" className="btn btn-sm btn-ghost" disabled={togglingOpen} onClick={() => void toggleOpen()}>{selected.status === "ACTIVE" ? "Đóng bài" : "Mở lại"}</button>}
+              <button type="button" className="btn btn-sm" disabled={exporting || selected.canManage === false} onClick={() => void exportGrades()}>{icon("download")}{exporting ? "Đang xuất…" : "Xuất điểm"}</button>
+            </span>
+          </div>
           <div className="card-b" style={{ display: "flex", flexDirection: "column", gap: 10, paddingBottom: 12 }}>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "8px 16px", fontSize: 13, color: "var(--text-2)" }}><span className={"badge " + state(selected).tone}>{state(selected).label}</span><span>Hạn nộp {due(selected.dueAt)}</span>
               {selected.dueAt && <span>{selected.allowLateSubmission === false ? "Không nhận bài trễ · Quá hạn chưa nộp: 0 điểm" : "Nhận bài trễ"}</span>}{selected.assignedByName && <span>Người giao {selected.assignedByName}</span>}</div>

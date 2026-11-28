@@ -1,6 +1,6 @@
 import { saveFile } from "../../../shared/lib/saveFile";
 import axiosClient from "../../../shared/api/client";
-import type { Assignment, AssignmentSubmission, CreateAssignment, StudentOption, TeacherClassOption } from "../../../shared/types/physlive";
+import type { Assignment, AssignmentSubmission, CreateAssignment, StudentOption, TeacherClassOption, UpdateAssignment } from "../../../shared/types/physlive";
 import { normalizeSimulation, type BackendSimulation } from "../../simulation/api/simulationApi";
 
 /**
@@ -60,6 +60,9 @@ export const completeAssignment = (assignmentId: string, request: { conclusion: 
 
 export const logStudentAction = (assignmentId: string, action: string, payload?: unknown) =>
   axiosClient.post("/student/action-logs", { assignmentId, action, payload }).then(r => r.data);
+
+export const updateAssignment = (assignmentId: string, request: UpdateAssignment) =>
+  axiosClient.put<Assignment>(`/assignments/${assignmentId}`, request).then(r => r.data);
 
 export async function downloadAssignmentGrades(assignmentId: string, title: string) {
   const response = await axiosClient.get<Blob>("/assignments/" + assignmentId + "/grades.csv", { responseType: "blob" });

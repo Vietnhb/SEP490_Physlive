@@ -39,7 +39,9 @@ export default function Assignments({
   const queryLibraryItemId = searchParams.get("libraryItemId") ?? "";
 
   const queryClassId = searchParams.get("classId") ?? "";
+  const queryDuplicateFrom = searchParams.get("duplicateFrom") ?? "";
   const prefilledClass = useRef("");
+  const prefilledDuplicate = useRef("");
   const isStudent = isStudentRole(user?.role);
 
   // STAFF ASSIGNMENT STUDIO & SUBMISSIONS MANAGEMENT
@@ -156,6 +158,27 @@ export default function Assignments({
     setSelectedClassId(classroom.id);
     setSelectedStudents(classroom.students.map(student => student.id));
   }, [queryClassId, classes, classesResource.loading]);
+
+  useEffect(() => {
+    if (!queryDuplicateFrom || assignmentsResource.loading || prefilledDuplicate.current === queryDuplicateFrom) return;
+    const source = items.find(item => item.id === queryDuplicateFrom);
+    if (!source) return;
+    prefilledDuplicate.current = queryDuplicateFrom;
+    setLibraryItemId(source.libraryItemId);
+    const copyTitle = source.title.startsWith("[Bản sao] ") ? source.title : `[Bản sao] ${source.title}`;
+    setTitle(copyTitle.slice(0, 160));
+    setDescription(source.description ?? "");
+    const q = typeof source.questions === "object" && source.questions !== null ? source.questions : null;
+    setPrompt(q?.prompt ?? (typeof source.questions === "string" ? source.questions : ""));
+    setActivityType(q?.activityType ?? "PREDICT_OBSERVE_EXPLAIN");
+    setMaxScore(String(source.maxScore ?? 10));
+    setAllowLateSubmission(source.allowLateSubmission !== false);
+    if (source.classId) {
+      setSelectedClassId(source.classId);
+      setSelectedStudents([...source.studentIds]);
+    }
+    setNotice("Đã nạp nội dung từ bài cũ — bạn có thể chỉnh sửa đề và giao bài mới.");
+  }, [queryDuplicateFrom, items, assignmentsResource.loading]);
 
   const toggleStudent = (id: number) => {
     setSelectedStudents((curr) =>
