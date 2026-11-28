@@ -67,7 +67,7 @@ class _StudentOverviewScreenState extends State<StudentOverviewScreen> {
         reloadKey: _reload,
         skeleton: const SkeletonList(withStats: true),
         builder: (context, items, reload) {
-          final todo = items.where((a) => !a.done).toList()
+          final todo = items.where((a) => a.canStillDo).toList()
             ..sort((a, b) {
               // Retryable items surface first, then soonest due date.
               if (a.retryAllowed != b.retryAllowed) return a.retryAllowed ? -1 : 1;
@@ -78,7 +78,7 @@ class _StudentOverviewScreenState extends State<StudentOverviewScreen> {
             });
           final done = items.where((a) => a.done).toList();
           final retryCount = todo.where((a) => a.retryAllowed).length;
-          final overdueCount = todo.where((a) => a.overdue).length;
+          final overdueCount = items.where((a) => a.missedDeadline).length;
           final graded = done.where((a) => a.score != null).toList()
             ..sort((a, b) => (a.completedAt ?? a.assignedAt ?? DateTime(0))
                 .compareTo(b.completedAt ?? b.assignedAt ?? DateTime(0)));
@@ -453,11 +453,13 @@ class _NextTaskTile extends StatelessWidget {
     final a = assignment;
     final (badgeLabel, badgeTone, ctaLabel) = a.retryAllowed
         ? ('Cần làm lại', Tone.warning, 'Làm lại')
-        : a.overdue
-            ? ('Quá hạn', Tone.danger, 'Làm ngay')
-            : a.predictionSubmitted
-                ? ('Đang làm', Tone.info, 'Tiếp tục')
-                : ('Chưa làm', Tone.neutral, 'Làm bài');
+        : a.overdueCanSubmitLate
+            ? ('Quá hạn · Được nộp trễ', Tone.warning, 'Nộp muộn')
+            : a.missedDeadline
+                ? ('Quá hạn · 0 điểm', Tone.danger, 'Xem bài')
+                : a.predictionSubmitted
+                    ? ('Đang làm', Tone.info, 'Tiếp tục')
+                    : ('Chưa làm', Tone.neutral, 'Làm bài');
 
     return InkWell(
       onTap: onTap,
@@ -472,7 +474,7 @@ class _NextTaskTile extends StatelessWidget {
                   child: Text(
                     [
                       if (a.className != null) a.className!,
-                      if (a.dueAt != null) 'Hạn ${formatDateTime(a.dueAt)}',
+                      a.dueAt == null ? 'Không giới hạn' : 'Hạn ${formatDateTime(a.dueAt)}',
                     ].join(' · '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

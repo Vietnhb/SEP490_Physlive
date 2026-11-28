@@ -60,8 +60,8 @@ class _StudentAssignmentsScreenState extends State<StudentAssignmentsScreen> {
         reloadKey: _reload,
         skeleton: const SkeletonList(withStats: true),
         builder: (context, items, reload) {
-          final todo = items.where((a) => !a.done && !a.overdue).toList();
-          final overdue = items.where((a) => a.overdue).toList();
+          final todo = items.where((a) => a.canStillDo).toList();
+          final overdue = items.where((a) => a.missedDeadline).toList();
           final done = items.where((a) => a.done).toList();
           final shown = switch (_filter) {
             _Filter.todo => todo,
@@ -215,8 +215,10 @@ class _AssignmentCard extends StatelessWidget {
       status = const Pill('Được làm lại', tone: Tone.warning);
     } else if (a.closed) {
       status = const Pill('Đã đóng');
-    } else if (a.overdue) {
-      status = const Pill('Quá hạn', tone: Tone.danger);
+    } else if (a.missedDeadline) {
+      status = const Pill('Quá hạn · 0 điểm', tone: Tone.danger);
+    } else if (a.overdueCanSubmitLate) {
+      status = const Pill('Quá hạn · Được nộp trễ', tone: Tone.warning);
     } else if (a.predictionSubmitted) {
       status = const Pill('Đang làm', tone: Tone.accent);
     } else {

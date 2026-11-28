@@ -32,6 +32,7 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
   int? _syncedUserId;
+  final Map<int, int> _tabVersions = {};
 
   @override
   void didChangeDependencies() {
@@ -44,7 +45,14 @@ class _HomeShellState extends State<HomeShell> {
     }
   }
 
-  void _go(int index) => setState(() => _tab = index);
+  void _go(int index) {
+    setState(() {
+      if (_tab != index) {
+        _tabVersions[index] = (_tabVersions[index] ?? 0) + 1;
+      }
+      _tab = index;
+    });
+  }
 
   List<_Tab> _tabs() {
     final user = SessionScope.of(context).user;
@@ -146,7 +154,18 @@ class _HomeShellState extends State<HomeShell> {
     if (tabs.length < 2) return const Scaffold();
     final index = _tab.clamp(0, tabs.length - 1);
     return Scaffold(
-      body: IndexedStack(index: index, children: [for (final t in tabs) t.page]),
+      body: IndexedStack(
+        index: index,
+        children: [
+          for (var i = 0; i < tabs.length; i++)
+            tabs[i].page is TeacherLabScreen
+                ? tabs[i].page
+                : KeyedSubtree(
+                    key: ValueKey('tab-$i-${_tabVersions[i] ?? 0}'),
+                    child: tabs[i].page,
+                  ),
+        ],
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: index,
         onDestinationSelected: _go,
