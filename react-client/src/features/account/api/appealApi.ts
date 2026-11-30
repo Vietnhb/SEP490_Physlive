@@ -21,6 +21,11 @@ export type Appeal = {
   resolvedAt?: string | null;
 };
 
+function uploadProgressText(loaded: number, total?: number) {
+  if (total && loaded >= total) return "Đã tải ảnh lên máy chủ. Đang lưu đơn khiếu nại…";
+  return total ? `Đang tải ảnh: ${Math.round(loaded * 100 / total)}%` : "Đang tải ảnh minh chứng…";
+}
+
 export const createAppeal = async (payload: { reason: string; content: string }, files: File[] = [], progress?: (message: string) => void): Promise<Appeal> => {
   const data = new FormData();
   if (files.length) {
@@ -31,9 +36,7 @@ export const createAppeal = async (payload: { reason: string; content: string },
   try {
     const res = files.length ? await axiosClient.post<Appeal>("/appeals", data, {
       headers: { "Content-Type": "multipart/form-data" }, timeout: 60_000,
-      onUploadProgress: event => progress?.(event.total && event.loaded >= event.total
-        ? "Đã tải ảnh lên máy chủ. Đang lưu đơn khiếu nại…"
-        : event.total ? `Đang tải ảnh: ${Math.round(event.loaded * 100 / event.total)}%` : "Đang tải ảnh minh chứng…"),
+      onUploadProgress: event => progress?.(uploadProgressText(event.loaded, event.total)),
     }) : await axiosClient.post<Appeal>("/appeals", payload, { timeout: 60_000 });
     return res.data;
   } catch (error) {
@@ -41,16 +44,6 @@ export const createAppeal = async (payload: { reason: string; content: string },
       throw new AppealSendTimeoutError("Máy chủ phản hồi quá lâu. Đơn có thể vẫn đang được lưu; hãy làm mới lịch sử để kiểm tra trước khi gửi lại.");
     throw error;
   }
-};
-
-export const getMyAppeals = async (): Promise<Appeal[]> => {
-  const res = await axiosClient.get<Appeal[]>("/appeals/my");
-  return res.data;
-};
-
-export const getAdminAppeals = async (): Promise<Appeal[]> => {
-  const res = await axiosClient.get<Appeal[]>("/admin/appeals");
-  return res.data;
 };
 
 export const resolveAppeal = async (id: string, payload: { status: "APPROVED" | "REJECTED"; resolutionNote?: string }): Promise<Appeal> => {

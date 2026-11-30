@@ -3,11 +3,29 @@ import PageActions from "../../../shared/layout/PageActions";
 import SimulationThumb from "../components/SimulationThumb";
 import { ResourceViewerDialog } from "../components/ResourceDiscovery";
 import { useCommunityLibrary } from "../hooks/useCommunityLibrary";
-import { buildCatalog, filterLibrary, indexLessonPaths, type CatalogSelection, type LibraryScope } from "../model/catalogModel";
+import { buildCatalog, filterLibrary, indexLessonPaths, type CatalogLesson, type CatalogModule, type CatalogSelection, type LibraryScope } from "../model/catalogModel";
 
 const icon = (name: string) => <svg className="icon" aria-hidden="true"><use href={`#i-${name}`} /></svg>;
 type Sort = "latest" | "featured" | "title";
 type TocRow = { key: string; label: string; count: number; depth: number; selection: CatalogSelection; current: boolean; grade?: boolean };
+
+const lessonTotal = (lessons: CatalogLesson[], counts: Map<string, number>) => lessons.reduce((value, lesson) => value + (counts.get(lesson.id) ?? 0), 0);
+
+/** A module's row (skipped when it has nothing and is not open) and, for the open module, its lessons that have resources or are selected. */
+function moduleRows(module: CatalogModule, grade: { subjectId: string; grade: string }, inGrade: boolean, selection: CatalogSelection, counts: Map<string, number>): TocRow[] {
+  const inModule = inGrade && selection.moduleId === module.id;
+  const moduleCount = lessonTotal(module.lessons, counts);
+  if (!moduleCount && !inModule) return [];
+  const base = { ...grade, moduleId: module.id };
+  const rows: TocRow[] = [{ key: grade.subjectId + grade.grade + module.id, label: module.name, count: moduleCount, depth: 1, selection: base, current: inModule && !selection.lessonId }];
+  if (!inModule) return rows;
+  for (const lesson of module.lessons) {
+    const lessonCount = counts.get(lesson.id) ?? 0;
+    if (lessonCount || selection.lessonId === lesson.id)
+      rows.push({ key: lesson.id, label: lesson.name, count: lessonCount, depth: 2, selection: { ...base, lessonId: lesson.id }, current: selection.lessonId === lesson.id });
+  }
+  return rows;
+}
 
 /** Teacher community — the canvas artboard "Kho cộng đồng": catalogue on the left, shared simulations on the right. */
 export default function TeacherCommunity() {
@@ -42,23 +60,11 @@ export default function TeacherCommunity() {
   // the outline: every grade, the chapters that hold something, and the lessons of the open chapter
   const toc = useMemo(() => {
     const rows: TocRow[] = [{ key: "all", label: "Tất cả mô phỏng", count: scoped.length, depth: 0, selection: {}, current: !selection.subjectId }];
-    const sum = (lessons: { id: string }[]) => lessons.reduce((value, lesson) => value + (counts.get(lesson.id) ?? 0), 0);
     for (const subject of catalog) for (const grade of subject.grades) {
       const inGrade = selection.subjectId === subject.id && selection.grade === grade.name;
-      rows.push({ key: subject.id + grade.name, label: grade.name, count: sum(grade.modules.flatMap(module => module.lessons)), depth: 0, grade: true,
+      rows.push({ key: subject.id + grade.name, label: grade.name, count: lessonTotal(grade.modules.flatMap(module => module.lessons), counts), depth: 0, grade: true,
         selection: { subjectId: subject.id, grade: grade.name }, current: inGrade && !selection.moduleId });
-      for (const module of grade.modules) {
-        const inModule = inGrade && selection.moduleId === module.id;
-        const moduleCount = sum(module.lessons);
-        if (!moduleCount && !inModule) continue;
-        const base = { subjectId: subject.id, grade: grade.name, moduleId: module.id };
-        rows.push({ key: subject.id + grade.name + module.id, label: module.name, count: moduleCount, depth: 1, selection: base, current: inModule && !selection.lessonId });
-        if (inModule) for (const lesson of module.lessons) {
-          const lessonCount = counts.get(lesson.id) ?? 0;
-          if (lessonCount || selection.lessonId === lesson.id)
-            rows.push({ key: lesson.id, label: lesson.name, count: lessonCount, depth: 2, selection: { ...base, lessonId: lesson.id }, current: selection.lessonId === lesson.id });
-        }
-      }
+      for (const module of grade.modules) rows.push(...moduleRows(module, { subjectId: subject.id, grade: grade.name }, inGrade, selection, counts));
     }
     return rows;
   }, [catalog, counts, scoped.length, selection]);
@@ -71,6 +77,23 @@ export default function TeacherCommunity() {
   const reset = () => { setQuery(""); setSelection({}); setScope("ALL"); };
   const selectedPath = library.selectedItem ? paths.get(library.selectedItem.lessonId) : undefined;
 
+  const renderLoading = () => {
+    if (library.loading) return <div className="res" aria-label="Đang tải kho cộng đồng">{Array.from({ length: 6 }, (_, index) => <div key={index} className="card rcard" aria-hidden="true"><span className="thumb"><span className="sk" style={{ width: "80%", height: 90 }} /></span><span className="card-b"><span className="sk" style={{ width: "70%", height: 14 }} /><span className="sk" style={{ width: "45%", height: 12 }} /></span></div>)}</div>;
+    if (library.error && !library.items.length) return <section className="card"><div className="card-b" style={{ display: "flex", flexDirection: "column", gap: 8, alignItems: "flex-start" }}><b>Không tải được kho cộng đồng</b><span className="muted">{library.error}</span><button type="button" className="btn btn-sm" onClick={() => void library.load()}>Thử lại</button></div></section>;
+    if (visible.length) return <div className="res">{visible.map(item => {
+            const path = paths.get(item.lessonId);
+            return <button key={item.id} type="button" className="card rcard" aria-label={"Xem " + item.title} onClick={event => { returnFocus.current = event.currentTarget; void library.open(item); }}>
+              <span className="thumb"><SimulationThumb simulationId={item.simulationId} /></span>
+              <span className="card-b">
+                <span style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "flex-start" }}><b className="clamp-2" style={{ fontWeight: 500 }} title={item.title}>{item.title}</b>{item.moderationStatus === "FEATURED" && <span className="badge b-brand">Nổi bật</span>}</span>
+                <small className="muted clamp-1" style={{ fontSize: 13 }}>{[path?.module ?? item.topic, path?.grade].filter(Boolean).join(" · ") || "Mô phỏng vật lý"}</small>
+                <small className="muted clamp-1" style={{ fontSize: 12 }}>{item.sharedByName || "Giáo viên"} · {item.visibility === "PUBLIC" ? item.schoolName || "PhysLive" : "Trong trường"}</small>
+              </span>
+            </button>;
+          })}</div>;
+    return <section className="card"><div className="card-b" style={{ display: "flex", flexDirection: "column", gap: 8, alignItems: "flex-start" }}><b>{filtered ? "Không tìm thấy mô phỏng phù hợp" : "Chưa có mô phỏng nào"}</b>
+            <span className="muted">{filtered ? "Thử từ khóa khác hoặc bỏ bớt bộ lọc." : "Mô phỏng giáo viên chia sẻ và đã được duyệt sẽ xuất hiện ở đây."}</span>{filtered && <button type="button" className="btn btn-sm" onClick={reset}>Xóa bộ lọc</button>}</div></section>;
+  };
   return <main className="page">
     <PageActions><button type="button" className="btn btn-sm btn-ghost" disabled={library.loading} onClick={() => void library.load()}>{icon("refresh")}Làm mới</button></PageActions>
     <div className="ph ph-spot" style={{ "--spot": "url(/studio/il-community.svg)" } as React.CSSProperties}><div><h1 className="h1">Kho cộng đồng</h1><p className="sub">Tìm mô phỏng theo bài học, xem thử và lưu về thư viện của bạn.</p></div></div>
@@ -86,29 +109,15 @@ export default function TeacherCommunity() {
       <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 16 }}>
         <div className="toolbar" style={{ padding: 0, border: 0 }}>
           <label className="search"><span className="sr">Tìm tài nguyên</span>{icon("search")}<input className="input" type="search" placeholder="Tìm mô phỏng, bài học, giáo viên…" value={query} onChange={event => setQuery(event.target.value)} /></label>
-          <div className="seg" role="group" aria-label="Phạm vi chia sẻ">{([["ALL", "Tất cả"], ["PUBLIC", "Toàn hệ thống"], ["SHARED", "Trong trường"]] as const).map(([value, label]) =>
-            <button key={value} type="button" aria-pressed={scope === value} onClick={() => setScope(value)}>{label}</button>)}</div>
+          <fieldset className="seg" data-ui="group" aria-label="Phạm vi chia sẻ">{([["ALL", "Tất cả"], ["PUBLIC", "Toàn hệ thống"], ["SHARED", "Trong trường"]] as const).map(([value, label]) =>
+            <button key={value} type="button" aria-pressed={scope === value} onClick={() => setScope(value)}>{label}</button>)}</fieldset>
           <select className="input" style={{ width: 140 }} aria-label="Sắp xếp tài nguyên" value={sort} onChange={event => setSort(event.target.value as Sort)}><option value="latest">Mới nhất</option><option value="featured">Nổi bật</option><option value="title">Tên A–Z</option></select>
         </div>
         <p className="muted" style={{ margin: 0, fontSize: 13, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }} aria-live="polite">
           <span>{crumbs.join(" › ")} · {library.loading ? "đang tải…" : visible.length + " mô phỏng"}</span>
           {filtered && !library.loading && <button type="button" className="btn btn-ghost btn-sm" onClick={reset}>{icon("x")}Xóa bộ lọc</button>}</p>
         {library.error && library.items.length > 0 && <p className="badge b-danger" role="alert" style={{ alignSelf: "flex-start" }}>{library.error}</p>}
-        {library.loading ? <div className="res" aria-label="Đang tải kho cộng đồng">{Array.from({ length: 6 }, (_, index) => <div key={index} className="card rcard" aria-hidden="true"><span className="thumb"><span className="sk" style={{ width: "80%", height: 90 }} /></span><span className="card-b"><span className="sk" style={{ width: "70%", height: 14 }} /><span className="sk" style={{ width: "45%", height: 12 }} /></span></div>)}</div>
-          : library.error && !library.items.length ? <section className="card"><div className="card-b" style={{ display: "flex", flexDirection: "column", gap: 8, alignItems: "flex-start" }}><b>Không tải được kho cộng đồng</b><span className="muted">{library.error}</span><button type="button" className="btn btn-sm" onClick={() => void library.load()}>Thử lại</button></div></section>
-          : !visible.length ? <section className="card"><div className="card-b" style={{ display: "flex", flexDirection: "column", gap: 8, alignItems: "flex-start" }}><b>{filtered ? "Không tìm thấy mô phỏng phù hợp" : "Chưa có mô phỏng nào"}</b>
-            <span className="muted">{filtered ? "Thử từ khóa khác hoặc bỏ bớt bộ lọc." : "Mô phỏng giáo viên chia sẻ và đã được duyệt sẽ xuất hiện ở đây."}</span>{filtered && <button type="button" className="btn btn-sm" onClick={reset}>Xóa bộ lọc</button>}</div></section>
-          : <div className="res">{visible.map(item => {
-            const path = paths.get(item.lessonId);
-            return <button key={item.id} type="button" className="card rcard" aria-label={"Xem " + item.title} onClick={event => { returnFocus.current = event.currentTarget; void library.open(item); }}>
-              <span className="thumb"><SimulationThumb simulationId={item.simulationId} /></span>
-              <span className="card-b">
-                <span style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "flex-start" }}><b className="clamp-2" style={{ fontWeight: 500 }} title={item.title}>{item.title}</b>{item.moderationStatus === "FEATURED" && <span className="badge b-brand">Nổi bật</span>}</span>
-                <small className="muted clamp-1" style={{ fontSize: 13 }}>{[path?.module ?? item.topic, path?.grade].filter(Boolean).join(" · ") || "Mô phỏng vật lý"}</small>
-                <small className="muted clamp-1" style={{ fontSize: 12 }}>{item.sharedByName || "Giáo viên"} · {item.visibility === "PUBLIC" ? item.schoolName || "PhysLive" : "Trong trường"}</small>
-              </span>
-            </button>;
-          })}</div>}
+        {renderLoading()}
       </div>
     </div>
     <ResourceViewerDialog selectedItem={library.selectedItem} grade={selectedPath?.grade} simulation={library.simulation} generated={library.generated} time={library.time}

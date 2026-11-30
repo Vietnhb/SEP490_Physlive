@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../../core/format.dart';
-import '../../core/models.dart';
-import '../../core/session.dart';
-import '../../ui/theme.dart';
-import '../../ui/widgets.dart';
-import 'student_assignment_screen.dart';
+import 'package:physlive_mobile/core/format.dart';
+import 'package:physlive_mobile/core/models.dart';
+import 'package:physlive_mobile/core/session.dart';
+import 'package:physlive_mobile/ui/theme.dart';
+import 'package:physlive_mobile/ui/widgets.dart';
+import 'package:physlive_mobile/features/student/student_assignment_screen.dart';
 
 enum _Filter { todo, overdue, done, all }
 
@@ -24,10 +24,11 @@ class _StudentAssignmentsScreenState extends State<StudentAssignmentsScreen> {
 
   Future<List<Assignment>> _load() async {
     final data = await SessionScope.api(context).get('/assignments/mine/student');
-    final items = asJsonList(data).map(Assignment.new).toList();
-    // what is due soonest first; work without a deadline after it
-    items.sort((a, b) {
-      final ad = a.dueAt, bd = b.dueAt;
+    final items = asJsonList(data).map(Assignment.new).toList()
+      // what is due soonest first; work without a deadline after it
+      ..sort((a, b) {
+      final ad = a.dueAt;
+      final bd = b.dueAt;
       if (ad == null && bd == null) return (b.assignedAt ?? DateTime(0)).compareTo(a.assignedAt ?? DateTime(0));
       if (ad == null) return 1;
       if (bd == null) return -1;
@@ -48,8 +49,7 @@ class _StudentAssignmentsScreenState extends State<StudentAssignmentsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
+  Widget build(BuildContext context) => Scaffold(
       appBar: const HeroBar(
         title: 'Bài tập được giao',
         subtitle: 'Tập trung vào bài cần làm hôm nay.',
@@ -111,13 +111,14 @@ class _StudentAssignmentsScreenState extends State<StudentAssignmentsScreen> {
         },
       ),
     );
-  }
 }
 
 /// How much of the work is handed in, and the next deadline.
 class _ProgressCard extends StatelessWidget {
   const _ProgressCard({required this.total, required this.done, required this.overdue, required this.next, required this.onOpen});
-  final int total, done, overdue;
+  final int total;
+  final int done;
+  final int overdue;
   final Assignment? next;
   final void Function(Assignment) onOpen;
 

@@ -14,6 +14,7 @@ import java.util.*;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,6 +33,11 @@ public class SchoolClassGradePageService {
                        List<ClassGradebook.Student> students, long totalAssignments, int assignmentPage, int assignmentSize,
                        int assignmentPages, long totalStudents, int studentPage, int studentSize, int studentPages) { }
 
+    /** CURRENT keeps enrolled students, FORMER those who left, anything else keeps both. */
+    static String membershipFilter(String membership) {
+        if ("CURRENT".equals(membership)) return " AND " + ACTIVE;
+        return "FORMER".equals(membership) ? " AND NOT " + ACTIVE : "";
+    }
     static final String LESSON_FILTER = """
         FROM assignments a WHERE a.school_class_id = :classId
           AND (:assignment = 'ALL' OR a.id::text = :assignment)
@@ -50,17 +56,28 @@ public class SchoolClassGradePageService {
             OR EXISTS (SELECT 1 FROM assignment_submissions s WHERE s.assignment_id::text = :assignment AND s.student_id = u.id))
         """;
 
-    public Page forTeacher(UUID classId, int assignmentPage, int assignmentSize, int studentPage, int studentSize,
-                           String assignment, String title, String studentQuery, String membership, LocalDate from, LocalDate to) {
+    /** One page of the gradebook: which assignment columns and which students, filtered by assignment, title, student, membership and date. */
+    public record Query(int assignmentPage, int assignmentSize, int studentPage, int studentSize,
+                        String assignment, String title, String studentQuery, String membership, LocalDate from, LocalDate to) { }
+
+    public Page forTeacher(UUID classId, Query query) {
         var actor = currentUser.requireCurrentUser();
         if (actor.getRole() == null || !"STAFF".equals(actor.getRole().getName()) || actor.getSchool() == null)
             throw ApiException.forbidden("Tài khoản không có quyền giảng dạy.");
-        return get(actor.getSchool().getId(), classId, assignmentPage, assignmentSize, studentPage, studentSize,
-                assignment, title, studentQuery, membership, from, to);
+        return get(actor.getSchool().getId(), classId, query);
     }
 
-    public Page get(UUID schoolId, UUID classId, int assignmentPage, int assignmentSize, int studentPage, int studentSize,
-                    String assignment, String title, String studentQuery, String membership, LocalDate from, LocalDate to) {
+    public Page get(UUID schoolId, UUID classId, Query query) {
+        int assignmentPage = query.assignmentPage();
+        int assignmentSize = query.assignmentSize();
+        int studentPage = query.studentPage();
+        int studentSize = query.studentSize();
+        String assignment = query.assignment();
+        String title = query.title();
+        String studentQuery = query.studentQuery();
+        String membership = query.membership();
+        LocalDate from = query.from();
+        LocalDate to = query.to();
         var classroom = grades.authorize(schoolId, classId);
         if (from != null && to != null && from.isAfter(to)) throw ApiException.badRequest("Từ ngày phải trước hoặc bằng đến ngày.");
         if (!Set.of("ALL", "CURRENT", "FORMER").contains(membership)) throw ApiException.badRequest("Bộ lọc thành viên không hợp lệ.");
@@ -80,7 +97,7 @@ public class SchoolClassGradePageService {
         List<Assignment> lessons = lessonIds.isEmpty() ? List.of() : assignments.findAllById(lessonIds);
         Map<UUID, Assignment> lessonMap = lessons.stream().collect(Collectors.toMap(Assignment::getId, item -> item));
         lessons = lessonIds.stream().map(lessonMap::get).filter(Objects::nonNull).toList();
-        String studentFilter = STUDENT_FILTER + ("CURRENT".equals(membership) ? " AND " + ACTIVE : "FORMER".equals(membership) ? " AND NOT " + ACTIVE : "");
+        String studentFilter = STUDENT_FILTER + membershipFilter(membership);
         long studentCount = lessonCount == 0 ? 0 : jdbc.queryForObject("SELECT count(*) " + studentFilter, params, Long.class);
         int studentPages = Math.max(1, (int) Math.ceil((double) studentCount / studentSize));
         studentPage = Math.clamp(studentPage, 0, studentPages - 1);
@@ -88,7 +105,7 @@ public class SchoolClassGradePageService {
         Map<Integer, Boolean> current = new LinkedHashMap<>();
         if (studentCount > 0) jdbc.query("SELECT u.id, " + ACTIVE + " AS is_current " + studentFilter
                 + " ORDER BY lower(coalesce(u.full_name, '')), u.id LIMIT :studentSize OFFSET :studentOffset", params,
-                row -> { current.put(row.getInt("id"), row.getBoolean("is_current")); });
+                (RowCallbackHandler) row -> current.put(row.getInt("id"), row.getBoolean("is_current")));
         List<Integer> studentIds = List.copyOf(current.keySet());
         Map<Integer, com.example.backend.system.account.model.entity.User> people = studentIds.isEmpty() ? Map.of()
                 : users.findAllById(studentIds).stream().collect(Collectors.toMap(com.example.backend.system.account.model.entity.User::getId, item -> item));

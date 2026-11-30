@@ -123,6 +123,43 @@ function topicLinkOf(gap: Gap) {
   return "/reviewer/topics";
 }
 
+/** What the gap is about: the quantity's role for an unchecked one, otherwise its label, with the unit when known. */
+function gapCaption(gap: Pick<Gap, "kind" | "role" | "label" | "unit">) {
+  const name = gap.kind === "UNCHECKED" ? gap.role : gap.label;
+  return [name, gap.unit ? `(${gap.unit})` : ""].filter(Boolean).join(" ");
+}
+
+/** The example that raised the gap: the sender's description (folded when long) and the formula or reviewer note. */
+function GapExample({ gap, lead }: Readonly<{ gap: Gap; lead: string }>) {
+  if (!gap.exampleDescription && !gap.exampleFormula) return null;
+  return (
+    <div className={s.quote}>
+      {gap.exampleDescription && (
+        gap.exampleDescription.length > DESCRIPTION_PREVIEW ? (
+          <details>
+            <summary style={{ cursor: "pointer" }}>
+              <b>{lead}</b> {gap.exampleDescription.slice(0, DESCRIPTION_PREVIEW)}…
+            </summary>
+            <p style={{ margin: "6px 0 0", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+              {gap.exampleDescription}
+            </p>
+          </details>
+        ) : (
+          <div>
+            <b>{lead}</b> {gap.exampleDescription}
+          </div>
+        )
+      )}
+      {gap.exampleFormula && (
+        <p className={s.formulaLine}>
+          <b>{gap.kind === "COMPLAINT" ? "Ghi chú từ người kiểm duyệt:" : "AI đã viết:"}</b>{" "}
+          <code>{gap.exampleFormula}</code>
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** What teachers' simulations computed that no law could check, most frequent first. */
 export function LawGapsDesk() {
   const me = useSessionStore(state => state.user);
@@ -139,7 +176,7 @@ export function LawGapsDesk() {
   const [historyQuery, setHistoryQuery] = useState("");
   const [historyPage, setHistoryPage] = useState(1);
   const [historyPageSize, setHistoryPageSize] = useState(15);
-  const [actionError, setError] = useState("");
+  const [actionError, setActionError] = useState("");
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState("");
   const [highlightedGapId, setHighlightedGapId] = useState("");
@@ -156,7 +193,7 @@ export function LawGapsDesk() {
   const error = actionError || resource.error || "";
 
   const load = () => {
-    setError("");
+    setActionError("");
     return Promise.all([
       countsResource.refresh(),
       resource.refresh(),
@@ -205,11 +242,10 @@ export function LawGapsDesk() {
   const visibleRows = pageSize > 0 ? rows.slice((currentPage - 1) * pageSize, currentPage * pageSize) : rows;
 
   const jumpToGap = (entry: GapAudit) => {
-    const targetStatus: Filter = entry.toStatus === "RESOLVED"
-      ? "RESOLVED"
-      : entry.toStatus === "DISMISSED"
-        ? "DISMISSED"
-        : "OPEN";
+    let targetStatus: Filter;
+    if (entry.toStatus === "RESOLVED") targetStatus = "RESOLVED";
+    else if (entry.toStatus === "DISMISSED") targetStatus = "DISMISSED";
+    else targetStatus = "OPEN";
     setFilter(targetStatus);
     setKindFilter("ALL");
     setTopicFilter("ALL");
@@ -228,11 +264,11 @@ export function LawGapsDesk() {
       setPage(targetPage);
       return;
     }
-    window.requestAnimationFrame(() => {
+    globalThis.requestAnimationFrame(() => {
       document.getElementById(`gap-card-${highlightedGapId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
     });
-    const timer = window.setTimeout(() => setHighlightedGapId(""), 4000);
-    return () => window.clearTimeout(timer);
+    const timer = globalThis.setTimeout(() => setHighlightedGapId(""), 4000);
+    return () => globalThis.clearTimeout(timer);
   }, [viewMode, highlightedGapId, rows, page, pageSize]);
 
   // Insight 1: Open gaps grouped by kind (sum of occurrences & item count)
@@ -264,7 +300,7 @@ export function LawGapsDesk() {
 
   const claim = async (gap: Gap, release: boolean, force = false) => {
     setBusy(gap.id);
-    setError("");
+    setActionError("");
     try {
       const response = await api.post<Gap>(`/reviewer/law-gaps/${gap.id}/claim`, null, { params: { release, force } });
       const updated = response.data;
@@ -273,7 +309,7 @@ export function LawGapsDesk() {
       void queryClient.invalidateQueries({ queryKey: apiKey("/reviewer/law-gaps/history") });
     } catch (cause) {
       const message = axios.isAxiosError<{ message?: string }>(cause) ? cause.response?.data?.message : undefined;
-      setError(message || "Chưa cập nhật được trạng thái nhận xử lý.");
+      setActionError(message || "Chưa cập nhật được trạng thái nhận xử lý.");
       void load();
     } finally {
       setBusy("");
@@ -282,7 +318,7 @@ export function LawGapsDesk() {
 
   const decide = async (gap: Gap, status: Filter) => {
     setBusy(gap.id);
-    setError("");
+    setActionError("");
     try {
       await api.put(`/reviewer/law-gaps/${gap.id}`, { status, note: notes[gap.id] ?? gap.note ?? "" });
       resource.setData(current => current.filter(item => item.id !== gap.id));
@@ -297,7 +333,7 @@ export function LawGapsDesk() {
       void queryClient.invalidateQueries({ queryKey: apiKey("/reviewer/law-gaps/history") });
     } catch (cause) {
       const message = axios.isAxiosError<{ message?: string }>(cause) ? cause.response?.data?.message : undefined;
-      setError(message || "Chưa lưu được. Vui lòng thử lại.");
+      setActionError(message || "Chưa lưu được. Vui lòng thử lại.");
       void load();
     } finally {
       setBusy("");
@@ -329,6 +365,177 @@ export function LawGapsDesk() {
   const clearFilters = () => { setQuery(""); setKindFilter("ALL"); setTopicFilter("ALL"); setClaimFilter("ALL"); setPage(1); };
   const refreshing = countsResource.refreshing || resource.refreshing || historyResource.refreshing;
 
+  const renderHasFilters = () => {
+    if (hasFilters) return "Không tìm thấy mục nào khớp bộ lọc.";
+    if (filter === "OPEN") return "Không có mục nào cần xử lý. Các mục mới sẽ xuất hiện khi giáo viên tạo mô phỏng có đại lượng chưa được kiểm.";
+    return "Chưa có mục nào.";
+  };
+  const renderHistory = () => (
+    <section className={ts.card} aria-label="Lịch sử nhận và xử lý định luật">
+      <div className={ts.toolbar}>
+        <fieldset className={ts.seg} data-ui="group" aria-label="Lọc theo hành động">
+          <button type="button" className={ts.segItem} aria-pressed={historyFilter === "ALL"} onClick={() => { setHistoryFilter("ALL"); setHistoryPage(1); }}>
+            Tất cả ({historyItems.length})
+          </button>
+          <button type="button" className={ts.segItem} aria-pressed={historyFilter === "CLAIM"} onClick={() => { setHistoryFilter("CLAIM"); setHistoryPage(1); }}>
+            Nhận xử lý ({countHistory("CLAIM")})
+          </button>
+          <button type="button" className={ts.segItem} aria-pressed={historyFilter === "RESOLVE"} onClick={() => { setHistoryFilter("RESOLVE"); setHistoryPage(1); }}>
+            Đã bổ sung ({countHistory("RESOLVE")})
+          </button>
+          <button type="button" className={ts.segItem} aria-pressed={historyFilter === "DISMISS"} onClick={() => { setHistoryFilter("DISMISS"); setHistoryPage(1); }}>
+            Không cần bổ sung ({countHistory("DISMISS")})
+          </button>
+          <button type="button" className={ts.segItem} aria-pressed={historyFilter === "REOPEN"} onClick={() => { setHistoryFilter("REOPEN"); setHistoryPage(1); }}>
+            Mở lại ({countHistory("REOPEN")})
+          </button>
+        </fieldset>
+        <div className={ts.searchWrap}>
+          <svg className={ts.searchIcon} width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" />
+          </svg>
+          <input
+            type="search"
+            className={ts.searchInput}
+            aria-label="Tìm trong lịch sử xử lý định luật"
+            placeholder="Tìm chủ đề, đại lượng, người nhận / người sửa…"
+            value={historyQuery}
+            onChange={event => { setHistoryQuery(event.target.value); setHistoryPage(1); }}
+          />
+        </div>
+      </div>
+
+      {historyResource.error && <div className={s.errorBanner} style={{ margin: 16 }} role="alert">{historyResource.error}</div>}
+      {historyResource.loading && historyItems.length === 0 ? (
+        <div style={{ padding: 16 }}><CardLoadingSkeleton cards={3} label="Đang tải lịch sử xử lý…" /></div>
+      ) : (
+        <>
+          <div className={ts.scroll}>
+            <table className={ts.table}>
+              <thead>
+                <tr>
+                  <th>Thời gian</th>
+                  <th>Mục định luật &amp; Chủ đề</th>
+                  <th>Hành động</th>
+                  <th>Người thực hiện</th>
+                  <th>Trạng thái / Ghi chú</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {visibleHistory.map(entry => {
+                  const meta = GAP_AUDIT_META[entry.action] ?? { label: entry.action, actorRole: "Người thực hiện", pill: "retired" as const };
+                  let pillClass: string;
+                  if (meta.pill === "approved") pillClass = ts.stApproved;
+                  else if (meta.pill === "draft") pillClass = ts.stDraft;
+                  else pillClass = ts.stRetired;
+                  const actor = entry.actorName || entry.actorEmail || "Hệ thống";
+                  const isClaimByOther = entry.action === "CLAIM"
+                    && entry.toStatus === "OPEN"
+                    && Boolean(entry.actorEmail && me?.email && entry.actorEmail.toLowerCase() !== me.email.toLowerCase());
+                  let targetStatusLabel: string;
+                  if (entry.toStatus === "RESOLVED") targetStatusLabel = "Đã bổ sung";
+                  else if (entry.toStatus === "DISMISSED") targetStatusLabel = "Không cần bổ sung";
+                  else targetStatusLabel = "Cần xử lý";
+                  return (
+                    <tr key={entry.id}>
+                      <td style={{ whiteSpace: "nowrap" }}>
+                        <span className={ts.verMono} title={formatDateTime(entry.createdAt)}>
+                          {formatDateTime(entry.createdAt)}
+                        </span>
+                        <span className={ts.dateSmall}>{timeAgo(entry.createdAt) || formatDate(entry.createdAt)}</span>
+                      </td>
+                      <td>
+                        {isClaimByOther ? (
+                          <div style={{ fontWeight: 600, fontSize: 13.5 }}>
+                            {KIND[entry.kind]?.short ?? entry.kind}
+                            {(entry.role || entry.label) && <span className={s.roleCode}>{entry.role || entry.label}</span>}
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            className={ts.topicLink}
+                            onClick={() => jumpToGap(entry)}
+                            title={`Nhấn để tới mục này trong tab ${targetStatusLabel}`}
+                          >
+                            {KIND[entry.kind]?.short ?? entry.kind}
+                            {(entry.role || entry.label) && <span className={s.roleCode}>{entry.role || entry.label}</span>}
+                          </button>
+                        )}
+                        <span className={ts.codeMono}>{entry.topic ? topicName(entry.topic) : entry.schemaId || "Chưa gắn chủ đề"}</span>
+                      </td>
+                      <td>
+                        <span className={`${ts.statusPill} ${pillClass}`}>{meta.label}</span>
+                      </td>
+                      <td>
+                        <div style={{ fontWeight: 600, fontSize: 13 }}>{actor}</div>
+                        <span className={ts.dateSmall}>
+                          {entry.actorEmail || "Tự động bởi hệ thống"}
+                        </span>
+                      </td>
+                      <td>
+                        <div style={{ fontSize: 12.5, color: "var(--gray-11)" }}>
+                          {entry.fromStatus ? `${GAP_STATUS_LABEL[entry.fromStatus] ?? entry.fromStatus} → ` : ""}
+                          {entry.toStatus ? (GAP_STATUS_LABEL[entry.toStatus] ?? entry.toStatus) : "—"}
+                        </div>
+                        {entry.note && <span className={ts.dateSmall}>{entry.note}</span>}
+                      </td>
+                      <td className={ts.actionsCell}>
+                        {isClaimByOther ? (
+                          <span className={s.tagOther}>Đang do {actor} xử lý</span>
+                        ) : (
+                          <button
+                            type="button"
+                            className={ts.surfaceBtn}
+                            onClick={() => jumpToGap(entry)}
+                          >
+                            Xem ở {targetStatusLabel} →
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            {!historyResource.error && filteredHistory.length === 0 && (
+              <p className={ts.empty}>
+                {historyQuery || historyFilter !== "ALL"
+                  ? "Không có mục lịch sử nào khớp bộ lọc."
+                  : "Chưa có lịch sử nhận hoặc xử lý định luật nào được ghi nhận."}
+              </p>
+            )}
+          </div>
+
+          {filteredHistory.length > 0 && (
+            <footer className={ts.pager}>
+              <span>
+                Hiển thị {(historyCurrentPage - 1) * historyPageSize + 1}–{Math.min(historyCurrentPage * historyPageSize, filteredHistory.length)} / {filteredHistory.length} thao tác
+              </span>
+              <div className={ts.pagerActions}>
+                <select
+                  className={ts.selectSm}
+                  aria-label="Số dòng mỗi trang"
+                  value={String(historyPageSize)}
+                  onChange={event => { setHistoryPageSize(Number(event.target.value)); setHistoryPage(1); }}
+                >
+                  {[10, 15, 30, 50].map(val => <option key={val} value={val}>Số dòng mỗi trang {val}</option>)}
+                </select>
+                <button type="button" className={ts.surfaceBtn} disabled={historyCurrentPage <= 1} onClick={() => setHistoryPage(p => Math.max(1, p - 1))}>
+                  ← Trước
+                </button>
+                <span>Trang {historyCurrentPage}/{historyTotalPages}</span>
+                <button type="button" className={ts.surfaceBtn} disabled={historyCurrentPage >= historyTotalPages} onClick={() => setHistoryPage(p => Math.min(historyTotalPages, p + 1))}>
+                  Sau →
+                </button>
+              </div>
+            </footer>
+          )}
+        </>
+      )}
+    </section>
+  );
+
   return (
     <div className={s.page}>
       {/* Page Header */}
@@ -340,7 +547,7 @@ export function LawGapsDesk() {
           </p>
         </div>
         <div className={s.headingRight}>
-          <div className={ts.seg} role="group" aria-label="Chế độ xem rà soát định luật">
+          <fieldset className={ts.seg} data-ui="group" aria-label="Chế độ xem rà soát định luật">
             <button
               type="button"
               className={ts.segItem}
@@ -357,7 +564,7 @@ export function LawGapsDesk() {
             >
               Lịch sử xử lý
             </button>
-          </div>
+          </fieldset>
           <button type="button" className={s.surfaceBtn} onClick={() => void load()} disabled={refreshing}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={refreshing ? s.spin : undefined} aria-hidden="true">
               <path d="M21 12a9 9 0 1 1-2.64-6.36" /><polyline points="21 3 21 9 15 9" />
@@ -369,167 +576,7 @@ export function LawGapsDesk() {
       </header>
 
       {viewMode === "history" ? (
-        <section className={ts.card} aria-label="Lịch sử nhận và xử lý định luật">
-          <div className={ts.toolbar}>
-            <div className={ts.seg} role="group" aria-label="Lọc theo hành động">
-              <button type="button" className={ts.segItem} aria-pressed={historyFilter === "ALL"} onClick={() => { setHistoryFilter("ALL"); setHistoryPage(1); }}>
-                Tất cả ({historyItems.length})
-              </button>
-              <button type="button" className={ts.segItem} aria-pressed={historyFilter === "CLAIM"} onClick={() => { setHistoryFilter("CLAIM"); setHistoryPage(1); }}>
-                Nhận xử lý ({countHistory("CLAIM")})
-              </button>
-              <button type="button" className={ts.segItem} aria-pressed={historyFilter === "RESOLVE"} onClick={() => { setHistoryFilter("RESOLVE"); setHistoryPage(1); }}>
-                Đã bổ sung ({countHistory("RESOLVE")})
-              </button>
-              <button type="button" className={ts.segItem} aria-pressed={historyFilter === "DISMISS"} onClick={() => { setHistoryFilter("DISMISS"); setHistoryPage(1); }}>
-                Không cần bổ sung ({countHistory("DISMISS")})
-              </button>
-              <button type="button" className={ts.segItem} aria-pressed={historyFilter === "REOPEN"} onClick={() => { setHistoryFilter("REOPEN"); setHistoryPage(1); }}>
-                Mở lại ({countHistory("REOPEN")})
-              </button>
-            </div>
-            <div className={ts.searchWrap}>
-              <svg className={ts.searchIcon} width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" />
-              </svg>
-              <input
-                type="search"
-                className={ts.searchInput}
-                aria-label="Tìm trong lịch sử xử lý định luật"
-                placeholder="Tìm chủ đề, đại lượng, người nhận / người sửa…"
-                value={historyQuery}
-                onChange={event => { setHistoryQuery(event.target.value); setHistoryPage(1); }}
-              />
-            </div>
-          </div>
-
-          {historyResource.error && <div className={s.errorBanner} style={{ margin: 16 }} role="alert">{historyResource.error}</div>}
-          {historyResource.loading && historyItems.length === 0 ? (
-            <div style={{ padding: 16 }}><CardLoadingSkeleton cards={3} label="Đang tải lịch sử xử lý…" /></div>
-          ) : (
-            <>
-              <div className={ts.scroll}>
-                <table className={ts.table}>
-                  <thead>
-                    <tr>
-                      <th>Thời gian</th>
-                      <th>Mục định luật &amp; Chủ đề</th>
-                      <th>Hành động</th>
-                      <th>Người thực hiện</th>
-                      <th>Trạng thái / Ghi chú</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {visibleHistory.map(entry => {
-                      const meta = GAP_AUDIT_META[entry.action] ?? { label: entry.action, actorRole: "Người thực hiện", pill: "retired" as const };
-                      const pillClass = meta.pill === "approved" ? ts.stApproved : meta.pill === "draft" ? ts.stDraft : ts.stRetired;
-                      const actor = entry.actorName || entry.actorEmail || "Hệ thống";
-                      const isClaimByOther = entry.action === "CLAIM"
-                        && entry.toStatus === "OPEN"
-                        && Boolean(entry.actorEmail && me?.email && entry.actorEmail.toLowerCase() !== me.email.toLowerCase());
-                      const targetStatusLabel = entry.toStatus === "RESOLVED"
-                        ? "Đã bổ sung"
-                        : entry.toStatus === "DISMISSED"
-                          ? "Không cần bổ sung"
-                          : "Cần xử lý";
-                      return (
-                        <tr key={entry.id}>
-                          <td style={{ whiteSpace: "nowrap" }}>
-                            <span className={ts.verMono} title={formatDateTime(entry.createdAt)}>
-                              {formatDateTime(entry.createdAt)}
-                            </span>
-                            <span className={ts.dateSmall}>{timeAgo(entry.createdAt) || formatDate(entry.createdAt)}</span>
-                          </td>
-                          <td>
-                            {isClaimByOther ? (
-                              <div style={{ fontWeight: 600, fontSize: 13.5 }}>
-                                {KIND[entry.kind]?.short ?? entry.kind}
-                                {(entry.role || entry.label) && <span className={s.roleCode}>{entry.role || entry.label}</span>}
-                              </div>
-                            ) : (
-                              <button
-                                type="button"
-                                className={ts.topicLink}
-                                onClick={() => jumpToGap(entry)}
-                                title={`Nhấn để tới mục này trong tab ${targetStatusLabel}`}
-                              >
-                                {KIND[entry.kind]?.short ?? entry.kind}
-                                {(entry.role || entry.label) && <span className={s.roleCode}>{entry.role || entry.label}</span>}
-                              </button>
-                            )}
-                            <span className={ts.codeMono}>{entry.topic ? topicName(entry.topic) : entry.schemaId || "Chưa gắn chủ đề"}</span>
-                          </td>
-                          <td>
-                            <span className={`${ts.statusPill} ${pillClass}`}>{meta.label}</span>
-                          </td>
-                          <td>
-                            <div style={{ fontWeight: 600, fontSize: 13 }}>{actor}</div>
-                            <span className={ts.dateSmall}>
-                              {entry.actorEmail || "Tự động bởi hệ thống"}
-                            </span>
-                          </td>
-                          <td>
-                            <div style={{ fontSize: 12.5, color: "var(--gray-11)" }}>
-                              {entry.fromStatus ? `${GAP_STATUS_LABEL[entry.fromStatus] ?? entry.fromStatus} → ` : ""}
-                              {entry.toStatus ? (GAP_STATUS_LABEL[entry.toStatus] ?? entry.toStatus) : "—"}
-                            </div>
-                            {entry.note && <span className={ts.dateSmall}>{entry.note}</span>}
-                          </td>
-                          <td className={ts.actionsCell}>
-                            {isClaimByOther ? (
-                              <span className={s.tagOther}>Đang do {actor} xử lý</span>
-                            ) : (
-                              <button
-                                type="button"
-                                className={ts.surfaceBtn}
-                                onClick={() => jumpToGap(entry)}
-                              >
-                                Xem ở {targetStatusLabel} →
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-                {!historyResource.error && filteredHistory.length === 0 && (
-                  <p className={ts.empty}>
-                    {historyQuery || historyFilter !== "ALL"
-                      ? "Không có mục lịch sử nào khớp bộ lọc."
-                      : "Chưa có lịch sử nhận hoặc xử lý định luật nào được ghi nhận."}
-                  </p>
-                )}
-              </div>
-
-              {filteredHistory.length > 0 && (
-                <footer className={ts.pager}>
-                  <span>
-                    Hiển thị {(historyCurrentPage - 1) * historyPageSize + 1}–{Math.min(historyCurrentPage * historyPageSize, filteredHistory.length)} / {filteredHistory.length} thao tác
-                  </span>
-                  <div className={ts.pagerActions}>
-                    <select
-                      className={ts.selectSm}
-                      aria-label="Số dòng mỗi trang"
-                      value={String(historyPageSize)}
-                      onChange={event => { setHistoryPageSize(Number(event.target.value)); setHistoryPage(1); }}
-                    >
-                      {[10, 15, 30, 50].map(val => <option key={val} value={val}>Số dòng mỗi trang {val}</option>)}
-                    </select>
-                    <button type="button" className={ts.surfaceBtn} disabled={historyCurrentPage <= 1} onClick={() => setHistoryPage(p => Math.max(1, p - 1))}>
-                      ← Trước
-                    </button>
-                    <span>Trang {historyCurrentPage}/{historyTotalPages}</span>
-                    <button type="button" className={ts.surfaceBtn} disabled={historyCurrentPage >= historyTotalPages} onClick={() => setHistoryPage(p => Math.min(historyTotalPages, p + 1))}>
-                      Sau →
-                    </button>
-                  </div>
-                </footer>
-              )}
-            </>
-          )}
-        </section>
+        renderHistory()
       ) : (
         <div className={s.split}>
         {/* Left Main Column */}
@@ -613,7 +660,7 @@ export function LawGapsDesk() {
             {(filter === "OPEN" || hasFilters) && (
               <div className={s.filterSubRow}>
                 {filter === "OPEN" && (
-                  <div className={ts.seg} role="group" aria-label="Lọc theo người nhận xử lý">
+                  <fieldset className={ts.seg} data-ui="group" aria-label="Lọc theo người nhận xử lý">
                     <button
                       type="button"
                       className={ts.segItem}
@@ -638,7 +685,7 @@ export function LawGapsDesk() {
                     >
                       Chưa ai nhận ({unassignedCount})
                     </button>
-                  </div>
+                  </fieldset>
                 )}
                 {hasFilters && (
                   <button type="button" className={s.ghostBtn} style={{ marginLeft: "auto" }} onClick={clearFilters}>
@@ -654,18 +701,12 @@ export function LawGapsDesk() {
 
           {!loading && rows.length === 0 && (
             <div className={`${s.card} ${s.emptyCard}`}>
-              {hasFilters
-                ? "Không tìm thấy mục nào khớp bộ lọc."
-                : filter === "OPEN"
-                  ? "Không có mục nào cần xử lý. Các mục mới sẽ xuất hiện khi giáo viên tạo mô phỏng có đại lượng chưa được kiểm."
-                  : "Chưa có mục nào."}
+              {renderHasFilters()}
             </div>
           )}
 
           {visibleRows.map(gap => {
-            const roleOrLabel = gap.kind === "UNCHECKED"
-              ? [gap.role, gap.unit ? `(${gap.unit})` : ""].filter(Boolean).join(" ")
-              : [gap.label, gap.unit ? `(${gap.unit})` : ""].filter(Boolean).join(" ");
+            const roleOrLabel = gapCaption(gap);
             const lead = gap.kind === "COMPLAINT" ? "Nội dung khiếu nại:" : "Mô tả của giáo viên (ví dụ gần nhất):";
             const claimedByMe = isClaimedByMe(gap);
 
@@ -673,7 +714,7 @@ export function LawGapsDesk() {
               <article
                 key={gap.id}
                 id={`gap-card-${gap.id}`}
-                className={`${s.card}${highlightedGapId === gap.id ? ` ${s.cardHighlight}` : ""}`}
+                className={highlightedGapId === gap.id ? `${s.card} ${s.cardHighlight}` : s.card}
               >
                 <div className={s.cardHead}>
                   <div style={{ minWidth: 0 }}>
@@ -707,32 +748,7 @@ export function LawGapsDesk() {
                 </div>
 
                 <div className={s.cardBody}>
-                  {(gap.exampleDescription || gap.exampleFormula) && (
-                    <div className={s.quote}>
-                      {gap.exampleDescription && (
-                        gap.exampleDescription.length > DESCRIPTION_PREVIEW ? (
-                          <details>
-                            <summary style={{ cursor: "pointer" }}>
-                              <b>{lead}</b> {gap.exampleDescription.slice(0, DESCRIPTION_PREVIEW)}…
-                            </summary>
-                            <p style={{ margin: "6px 0 0", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
-                              {gap.exampleDescription}
-                            </p>
-                          </details>
-                        ) : (
-                          <div>
-                            <b>{lead}</b> {gap.exampleDescription}
-                          </div>
-                        )
-                      )}
-                      {gap.exampleFormula && (
-                        <p className={s.formulaLine}>
-                          <b>{gap.kind === "COMPLAINT" ? "Ghi chú từ người kiểm duyệt:" : "AI đã viết:"}</b>{" "}
-                          <code>{gap.exampleFormula}</code>
-                        </p>
-                      )}
-                    </div>
-                  )}
+                  <GapExample gap={gap} lead={lead} />
 
                   <p className={s.todoLine}>
                     <b>Việc cần làm:</b> {KIND[gap.kind].todo}
@@ -862,7 +878,7 @@ export function LawGapsDesk() {
                       <button
                         key={row.kind}
                         type="button"
-                        className={`${s.hrowBtn}${active ? ` ${s.hrowBtnActive}` : ""}`}
+                        className={active ? `${s.hrowBtn} ${s.hrowBtnActive}` : s.hrowBtn}
                         onClick={() => {
                           setFilter("OPEN");
                           setKindFilter(prev => prev === row.kind ? "ALL" : row.kind);
@@ -906,7 +922,7 @@ export function LawGapsDesk() {
                         key={row.topic}
                         type="button"
                         disabled={!selectable}
-                        className={`${s.hrowBtn}${active ? ` ${s.hrowBtnActive}` : ""}`}
+                        className={active ? `${s.hrowBtn} ${s.hrowBtnActive}` : s.hrowBtn}
                         onClick={() => {
                           if (!selectable) return;
                           setFilter("OPEN");

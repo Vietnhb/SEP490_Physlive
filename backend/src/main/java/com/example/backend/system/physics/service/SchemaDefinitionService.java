@@ -45,6 +45,10 @@ public class SchemaDefinitionService {
      * changed), cheap enough to read on every request: what is built from the approved schemas can be kept until it moves.
      */
     public String approvedFingerprint() {
+        return changeMark();
+    }
+
+    private String changeMark() {
         var s = schemas.changeMark();
         var t = topics.changeMark();
         return (s == null ? "-" : s.getCount() + "@" + s.getUpdated()) + "|" + (t == null ? "-" : t.getCount() + "@" + t.getUpdated());
@@ -52,7 +56,7 @@ public class SchemaDefinitionService {
 
     /** The current approved version of each enabled topic's schemas, kept between calls until the change mark moves. */
     public List<SchemaVersion> approvedSchemas() {
-        String mark = approvedFingerprint();
+        String mark = changeMark();
         Approved now = approved.get();
         if (now != null && now.mark().equals(mark)) return now.schemas();
         List<SchemaVersion> loaded = loadApprovedSchemas();

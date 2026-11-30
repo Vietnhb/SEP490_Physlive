@@ -28,14 +28,18 @@ public class CurriculumService {
     @Transactional(readOnly = true)
     public CurriculumTreeResponse getTree(boolean includeInactive, String schemaId, String schemaVersion) {
         if (schemaId == null || schemaId.isBlank()) {
-            return getTree(includeInactive && currentUser.currentUserOrNull() != null);
+            return buildTree(includeInactive && currentUser.currentUserOrNull() != null);
         }
         // The approved schema is authoritative, as in the simulation save path.
-        return getActiveTreeForTopic(schemas.requireCurrentApproved(schemaId, schemaVersion).getTopic());
+        return buildActiveTreeForTopic(schemas.requireCurrentApproved(schemaId, schemaVersion).getTopic());
     }
 
     @Transactional(readOnly = true)
     public CurriculumTreeResponse getActiveTreeForTopic(String topic) {
+        return buildActiveTreeForTopic(topic);
+    }
+
+    private CurriculumTreeResponse buildActiveTreeForTopic(String topic) {
         String slug = topic.trim().toLowerCase(java.util.Locale.ROOT).replace('_', '-');
         return new CurriculumTreeResponse(topicRepository.findBySlugIgnoreCaseAndEnabledTrueOrderBySortOrderAsc(slug)
                 .stream().map(item -> toTopic(item, false)).toList());
@@ -43,6 +47,10 @@ public class CurriculumService {
 
     @Transactional(readOnly = true)
     public CurriculumTreeResponse getTree(boolean includeInactive) {
+        return buildTree(includeInactive);
+    }
+
+    private CurriculumTreeResponse buildTree(boolean includeInactive) {
         List<TopicItem> topics = topicRepository.findAllByOrderBySortOrderAsc().stream()
                 .filter(topic -> includeInactive || topic.isEnabled())
                 .map(topic -> toTopic(topic, includeInactive))

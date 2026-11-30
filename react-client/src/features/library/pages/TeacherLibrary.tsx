@@ -90,22 +90,9 @@ export default function TeacherLibrary() {
   const headers = tab === "mine" ? ["Tên", "Chủ đề", "Chia sẻ", "Ngày lưu", ""] : ["Tên", "Chủ đề", "Chia sẻ", "Người chia sẻ", "Ngày lưu"];
   const hrow = (label: string, value: number, max: number, index: number) => <div className="hrow" key={label}><span><span>{label}</span><b>{value}</b></span><span className="bar"><i style={{ width: (max ? Math.round(value / max * 100) : 0) + "%", animationDelay: index * 70 + "ms" }}></i></span></div>;
 
-  return <main className="page">
-    <div className="ph ph-spot" style={{ "--spot": "url(/studio/il-library.svg)" } as React.CSSProperties}><div><h1 className="h1">Mô phỏng của tôi</h1><p className="sub">Mô phỏng bạn đã lưu và mô phỏng được chia sẻ với bạn. Chọn Giao bài để dùng cho lớp.</p></div><Link className="btn" to="/workspace">{icon("atom")}Tạo mô phỏng</Link></div>
-    <section className="stats" aria-label="Chỉ số">{stats.map(s => <div className="stat" key={s.label}>
-      <i className="stat-ic" data-k={s.label} aria-hidden="true"></i><span className="stat-l">{s.label}</span><span className="stat-v">{s.value}</span><span className="stat-h">{s.hint}</span>
-      {s.spark && <svg className="spark" viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true"><path className="spark-area" d={s.spark.ad} /><path className="spark-line" d={s.spark.d} /></svg>}
-    </div>)}</section>
-    {error && <p className="badge b-danger" role="alert" style={{ alignSelf: "flex-start" }}>{String(error)}</p>}
-    <div className="split"><div className="col" style={{ flex: "2.4 1 780px", gap: 16 }}>
-      <div className="tabs" role="tablist">
-        <button role="tab" type="button" aria-selected={tab === "mine"} onClick={() => setTab("mine")}>Đã lưu <span className="count">{mine.length}</span></button>
-        <button role="tab" type="button" aria-selected={tab === "shared"} onClick={() => setTab("shared")}>Được chia sẻ với bạn <span className="count" style={tab === "shared" ? undefined : { background: "var(--subtle)", color: "var(--text-2)" }}>{shared.length}</span></button>
-      </div>
-      <section className="card" aria-label={tab === "mine" ? "Mô phỏng đã lưu" : "Mô phỏng được chia sẻ với bạn"}>
-        {loading ? <StudioTableSkeleton headers={headers.filter(Boolean)} label="Đang tải thư viện…" />
-          : !rows.length ? <p className="muted" style={{ padding: 20, margin: 0 }}>{tab === "mine" ? "Bạn chưa lưu mô phỏng nào. Dựng một mô phỏng rồi bấm “Lưu mô phỏng” để thấy ở đây." : "Chưa có mô phỏng nào được chia sẻ với bạn."}</p>
-          : <div className="table-scroll"><table className="table">
+  const renderLoading = () => {
+    if (loading) return <StudioTableSkeleton headers={headers.filter(Boolean)} label="Đang tải thư viện…" />;
+    if (rows.length) return <div className="table-scroll"><table className="table">
             <thead><tr>{headers.map(header => <th scope="col" key={header || "actions"}>{header || <span className="sr">Thao tác</span>}</th>)}</tr></thead>
             <tbody>{rows.map(item => {
               const v = verification(item), s = sharing(item, tab === "mine");
@@ -121,7 +108,23 @@ export default function TeacherLibrary() {
                 {tab === "mine" && <td className="num"><span className="actions" style={{ justifyContent: "flex-end" }}><Link className="btn btn-sm btn-primary" to={`/assignments/workspace?libraryItemId=${encodeURIComponent(item.id)}`}>Giao bài</Link><RowMenu item={item} /></span></td>}
               </tr>;
             })}</tbody>
-          </table></div>}
+          </table></div>;
+    return <p className="muted" style={{ padding: 20, margin: 0 }}>{tab === "mine" ? "Bạn chưa lưu mô phỏng nào. Dựng một mô phỏng rồi bấm “Lưu mô phỏng” để thấy ở đây." : "Chưa có mô phỏng nào được chia sẻ với bạn."}</p>;
+  };
+  return <main className="page">
+    <div className="ph ph-spot" style={{ "--spot": "url(/studio/il-library.svg)" } as React.CSSProperties}><div><h1 className="h1">Mô phỏng của tôi</h1><p className="sub">Mô phỏng bạn đã lưu và mô phỏng được chia sẻ với bạn. Chọn Giao bài để dùng cho lớp.</p></div><Link className="btn" to="/workspace">{icon("atom")}Tạo mô phỏng</Link></div>
+    <section className="stats" aria-label="Chỉ số">{stats.map(s => <div className="stat" key={s.label}>
+      <i className="stat-ic" data-k={s.label} aria-hidden="true"></i><span className="stat-l">{s.label}</span><span className="stat-v">{s.value}</span><span className="stat-h">{s.hint}</span>
+      {s.spark && <svg className="spark" viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true"><path className="spark-area" d={s.spark.ad} /><path className="spark-line" d={s.spark.d} /></svg>}
+    </div>)}</section>
+    {error && <p className="badge b-danger" role="alert" style={{ alignSelf: "flex-start" }}>{String(error)}</p>}
+    <div className="split"><div className="col" style={{ flex: "2.4 1 780px", gap: 16 }}>
+      <div className="tabs" role="tablist">
+        <button role="tab" type="button" aria-selected={tab === "mine"} onClick={() => setTab("mine")}>Đã lưu <span className="count">{mine.length}</span></button>
+        <button role="tab" type="button" aria-selected={tab === "shared"} onClick={() => setTab("shared")}>Được chia sẻ với bạn <span className="count" style={tab === "shared" ? undefined : { background: "var(--subtle)", color: "var(--text-2)" }}>{shared.length}</span></button>
+      </div>
+      <section className="card" aria-label={tab === "mine" ? "Mô phỏng đã lưu" : "Mô phỏng được chia sẻ với bạn"}>
+        {renderLoading()}
       </section>
     </div><aside className="col insight-col" style={{ flex: "1 1 280px", gap: 16 }}>
       <section className="card"><div className="card-h"><h2 className="h2">Theo chủ đề</h2><span className="muted" style={{ fontSize: 12 }}>{mine.length} mô phỏng</span></div>

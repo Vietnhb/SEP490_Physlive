@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class AdminService {
+    private static final String KEY_FULL_NAME = "fullName";
     private static final String ACCOUNT_STATUS = "accountStatus";
     private static final String ACTIVE = "ACTIVE";
     private static final String ACTIVE_ATTRIBUTE = "active";
@@ -51,7 +52,20 @@ public class AdminService {
         User actor = schoolId == null ? null : currentUserService.requireCurrentUser();
         Integer firstUserId = actor != null && actor.getRole() != null && RoleName.SCHOOL.matches(actor.getRole().getName())
                 ? actor.getId() : null;
-        org.springframework.data.jpa.domain.Specification<User> scope = (root, cq, cb) -> {
+        org.springframework.data.jpa.domain.Specification<User> scope = schoolScope(schoolId, firstUserId);
+        org.springframework.data.jpa.domain.Specification<User> filters = userFilters(role, tier, status, query);
+        var request = com.example.backend.common.dto.PageResponse.request(page, size, firstUserId != null
+                ? org.springframework.data.domain.Sort.unsorted()
+                : org.springframework.data.domain.Sort.by(KEY_FULL_NAME).and(org.springframework.data.domain.Sort.by("id")));
+        var result = userRepository.findAll(scope.and(filters), request);
+        if (page > 0 && result.isEmpty() && result.getTotalElements() > 0)
+            result = userRepository.findAll(scope.and(filters), request.withPage(Math.max(0, result.getTotalPages() - 1)));
+        return new UserPage(result.stream().map(this::toUser).toList(), result.getTotalElements(), result.getTotalPages(), result.getNumber(), size, accountCounts(schoolId));
+    }
+
+    /** A school's own accounts (school, staff, students), its school account listed first; every account otherwise. */
+    private static org.springframework.data.jpa.domain.Specification<User> schoolScope(java.util.UUID schoolId, Integer firstUserId) {
+        return (root, cq, cb) -> {
             var predicates = new java.util.ArrayList<jakarta.persistence.criteria.Predicate>();
             if (schoolId != null) {
                 predicates.add(cb.equal(root.get("school").get("id"), schoolId));
@@ -59,37 +73,55 @@ public class AdminService {
             }
             if (firstUserId != null && cq != null && cq.getResultType() != Long.class && cq.getResultType() != long.class) {
                 cq.orderBy(cb.asc(cb.<Integer>selectCase().when(cb.equal(root.get("id"), firstUserId), 0).otherwise(1)),
-                        cb.asc(root.get("fullName")), cb.asc(root.get("id")));
+                        cb.asc(root.get(KEY_FULL_NAME)), cb.asc(root.get("id")));
             }
             return cb.and(predicates.toArray(jakarta.persistence.criteria.Predicate[]::new));
         };
-        org.springframework.data.jpa.domain.Specification<User> filters = (root, cq, cb) -> {
+    }
+
+    /** The role, tier, status and search filters of the account list; ALL or blank leaves a filter out. */
+    private static org.springframework.data.jpa.domain.Specification<User> userFilters(String role, String tier, String status, String query) {
+        return (root, cq, cb) -> {
             var predicates = new java.util.ArrayList<jakarta.persistence.criteria.Predicate>();
             if (role != null && !role.isBlank() && !role.equals("ALL")) predicates.add(cb.equal(root.get("role").get("name"), role));
-            var tierRoles = switch (tier == null ? "ALL" : tier) {
-                case SYSTEM -> java.util.List.of("ADMIN", "MANAGER");
-                case SCHOOL -> java.util.List.of(SCHOOL, STAFF);
-                case "INDIVIDUAL" -> java.util.List.of(STUDENT, "REVIEWER");
-                default -> java.util.List.<String>of();
-            };
-            if (!tierRoles.isEmpty()) predicates.add(root.get("role").get("name").in(tierRoles));
-            if (SUSPENDED_READ_ONLY.equals(status) || "SUSPENDED".equals(status)) predicates.add(cb.or(cb.isFalse(root.get(ACTIVE_ATTRIBUTE)), cb.equal(root.get(ACCOUNT_STATUS), SUSPENDED_READ_ONLY)));
-            else if ("WARNED".equals(status)) predicates.add(cb.equal(root.get(ACCOUNT_STATUS), "WARNED"));
-            else if (ACTIVE.equals(status)) predicates.add(cb.and(cb.or(cb.isTrue(root.get(ACTIVE_ATTRIBUTE)), cb.isNull(root.get(ACTIVE_ATTRIBUTE))), cb.or(cb.isNull(root.get(ACCOUNT_STATUS)), cb.equal(root.get(ACCOUNT_STATUS), ACTIVE))));
-            if (query != null && !query.isBlank()) {
-                String needle = "%" + query.trim().toLowerCase(java.util.Locale.ROOT).replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
-                var school = root.join("school", jakarta.persistence.criteria.JoinType.LEFT);
-                predicates.add(cb.or(cb.like(root.get("id").as(String.class), needle, '!'), cb.like(cb.lower(root.get("email")), needle, '!'), cb.like(cb.lower(root.get("fullName")), needle, '!'),
-                        cb.like(cb.lower(school.get("name")), needle, '!'), cb.like(cb.lower(school.get("code")), needle, '!')));
-            }
+            var roles = tierRoles(tier);
+            if (!roles.isEmpty()) predicates.add(root.get("role").get("name").in(roles));
+            var state = statusPredicate(root, cb, status);
+            if (state != null) predicates.add(state);
+            if (query != null && !query.isBlank()) predicates.add(searchPredicate(root, cb, query));
             return cb.and(predicates.toArray(jakarta.persistence.criteria.Predicate[]::new));
         };
-        var request = com.example.backend.common.dto.PageResponse.request(page, size, firstUserId != null
-                ? org.springframework.data.domain.Sort.unsorted()
-                : org.springframework.data.domain.Sort.by("fullName").and(org.springframework.data.domain.Sort.by("id")));
-        var result = userRepository.findAll(scope.and(filters), request);
-        if (page > 0 && result.isEmpty() && result.getTotalElements() > 0)
-            result = userRepository.findAll(scope.and(filters), request.withPage(Math.max(0, result.getTotalPages() - 1)));
+    }
+
+    private static java.util.List<String> tierRoles(String tier) {
+        return switch (tier == null ? "ALL" : tier) {
+            case SYSTEM -> java.util.List.of("ADMIN", "MANAGER");
+            case SCHOOL -> java.util.List.of(SCHOOL, STAFF);
+            case "INDIVIDUAL" -> java.util.List.of(STUDENT, "REVIEWER");
+            default -> java.util.List.<String>of();
+        };
+    }
+
+    /** Suspended (switched off or read-only), warned or active accounts; null for any other status. */
+    private static jakarta.persistence.criteria.Predicate statusPredicate(jakarta.persistence.criteria.Root<User> root,
+                                                                          jakarta.persistence.criteria.CriteriaBuilder cb, String status) {
+        if (SUSPENDED_READ_ONLY.equals(status) || "SUSPENDED".equals(status)) return cb.or(cb.isFalse(root.get(ACTIVE_ATTRIBUTE)), cb.equal(root.get(ACCOUNT_STATUS), SUSPENDED_READ_ONLY));
+        if ("WARNED".equals(status)) return cb.equal(root.get(ACCOUNT_STATUS), "WARNED");
+        if (ACTIVE.equals(status)) return cb.and(cb.or(cb.isTrue(root.get(ACTIVE_ATTRIBUTE)), cb.isNull(root.get(ACTIVE_ATTRIBUTE))), cb.or(cb.isNull(root.get(ACCOUNT_STATUS)), cb.equal(root.get(ACCOUNT_STATUS), ACTIVE)));
+        return null;
+    }
+
+    /** The id, email, name, or school name or code contains the search text (wildcards in it are literal). */
+    private static jakarta.persistence.criteria.Predicate searchPredicate(jakarta.persistence.criteria.Root<User> root,
+                                                                          jakarta.persistence.criteria.CriteriaBuilder cb, String query) {
+        String needle = "%" + query.trim().toLowerCase(java.util.Locale.ROOT).replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+        var school = root.join("school", jakarta.persistence.criteria.JoinType.LEFT);
+        return cb.or(cb.like(root.get("id").as(String.class), needle, '!'), cb.like(cb.lower(root.get("email")), needle, '!'), cb.like(cb.lower(root.get(KEY_FULL_NAME)), needle, '!'),
+                cb.like(cb.lower(school.get("name")), needle, '!'), cb.like(cb.lower(school.get("code")), needle, '!'));
+    }
+
+    /** Accounts by role, in total and suspended; a school counts only its own school, staff and student accounts. */
+    private java.util.Map<String, Long> accountCounts(java.util.UUID schoolId) {
         java.util.Map<String, Long> counts = new java.util.HashMap<>();
         for (var count : userRepository.accountCounts(schoolId)) {
             if (schoolId != null && !java.util.Set.of(SCHOOL, STAFF, STUDENT).contains(count.getRole())) continue;
@@ -97,7 +129,7 @@ public class AdminService {
             counts.merge("total", count.getTotal(), Long::sum);
             if (Boolean.FALSE.equals(count.getActive())) counts.merge("suspended", count.getTotal(), Long::sum);
         }
-        return new UserPage(result.stream().map(this::toUser).toList(), result.getTotalElements(), result.getTotalPages(), result.getNumber(), size, counts);
+        return counts;
     }
 
     @Transactional(readOnly = true)
@@ -113,6 +145,10 @@ public class AdminService {
 
     @Transactional(readOnly = true)
     public void requireUserInSchool(java.util.UUID schoolId, Integer userId) {
+        findUserInSchool(schoolId, userId);
+    }
+
+    private void findUserInSchool(java.util.UUID schoolId, Integer userId) {
         requireSchoolAccess(schoolId);
         userRepository.findById(userId)
                 .filter(user -> user.getSchool() != null && schoolId.equals(user.getSchool().getId()))
@@ -121,38 +157,42 @@ public class AdminService {
 
     @Transactional
     public UserStatusResponse suspendForSchool(java.util.UUID schoolId, Integer userId, String reason) {
-        requireUserInSchool(schoolId, userId);
-        return setActive(userId, false, reason);
+        findUserInSchool(schoolId, userId);
+        return changeActive(userId, false, reason);
     }
 
     @Transactional
     public UserStatusResponse createUserForSchool(java.util.UUID schoolId, CreateManagedUserRequest request) {
         requireSchoolAccess(schoolId);
-        return createUser(new CreateManagedUserRequest(request.email(), request.password(), request.fullName(),
+        return insertUser(new CreateManagedUserRequest(request.email(), request.password(), request.fullName(),
                 request.role(), schoolId.toString(), request.dateOfBirth(), request.avatarUrl(), request.permissions()));
     }
 
     @Transactional
     public UserStatusResponse updateUserForSchool(java.util.UUID schoolId, Integer userId, UpdateManagedUserRequest request) {
-        requireUserInSchool(schoolId, userId);
-        return updateUser(userId, new UpdateManagedUserRequest(request.fullName(), request.role(), schoolId.toString(),
+        findUserInSchool(schoolId, userId);
+        return applyUserUpdate(userId, new UpdateManagedUserRequest(request.fullName(), request.role(), schoolId.toString(),
                 request.dateOfBirth(), request.avatarUrl(), request.permissions()));
     }
 
     @Transactional
     public UserStatusResponse resetPasswordForSchool(java.util.UUID schoolId, Integer userId, String password) {
-        requireUserInSchool(schoolId, userId);
-        return resetPassword(userId, password);
+        findUserInSchool(schoolId, userId);
+        return applyPasswordReset(userId, password);
     }
 
     @Transactional
     public UserStatusResponse setActiveForSchool(java.util.UUID schoolId, Integer userId, boolean active) {
-        requireUserInSchool(schoolId, userId);
-        return setActive(userId, active);
+        findUserInSchool(schoolId, userId);
+        return changeActive(userId, active);
     }
 
     @Transactional
     public UserStatusResponse createUser(CreateManagedUserRequest request) {
+        return insertUser(request);
+    }
+
+    private UserStatusResponse insertUser(CreateManagedUserRequest request) {
         if (userRepository.findFirstByEmailIgnoreCase(request.email().trim()).isPresent()) {
             throw ApiException.conflict("Email đã tồn tại");
         }
@@ -189,11 +229,19 @@ public class AdminService {
 
     @Transactional
     public UserStatusResponse setActive(Integer id, boolean active) {
-        return setActive(id, active, "Tạm khóa bởi quản trị viên.");
+        return changeActive(id, active);
+    }
+
+    private UserStatusResponse changeActive(Integer id, boolean active) {
+        return changeActive(id, active, "Tạm khóa bởi quản trị viên.");
     }
 
     @Transactional
     public UserStatusResponse setActive(Integer id, boolean active, String reason) {
+        return changeActive(id, active, reason);
+    }
+
+    private UserStatusResponse changeActive(Integer id, boolean active, String reason) {
         if (!active && currentUserService.requireCurrentUser().getId().equals(id)) {
             throw ApiException.conflict("Bạn không thể khóa tài khoản của chính mình");
         }
@@ -205,29 +253,61 @@ public class AdminService {
             roleValidationService.validateSingleSchoolManager(user.getSchool().getId(), user.getId());
         User actor = currentUserService.requireCurrentUser();
         boolean schoolActor = actor.getRole() != null && RoleName.SCHOOL.matches(actor.getRole().getName());
+        requireOwnSuspension(actor, user, schoolActor);
+        String actorScope = schoolActor ? SCHOOL : SYSTEM;
+        if (active) {
+            reactivate(user);
+        } else {
+            requireSuspendReason(reason);
+            if (user.isSuspendedReadOnly() && java.util.Objects.equals(user.getSuspensionScope(), actorScope))
+                throw ApiException.conflict("Tài khoản đã bị khóa ở cấp quản lý này.");
+            suspend(user, reason, actorScope);
+        }
+        return toUser(userRepository.save(user));
+    }
+
+    /** A suspension is changed only at the level that made it: the school for its own, the system for the rest. */
+    private static void requireOwnSuspension(User actor, User user, boolean schoolActor) {
         if (schoolActor && user.isSuspendedReadOnly() && !SCHOOL.equals(user.getSuspensionScope()))
             throw ApiException.forbidden("Tài khoản bị khóa ở cấp hệ thống. School không có quyền thay đổi quyết định này.");
         if (actor.getRole() != null && RoleName.MANAGER.matches(actor.getRole().getName())
                 && user.isSuspendedReadOnly() && SCHOOL.equals(user.getSuspensionScope()))
             throw ApiException.forbidden("Tài khoản do School tạm khóa. Manager chỉ được xem; nhà trường chịu trách nhiệm mở lại.");
-        if (!active && (reason == null || reason.isBlank())) throw ApiException.badRequest("Vui lòng nhập lý do tạm khóa.");
-        if (!active && reason.length() > 2000) throw ApiException.badRequest("Lý do quá dài.");
-        String actorScope = schoolActor ? SCHOOL : SYSTEM;
-        if (!active && user.isSuspendedReadOnly() && java.util.Objects.equals(user.getSuspensionScope(), actorScope))
-            throw ApiException.conflict("Tài khoản đã bị khóa ở cấp quản lý này.");
-        user.setAccountStatus(active ? ACTIVE : SUSPENDED_READ_ONLY);
-        user.setSuspensionReason(active ? null : reason.trim());
+    }
+
+    private static void requireSuspendReason(String reason) {
+        if (reason == null || reason.isBlank()) throw ApiException.badRequest("Vui lòng nhập lý do tạm khóa.");
+        if (reason.length() > 2000) throw ApiException.badRequest("Lý do quá dài.");
+    }
+
+    private static void reactivate(User user) {
+        user.setAccountStatus(ACTIVE);
+        user.setSuspensionReason(null);
         user.setSuspendedUntil(null);
-        user.setSuspensionScope(active ? null : actorScope);
-        user.setSuspensionId(active ? null : java.util.UUID.randomUUID());
-        user.setActive(active);
-        user.setDeactivatedAt(active ? null : java.time.Instant.now());
-        user.setDeactivatedBy(active ? null : currentUserService.requireCurrentUser().getId());
-        return toUser(userRepository.save(user));
+        user.setSuspensionScope(null);
+        user.setSuspensionId(null);
+        user.setActive(true);
+        user.setDeactivatedAt(null);
+        user.setDeactivatedBy(null);
+    }
+
+    private void suspend(User user, String reason, String scope) {
+        user.setAccountStatus(SUSPENDED_READ_ONLY);
+        user.setSuspensionReason(reason.trim());
+        user.setSuspendedUntil(null);
+        user.setSuspensionScope(scope);
+        user.setSuspensionId(java.util.UUID.randomUUID());
+        user.setActive(false);
+        user.setDeactivatedAt(java.time.Instant.now());
+        user.setDeactivatedBy(currentUserService.requireCurrentUser().getId());
     }
 
     @Transactional
     public UserStatusResponse resetPassword(Integer id, String newPassword) {
+        return applyPasswordReset(id, newPassword);
+    }
+
+    private UserStatusResponse applyPasswordReset(Integer id, String newPassword) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> ApiException.notFound(USER_NOT_FOUND));
         requireManage(user.getRole().getName(), user.getSchool());
@@ -251,6 +331,10 @@ public class AdminService {
 
     @Transactional
     public UserStatusResponse updateUser(Integer id, UpdateManagedUserRequest request) {
+        return applyUserUpdate(id, request);
+    }
+
+    private UserStatusResponse applyUserUpdate(Integer id, UpdateManagedUserRequest request) {
         User user = userRepository.findById(id).orElseThrow(() -> ApiException.notFound(USER_NOT_FOUND));
         requireManage(user.getRole().getName(), user.getSchool());
         Role role = roleRepository.findByName(request.role().trim().toUpperCase(java.util.Locale.ROOT))

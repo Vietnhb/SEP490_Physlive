@@ -75,7 +75,7 @@ export function ResetManagedPasswordDialog({ user, schoolId, onClose, onUpdated 
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
-  const close = () => { if (busyRef.current) return; setPassword(""); setConfirmation(""); setError(""); onClose(); };
+  const close = () => { if (busyRef.current) { return; } setPassword(""); setConfirmation(""); setError(""); onClose(); };
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!user || busyRef.current) return;

@@ -41,6 +41,11 @@ const TONE = { brand: { "--ic": "var(--brand-text)", "--ic-bg": "var(--brand-sof
  * step's card and an aside with what is still missing and what students will go through. Same props and the same
  * checks as the Radix form, so creating an assignment behaves exactly as before.
  */
+function stepState(index: number, step: number) {
+  if (index < step) return "done";
+  return index === step ? "current" : undefined;
+}
+
 export default function TeacherComposerForm(props: Readonly<TeacherAssignmentFormProps>) {
   const {
     saved, selectedLibrary, libraryItemId, title, description, prompt, activityType, simulation,
@@ -80,9 +85,58 @@ export default function TeacherComposerForm(props: Readonly<TeacherAssignmentFor
       <Link className="btn btn-primary" to="/workspace" style={{ marginTop: 10 }}><StudioIcon name="plus" />Tạo mô phỏng</Link></div>
   </section>;
 
+  const pickWholeClass = () => {
+    if (wholeClass) return "cả lớp";
+    return selectedStudents.length + " học sinh";
+  };
+  const renderDueAt2 = () => {
+    if (dueAt) {
+      if (allowLateSubmission) return "Cho phép · Đánh dấu nộp muộn";
+      return "Không cho phép · Quá hạn chưa nộp: 0 điểm";
+    }
+    return "Không giới hạn hạn nộp";
+  };
+  const renderStudents = () => {
+    if (students.length === 0) return <p className="hint" style={{ margin: 0, fontSize: 13 }}>{selectedClassId ? "Lớp này chưa có học sinh đang hoạt động." : "Chọn lớp để thấy danh sách học sinh."}</p>;
+    if (shownStudents.length === 0) return <p className="hint" style={{ margin: 0, fontSize: 13 }}>Không có học sinh khớp “{search}”.</p>;
+    return shownStudents.map(student => <label key={student.id} className="composer-check">
+                  <input type="checkbox" checked={selectedStudents.includes(student.id)} onChange={() => onToggleStudent(student.id)} />{student.fullName}</label>);
+  };
+  const renderDueAt = () => {
+    if (dueAt) {
+      if (allowLateSubmission) return "Vẫn nhận bài sau hạn nộp và đánh dấu Nộp muộn. Giáo viên chấm điểm như bình thường.";
+      return "Đến hạn sẽ ngừng nhận bài. Học sinh chưa nộp bài hoàn chỉnh được ghi nhận 0 điểm.";
+    }
+    return "Bài không có hạn nộp, học sinh có thể nộp bất kỳ lúc nào khi bài đang mở.";
+  };
+  const renderActions = () => (
+    <div className="card-f composer-actions">
+      {step === 0 ? <button type="button" className="btn btn-ghost" disabled={submitting} onClick={() => navigate(-1)}>Hủy</button>
+        : <button type="button" className="btn btn-ghost" disabled={submitting} onClick={() => setStep(step - 1)}>Quay lại</button>}
+      {step < 2 && missing.length > 0 && <span className="hint composer-missing">Còn thiếu: {missing.join(", ")}.</span>}
+      {/* separate keys: React must not turn the "Tiếp tục" being clicked into the submit button mid-click */}
+      {step < 2 ? <button key="next" type="button" className="btn btn-primary" disabled={step === 0 ? !contentValid : !recipientsValid} onClick={() => goTo(step + 1)}>Tiếp tục<StudioIcon name="arrow" /></button>
+        : <button key="send" type="submit" className="btn btn-primary" disabled={submitting || !contentValid || !recipientsValid || !libraryItemId}>{submitting ? "Đang giao…" : `Giao bài cho ${pickWholeClass()}`}</button>}
+    </div>
+  );
+
+  const renderReviewList = () => (
+    <dl className="dl">
+      <dt>Mô phỏng</dt><dd>{selectedLibrary?.title}</dd>
+      <dt>Lớp</dt><dd>{selectedClass ? `${selectedClass.name} · Khối ${selectedClass.gradeLevel}` : "Chưa chọn"}</dd>
+      <dt>Học sinh</dt><dd>{wholeClass ? `Cả lớp (${students.length})` : `${selectedStudents.length}/${students.length} học sinh`}</dd>
+      <dt>Hạn nộp</dt><dd>{dueAt ? new Date(dueAt).toLocaleString("vi-VN", { dateStyle: "medium", timeStyle: "short" }) : "Không giới hạn"}</dd>
+      <dt>Nộp trễ</dt><dd>{renderDueAt2()}</dd>
+      <dt>Chấm điểm</dt><dd>Thầy cô chấm · thang {maxScore}</dd>
+      {activityType === "MEASUREMENT" && <><dt>Phép đo</dt><dd>{series.find(item => item.source === targetSeriesSource)?.label} tại {sampleTime} s, sai số ±{measurementTolerance}</dd></>}
+      {activityType === "PARAMETER_INVESTIGATION" && <><dt>Khảo sát</dt><dd>Thay đổi {controls.find(item => item.key === investigationParameter)?.label}{investigationOutcome ? `, quan sát ${series.find(item => item.source === investigationOutcome)?.label}` : ""}</dd></>}
+      {!wholeClass && <><dt>Nhận bài</dt><dd>{students.filter(student => selectedStudents.includes(student.id)).map(student => student.fullName).join(", ")}</dd></>}
+    </dl>
+  );
+
   return <form noValidate className="composer" onSubmit={event => { if (step < 2) { event.preventDefault(); goTo(step + 1); } else if (contentValid && recipientsValid) onSubmit(event); else { event.preventDefault(); setStep(contentValid ? 1 : 0); } }}>
     <ol className="stepper" aria-label="Các bước giao bài">{STEPS.map((label, index) =>
-      <li key={label} data-state={index < step ? "done" : index === step ? "current" : undefined}>
+      <li key={label} data-state={stepState(index, step)}>
         <button type="button" className="stepper-go" aria-current={index === step ? "step" : undefined}
           disabled={index > step && !(index === step + 1 && (step === 0 ? contentValid : recipientsValid))} onClick={() => goTo(index)}>{index + 1} · {label}</button>
       </li>)}</ol>
@@ -92,7 +146,7 @@ export default function TeacherComposerForm(props: Readonly<TeacherAssignmentFor
           <div className="field"><label htmlFor="assignment-library-item" className="field-label">Mô phỏng</label>
             <SimulationPicker items={saved} value={libraryItemId} onChange={onLibraryChange} disabled={submitting} />
             <span className="hint">Mô phỏng mang nhãn “Cần kiểm tra lại” vẫn giao được; bài đo lấy giá trị của mô phỏng làm đáp án tham khảo, giáo viên chấm mọi bài.</span>
-            {simulationOptionsLoading && <span className="hint" role="status">Đang đọc các đại lượng và tham số của mô phỏng…</span>}
+            {simulationOptionsLoading && <span className="hint" aria-live="polite" aria-atomic="true">Đang đọc các đại lượng và tham số của mô phỏng…</span>}
             {simulationOptionsError && <span className="err" role="alert"><StudioIcon name="alert" />Không mở được mô phỏng này để giao. Hãy chọn mô phỏng khác, hoặc mở lại nó ở trang Mô phỏng để kiểm tra.</span>}
           </div>
           <fieldset className="form composer-kinds">
@@ -160,7 +214,7 @@ export default function TeacherComposerForm(props: Readonly<TeacherAssignmentFor
           </div>
           <div className="field">
             <label className="composer-check"><input type="checkbox" checked={allowLateSubmission} disabled={!dueAt} onChange={event => onAllowLateSubmissionChange(event.target.checked)} />Cho phép nộp trễ</label>
-            <span className="hint">{!dueAt ? "Bài không có hạn nộp, học sinh có thể nộp bất kỳ lúc nào khi bài đang mở." : allowLateSubmission ? "Vẫn nhận bài sau hạn nộp và đánh dấu Nộp muộn. Giáo viên chấm điểm như bình thường." : "Đến hạn sẽ ngừng nhận bài. Học sinh chưa nộp bài hoàn chỉnh được ghi nhận 0 điểm."}</span>
+            <span className="hint">{renderDueAt()}</span>
           </div>
           <div className="field">
             <div className="composer-recipients-head">
@@ -169,10 +223,7 @@ export default function TeacherComposerForm(props: Readonly<TeacherAssignmentFor
             </div>
             {students.length > 0 && <label className="search"><StudioIcon name="search" /><input className="input" type="search" placeholder="Tìm học sinh…" aria-label="Tìm học sinh" value={search} onChange={event => setSearch(event.target.value)} /></label>}
             <div className="composer-recipients">
-              {students.length === 0 ? <p className="hint" style={{ margin: 0, fontSize: 13 }}>{selectedClassId ? "Lớp này chưa có học sinh đang hoạt động." : "Chọn lớp để thấy danh sách học sinh."}</p>
-                : shownStudents.length === 0 ? <p className="hint" style={{ margin: 0, fontSize: 13 }}>Không có học sinh khớp “{search}”.</p>
-                : shownStudents.map(student => <label key={student.id} className="composer-check">
-                  <input type="checkbox" checked={selectedStudents.includes(student.id)} onChange={() => onToggleStudent(student.id)} />{student.fullName}</label>)}
+              {renderStudents()}
             </div>
           </div>
         </fieldset>
@@ -182,27 +233,10 @@ export default function TeacherComposerForm(props: Readonly<TeacherAssignmentFor
           <h2 className="h2" style={{ margin: 0 }}>{title}</h2>
           <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{prompt}</p>
           {description && <p className="hint" style={{ margin: 0, fontSize: 14 }}>{description}</p>}
-          <dl className="dl">
-            <dt>Mô phỏng</dt><dd>{selectedLibrary?.title}</dd>
-            <dt>Lớp</dt><dd>{selectedClass ? `${selectedClass.name} · Khối ${selectedClass.gradeLevel}` : "Chưa chọn"}</dd>
-            <dt>Học sinh</dt><dd>{wholeClass ? `Cả lớp (${students.length})` : `${selectedStudents.length}/${students.length} học sinh`}</dd>
-            <dt>Hạn nộp</dt><dd>{dueAt ? new Date(dueAt).toLocaleString("vi-VN", { dateStyle: "medium", timeStyle: "short" }) : "Không giới hạn"}</dd>
-            <dt>Nộp trễ</dt><dd>{!dueAt ? "Không giới hạn hạn nộp" : allowLateSubmission ? "Cho phép · Đánh dấu nộp muộn" : "Không cho phép · Quá hạn chưa nộp: 0 điểm"}</dd>
-            <dt>Chấm điểm</dt><dd>Thầy cô chấm · thang {maxScore}</dd>
-            {activityType === "MEASUREMENT" && <><dt>Phép đo</dt><dd>{series.find(item => item.source === targetSeriesSource)?.label} tại {sampleTime} s, sai số ±{measurementTolerance}</dd></>}
-            {activityType === "PARAMETER_INVESTIGATION" && <><dt>Khảo sát</dt><dd>Thay đổi {controls.find(item => item.key === investigationParameter)?.label}{investigationOutcome ? `, quan sát ${series.find(item => item.source === investigationOutcome)?.label}` : ""}</dd></>}
-            {!wholeClass && <><dt>Nhận bài</dt><dd>{students.filter(student => selectedStudents.includes(student.id)).map(student => student.fullName).join(", ")}</dd></>}
-          </dl>
+          {renderReviewList()}
         </div>}
 
-        <div className="card-f composer-actions">
-          {step === 0 ? <button type="button" className="btn btn-ghost" disabled={submitting} onClick={() => navigate(-1)}>Hủy</button>
-            : <button type="button" className="btn btn-ghost" disabled={submitting} onClick={() => setStep(step - 1)}>Quay lại</button>}
-          {step < 2 && missing.length > 0 && <span className="hint composer-missing">Còn thiếu: {missing.join(", ")}.</span>}
-          {/* separate keys: React must not turn the "Tiếp tục" being clicked into the submit button mid-click */}
-          {step < 2 ? <button key="next" type="button" className="btn btn-primary" disabled={step === 0 ? !contentValid : !recipientsValid} onClick={() => goTo(step + 1)}>Tiếp tục<StudioIcon name="arrow" /></button>
-            : <button key="send" type="submit" className="btn btn-primary" disabled={submitting || !contentValid || !recipientsValid || !libraryItemId}>{submitting ? "Đang giao…" : `Giao bài cho ${wholeClass ? "cả lớp" : `${selectedStudents.length} học sinh`}`}</button>}
-        </div>
+        {renderActions()}
       </section>
 
       <aside className="card" style={{ flex: "0 1 300px", minWidth: 0 }} aria-label="Còn thiếu">

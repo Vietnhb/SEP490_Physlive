@@ -121,7 +121,7 @@ const RotatingText = forwardRef<RotatingTextRef, RotatingTextProps>((props, ref)
         const randomIndex = globalThis.crypto.getRandomValues(new Uint32Array(1))[0] % total;
         return Math.abs(randomIndex - index) * staggerDuration;
       }
-      return Math.abs((staggerFrom as number) - index) * staggerDuration;
+      return Math.abs((staggerFrom) - index) * staggerDuration;
     },
     [staggerFrom, staggerDuration]
   );
@@ -135,14 +135,16 @@ const RotatingText = forwardRef<RotatingTextRef, RotatingTextProps>((props, ref)
   );
 
   const next = useCallback(() => {
-    const nextIndex = currentTextIndex === texts.length - 1 ? (loop ? 0 : currentTextIndex) : currentTextIndex + 1;
+    let nextIndex = currentTextIndex + 1;
+    if (currentTextIndex === texts.length - 1) nextIndex = loop ? 0 : currentTextIndex;
     if (nextIndex !== currentTextIndex) {
       handleIndexChange(nextIndex);
     }
   }, [currentTextIndex, texts.length, loop, handleIndexChange]);
 
   const previous = useCallback(() => {
-    const prevIndex = currentTextIndex === 0 ? (loop ? texts.length - 1 : currentTextIndex) : currentTextIndex - 1;
+    let prevIndex = currentTextIndex - 1;
+    if (currentTextIndex === 0) prevIndex = loop ? texts.length - 1 : currentTextIndex;
     if (prevIndex !== currentTextIndex) {
       handleIndexChange(prevIndex);
     }
@@ -194,10 +196,10 @@ const RotatingText = forwardRef<RotatingTextRef, RotatingTextProps>((props, ref)
           {elements.map((wordObj, wordIndex, array) => {
             const previousCharsCount = array.slice(0, wordIndex).reduce((sum, word) => sum + word.characters.length, 0);
             return (
-              <span key={wordIndex} className={cn('text-rotate-word', splitLevelClassName)}>
+              <span key={wordIndex} /* NOSONAR: letters of the shown word; their order is their identity */ className={cn('text-rotate-word', splitLevelClassName)}>
                 {wordObj.characters.map((char, charIndex) => (
                   <motion.span
-                    key={charIndex}
+                    key={charIndex} /* NOSONAR: letters of the shown word; their order is their identity */
                     initial={initial}
                     animate={animate}
                     exit={exit}

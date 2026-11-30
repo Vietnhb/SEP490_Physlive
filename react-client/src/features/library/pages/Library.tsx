@@ -12,6 +12,11 @@ const StudentAssignments = lazy(
   () => import("../../assignments/pages/StudentAssignments"),
 );
 
+function reviewStateLabel(status: LibraryItem["moderationStatus"]) {
+  if (status === "PENDING") return "chờ duyệt";
+  return status === "REJECTED" ? "bị từ chối" : "đã duyệt";
+}
+
 function LibraryRows({
   items,
   assignable,
@@ -33,7 +38,7 @@ function LibraryRows({
       item.visibility === "PUBLIC" ? "Kho cộng đồng" : "Trong trường";
     // Review state only matters to the owner; shared rows of other people are always approved.
     if (!assignable) return scope;
-    return `${scope} · ${item.moderationStatus === "PENDING" ? "chờ duyệt" : item.moderationStatus === "REJECTED" ? "bị từ chối" : "đã duyệt"}`;
+    return `${scope} · ${reviewStateLabel(item.moderationStatus)}`;
   };
   return (
     <div className="table-wrap table-stack">

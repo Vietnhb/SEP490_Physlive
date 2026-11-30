@@ -1,15 +1,16 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../core/format.dart';
-import '../../core/models.dart';
-import '../../core/session.dart';
-import '../../ui/theme.dart';
-import '../../ui/widgets.dart';
-import '../account/account_screens.dart';
-import '../simulation/export.dart';
-import 'teacher_assignment_screen.dart';
+import 'package:physlive_mobile/core/format.dart';
+import 'package:physlive_mobile/core/models.dart';
+import 'package:physlive_mobile/core/session.dart';
+import 'package:physlive_mobile/ui/theme.dart';
+import 'package:physlive_mobile/ui/widgets.dart';
+import 'package:physlive_mobile/features/account/account_screens.dart';
+import 'package:physlive_mobile/features/simulation/export.dart';
+import 'package:physlive_mobile/features/teacher/teacher_assignment_screen.dart';
 
 /// MTeacherReports — Báo cáo kết quả bài tập theo lớp (KPI, Donut, Line Chart, CSV).
 class TeacherReportsScreen extends StatefulWidget {
@@ -33,7 +34,7 @@ class _TeacherReportsScreenState extends State<TeacherReportsScreen> {
   @override
   void initState() {
     super.initState();
-    _loadClasses();
+    unawaited(_loadClasses());
   }
 
   Future<void> _loadClasses() async {
@@ -440,9 +441,7 @@ class _TeacherReportsScreenState extends State<TeacherReportsScreen> {
 /// MTeacherStudent — Hồ sơ học sinh trong lớp của giáo viên.
 class TeacherStudentProfileScreen extends StatefulWidget {
   const TeacherStudentProfileScreen({
-    super.key,
-    required this.classItem,
-    required this.student,
+    required this.classItem, required this.student, super.key,
   });
   final TeacherClass classItem;
   final Json student;
@@ -639,7 +638,7 @@ class _StudentResultTile extends StatelessWidget {
 
 /// MTeacherGrades — Tab "Bảng điểm" trong Chi tiết lớp (chọn bài, lọc HS, xuất CSV).
 class TeacherClassGradebookTab extends StatefulWidget {
-  const TeacherClassGradebookTab({super.key, required this.classItem});
+  const TeacherClassGradebookTab({required this.classItem, super.key});
   final TeacherClass classItem;
 
   @override
@@ -658,7 +657,7 @@ class _TeacherClassGradebookTabState extends State<TeacherClassGradebookTab> {
   @override
   void initState() {
     super.initState();
-    _loadAssignments();
+    unawaited(_loadAssignments());
   }
 
   Future<void> _loadAssignments() async {
@@ -720,7 +719,7 @@ class _TeacherClassGradebookTabState extends State<TeacherClassGradebookTab> {
             asString(st['fullName']) ?? '',
             asString(st['email']) ?? '',
             status,
-            sub?.score == null ? '' : formatScore(sub!.score!),
+            if (sub?.score == null) '' else formatScore(sub!.score!),
             formatScore(a.maxScore),
           ].map(cell).join(',');
         }(),
@@ -834,7 +833,7 @@ class _TeacherClassGradebookTabState extends State<TeacherClassGradebookTab> {
             onChanged: (a) {
               if (a == null) return;
               setState(() => _selected = a);
-              _loadSubs(a);
+              unawaited(_loadSubs(a));
             },
           ),
           const SizedBox(height: 12),
@@ -918,7 +917,7 @@ class _GradeResultDetailSheetState extends State<_GradeResultDetailSheet> {
   @override
   void initState() {
     super.initState();
-    _loadHistory();
+    unawaited(_loadHistory());
   }
 
   Future<void> _loadHistory() async {
@@ -1133,7 +1132,8 @@ class _GradeResultDetailSheetState extends State<_GradeResultDetailSheet> {
 
 class _KvRow extends StatelessWidget {
   const _KvRow(this.label, this.value);
-  final String label, value;
+  final String label;
+  final String value;
 
   @override
   Widget build(BuildContext context) {
@@ -1150,7 +1150,8 @@ class _KvRow extends StatelessWidget {
 class _DonutPainter extends CustomPainter {
   _DonutPainter({required this.ratio, required this.color, required this.track});
   final double ratio;
-  final Color color, track;
+  final Color color;
+  final Color track;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1166,8 +1167,9 @@ class _DonutPainter extends CustomPainter {
       ..strokeWidth = 10
       ..strokeCap = StrokeCap.round;
 
-    canvas.drawCircle(center, radius, bgPaint);
-    canvas.drawArc(
+    canvas
+      ..drawCircle(center, radius, bgPaint)
+      ..drawArc(
       Rect.fromCircle(center: center, radius: radius),
       -math.pi / 2,
       2 * math.pi * ratio,
@@ -1189,11 +1191,17 @@ class _ScoreLinePainter extends CustomPainter {
     required this.valueColor,
   });
   final List<({String label, double value})> points;
-  final Color lineColor, gridColor, labelColor, valueColor;
+  final Color lineColor;
+  final Color gridColor;
+  final Color labelColor;
+  final Color valueColor;
 
   @override
   void paint(Canvas canvas, Size size) {
-    const padLeft = 28.0, padRight = 16.0, padTop = 22.0, padBottom = 26.0;
+    const padLeft = 28.0;
+    const padRight = 16.0;
+    const padTop = 22.0;
+    const padBottom = 26.0;
     final w = size.width - padLeft - padRight;
     final h = size.height - padTop - padBottom;
 
@@ -1241,8 +1249,9 @@ class _ScoreLinePainter extends CustomPainter {
     final dotFill = Paint()..color = Colors.white;
     final dotStroke = Paint()..color = lineColor..style = PaintingStyle.stroke..strokeWidth = 2;
     for (var i = 0; i < coords.length; i++) {
-      canvas.drawCircle(coords[i], 3.8, dotFill);
-      canvas.drawCircle(coords[i], 3.8, dotStroke);
+      canvas
+        ..drawCircle(coords[i], 3.8, dotFill)
+        ..drawCircle(coords[i], 3.8, dotStroke);
 
       // Score value label at each point
       final valTp = TextPainter(

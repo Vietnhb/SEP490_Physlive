@@ -54,20 +54,40 @@ export default function SchoolAssignmentDialog({ schoolId, assignmentId, portal,
   const current = Math.min(page, pages);
   const late = (student: Student) => Boolean(detail?.dueAt && student.completedAt && Date.parse(student.completedAt) > Date.parse(detail.dueAt));
 
+  const renderStudents = (maxScore: number) => {
+    if (students.length) {
+      if (visible.length) return <div className="table-scroll" style={{ border: "1px solid var(--border)", borderRadius: 10 }}><table className="table">
+                    <thead><tr><th scope="col">Học sinh</th><th scope="col">Tiến độ</th><th scope="col">Nộp lúc</th><th scope="col" className="num">Điểm</th></tr></thead>
+                    <tbody>{visible.slice((current - 1) * size, current * size).map(student => {
+                      const state = progress(student);
+                      return <tr key={student.id}>
+                        <th scope="row"><span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+                          {student.avatarUrl ? <img className="avatar" src={student.avatarUrl} alt="" loading="lazy" style={{ width: 28, height: 28, objectFit: "cover" }} /> : <span className="avatar r-student" aria-hidden="true">{initials(student.fullName)}</span>}
+                          <span className="row-sub" style={{ minWidth: 0 }}><span className="clamp-1">{student.fullName}</span><small className="clamp-1">{student.email}</small></span></span></th>
+                        <td><span className={"badge " + state.tone}>{state.label}</span>{late(student) && <span className="badge b-warn" style={{ marginLeft: 6 }}>Nộp muộn</span>}</td>
+                        <td className="muted" style={{ whiteSpace: "nowrap" }}>{when(student.completedAt) ?? "—"}</td>
+                        <td className="num">{student.score != null && student.completedAt ? <b style={{ fontWeight: 500 }}>{number(student.score)}<span className="muted">/{number(student.maxScore ?? maxScore)}</span></b> : <span className="muted">—</span>}</td>
+                      </tr>;
+                    })}</tbody>
+                  </table></div>;
+      return <p className="muted" style={{ margin: 0 }}>Không có học sinh phù hợp.</p>;
+    }
+    return <p className="muted" style={{ margin: 0 }}>Bài chưa giao cho học sinh nào.</p>;
+  };
   return <Dialog.Root open onOpenChange={open => { if (!open) onClose(); }}>
     <Dialog.Portal container={portal}><Dialog.Overlay className="scrim is-fixed" />
       <Dialog.Content className="dialog is-fixed school-assignment-dialog" aria-describedby={undefined}>
         <div className="card-h" style={{ alignItems: "flex-start" }}>
           <div style={{ minWidth: 0 }}>
             <Dialog.Title className="h2 clamp-2" title={detail?.title}>{detail?.title ?? "Đang tải bài tập…"}</Dialog.Title>
-            {detail && <p className="muted" style={{ margin: "4px 0 0", fontSize: 13 }}>{detail.teacherName} · {detail.className ? `${detail.className}${detail.schoolYear ? ` (${detail.schoolYear})` : ""}` : "Giao trực tiếp"}</p>}
+            {detail && <p className="muted" style={{ margin: "4px 0 0", fontSize: 13 }}>{detail.teacherName} · {[detail.className, detail.className && detail.schoolYear && `(${detail.schoolYear})`].filter(Boolean).join(" ") || "Giao trực tiếp"}</p>}
           </div>
           {detail && <span className={"badge " + (detail.status === "ACTIVE" ? "b-success" : "")} style={{ flex: "none" }}>{detail.status === "ACTIVE" ? "Đang giao" : "Đã đóng"}</span>}
           <Dialog.Close className="btn btn-sm btn-ghost" aria-label="Đóng">{icon("x")}</Dialog.Close>
         </div>
         <div className="card-b dialog-scroll">
           {resource.error && <div className="badge b-danger" role="alert" style={{ alignSelf: "flex-start", whiteSpace: "normal" }}>{resource.error} <button type="button" className="btn btn-sm" onClick={() => void resource.refresh()}>Thử lại</button></div>}
-          {resource.loading ? <div role="status" aria-label="Đang tải bài tập" style={{ display: "flex", flexDirection: "column", gap: 10 }}><span className="sk" style={{ width: "60%", height: 14 }} /><span className="sk" style={{ width: "90%", height: 60 }} /><span className="sk" style={{ width: "80%", height: 12 }} /></div>
+          {resource.loading ? <div aria-live="polite" aria-atomic="true" aria-label="Đang tải bài tập" style={{ display: "flex", flexDirection: "column", gap: 10 }}><span className="sk" style={{ width: "60%", height: 14 }} /><span className="sk" style={{ width: "90%", height: 60 }} /><span className="sk" style={{ width: "80%", height: 12 }} /></div>
             : detail && <>
               <dl className="kv assignment-kv">
                 <div><small>Đã giao</small><b>{students.length}</b></div>
@@ -86,25 +106,10 @@ export default function SchoolAssignmentDialog({ schoolId, assignmentId, portal,
                 <p className="dialog-sub">Học sinh</p>
                 <div className="toolbar" style={{ padding: 0, border: 0, marginBottom: 10 }}>
                   <label className="search"><span className="sr">Tìm học sinh</span>{icon("search")}<input className="input" type="search" placeholder="Tìm theo tên hoặc email…" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} /></label>
-                  <div className="seg" role="group" aria-label="Lọc theo tiến độ">{([["ALL", "Tất cả"], ["WAITING", "Chờ chấm"], ["DONE", "Đã chấm"], ["OPEN", "Chưa nộp"]] as const).map(([value, label]) =>
-                    <button key={value} type="button" aria-pressed={filter === value} onClick={() => { setFilter(value); setPage(1); }}>{label} <span className="muted">{counts[value]}</span></button>)}</div>
+                  <fieldset className="seg" data-ui="group" aria-label="Lọc theo tiến độ">{([["ALL", "Tất cả"], ["WAITING", "Chờ chấm"], ["DONE", "Đã chấm"], ["OPEN", "Chưa nộp"]] as const).map(([value, label]) =>
+                    <button key={value} type="button" aria-pressed={filter === value} onClick={() => { setFilter(value); setPage(1); }}>{label} <span className="muted">{counts[value]}</span></button>)}</fieldset>
                 </div>
-                {!students.length ? <p className="muted" style={{ margin: 0 }}>Bài chưa giao cho học sinh nào.</p>
-                  : !visible.length ? <p className="muted" style={{ margin: 0 }}>Không có học sinh phù hợp.</p>
-                  : <div className="table-scroll" style={{ border: "1px solid var(--border)", borderRadius: 10 }}><table className="table">
-                    <thead><tr><th scope="col">Học sinh</th><th scope="col">Tiến độ</th><th scope="col">Nộp lúc</th><th scope="col" className="num">Điểm</th></tr></thead>
-                    <tbody>{visible.slice((current - 1) * size, current * size).map(student => {
-                      const state = progress(student);
-                      return <tr key={student.id}>
-                        <th scope="row"><span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-                          {student.avatarUrl ? <img className="avatar" src={student.avatarUrl} alt="" loading="lazy" style={{ width: 28, height: 28, objectFit: "cover" }} /> : <span className="avatar r-student" aria-hidden="true">{initials(student.fullName)}</span>}
-                          <span className="row-sub" style={{ minWidth: 0 }}><span className="clamp-1">{student.fullName}</span><small className="clamp-1">{student.email}</small></span></span></th>
-                        <td><span className={"badge " + state.tone}>{state.label}</span>{late(student) && <span className="badge b-warn" style={{ marginLeft: 6 }}>Nộp muộn</span>}</td>
-                        <td className="muted" style={{ whiteSpace: "nowrap" }}>{when(student.completedAt) ?? "—"}</td>
-                        <td className="num">{student.score != null && student.completedAt ? <b style={{ fontWeight: 500 }}>{number(student.score)}<span className="muted">/{number(student.maxScore ?? detail.maxScore)}</span></b> : <span className="muted">—</span>}</td>
-                      </tr>;
-                    })}</tbody>
-                  </table></div>}
+                {renderStudents(detail.maxScore)}
                 {visible.length > size && <div className="pager" style={{ padding: "10px 0 0" }}><span>Hiển thị {(current - 1) * size + 1}–{Math.min(current * size, visible.length)} / {visible.length} học sinh</span>
                   <span className="actions" style={{ gap: 8, alignItems: "center" }}><button type="button" className="btn btn-sm" disabled={current === 1} onClick={() => setPage(current - 1)}>Trước</button><span>Trang {current} / {pages}</span><button type="button" className="btn btn-sm" disabled={current === pages} onClick={() => setPage(current + 1)}>Sau</button></span></div>}
               </div>

@@ -13,9 +13,6 @@ export const shareLibraryItem = (id: string, visibility: LibraryItem["visibility
 export const library = (topic?: string) => 
   axiosClient.get<LibraryItem[]>("/library", { params: { topic } }).then(r => r.data);
 
-export const communityLibrary = (topic?: string) =>
-  axiosClient.get<LibraryItem[]>("/library/community", { params: { topic } }).then(r => r.data);
-
 export type LibraryComment = {
   id: string;
   authorId: number;

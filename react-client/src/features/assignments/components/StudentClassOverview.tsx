@@ -38,6 +38,17 @@ export function StudentClassOverview({ classes, loading, pendingAssignments, com
     { label: "Tổng bài tập", value: assignmentCount(totalAssignments), icon: "book", tone: "neutral" },
   ] as const;
 
+  const renderLoading = () => {
+    if (loading) return <CardLoadingSkeleton cards={1} label="Đang tải thông tin lớp…" />;
+    if (classesError) return <Callout.Root color="red"><Callout.Text>{classesError}</Callout.Text><Button variant="ghost" color="red" onClick={onRetryClasses}>Thử lại</Button></Callout.Root>;
+    if (classes.length === 0) return <div className="student-quiet-state"><Text color="gray">Chưa được xếp vào lớp học.</Text></div>;
+    return <div className="student-class-list">{classes.map(item => <article className="student-class-card" key={item.id}>
+              <div className="student-class-title"><Badge color="indigo" variant="soft" size="2">Khối {item.gradeLevel}</Badge><Text size="1" color="gray">{item.schoolYear}</Text></div>
+              <Heading as="h3" size="4">{item.name}</Heading>
+              <Text as="p" size="2" color="gray">{item.subject || "Chưa cập nhật môn học"} · {item.classmateCount} bạn cùng lớp</Text>
+              <div className="student-class-teacher"><span className="student-dashboard-teacher-icon"><LearningIcon name="users" /></span><div><Text as="p" size="1" color="gray">Giáo viên phụ trách</Text>{item.teachers.length ? <ul>{item.teachers.map(teacher => <li key={teacher.id}><Text size="2">{teacher.fullName}</Text></li>)}</ul> : <Text size="2">Chưa phân công giáo viên</Text>}</div></div>
+            </article>)}</div>;
+  };
   return <motion.div className="student-dashboard" data-analytics="dashboard" data-dashboard-role="student" data-student-design="study" initial={reducedMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .2 }}>
     <section className="student-study-banner"><div><h2>Học tập qua mô phỏng</h2><p>Dự đoán, quan sát và khám phá các hiện tượng vật lý.</p></div><Button variant="soft" onClick={onAssignments}>Xem bài tập<LearningIcon name="arrow" /></Button><StudentStudyArt /></section>
     <section className="student-hero" aria-label="Tổng quan học tập">
@@ -53,13 +64,7 @@ export function StudentClassOverview({ classes, loading, pendingAssignments, com
       <aside className="student-dashboard-aside" aria-label="Lớp học và tài nguyên">{learningResults}
         <section className="student-classes" aria-labelledby="student-classes-title">
           <div className="student-section-title"><Heading as="h2" size="4" id="student-classes-title">Lớp của tôi</Heading><span className="student-dashboard-section-icon"><LearningIcon name="users" /></span></div>
-          {loading ? <CardLoadingSkeleton cards={1} label="Đang tải thông tin lớp…" /> : classesError ? <Callout.Root color="red"><Callout.Text>{classesError}</Callout.Text><Button variant="ghost" color="red" onClick={onRetryClasses}>Thử lại</Button></Callout.Root> : classes.length === 0 ? <div className="student-quiet-state"><Text color="gray">Chưa được xếp vào lớp học.</Text></div> :
-            <div className="student-class-list">{classes.map(item => <article className="student-class-card" key={item.id}>
-              <div className="student-class-title"><Badge color="indigo" variant="soft" size="2">Khối {item.gradeLevel}</Badge><Text size="1" color="gray">{item.schoolYear}</Text></div>
-              <Heading as="h3" size="4">{item.name}</Heading>
-              <Text as="p" size="2" color="gray">{item.subject || "Chưa cập nhật môn học"} · {item.classmateCount} bạn cùng lớp</Text>
-              <div className="student-class-teacher"><span className="student-dashboard-teacher-icon"><LearningIcon name="users" /></span><div><Text as="p" size="1" color="gray">Giáo viên phụ trách</Text>{item.teachers.length ? <ul>{item.teachers.map(teacher => <li key={teacher.id}><Text size="2">{teacher.fullName}</Text></li>)}</ul> : <Text size="2">Chưa phân công giáo viên</Text>}</div></div>
-            </article>)}</div>}
+          {renderLoading()}
         </section>
 
         <section className="student-dashboard-explore" aria-labelledby="student-explore-title">

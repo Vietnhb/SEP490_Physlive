@@ -5,8 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../../core/models.dart';
-import 'scene.dart';
+import 'package:physlive_mobile/core/models.dart';
+import 'package:physlive_mobile/features/simulation/scene.dart';
 
 /// Files a simulation can be handed out as, the same two the web offers: its numbers over time, and a page that
 /// replays the run in any browser with no server and no new calculation.
@@ -29,7 +29,7 @@ class SimulationExport {
   static Future<String> replayPage(SimulationScene scene) async {
     final host = await rootBundle.loadString('assets/player/player.html');
     String script(Object? value) =>
-        jsonEncode(value).replaceAll('<', r'<').replaceAll(' ', r' ').replaceAll(' ', r' ');
+        jsonEncode(value).replaceAll('<', '<').replaceAll(' ', ' ').replaceAll(' ', ' ');
     final title = scene.description.trim().isEmpty ? 'Mô phỏng PhysLive' : scene.description.trim();
     final extra = '''
 <style>html,body{background:#f6f8fb;overflow:auto}body{font:15px system-ui,sans-serif;color:#0f172a;display:flex;flex-direction:column;height:100%}
@@ -70,7 +70,7 @@ document.body.insertBefore(document.getElementById('note'), document.querySelect
       final i = accents.indexOf(c);
       return i < 0 ? c : plain[i];
     }).join();
-    final words = lower.replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim().split(' ').where((w) => w.isNotEmpty).take(6);
+    final words = lower.replaceAll(RegExp('[^a-z0-9]+'), ' ').trim().split(' ').where((w) => w.isNotEmpty).take(6);
     return words.isEmpty ? 'physlive' : 'physlive-${words.join('-')}';
   }
 }

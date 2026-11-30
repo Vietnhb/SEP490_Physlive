@@ -22,12 +22,7 @@ public record JevProperties(
         if (apiKey.isBlank() || model.isBlank()) {
             throw new IllegalArgumentException("JEV API key and model must be configured in the environment");
         }
-        // HTTPS everywhere; plain HTTP only for a stand-in served on this machine (local development and research runs)
-        boolean loopback = baseUrl != null && "http".equalsIgnoreCase(baseUrl.getScheme())
-                && java.util.Set.of("localhost", "127.0.0.1", "[::1]").contains(String.valueOf(baseUrl.getHost()));
-        if (baseUrl == null || !("https".equalsIgnoreCase(baseUrl.getScheme()) || loopback)) {
-            throw new IllegalArgumentException("Jev base URL must be an HTTPS URL");
-        }
+        requireSecureUrl(baseUrl);
         if (timeout == null || timeout.isZero() || timeout.isNegative()) {
             throw new IllegalArgumentException("Jev timeout must be positive");
         }
@@ -39,6 +34,15 @@ public record JevProperties(
         }
         if (maximumPromptCharacters < 1_000 || maximumPromptCharacters > 100_000) {
             throw new IllegalArgumentException("Jev maximum prompt characters must be in [1000, 100000]");
+        }
+    }
+
+    /** HTTPS everywhere; plain HTTP only for a stand-in served on this machine (local development and research runs). */
+    private static void requireSecureUrl(java.net.URI baseUrl) {
+        boolean loopback = baseUrl != null && "http".equalsIgnoreCase(baseUrl.getScheme())
+                && java.util.Set.of("localhost", "127.0.0.1", "[::1]").contains(String.valueOf(baseUrl.getHost()));
+        if (baseUrl == null || !("https".equalsIgnoreCase(baseUrl.getScheme()) || loopback)) {
+            throw new IllegalArgumentException("Jev base URL must be an HTTPS URL");
         }
     }
 

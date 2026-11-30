@@ -82,9 +82,7 @@
 .studio-root.app .workspace-embed .teacher-workspace-m3 .simulation-steps > .done,
 .studio-root.app .workspace-embed .teacher-workspace-m3 .simulation-steps > [data-state="done"] { background: var(--success-soft); color: var(--success); }
 .studio-root.app .workspace-embed .teacher-workspace-m3 .simulation-step-number {
-  display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: currentColor; color: inherit; font-size: 11px;
-}
-.studio-root.app .workspace-embed .teacher-workspace-m3 .simulation-step-number { background: transparent; border: 1px solid currentColor; }
+  display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; color: inherit; font-size: 11px; background: transparent; border: 1px solid currentColor; }
 
 /* buttons: canvas .btn / .btn-primary */
 .studio-root.app .workspace-embed .teacher-workspace-m3 .simulation-primary-button,
@@ -413,10 +411,8 @@
 .studio-root.app .side .nav-item .count { margin-left: auto; }
 
 /* account: a quiet card set apart from the menu */
-.studio-root.app .side .acct { padding: 8px 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
 .studio-root.app .side .acct:hover { background: var(--hover); }
 .studio-root.app .side .acct .avatar { width: 32px; height: 32px; }
-.studio-root.app .side-mini .acct { border: 0; background: none; padding: 6px 0; }
 
 /* the canvas fades the welcome card into a fixed pale teal; in dark mode fade into the dark brand tint instead of a white band */
 .studio-root.app.dark .page .ph-feature { background: linear-gradient(100deg, var(--surface) 55%, var(--brand-soft)); }
@@ -497,7 +493,7 @@ body:has(.studio-root.app) .rt-BaseDialogOverlay { z-index: 50; }
 .studio-root .page .grade-form { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--subtle); }
 .studio-root .page .grade-form .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500; }
 .studio-root .page .grade-form .field .input { width: 100%; background: var(--surface); }
-.studio-root .page .grade-form textarea.input { height: auto; padding: 8px 10px; resize: vertical; line-height: 1.5; font: inherit; font-weight: 400; }
+.studio-root .page .grade-form textarea.input { height: auto; padding: 8px 10px; resize: vertical; font: inherit; font-weight: 400; line-height: 1.5; }
 .studio-root .page .grade-confirm { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--danger-line); border-radius: var(--r-md); background: var(--danger-soft); }
 .studio-root .page .grade-confirm p { margin: 0; font-size: 13px; line-height: 1.5; }
 .studio-root .page .grade-history { display: flex; flex-direction: column; gap: 12px; }
@@ -510,9 +506,8 @@ body:has(.studio-root.app) .rt-BaseDialogOverlay { z-index: 50; }
 .studio-root .page .grade-event-fb p { margin: 2px 0 0; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 760px) { .studio-root .page .grade-grid, .studio-root .page .grade-event-fb, .studio-root .page .grade-meta { grid-template-columns: 1fr; } }
 /* folding the side bar: it narrows smoothly to the icon rail; the toggle sits at the start of the top bar */
-.studio-root.app > .side { transition: flex-basis .2s ease, padding .2s ease; }
 /* while the width changes, labels are clipped on one line instead of breaking into fragments */
-.studio-root.app > .side { overflow-x: hidden; }
+.studio-root.app > .side { transition: flex-basis .2s ease, padding .2s ease; overflow-x: hidden; }
 .studio-root.app > .side :is(.nav-item > span, .nav-label, .side-txt, .side-txt > *) { white-space: nowrap; overflow: hidden; text-overflow: clip; }
 .studio-root .topbar .side-toggle { flex: none; margin-right: 4px; color: var(--text-2); }
 .studio-root .topbar .side-toggle:hover { color: var(--text); }
@@ -535,7 +530,7 @@ body:has(.studio-root.app) .rt-BaseDialogOverlay { z-index: 50; }
 
 /* account card: opens a menu, so it reads as a control — a chevron, a quiet border, a pressed state */
 .studio-root.app .side .acct-wrap { margin-top: auto; }
-.studio-root.app .side .acct { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 12px; }
+.studio-root.app .side .acct { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
 .studio-root.app .side .acct .side-txt { flex: 1; min-width: 0; }
 .studio-root.app .side .acct .side-txt b, .studio-root.app .side .acct .side-txt small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .studio-root.app .side .acct > .icon { flex: none; width: 16px; height: 16px; color: var(--text-3); transform: rotate(180deg); transition: transform var(--t, 160ms); }
@@ -543,7 +538,7 @@ body:has(.studio-root.app) .rt-BaseDialogOverlay { z-index: 50; }
 .studio-root.app .side .acct[aria-expanded="true"] > .icon { transform: none; }
 .studio-root.app .side .acct:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .studio-root.app .side .acct .avatar img, .studio-root.app .acct-menu .avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
-.studio-root.app .side-mini .acct { justify-content: center; padding: 6px 0; border-color: transparent; }
+.studio-root.app .side-mini .acct { justify-content: center; padding: 6px 0; border-color: transparent; background: none; }
 .studio-root.app .side-mini .acct > .icon { display: none; }
 /* portalled out of the side bar and fixed, so neither the folded rail nor the main column can cut it off */
 .studio-root.app .page-portal .menu.acct-menu { position: fixed; top: auto; right: auto; z-index: 70; width: 256px; animation: studio-fade .12s ease-out; }

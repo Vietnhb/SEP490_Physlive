@@ -13,7 +13,7 @@ const DAY = 86_400_000;
 const DAYS = 14;
 const pct = (a: number, b: number) => (b ? Math.round(a / b * 100) : 0) + "%";
 const dm = (time: number) => new Date(time).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" });
-const greeting = (hour: number) => hour < 11 ? "Chào buổi sáng" : hour < 14 ? "Chào buổi trưa" : hour < 18 ? "Chào buổi chiều" : "Chào buổi tối";
+const greeting = (hour: number) => { if (hour < 11) { return "Chào buổi sáng"; } if (hour < 14) { return "Chào buổi trưa"; } if (hour < 18) { return "Chào buổi chiều"; } return "Chào buổi tối"; };
 /** Vietnamese names end with the given name: "Nguyễn Thu Hà" → "Hà". */
 const givenName = (full?: string) => full?.trim().split(/\s+/).at(-1) ?? "";
 
@@ -102,7 +102,7 @@ export default function TeacherDashboard() {
   const flow = handIns ?? Array.from({ length: DAYS }, () => 0);
   const flowMax = Math.max(1, ...flow);
   const labels = days.map((time, i) => i === 0 || i === DAYS - 1 ? dm(time) : String(new Date(time).getDate()).padStart(2, "0"));
-  const sparkPath = handIns && handIns.some(Boolean) ? spark(handIns) : null;
+  const sparkPath = handIns?.some(Boolean) ? spark(handIns) : null;
   const dash = (busy: boolean, error: unknown, value: number) => busy || error ? "—" : value.toLocaleString("vi-VN");
   const stats = [
     { label: "Bài nộp cần chấm", value: dash(progress.loading, progress.error, awaiting), hint: `${awaitingAssignments} bài tập có bài nộp chờ chấm`, href: "/lab/classes", spark: sparkPath },
@@ -113,6 +113,15 @@ export default function TeacherDashboard() {
     : [awaiting ? `${awaiting} bài nộp đang chờ chấm` : "Không có bài nộp nào đang chờ chấm", overdue.length ? `${overdue.length} bài vừa quá hạn` : ""].filter(Boolean).join(", ") + ".";
   const today = new Date(now).toLocaleDateString("vi-VN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
+  const renderError = () => {
+    if (work.error || progress.error) return <p className="muted" role="alert" style={{ padding: "12px 20px" }}>{String(work.error || progress.error)}</p>;
+    if (loading) return <p className="muted" style={{ padding: "12px 20px" }}>Đang tải…</p>;
+    if (todo.length) return <ul className="rows">{todo.map(t => <li key={t.key}><Link className="row" to={t.href}>
+              <span className="todo-ic" style={{ "--ic": t.kind === "brand" ? "var(--brand-text)" : `var(--${t.kind})`, "--ic-bg": `var(--${t.kind}-soft)` } as React.CSSProperties}><StudioIcon name={t.icon} /></span>
+              <span className="row-t"><b>{t.title}</b><small>{t.sub}</small></span><span className={"badge " + tone[t.kind]}>{t.tag}</span><StudioIcon name="chevron" style={{ color: "var(--text-3)" }} />
+            </Link></li>)}</ul>;
+    return <p className="muted" style={{ padding: "12px 20px 20px" }}>Không có việc gấp: mọi bài nộp đã được chấm và chưa có bài nào sắp đến hạn.</p>;
+  };
   return <main className="page" data-analytics="dashboard" data-dashboard-role="teacher">
     <div className="ph ph-feature art-projectile"><div><p className="eyebrow">{today.charAt(0).toUpperCase() + today.slice(1)}</p><h1 className="h1">{greeting(new Date(now).getHours())}{givenName(user?.fullName) ? ", " + givenName(user?.fullName) : ""}</h1><p className="sub">{sub}</p></div><div className="actions"><Link className="btn btn-primary" to="/lab"><StudioIcon name="check" />Chấm bài</Link></div></div>
 
@@ -124,13 +133,7 @@ export default function TeacherDashboard() {
     <div className="split">
       <section className="card" style={{ flex: "1.3 1 460px", minWidth: 0 }} aria-labelledby="todo">
         <div className="card-h"><h2 className="h2" id="todo">Việc cần làm</h2><span className="muted" style={{ fontSize: 12 }}>Xếp theo mức gấp</span></div>
-        {work.error || progress.error ? <p className="muted" role="alert" style={{ padding: "12px 20px" }}>{String(work.error || progress.error)}</p>
-          : loading ? <p className="muted" style={{ padding: "12px 20px" }}>Đang tải…</p>
-          : todo.length ? <ul className="rows">{todo.map(t => <li key={t.key}><Link className="row" to={t.href}>
-              <span className="todo-ic" style={{ "--ic": t.kind === "brand" ? "var(--brand-text)" : `var(--${t.kind})`, "--ic-bg": `var(--${t.kind}-soft)` } as React.CSSProperties}><StudioIcon name={t.icon} /></span>
-              <span className="row-t"><b>{t.title}</b><small>{t.sub}</small></span><span className={"badge " + tone[t.kind]}>{t.tag}</span><StudioIcon name="chevron" style={{ color: "var(--text-3)" }} />
-            </Link></li>)}</ul>
-          : <p className="muted" style={{ padding: "12px 20px 20px" }}>Không có việc gấp: mọi bài nộp đã được chấm và chưa có bài nào sắp đến hạn.</p>}
+        {renderError()}
       </section>
       <div className="col" style={{ flex: "1 1 360px" }}>
         <section className="card" aria-labelledby="flow"><div className="card-h"><h2 className="h2" id="flow">Bài nộp 14 ngày qua</h2><span className="muted" style={{ fontSize: 12 }}>Hôm nay {handIns ? flow[DAYS - 1] : "…"}</span></div><div className="card-b" style={{ paddingTop: 12 }}>

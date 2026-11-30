@@ -6,6 +6,7 @@ import type { JsonObject } from "../model/jsonRows";
 import { codeFrom, parseRelation, plainName, pretty, relationOf, relationText, sameAs, summedSymbols, symbols, print, type Ast } from "../model/lawText";
 import { foldSearchText, matches } from "../model/reviewerUtils";
 import "../styles/lawbook.css";
+import { textOf } from "../../../shared/lib/textOf";
 
 type Catalogue = JsonObject;
 type Law = JsonObject;
@@ -47,7 +48,7 @@ const record = (value: unknown): Names => value && typeof value === "object" && 
 const without = (source: Names, ...keys: string[]) => Object.fromEntries(Object.entries(source).filter(([key]) => !keys.includes(key)));
 const bindOf = (law: Law) => record(law.bind) as Bind;
 const UNSORTED = "Chưa xếp vào phần nào";
-const partOf = (law: Law) => String(law.curriculum ?? "").split(" – ")[0].trim() || UNSORTED;
+const partOf = (law: Law) => textOf(law.curriculum).split(" – ")[0].trim() || UNSORTED;
 
 /** Vietnamese-aware curriculum filter: preserves diacritics when the user types them (e.g. "điện"), falls back to accent-insensitive matching when unsigned. */
 function matchesCurriculum(query: string, candidate: string): boolean {
@@ -65,7 +66,7 @@ function matchesCurriculum(query: string, candidate: string): boolean {
 
 /** Splits "vận tốc của vật (of, axis)" into editable Vietnamese label + technical AI suffix "(of, axis)". */
 function splitRoleDescription(raw: unknown, fallback = ""): { label: string; suffix: string } {
-  const text = String(raw ?? "").trim();
+  const text = textOf(raw).trim();
   if (!text) return { label: fallback, suffix: "" };
   const mark = text.search(/[(;]/);
   const idx = mark === -1 ? -1 : text.slice(0, mark).trimEnd().length;
@@ -76,22 +77,25 @@ function splitRoleDescription(raw: unknown, fallback = ""): { label: string; suf
 /** What the reviewer still has to fill in before this law can check anything. */
 function gaps(law: Law, roles: Names): string[] {
   const out: string[] = [];
-  if (!String(law.title ?? "").trim()) out.push("chưa có tên");
+  if (!textOf(law.title).trim()) out.push("chưa có tên");
   if (!relationOf(law)) out.push("chưa có công thức");
-  const unnamed = Object.entries(bindOf(law)).filter(([, rule]) => !String(rule?.role ?? "").trim() || !(String(rule.role) in roles)).map(([symbol]) => symbol);
+  const unnamed = Object.entries(bindOf(law)).filter(([, rule]) => !textOf(rule?.role).trim() || !(String(rule.role) in roles)).map(([symbol]) => symbol);
   if (unnamed.length) out.push(`chưa nói ${unnamed.join(", ")} là đại lượng nào`);
   return out;
 }
 
 /** "tất cả lực tác dụng lên vật — loại: lực ma sát trượt" */
 function meaning(rule: JsonObject, roles: Names, kinds: Names): string {
-  const role = String(rule?.role ?? "");
+  const role = textOf(rule?.role);
   if (!role) return "chưa chọn đại lượng";
   const where = record(rule.where);
   const kind = where.kind;
-  const kindText = kind === undefined ? "" : kind === "*" ? "thuộc một loại bất kì" : `loại: ${(Array.isArray(kind) ? kind : [kind]).map(item => plainName(kinds[String(item)], String(item))).join(" / ")}`;
+  let kindText: string;
+  if (kind === undefined) kindText = "";
+  else if (kind === "*") kindText = "thuộc một loại bất kì";
+  else kindText = `loại: ${(Array.isArray(kind) ? kind : [kind]).map(item => plainName(kinds[String(item)], String(item))).join(" / ")}`;
   const extra = [kindText, Object.keys(where).some(key => key !== "kind") ? "có điều kiện riêng" : "", rule.global ? "dùng chung cho cả mô hình" : ""].filter(Boolean);
-  return `${rule.many ? "tất cả " : ""}${plainName(roles[role], role).replace(rule.many ? /^(một|mỗi) / : /^$/, "")}${extra.length ? ` — ${extra.join(", ")}` : ""}`;
+  return `${rule.many ? "tất cả " : ""}${plainName(roles[role], role).replace(rule.many ? /^(một|mỗi) / : /^$/, "")}${extra.length ? " — " + extra.join(", ") : ""}`;
 }
 
 /** The fine print of a law, in a sentence. */
@@ -101,8 +105,20 @@ function conditions(law: Law, roles: Names): string[] {
   if (scope.length) out.push(`Xét các đại lượng thuộc ${scope.map(sameAs).join(", ")}.`);
   if (law.when !== undefined) out.push(`Chỉ xét những lúc ${pretty(print(law.when as Ast))} khác 0.`);
   const unless = record(law.unless);
-  if (unless.role) out.push(`Bỏ qua khi mô hình có ${plainName(roles[String(unless.role)], String(unless.role))}${unless.where ? " (thuộc loại nêu trong phần nâng cao)" : ""}.`);
+  if (unless.role) out.push(`Bỏ qua khi mô hình có ${plainName(roles[textOf(unless.role)], textOf(unless.role))}${unless.where ? " (thuộc loại nêu trong phần nâng cao)" : ""}.`);
   return out;
+}
+
+/** Every role the other laws already bind (their names and their "unless" condition), so one role is not reused. */
+function rolesUsedByOthers(laws: Law[], index: number) {
+  const used = new Set<string>();
+  laws.forEach((item, i) => {
+    if (i === index) return;
+    Object.values(bindOf(item)).forEach(r => { if (r?.role) used.add(textOf(r.role)); });
+    const u = record(item.unless);
+    if (u.role) used.add(textOf(u.role));
+  });
+  return used;
 }
 
 /**
@@ -120,11 +136,11 @@ export function LawBook({ value, shared, onChange }: Readonly<{ value: Catalogue
   const constants = record(value.constants);
   const hit = (law: Law) => matches(
     query,
-    String(law.title ?? ""),
-    String(law.curriculum ?? ""),
+    textOf(law.title),
+    textOf(law.curriculum),
     relationText(law),
     pretty(relationText(law)),
-    ...Object.entries(bindOf(law)).flatMap(([sym, rule]) => [sym, String(rule?.role ?? ""), plainName(roles[String(rule?.role)], "")]),
+    ...Object.entries(bindOf(law)).flatMap(([sym, rule]) => [sym, textOf(rule?.role), plainName(roles[String(rule?.role)], "")]),
   );
   const groups = new Map<string, number[]>();
   laws.forEach((law, index) => {
@@ -135,10 +151,13 @@ export function LawBook({ value, shared, onChange }: Readonly<{ value: Catalogue
   });
   const unfinished = laws.filter(law => gaps(law, roles).length).length;
   const setLaws = (next: Law[]) => onChange?.({ ...value, laws: next });
+  const saveLaw = (index: number, next: Law, nextRoles?: Names) =>
+    onChange?.({ ...value, ...(nextRoles ? { roles: nextRoles } : {}), laws: laws.map((item, i) => i === index ? next : item) });
+  const deleteLaw = (index: number) => { setEditing(null); setLaws(laws.filter((_, i) => i !== index)); };
   const addInPart = (targetPart = UNSORTED) => {
     const sampleCurriculum = targetPart === UNSORTED
       ? ""
-      : String(laws.find(item => partOf(item) === targetPart)?.curriculum ?? targetPart).trim();
+      : textOf(laws.find(item => partOf(item) === targetPart)?.curriculum ?? targetPart).trim();
     setQuery("");
     setLaws([{ id: "", title: "", curriculum: sampleCurriculum, scope: ["of"], bind: {} }, ...laws]);
     setEditingPart(targetPart);
@@ -150,7 +169,7 @@ export function LawBook({ value, shared, onChange }: Readonly<{ value: Catalogue
     const items: string[] = [];
     laws.forEach((item, idx) => {
       if (idx === editing) return;
-      const full = String(item.curriculum ?? "").trim();
+      const full = textOf(item.curriculum).trim();
       const part = partOf(item);
       if (full && !items.includes(full)) items.push(full);
       if (part !== UNSORTED && !items.includes(part)) items.push(part);
@@ -159,7 +178,7 @@ export function LawBook({ value, shared, onChange }: Readonly<{ value: Catalogue
   }, [laws, editing]);
 
   // The book sits inside the topic form: Enter in one of its boxes must not save the whole topic.
-  return <div className="lawbook" role="group" aria-label="Bộ định luật" onKeyDown={event => { if (event.key === "Enter" && (event.target as HTMLElement).tagName === "INPUT") event.preventDefault(); }}>
+  return <fieldset className="lawbook" data-ui="group" aria-label="Bộ định luật" onKeyDown= /* NOSONAR: stops Enter in the book's inputs from submitting the surrounding topic form */{event => { if (event.key === "Enter" && (event.target as HTMLElement).tagName === "INPUT") event.preventDefault(); }}>
     <div className="lawbook-bar">
       <input className="lawbook-input lawbook-search" type="search" placeholder="Tìm định luật, công thức hoặc đại lượng…" value={query} onChange={event => setQuery(event.target.value)} aria-label="Tìm định luật" />
       <span className="lawbook-count">{laws.length} định luật · {new Set(laws.map(partOf)).size} phần{unfinished > 0 && <b> · {unfinished} cần bổ sung</b>}</span>
@@ -186,24 +205,17 @@ export function LawBook({ value, shared, onChange }: Readonly<{ value: Catalogue
       {indexes.map(index => {
         const law = laws[index], missing = gaps(law, roles), notes = conditions(law, roles);
         if (onChange && editing === index) {
-          const usedByOthers = new Set<string>();
-          laws.forEach((item, i) => {
-            if (i === index) return;
-            Object.values(bindOf(item)).forEach(r => { if (r?.role) usedByOthers.add(String(r.role)); });
-            const u = record(item.unless);
-            if (u.role) usedByOthers.add(String(u.role));
-          });
           return <LawForm key={index} law={law} ownRoles={ownRoles} roles={roles} kinds={kinds} constants={constants} curricula={savedCurricula}
-            usedByOthers={usedByOthers}
-            onChange={(next, nextRoles) => onChange({ ...value, ...(nextRoles ? { roles: nextRoles } : {}), laws: laws.map((item, i) => i === index ? next : item) })}
+            usedByOthers={rolesUsedByOthers(laws, index)}
+            onChange={(next, nextRoles) => saveLaw(index, next, nextRoles)}
             onDone={() => setEditing(null)}
-            onDelete={() => { setEditing(null); setLaws(laws.filter((_, i) => i !== index)); }}
-            takenIds={laws.filter((_, i) => i !== index).map(item => String(item.id ?? ""))} />;
+            onDelete={() => deleteLaw(index)}
+            takenIds={laws.filter((_, i) => i !== index).map(item => textOf(item.id))} />;
         }
         return <article key={index} className={`law${missing.length ? " has-gap" : ""}`}>
           <div className="law-text">
-            <h4>{String(law.title || "Định luật chưa đặt tên")}</h4>
-            {String(law.curriculum ?? "").includes(" – ") && <p className="law-lesson">{String(law.curriculum).split(" – ").slice(1).join(" – ")}</p>}
+            <h4>{textOf(law.title || "Định luật chưa đặt tên")}</h4>
+            {textOf(law.curriculum).includes(" – ") && <p className="law-lesson">{String(law.curriculum).split(" – ").slice(1).join(" – ")}</p>}
             {notes.map(note => <p key={note} className="law-note">{note}</p>)}
             {missing.length > 0 && <p className="law-gap">Cần bổ sung: {missing.join("; ")}.</p>}
           </div>
@@ -217,7 +229,7 @@ export function LawBook({ value, shared, onChange }: Readonly<{ value: Catalogue
     </details>)}
 
     <RoleDictionary value={value} allRoles={roles} laws={laws} onChange={onChange} />
-  </div>;
+  </fieldset>;
 }
 
 function LawForm({ law, ownRoles, roles, kinds, constants, curricula, takenIds, usedByOthers, onChange, onDone, onDelete }: Readonly<{ law: Law; ownRoles: Names; roles: Names; kinds: Names; constants: Names; curricula: string[]; takenIds: string[]; usedByOthers: Set<string>; onChange: (next: Law, nextRoles?: Names) => void; onDone: () => void; onDelete: () => void }>) {
@@ -230,10 +242,10 @@ function LawForm({ law, ownRoles, roles, kinds, constants, curricula, takenIds, 
   const [showCurriculaMenu, setShowCurriculaMenu] = useState(false);
   const [activeCurriculumIdx, setActiveCurriculumIdx] = useState(-1);
   const formulaInputRef = useRef<HTMLInputElement | null>(null);
-  const typed = draft && draft.base === current ? draft : null;
+  const typed = draft?.base === current ? draft : null;
   const bind = bindOf(law);
   const scope = Array.isArray(law.scope) ? law.scope.map(String) : [];
-  const isEmptyDraftLaw = !String(law.title ?? "").trim() && !current.trim() && Object.keys(bind).length === 0;
+  const isEmptyDraftLaw = !textOf(law.title).trim() && !current.trim() && Object.keys(bind).length === 0;
   const write = (text: string) => {
     const read = parseRelation(text);
     if (typeof read === "string") { setDraft({ base: current, text, problem: text.trim() ? read : "" }); return; }
@@ -278,7 +290,7 @@ function LawForm({ law, ownRoles, roles, kinds, constants, curricula, takenIds, 
         id !== prevAuto && (
           id.toLowerCase() === lower ||
           plainName(desc, id).toLowerCase() === lower ||
-          String(desc ?? "").trim().toLowerCase() === lower
+          textOf(desc).trim().toLowerCase() === lower
         ),
     );
     if (existing) {
@@ -295,13 +307,13 @@ function LawForm({ law, ownRoles, roles, kinds, constants, curricula, takenIds, 
     onChange({ ...law, bind: { ...bind, [symbol]: { ...rule, role: newId } } }, { ...baseOwnRoles, [newId]: trimmed });
   };
   // A new law gets its code from its name; a law that already has one keeps it, since saved results refer to it.
-  const setTitle = (title: string) => onChange({ ...law, title, id: !law.id || law.id === codeFrom(String(law.title ?? ""), takenIds) ? codeFrom(title, takenIds) : law.id });
+  const setTitle = (title: string) => onChange({ ...law, title, id: !law.id || law.id === codeFrom(textOf(law.title), takenIds) ? codeFrom(title, takenIds) : law.id });
   const inFormula = symbols([0, relationOf(law)?.left, relationOf(law)?.right, law.when]);
   const kindNames = Object.keys(kinds);
   const scopeChoices = [...new Set(["of", "axis", ...scope])];
   const autoIds = new Set(Object.values(autoRoles));
   const roleSuggestions = [...new Set(Object.entries(roles).filter(([id]) => !autoIds.has(id)).map(([id, description]) => plainName(description, id)).filter(Boolean))];
-  const curriculumValue = String(law.curriculum ?? "");
+  const curriculumValue = textOf(law.curriculum);
   const filteredCurricula = useMemo(
     () => curricula.filter(item => matchesCurriculum(curriculumValue, item)),
     [curricula, curriculumValue],
@@ -310,11 +322,11 @@ function LawForm({ law, ownRoles, roles, kinds, constants, curricula, takenIds, 
 
   const handleFormulaChange = (rawText: string, caret: number | null) => {
     if (rawText.includes("..")) {
-      const beforeCaret = caret !== null ? rawText.slice(0, caret) : rawText;
+      const beforeCaret = caret === null ? rawText : rawText.slice(0, caret);
       const converted = rawText.replaceAll("..", "·");
       const nextCaret = beforeCaret.replaceAll("..", "·").length;
       write(converted);
-      window.requestAnimationFrame(() => {
+      globalThis.requestAnimationFrame(() => {
         const input = formulaInputRef.current;
         if (input) {
           input.focus();
@@ -333,7 +345,7 @@ function LawForm({ law, ownRoles, roles, kinds, constants, curricula, takenIds, 
     const nextText = formulaValue.slice(0, start) + symbol + formulaValue.slice(end);
     write(nextText);
     const nextPos = start + symbol.length;
-    window.requestAnimationFrame(() => {
+    globalThis.requestAnimationFrame(() => {
       const el = formulaInputRef.current;
       if (el) {
         el.focus();
@@ -345,7 +357,7 @@ function LawForm({ law, ownRoles, roles, kinds, constants, curricula, takenIds, 
   return <article className="law is-editing">
     <div className="lawform">
       <label className="lawform-field"><span>Tên định luật</span>
-        <input className="lawbook-input" value={String(law.title ?? "")} placeholder="Định luật II Newton: m·a bằng tổng các lực" onChange={event => setTitle(event.target.value)} /></label>
+        <input className="lawbook-input" value={textOf(law.title)} placeholder="Định luật II Newton: m·a bằng tổng các lực" onChange={event => setTitle(event.target.value)} /></label>
       <div className="lawform-field lawform-curriculum-field">
         <label htmlFor="lawform-curriculum-input"><span>Thuộc phần nào của chương trình</span></label>
         <div className="lawform-combobox">
@@ -356,9 +368,10 @@ function LawForm({ law, ownRoles, roles, kinds, constants, curricula, takenIds, 
             placeholder="Tìm nhanh (có dấu, vd: điện) hoặc nhập phần mới…"
             role="combobox"
             aria-expanded={showCurriculaMenu}
+            aria-controls="lawform-curricula-menu"
             aria-autocomplete="list"
             onFocus={() => { setShowCurriculaMenu(true); setActiveCurriculumIdx(-1); }}
-            onBlur={() => window.setTimeout(() => setShowCurriculaMenu(false), 160)}
+            onBlur={() => globalThis.setTimeout(() => setShowCurriculaMenu(false), 160)}
             onChange={event => {
               onChange({ ...law, curriculum: event.target.value });
               setShowCurriculaMenu(true);
@@ -408,7 +421,7 @@ function LawForm({ law, ownRoles, roles, kinds, constants, curricula, takenIds, 
             </button>
           )}
           {showCurriculaMenu && curricula.length > 0 && (
-            <div className="lawform-combobox-menu" role="listbox" aria-label="Các phần chương trình đã lưu">
+            <div id="lawform-curricula-menu" className="lawform-combobox-menu" role="listbox" /* NOSONAR: suggestion list of the combobox input above, a <datalist> cannot show the grouped heading */ aria-label="Các phần chương trình đã lưu">
               <div className="lawform-combobox-head">
                 {curriculumValue.trim()
                   ? `Chọn nhanh (${filteredCurricula.length} phần khớp):`
@@ -469,7 +482,7 @@ function LawForm({ law, ownRoles, roles, kinds, constants, curricula, takenIds, 
           : <table className="lawform-symbols"><thead><tr><th>Kí hiệu</th><th>Là đại lượng</th>{kindNames.length > 0 && <th>Chỉ loại</th>}<th>Thao tác</th></tr></thead><tbody>
             {Object.entries(bind).map(([symbol, rule]) => {
               const where = record(rule.where), simple = Object.keys(where).every(key => key === "kind") && (where.kind === undefined || typeof where.kind === "string");
-              const roleKey = String(rule.role ?? "");
+              const roleKey = textOf(rule.role);
               const displayValue = roleTexts[symbol] ?? (roleKey ? plainName(roles[roleKey], roleKey) : "");
               return <tr key={symbol}>
                 <td><b>{symbol}</b></td>
@@ -485,7 +498,7 @@ function LawForm({ law, ownRoles, roles, kinds, constants, curricula, takenIds, 
                   />
                   {Boolean(rule.many) && <small>Tự động lấy tổng tất cả các đại lượng cùng loại (Σ)</small>}
                 </td>
-                {kindNames.length > 0 && <td>{simple ? <select className="lawbook-input" value={String(where.kind ?? "")} aria-label={`Loại của ${symbol}`} onChange={event => setRule(symbol, event.target.value ? { ...rule, where: { kind: event.target.value } } : without(rule, "where"))}>
+                {kindNames.length > 0 && <td>{simple ? <select className="lawbook-input" value={textOf(where.kind)} aria-label={`Loại của ${symbol}`} onChange={event => setRule(symbol, event.target.value ? { ...rule, where: { kind: event.target.value } } : without(rule, "where"))}>
                   <option value="">mọi loại</option>{kindNames.map(kind => <option key={kind} value={kind}>{plainName(kinds[kind], kind)}</option>)}
                 </select> : <small>có điều kiện riêng (xem phần nâng cao)</small>}</td>}
                 <td>{!inFormula.includes(symbol) && <button type="button" className="lawbook-button is-quiet" onClick={() => setRule(symbol, null)} title="Kí hiệu này không còn trong công thức">Bỏ</button>}</td>
@@ -507,7 +520,7 @@ function LawForm({ law, ownRoles, roles, kinds, constants, curricula, takenIds, 
       <button type="button" className="lawbook-button is-primary" onClick={onDone}>Xong</button>
     </div>
     {confirmDelete && <ReviewerDialog title="Xoá định luật?" onClose={() => setConfirmDelete(false)}>
-      <Text as="p" size="3"><strong>{String(law.title || "Định luật chưa đặt tên")}</strong>{current ? ` (${pretty(current)})` : ""}</Text>
+      <Text as="p" size="3"><strong>{textOf(law.title || "Định luật chưa đặt tên")}</strong>{current ? ` (${pretty(current)})` : ""}</Text>
       <Text as="p" size="2" color="gray" mt="2">Định luật này sẽ bị xoá khỏi chủ đề hiện tại.</Text>
       <div className="reviewer-form-footer">
         <Button type="button" variant="soft" color="gray" size="2" onClick={() => setConfirmDelete(false)}>Hủy</Button>
@@ -528,10 +541,10 @@ function RoleDictionary({ value, allRoles, laws, onChange }: Readonly<{ value: C
     const combined: Names = { ...ownRoles };
     laws.forEach(law => {
       Object.values(bindOf(law)).forEach(rule => {
-        const id = String(rule?.role ?? "").trim();
+        const id = textOf(rule?.role).trim();
         if (id && !(id in combined) && id in allRoles) combined[id] = allRoles[id];
       });
-      const u = String(record(law.unless).role ?? "").trim();
+      const u = textOf(record(law.unless).role).trim();
       if (u && !(u in combined) && u in allRoles) combined[u] = allRoles[u];
     });
     return Object.entries(combined);
@@ -559,7 +572,7 @@ function RoleDictionary({ value, allRoles, laws, onChange }: Readonly<{ value: C
     }
   };
   const visibleEntries = mergedEntries.filter(([id, description]) =>
-    matches(filterQuery, id, String(description ?? ""), plainName(description, id), ...symbolsFor(id)),
+    matches(filterQuery, id, textOf(description), plainName(description, id), ...symbolsFor(id)),
   );
 
   return <details className="lawbook-part lawbook-roles">

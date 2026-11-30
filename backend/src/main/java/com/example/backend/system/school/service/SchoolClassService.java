@@ -70,11 +70,15 @@ public class SchoolClassService {
 
     @Transactional(readOnly = true)
     public List<ClassSummary> list(UUID schoolId) {
-        return list(schoolId, false);
+        return listClasses(schoolId, false);
     }
 
     @Transactional(readOnly = true)
     public List<ClassSummary> list(UUID schoolId, boolean includeInactive) {
+        return listClasses(schoolId, includeInactive);
+    }
+
+    private List<ClassSummary> listClasses(UUID schoolId, boolean includeInactive) {
         requireSchoolAccess(schoolId);
         List<SchoolClass> rows = includeInactive ? classes.findBySchoolIdOrderByNameAsc(schoolId)
                 : classes.findBySchoolIdAndIsActiveTrue(schoolId);
@@ -260,7 +264,7 @@ public class SchoolClassService {
     @Transactional
     public TeacherAssignment replaceTeacher(UUID schoolId, UUID classId, Integer teacherId, Integer expectedTeacherId) {
         requireWriteAccess(schoolId);
-        schools.findByIdForUpdate(schoolId).orElseThrow(() -> ApiException.notFound("Không tìm thấy trường."));
+        schools.findByIdForUpdate(schoolId).orElseThrow(() -> ApiException.notFound(SCHOOL_NOT_FOUND));
         SchoolClass schoolClass = activeClassInSchool(schoolId, classId);
         var current = teacherAssignments.findByClassIdAndIsActiveTrue(classId);
         if (current.size() != 1 || !current.getFirst().getTeacher().getId().equals(expectedTeacherId))
@@ -279,7 +283,7 @@ public class SchoolClassService {
     @Transactional
     public void unassignTeacher(UUID schoolId, UUID classId, Integer teacherId) {
         requireWriteAccess(schoolId);
-        schools.findByIdForUpdate(schoolId).orElseThrow(() -> ApiException.notFound("Không tìm thấy trường."));
+        schools.findByIdForUpdate(schoolId).orElseThrow(() -> ApiException.notFound(SCHOOL_NOT_FOUND));
         activeClassInSchool(schoolId, classId);
         ClassTeacherAssignment assignment = teacherAssignments.findBySchoolClassIdAndTeacherId(classId, teacherId)
                 .orElseThrow(() -> ApiException.notFound("Không tìm thấy phân công giáo viên."));

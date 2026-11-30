@@ -91,8 +91,8 @@ export function RotatingText({ phrases, interval = 2600, className = "", letterC
   const [index, setIndex] = useState(0);
   useEffect(() => {
     if (reduced || phrases.length < 2) return;
-    const timer = window.setInterval(() => setIndex(value => (value + 1) % phrases.length), interval);
-    return () => window.clearInterval(timer);
+    const timer = globalThis.setInterval(() => setIndex(value => (value + 1) % phrases.length), interval);
+    return () => globalThis.clearInterval(timer);
   }, [reduced, phrases.length, interval]);
   const phrase = phrases[index];
   return (

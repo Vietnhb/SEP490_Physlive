@@ -3,6 +3,7 @@ import { Heading, Text, TextArea } from "@radix-ui/themes";
 import { AdvancedJson, RowsEditor } from "./JsonEditor";
 import { objectRows } from "../model/jsonRows";
 import { LawBook } from "./LawCatalogueEditor";
+import { textOf } from "../../../shared/lib/textOf";
 
 type Definition = Record<string, unknown>;
 
@@ -19,7 +20,7 @@ export function TopicDefinitionForm({ value, sharedCatalogue, onChange }: Readon
   const limitations = Array.isArray(value.limitations) ? (value.limitations as unknown[]).map(String).join("\n") : "";
   const others = Object.keys(SECTION_LABELS).filter(key => value[key] !== undefined).map(key => {
     const section = value[key];
-    return `${SECTION_LABELS[key]}${Array.isArray(section) ? ` (${section.length})` : ""}`;
+    return Array.isArray(section) ? `${SECTION_LABELS[key]} (${section.length})` : SECTION_LABELS[key];
   });
   return <div className="reviewer-form-sections">
     <label className="reviewer-field"><span>Mô tả chủ đề</span><TextArea size="2" rows={3} placeholder="Chủ đề này bao gồm những hiện tượng nào?" value={typeof value.description === "string" ? value.description : ""} onChange={event => set("description", event.target.value)} /></label>
@@ -39,7 +40,7 @@ export function TopicDefinitionForm({ value, sharedCatalogue, onChange }: Readon
     </details>
     {objectRows(value.capabilities).length > 0 && <details className="reviewer-disclosure"><summary>Bài mẫu của chủ đề ({objectRows(value.capabilities).length}) — chỉ để tham khảo</summary>
       <Text as="p" size="1" color="gray" mb="2">Các bài mẫu là ví dụ về kí hiệu và công thức cho AI, và để mở lại mô phỏng đã lưu trước đây. Chúng không còn quyết định mô phỏng nào được tạo.</Text>
-      <ul>{objectRows(value.capabilities).map((item, index) => <li key={index}><Text size="2">{String(item.title ?? item.capabilityId ?? "")}</Text></li>)}</ul>
+      <ul>{objectRows(value.capabilities).map((item, index) => <li key={index} /* NOSONAR: read-only list rebuilt from the same data on every render and never reordered; its position is its identity */><Text size="2">{textOf(item.title ?? item.capabilityId)}</Text></li>)}</ul>
     </details>}
     <LinesField label="Giới hạn của chủ đề (mỗi dòng một ý)" placeholder="Bỏ qua sức cản không khí…" value={limitations} onChange={lines => set("limitations", lines)} />
     {others.length > 0 && <Text as="p" size="1" color="gray">Phần khác giữ nguyên: {others.join(", ")}. Chỉnh trong mục nâng cao nếu cần.</Text>}

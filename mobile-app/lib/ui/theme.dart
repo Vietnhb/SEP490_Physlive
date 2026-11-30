@@ -17,12 +17,31 @@ class Palette extends ThemeExtension<Palette> {
   });
 
   /// Text, secondary text, hairlines, cards, sunken areas and the page.
-  final Color ink, muted, line, surface, surface2, background;
+  final Color ink;
+  final Color muted;
+  final Color line;
+  final Color surface;
+  final Color surface2;
+  final Color background;
 
   /// The logo's teal (actions, selection) and navy (titles, the brand).
-  final Color accent, accentSoft, brand;
-  final Color success, successSoft, warning, warningSoft, danger, dangerSoft, info, infoSoft;
-  final Tint teal, blue, amber, violet, rose, green;
+  final Color accent;
+  final Color accentSoft;
+  final Color brand;
+  final Color success;
+  final Color successSoft;
+  final Color warning;
+  final Color warningSoft;
+  final Color danger;
+  final Color dangerSoft;
+  final Color info;
+  final Color infoSoft;
+  final Tint teal;
+  final Tint blue;
+  final Tint amber;
+  final Tint violet;
+  final Tint rose;
+  final Tint green;
 
   List<Tint> get tints => [teal, blue, amber, violet, rose, green];
 

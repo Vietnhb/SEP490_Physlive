@@ -1,3 +1,4 @@
+import { textOf } from "../../../shared/lib/textOf";
 
 export function reviewerStatusLabel(status: string) {
   const labels: Record<string, string> = {
@@ -33,10 +34,10 @@ export function formatDate(value?: string | null) {
 
 /** Strips Vietnamese tone/diacritic marks and normalizes đ/Đ → d so partial Telex typing ("đinh" → "Định") still matches. */
 export function foldSearchText(value?: unknown): string {
-  return String(value ?? "")
+  return textOf(value)
     .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[đĐ]/g, "d")
+    .replaceAll(/[\u0300-\u036f]/g, "")
+    .replaceAll(/[đĐ]/g, "d")
     .toLowerCase();
 }
 

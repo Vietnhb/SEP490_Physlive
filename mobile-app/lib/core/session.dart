@@ -1,9 +1,10 @@
+import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'api.dart';
-import 'config.dart';
-import 'models.dart';
+import 'package:physlive_mobile/core/api.dart';
+import 'package:physlive_mobile/core/config.dart';
+import 'package:physlive_mobile/core/models.dart';
 
 /// The signed-in account and the API client that acts for it. The token is
 /// kept on the device so the app opens signed in; it is dropped on sign-out
@@ -11,7 +12,7 @@ import 'models.dart';
 class Session extends ChangeNotifier {
   Session(this.config) : api = ApiClient(config.apiUrl) {
     api.onUnauthorized = () {
-      if (_user != null) _clear('Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.');
+      if (_user != null) unawaited(_clear('Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.'));
     };
   }
 
@@ -112,7 +113,7 @@ class Session extends ChangeNotifier {
 
 /// Gives every screen below it the session; screens rebuild when it changes.
 class SessionScope extends InheritedNotifier<Session> {
-  const SessionScope({super.key, required Session session, required super.child}) : super(notifier: session);
+  const SessionScope({required Session session, required super.child, super.key}) : super(notifier: session);
 
   static Session of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<SessionScope>()!.notifier!;

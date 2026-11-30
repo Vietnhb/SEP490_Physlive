@@ -67,21 +67,26 @@ export function legend(symbols: Record<string, LawSymbol[]> | undefined, labelOf
 }
 
 const GREEK_TEX: Record<string, string> = {
-  al: "\\alpha", alpha: "\\alpha", be: "\\beta", beta: "\\beta", ga: "\\gamma", gamma: "\\gamma", de: "\\delta", delta: "\\delta",
-  eps: "\\varepsilon", th: "\\theta", theta: "\\theta", la: "\\lambda", lam: "\\lambda", lambda: "\\lambda", mu: "\\mu", nu: "\\nu",
-  rho: "\\rho", sig: "\\sigma", sigma: "\\sigma", tau: "\\tau", ph: "\\varphi", phi: "\\varphi", om: "\\omega", omega: "\\omega",
-  Om: "\\Omega", De: "\\Delta",
+  al: String.raw`\alpha`, alpha: String.raw`\alpha`, be: String.raw`\beta`, beta: String.raw`\beta`, ga: String.raw`\gamma`, gamma: String.raw`\gamma`, de: String.raw`\delta`, delta: String.raw`\delta`,
+  eps: String.raw`\varepsilon`, th: String.raw`\theta`, theta: String.raw`\theta`, la: String.raw`\lambda`, lam: String.raw`\lambda`, lambda: String.raw`\lambda`, mu: String.raw`\mu`, nu: String.raw`\nu`,
+  rho: String.raw`\rho`, sig: String.raw`\sigma`, sigma: String.raw`\sigma`, tau: String.raw`\tau`, ph: String.raw`\varphi`, phi: String.raw`\varphi`, om: String.raw`\omega`, omega: String.raw`\omega`,
+  Om: String.raw`\Omega`, De: String.raw`\Delta`,
 };
 
 /** A law's letter in LaTeX: Greek by name, a longer name as a letter with the rest as its subscript (Ts → T_{s}). */
 export function letterTex(name: string): string {
   if (GREEK_TEX[name]) return GREEK_TEX[name];
-  if (!/^[A-Za-z][A-Za-z0-9]*$/.test(name)) return `\\text{${name.replaceAll(/[{}\\]/g, "")}}`;
-  return name.length === 1 ? name : `${name[0]}_{\\text{${name.slice(1)}}}`;
+  if (!/^[A-Za-z][A-Za-z0-9]*$/.test(name)) return String.raw`\text{${name.replaceAll(/[{}\\]/g, "")}}`;
+  return name.length === 1 ? name : String.raw`${name[0]}_{\text{${name.slice(1)}}}`;
 }
 
-const texNumber = (value: number) => value === 0.5 ? "\\tfrac{1}{2}" : value === 0.25 ? "\\tfrac{1}{4}" : String(value);
-const texWrap = (node: LawNode, below: number) => rank(node) < below ? `\\left(${tex(node)}\\right)` : tex(node);
+/** A LaTeX command such as \sin from its name. */
+const texCommand = (name: string) => "\\" + name;
+const TEX_FRACTIONS: Record<number, string> = { 0.5: String.raw`\tfrac{1}{2}`, 0.25: String.raw`\tfrac{1}{4}` };
+const TEX_ARGUMENT_SEPARATOR = String.raw`,\ `;
+const TEX_AT_MOST = String.raw`\le`;
+const texNumber = (value: number) => TEX_FRACTIONS[value] ?? String(value);
+const texWrap = (node: LawNode, below: number) => rank(node) < below ? String.raw`\left(${tex(node)}\right)` : tex(node);
 
 /** The same relation as LaTeX, for the formula renderer the rest of the app uses. */
 export function tex(node: LawNode): string {
@@ -92,22 +97,22 @@ export function tex(node: LawNode): string {
     case "add": return `${tex(args[0])} + ${texWrap(args[1], 1)}`;
     case "sub": return `${tex(args[0])} - ${texWrap(args[1], 2)}`;
     case "neg": return `-${texWrap(args[0], 3)}`;
-    case "mul": return `${texWrap(args[0], 3)} \\cdot ${texWrap(args[1], 3)}`;
-    case "div": return `\\dfrac{${tex(args[0])}}{${tex(args[1])}}`;
+    case "mul": return String.raw`${texWrap(args[0], 3)} \cdot ${texWrap(args[1], 3)}`;
+    case "div": return String.raw`\dfrac{${tex(args[0])}}{${tex(args[1])}}`;
     case "pow": return `{${texWrap(args[0], 5)}}^{${tex(args[1])}}`;
-    case "sum": return `\\sum ${texWrap(args[0], 4)}`;
-    case "ddt": return typeof args[0] === "string" ? `\\dfrac{d${letterTex(args[0])}}{dt}` : `\\dfrac{d}{dt}\\left(${tex(args[0])}\\right)`;
-    case "sqrt": return `\\sqrt{${tex(args[0])}}`;
-    case "abs": return `\\left|${tex(args[0])}\\right|`;
-    case "log": return `\\ln ${texWrap(args[0], 5)}`;
+    case "sum": return String.raw`\sum ${texWrap(args[0], 4)}`;
+    case "ddt": return typeof args[0] === "string" ? String.raw`\dfrac{d${letterTex(args[0])}}{dt}` : String.raw`\dfrac{d}{dt}\left(${tex(args[0])}\right)`;
+    case "sqrt": return String.raw`\sqrt{${tex(args[0])}}`;
+    case "abs": return String.raw`\left|${tex(args[0])}\right|`;
+    case "log": return String.raw`\ln ${texWrap(args[0], 5)}`;
     case "exp": return `e^{${tex(args[0])}}`;
-    case "sin": case "cos": return `\\${op} ${texWrap(args[0], 5)}`;
-    case "max": case "min": return `\\${op}\\left(${args.map(tex).join(",\\ ")}\\right)`;
-    default: return `\\operatorname{${op.replaceAll(/[^A-Za-z]/g, "")}}\\left(${args.map(tex).join(",\\ ")}\\right)`;
+    case "sin": case "cos": return `${texCommand(op)} ${texWrap(args[0], 5)}`;
+    case "max": case "min": return String.raw`${texCommand(op)}\left(${args.map(tex).join(TEX_ARGUMENT_SEPARATOR)}\right)`;
+    default: return String.raw`\operatorname{${op.replaceAll(/[^A-Za-z]/g, "")}}\left(${args.map(tex).join(TEX_ARGUMENT_SEPARATOR)}\right)`;
   }
 }
 
 export function relationTex(kind: string | undefined, sides: LawNode[] | undefined): string | null {
   if (!Array.isArray(sides) || sides.length !== 2) return null;
-  return `${tex(sides[0])} ${kind === "atMost" ? "\\le" : "="} ${tex(sides[1])}`;
+  return `${tex(sides[0])} ${kind === "atMost" ? TEX_AT_MOST : "="} ${tex(sides[1])}`;
 }

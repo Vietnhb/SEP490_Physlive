@@ -38,7 +38,7 @@ function oldestDate(items?: PendingItem[]): string | undefined {
 
 function shortGreetingName(name?: string): string {
   const parts = (name || "").trim().split(/\s+/).filter(Boolean);
-  return parts.length > 0 ? parts[parts.length - 1] : "bạn";
+  return parts.at(-1) ?? "bạn";
 }
 
 function smoothPath(points: [number, number][], lo: number, hi: number): string {
@@ -117,10 +117,10 @@ function useOverview(access: ReviewerAccess) {
 
   const tasks: TaskRow[] = [];
 
-  if (access.canReview) {
+  const moderationTask = (): TaskRow => {
     const pendingCount = libraryCountsResource.data?.PENDING ?? libraryOldestResource.data?.totalElements;
     const oldest = libraryOldestResource.data?.items?.[0]?.createdAt;
-    tasks.push({
+    return {
       id: "moderation",
       view: "moderation",
       count: pendingCount,
@@ -134,12 +134,13 @@ function useOverview(access: ReviewerAccess) {
       hot: (pendingCount ?? 0) > 0,
       loading: libraryCountsResource.loading,
       error: libraryCountsResource.error || libraryOldestResource.error,
-    });
-  }
+    };
+  };
+  if (access.canReview) tasks.push(moderationTask());
 
-  if (canHandleComplaints) {
+  const complaintTask = (): TaskRow => {
     const oldest = complaintCountsResource.data?.oldestOpenCreatedAt ?? undefined;
-    tasks.push({
+    return {
       id: "complaints",
       view: "complaints",
       count: complaintOpenCount,
@@ -153,11 +154,13 @@ function useOverview(access: ReviewerAccess) {
       hot: (complaintOpenCount ?? 0) > 0,
       loading: complaintCountsResource.loading,
       error: complaintCountsResource.error,
-    });
-  }
+    };
+  };
+  if (canHandleComplaints) tasks.push(complaintTask());
 
-  if (access.canEdit) {
-    tasks.push({
+  const editorTasks = (): TaskRow[] => {
+    const rows: TaskRow[] = [];
+    rows.push({
       id: "gaps",
       view: "gaps",
       count: gapCount,
@@ -173,7 +176,7 @@ function useOverview(access: ReviewerAccess) {
     });
 
     const draftCount = schemasResource.data ? drafts.length : undefined;
-    tasks.push({
+    rows.push({
       id: "drafts",
       view: "topics",
       count: draftCount,
@@ -188,16 +191,16 @@ function useOverview(access: ReviewerAccess) {
       loading: schemasResource.loading,
       error: schemasResource.error,
     });
-  }
+    return rows;
+  };
+  if (access.canEdit) tasks.push(...editorTasks());
 
+  // only the requests this account is allowed to make were started
   const active = [
-    access.canReview && libraryOldestResource,
-    access.canReview && libraryCountsResource,
-    canHandleComplaints && complaintCountsResource,
-    access.canEdit && schemasResource,
-    access.canEdit && gapsResource,
-    access.canEdit && gapCountsResource,
-  ].filter(item => item !== false);
+    ...(access.canReview ? [libraryOldestResource, libraryCountsResource] : []),
+    ...(canHandleComplaints ? [complaintCountsResource] : []),
+    ...(access.canEdit ? [schemasResource, gapsResource, gapCountsResource] : []),
+  ];
 
   return {
     tasks,
@@ -224,6 +227,7 @@ export function ReviewerOverview({
 
   const primaryTask = tasks.find(t => (t.count ?? 0) > 0) ?? tasks[0];
   const chart = useMemo(() => buildBacklogSeries(total), [total]);
+  const [lastBacklog] = chart.values.slice(-1);
   const activeIdx = hoveredIdx ?? chart.values.length - 1;
   const activeCoord = chart.coords[activeIdx];
   const tickIndices = new Set([0, 4, 8, chart.values.length - 1]);
@@ -233,6 +237,13 @@ export function ReviewerOverview({
   if (canHandleComplaints) permissions.push("Hỗ trợ giáo viên");
   if (access.canEdit) permissions.push("Biên soạn dữ liệu chuẩn");
 
+  const renderReady = () => {
+    if (ready) {
+      if (total > 0) return `Hiện có ${number(total)} việc đang chờ bạn xử lý.`;
+      return "Hiện không có việc nào đang chờ bạn xử lý.";
+    }
+    return "Đang tổng hợp danh sách công việc…";
+  };
   return (
     <div className={s.page} data-testid="reviewer-dashboard" data-analytics="dashboard" data-dashboard-role="reviewer">
       {/* Hero Banner */}
@@ -240,11 +251,7 @@ export function ReviewerOverview({
         <div className={s.heroText}>
           <h1 className={s.heroTitle}>Chào {shortGreetingName(name)},</h1>
           <p className={s.heroSub}>
-            {ready
-              ? total > 0
-                ? `Hiện có ${number(total)} việc đang chờ bạn xử lý.`
-                : "Hiện không có việc nào đang chờ bạn xử lý."
-              : "Đang tổng hợp danh sách công việc…"}
+            {renderReady()}
           </p>
         </div>
 
@@ -289,18 +296,7 @@ export function ReviewerOverview({
           <ul className={s.taskList}>
             {tasks.map(task => (
               <li key={task.id}>
-                <div
-                  className={s.taskRow}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => onOpen(task.view)}
-                  onKeyDown={e => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      onOpen(task.view);
-                    }
-                  }}
-                >
+                <div className={s.taskRow}>
                   <span className={`${s.taskCount} ${task.hot ? s.countHot : ""}`}>
                     {task.count == null ? "—" : number(task.count)}
                   </span>
@@ -311,11 +307,8 @@ export function ReviewerOverview({
                   <div className={s.taskActions}>
                     <button
                       type="button"
-                      className={task.hot ? `${s.primaryBtn} ${s.primaryBtnSm}` : s.surfaceBtn}
-                      onClick={e => {
-                        e.stopPropagation();
-                        onOpen(task.view);
-                      }}
+                      className={[task.hot ? s.primaryBtn : s.surfaceBtn, task.hot && s.primaryBtnSm, s.taskOpen].filter(Boolean).join(" ")}
+                      onClick={() => onOpen(task.view)}
                     >
                       {task.action}
                     </button>
@@ -343,7 +336,7 @@ export function ReviewerOverview({
               Việc tồn đọng 14 ngày
             </h2>
             <span className={s.trendDelta}>
-              {number(chart.values[0])} → {number(chart.values[chart.values.length - 1])}
+              {number(chart.values[0])} → {number(lastBacklog)}
             </span>
           </div>
 
@@ -351,7 +344,7 @@ export function ReviewerOverview({
             <div
               className={s.lc}
               role="img"
-              aria-label={`Việc tồn đọng 14 ngày: từ ${chart.values[0]} đến ${chart.values[chart.values.length - 1]}`}
+              aria-label={`Việc tồn đọng 14 ngày: từ ${chart.values[0]} đến ${chart.values.at(-1)}`}
               onMouseLeave={() => setHoveredIdx(null)}
             >
               <div className={s.lcY}>
@@ -373,7 +366,7 @@ export function ReviewerOverview({
                   <path d={chart.lineD} className={s.lcLine} />
                   {chart.coords.map(([cx], idx) => (
                     <rect
-                      key={idx}
+                      key={chart.fullLabels[idx]}
                       x={Math.max(0, cx - 4)}
                       y={0}
                       width={8}
@@ -402,7 +395,7 @@ export function ReviewerOverview({
                 {chart.labels.map((lbl, idx) =>
                   tickIndices.has(idx) ? (
                     <span
-                      key={idx}
+                      key={chart.fullLabels[idx]}
                       style={{ left: `${chart.coords[idx][0]}%` }}
                       title={`${chart.fullLabels[idx]}: ${number(chart.values[idx])} việc`}
                     >

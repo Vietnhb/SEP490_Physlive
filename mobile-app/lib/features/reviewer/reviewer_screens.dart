@@ -1,19 +1,22 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 
-import '../../core/api.dart';
-import '../../core/format.dart';
-import '../../core/models.dart';
-import '../../core/session.dart';
-import '../../ui/theme.dart';
-import '../../ui/widgets.dart';
-import '../account/account_screens.dart';
-import '../library/simulation_screen.dart';
-import '../simulation/scene.dart';
-import 'reviewer_topics_and_gaps_screen.dart';
+import 'package:physlive_mobile/core/api.dart';
+import 'package:physlive_mobile/core/format.dart';
+import 'package:physlive_mobile/core/models.dart';
+import 'package:physlive_mobile/core/session.dart';
+import 'package:physlive_mobile/ui/theme.dart';
+import 'package:physlive_mobile/ui/widgets.dart';
+import 'package:physlive_mobile/features/account/account_screens.dart';
+import 'package:physlive_mobile/features/library/simulation_screen.dart';
+import 'package:physlive_mobile/features/simulation/scene.dart';
+import 'package:physlive_mobile/features/reviewer/reviewer_topics_and_gaps_screen.dart';
 
 class _ReviewerOverviewData {
   _ReviewerOverviewData(this.library, this.complaints, this.gaps, this.draftSchemas, this.openComplaints);
-  final Json library, complaints, gaps;
+  final Json library;
+  final Json complaints;
+  final Json gaps;
   final int draftSchemas;
   final List<SupportItem> openComplaints;
 }
@@ -21,7 +24,9 @@ class _ReviewerOverviewData {
 /// MReviewer — Việc cần làm (ẩn/hiện KPI theo quyền CONTENT_REVIEW và CONTENT_EDIT).
 class ReviewerHomeScreen extends StatelessWidget {
   const ReviewerHomeScreen({super.key, this.onOpenModeration, this.onOpenComplaints, this.onOpenGaps});
-  final VoidCallback? onOpenModeration, onOpenComplaints, onOpenGaps;
+  final VoidCallback? onOpenModeration;
+  final VoidCallback? onOpenComplaints;
+  final VoidCallback? onOpenGaps;
 
   Future<_ReviewerOverviewData> _load(BuildContext context, User user) async {
     final api = SessionScope.api(context);
@@ -29,11 +34,11 @@ class ReviewerHomeScreen extends StatelessWidget {
     Future<List<Json>> safeList(String path) => api.get(path).then<List<Json>>(asJsonList, onError: (_) => const <Json>[]);
 
     final results = await Future.wait([
-      user.canReviewContent ? safeObj('/reviewer/library/counts') : Future.value(<String, dynamic>{}),
-      user.canHandleComplaints ? safeObj('/support/complaints/counts') : Future.value(<String, dynamic>{}),
-      user.canEditContent ? safeObj('/reviewer/law-gaps/counts') : Future.value(<String, dynamic>{}),
-      user.canEditContent ? safeList('/reviewer/schemas/summary') : Future.value(const <Json>[]),
-      user.canHandleComplaints ? safeList('/support/complaints/review') : Future.value(const <Json>[]),
+      if (user.canReviewContent) safeObj('/reviewer/library/counts') else Future.value(<String, dynamic>{}),
+      if (user.canHandleComplaints) safeObj('/support/complaints/counts') else Future.value(<String, dynamic>{}),
+      if (user.canEditContent) safeObj('/reviewer/law-gaps/counts') else Future.value(<String, dynamic>{}),
+      if (user.canEditContent) safeList('/reviewer/schemas/summary') else Future.value(const <Json>[]),
+      if (user.canHandleComplaints) safeList('/support/complaints/review') else Future.value(const <Json>[]),
     ]);
     final schemas = results[3] as List<Json>;
     final draftCount = schemas.where((s) => (asString(s['lifecycleStatus']) ?? '').toUpperCase() == 'DRAFT').length;
@@ -153,7 +158,6 @@ class ReviewerHomeScreen extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
               children: [
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Expanded(
                       child: Column(
@@ -174,7 +178,7 @@ class ReviewerHomeScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 10),
-                    SizedBox(width: 70, height: 56, child: ArtImage(Art.validate)),
+                    const SizedBox(width: 70, height: 56, child: ArtImage(Art.validate)),
                   ],
                 ),
                 const SizedBox(height: 10),
@@ -305,7 +309,8 @@ class _PriorityTile extends StatelessWidget {
     this.badgeTone = Tone.neutral,
   });
   final IconData icon;
-  final String title, subtitle;
+  final String title;
+  final String subtitle;
   final VoidCallback onTap;
   final String? badge;
   final Tone badgeTone;
@@ -378,8 +383,8 @@ class _ModerationScreenState extends State<ModerationScreen> {
       api.get('/reviewer/library/counts').then<Json>(asJson, onError: (_) => <String, dynamic>{}),
       api.get('/schemas/topic-names').then<List<Json>>(asJsonList, onError: (_) => const <Json>[]),
     ]);
-    final items = results[0] as List<Json>;
-    items.sort((a, b) => (asDate(a['createdAt']) ?? DateTime(0)).compareTo(asDate(b['createdAt']) ?? DateTime(0)));
+    final items = results[0] as List<Json>
+      ..sort((a, b) => (asDate(a['createdAt']) ?? DateTime(0)).compareTo(asDate(b['createdAt']) ?? DateTime(0)));
     final topicMap = <String, String>{};
     for (final row in results[2] as List<Json>) {
       final code = asString(row['topic']);
@@ -563,7 +568,7 @@ Pill _statusPill(String? status) => switch (status) {
       'APPROVED' => const Pill('Đã duyệt', tone: Tone.success),
       'FEATURED' => const Pill('Nổi bật', tone: Tone.accent),
       'REJECTED' => const Pill('Bị từ chối', tone: Tone.danger),
-      'REMOVED' => const Pill('Đã gỡ', tone: Tone.neutral),
+      'REMOVED' => const Pill('Đã gỡ'),
       _ => const Pill('Chờ duyệt', tone: Tone.warning),
     };
 
@@ -610,7 +615,7 @@ class _ModerationSheetState extends State<_ModerationSheet> {
   @override
   void initState() {
     super.initState();
-    _loadHistory();
+    unawaited(_loadHistory());
   }
 
   @override
@@ -854,7 +859,7 @@ class _ModerationSheetState extends State<_ModerationSheet> {
               ]),
             ] else if (pending) ...[
               const SizedBox(height: 14),
-              Text('Trước khi phê duyệt, xác nhận đủ 3 tiêu chí:', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+              const Text('Trước khi phê duyệt, xác nhận đủ 3 tiêu chí:', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
               const SizedBox(height: 4),
               for (var idx = 0; idx < _moderationChecklist.length; idx++)
                 CheckboxListTile(
@@ -1135,7 +1140,7 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
                                 : ' · Chưa ai nhận';
                     return ListCard(
                       onTap: () => _openComplaint(i),
-                      leading: Avatar(name: i.senderName, size: 40),
+                      leading: Avatar(name: i.senderName),
                       title: i.subject,
                       subtitle: '${_complaintCode(i.id)} · ${i.senderName}${i.lawGapId != null ? ' · Đã chuyển rà soát định luật' : ''}',
                       trailing: Pill(
@@ -1183,7 +1188,7 @@ class _ComplaintReplySheetState extends State<_ComplaintReplySheet> {
   @override
   void initState() {
     super.initState();
-    _loadFullDetail();
+    unawaited(_loadFullDetail());
   }
 
   @override
@@ -1420,7 +1425,7 @@ class _ComplaintReplySheetState extends State<_ComplaintReplySheet> {
             if (!i.resolved) ...[
               const SizedBox(height: 14),
               if (_showEscalate && canEscalate) ...[
-                Text('Chuyển sang Định luật cần rà soát', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                const Text('Chuyển sang Định luật cần rà soát', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
                 const SizedBox(height: 4),
                 Text(
                   'Hệ thống sẽ tạo 1 mục mới trong Định luật cần rà soát gắn với ${_complaintCode(i.id)} để đội biên soạn xử lý.',

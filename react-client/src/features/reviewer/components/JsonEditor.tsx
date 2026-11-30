@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Button, Text, TextArea } from "@radix-ui/themes";
 import { numericOrRaw, type JsonObject } from "../model/jsonRows";
+import { textOf } from "../../../shared/lib/textOf";
 
 /** Collapsed "advanced" JSON view kept in sync with a visual form.
  *  Edits are applied only when the text parses to an object. */
@@ -8,7 +9,7 @@ export function AdvancedJson({ value, onChange, label = "Chỉnh sửa nâng cao
   const serialized = JSON.stringify(value, null, 2);
   const [draft, setDraft] = useState<{ base: string; text: string } | null>(null);
   const [error, setError] = useState("");
-  const text = draft && draft.base === serialized ? draft.text : serialized;
+  const text = draft?.base === serialized ? draft.text : serialized;
   const update = (next: string) => {
     setDraft({ base: serialized, text: next });
     try {
@@ -41,24 +42,29 @@ export function RowsEditor({ rows, columns, onChange, addLabel, empty }: Readonl
   const [editing, setEditing] = useState<{ cell: string; text: string } | null>(null);
   const set = (index: number, column: ColumnSpec, raw: string) => onChange(rows.map((row, i) => {
     if (i !== index) return row;
-    const value = column.type === "number" ? numericOrRaw(raw) : column.type === "list" ? raw.split(",").map(part => part.trim()).filter(Boolean) : raw;
+    let value: string | number | string[] | undefined;
+    if (column.type === "number") value = numericOrRaw(raw);
+    else if (column.type === "list") value = raw.split(",").map(part => part.trim()).filter(Boolean);
+    else value = raw;
     return { ...row, [column.key]: value };
+  }));
+  // a flag is stored only while it is on
+  const setFlag = (index: number, column: ColumnSpec, checked: boolean) => onChange(rows.map((item, i) => {
+    if (i !== index) return item;
+    const rest = { ...item };
+    delete rest[column.key];
+    return checked ? { ...rest, [column.key]: true } : rest;
   }));
   const display = (row: JsonObject, column: ColumnSpec) => {
     const value = row[column.key];
     if (Array.isArray(value)) return value.join(", ");
-    return value === undefined || value === null ? "" : String(value);
+    return value === undefined || value === null ? "" : textOf(value);
   };
   return <div className="reviewer-rows">
     {rows.length === 0 && <Text as="p" size="2" color="gray" className="reviewer-rows-empty">{empty}</Text>}
     {rows.length > 0 && <table className="reviewer-mini-table reviewer-edit-table"><thead><tr>{columns.map(column => <th key={column.key} style={column.width ? { width: column.width } : undefined}>{column.label}</th>)}<th style={{ width: 80 }}>Thao tác</th></tr></thead><tbody>
-      {rows.map((row, index) => <tr key={index}>{columns.map(column => column.type === "flag"
-        ? <td key={column.key}><input type="checkbox" aria-label={column.label} checked={row[column.key] === true} onChange={event => onChange(rows.map((item, i) => {
-          if (i !== index) return item;
-          const rest = { ...item };
-          delete rest[column.key];
-          return event.target.checked ? { ...rest, [column.key]: true } : rest;
-        }))} /></td>
+      {rows.map((row, index) => <tr key={index} /* NOSONAR: rows have no id; edits address a row by its position */>{columns.map(column => column.type === "flag"
+        ? <td key={column.key}><input type="checkbox" aria-label={column.label} checked={row[column.key] === true} onChange={event => setFlag(index, column, event.target.checked)} /></td>
         : <td key={column.key}><input aria-label={column.label} inputMode={column.type === "number" ? "decimal" : undefined} placeholder={column.placeholder} value={editing?.cell === `${index}:${column.key}` ? editing.text : display(row, column)} onChange={event => { setEditing({ cell: `${index}:${column.key}`, text: event.target.value }); set(index, column, event.target.value); }} onBlur={() => setEditing(null)} /></td>)}
         <td><button type="button" className="reviewer-row-remove" aria-label="Xóa dòng" onClick={() => { setEditing(null); onChange(rows.filter((_, i) => i !== index)); }}>×</button></td></tr>)}
     </tbody></table>}

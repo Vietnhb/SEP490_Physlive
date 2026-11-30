@@ -11,12 +11,12 @@ import com.example.backend.system.physics.repository.SchemaVersionAuditRepositor
 import com.example.backend.system.physics.repository.SchemaVersionRepository;
 import java.util.List;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class SchemaService {
+    private static final String SCHEMA_VERSION_NOT_FOUND = "Không tìm thấy phiên bản mô hình";
     private final SchemaVersionRepository schemaRepository;
     private final SchemaVersionAuditRepository auditRepository;
     private final SchemaDefinitionService schemaDefinitions;
@@ -46,7 +46,7 @@ public class SchemaService {
     @Transactional(readOnly = true)
     public List<SchemaContracts.Response> listVisible(boolean enabledOnly) {
         boolean privileged = access.canEditContext(currentUser.requireCurrentUser());
-        return list(enabledOnly).stream()
+        return listSchemas(enabledOnly).stream()
                 .filter(schema -> privileged || schema.getLifecycleStatus() == LifecycleStatus.APPROVED)
                 .map(SchemaContracts.Response::from).toList();
     }
@@ -63,6 +63,10 @@ public class SchemaService {
 
     @Transactional(readOnly = true)
     public List<SchemaVersion> list(boolean enabledOnly) {
+        return listSchemas(enabledOnly);
+    }
+
+    private List<SchemaVersion> listSchemas(boolean enabledOnly) {
         return enabledOnly
                 ? schemaRepository.findAllByLifecycleStatusOrderByTopicAscSchemaIdAscCreatedAtDesc(LifecycleStatus.APPROVED)
                 : schemaRepository.findAllByOrderByTopicAscNameAscVersionAsc();
@@ -108,10 +112,10 @@ public class SchemaService {
     @Transactional
     public SchemaVersion changeVersionLifecycle(java.util.UUID id, LifecycleStatus status) {
         if (status == null) throw ApiException.badRequest("Vui lòng chọn trạng thái");
-        String schemaId = schemaRepository.schemaIdOf(id).orElseThrow(() -> ApiException.notFound("Không tìm thấy phiên bản mô hình"));
+        String schemaId = schemaRepository.schemaIdOf(id).orElseThrow(() -> ApiException.notFound(SCHEMA_VERSION_NOT_FOUND));
         List<SchemaVersion> family = schemaRepository.lockFamily(schemaId);
         SchemaVersion schema = family.stream().filter(item -> item.getId().equals(id)).findFirst()
-                .orElseThrow(() -> ApiException.notFound("Không tìm thấy phiên bản mô hình"));
+                .orElseThrow(() -> ApiException.notFound(SCHEMA_VERSION_NOT_FOUND));
         transition(schema, status, family);
         return schemaRepository.save(schema);
     }
@@ -150,7 +154,7 @@ public class SchemaService {
 
     @Transactional
     public SchemaVersion updateDraft(java.util.UUID id, SchemaContracts.Request request) {
-        SchemaVersion schema = schemaRepository.findById(id).orElseThrow(() -> ApiException.notFound("Không tìm thấy phiên bản mô hình"));
+        SchemaVersion schema = schemaRepository.findById(id).orElseThrow(() -> ApiException.notFound(SCHEMA_VERSION_NOT_FOUND));
         if (schema.getLifecycleStatus() != LifecycleStatus.DRAFT) throw ApiException.conflict("Chỉ có thể chỉnh sửa bản nháp");
         if (request.expectedRecordVersion() != null && !request.expectedRecordVersion().equals(schema.getRecordVersion()))
             throw ApiException.conflict("Bản nháp đã được người khác chỉnh sửa. Hãy tải lại trang để xem phiên bản mới nhất trước khi lưu.");
@@ -174,7 +178,7 @@ public class SchemaService {
 
     @Transactional(readOnly = true)
     public List<SchemaContracts.Response> listResponsesWithActors(boolean enabledOnly) {
-        List<SchemaVersion> versions = list(enabledOnly);
+        List<SchemaVersion> versions = listSchemas(enabledOnly);
         if (versions.isEmpty() || auditRepository == null) {
             return versions.stream().map(SchemaContracts.Response::from).toList();
         }
@@ -238,7 +242,7 @@ public class SchemaService {
     @Transactional(readOnly = true)
     public List<SchemaContracts.Audit> history(UUID id) {
         if (!schemaRepository.existsById(id)) {
-            throw ApiException.notFound("Không tìm thấy phiên bản mô hình");
+            throw ApiException.notFound(SCHEMA_VERSION_NOT_FOUND);
         }
         return auditRepository.findTop100BySchemaVersionIdOrderByCreatedAtDesc(id).stream()
                 .map(row -> new SchemaContracts.Audit(
@@ -269,7 +273,7 @@ public class SchemaService {
     @Transactional
     public void deleteDraft(java.util.UUID id) {
         SchemaVersion schema = schemaRepository.findById(id)
-                .orElseThrow(() -> ApiException.notFound("Không tìm thấy phiên bản mô hình"));
+                .orElseThrow(() -> ApiException.notFound(SCHEMA_VERSION_NOT_FOUND));
         if (schema.getLifecycleStatus() != LifecycleStatus.DRAFT) {
             throw ApiException.conflict("Chỉ có thể xóa phiên bản ở trạng thái bản nháp");
         }

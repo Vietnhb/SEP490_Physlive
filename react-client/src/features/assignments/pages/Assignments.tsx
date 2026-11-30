@@ -71,19 +71,20 @@ export default function Assignments({
   const [allowLateSubmission, setAllowLateSubmission] = useState(false);
   const [selectedStudents, setSelectedStudents] = useState<number[]>([]);
   const [submitting, setSubmitting] = useState(false);
-  const [actionError, setError] = useState("");
+  const [actionError, setActionError] = useState("");
   const [notice, setNotice] = useState("");
 
-  const assignmentsResource = useResource<Assignment[]>("/assignments/mine/teacher", Boolean(user && !isStudent));
-  const studentsResource = useResource<StudentOption[]>("/user/students", Boolean(user && !isStudent));
-  const classesResource = useResource<TeacherClassOption[]>("/assignments/mine/teacher/classes", Boolean(user && !isStudent));
+  const teacherData = Boolean(user && !isStudent);
+  const assignmentsResource = useResource<Assignment[]>("/assignments/mine/teacher", teacherData);
+  const studentsResource = useResource<StudentOption[]>("/user/students", teacherData);
+  const classesResource = useResource<TeacherClassOption[]>("/assignments/mine/teacher/classes", teacherData);
   const items = assignmentsResource.data ?? [];
   const setItems = assignmentsResource.setData;
   const students = studentsResource.data ?? [];
   const classes = useMemo(() => classesResource.data ?? [], [classesResource.data]);
   const loading = assignmentsResource.loading || studentsResource.loading || classesResource.loading;
   const error = actionError || assignmentsResource.error || studentsResource.error || classesResource.error || "";
-  const loadData = () => { setError(""); return Promise.all([assignmentsResource.refresh(), studentsResource.refresh(), classesResource.refresh()]); };
+  const loadData = () => { setActionError(""); return Promise.all([assignmentsResource.refresh(), studentsResource.refresh(), classesResource.refresh()]); };
 
   useEffect(() => {
     setLibraryItemId(queryLibraryItemId);
@@ -154,7 +155,7 @@ export default function Assignments({
     if (!queryClassId || classesResource.loading || prefilledClass.current === queryClassId) return;
     prefilledClass.current = queryClassId;
     const classroom = classes.find(item => item.id === queryClassId);
-    if (!classroom) { setError("Lớp không còn nằm trong danh sách phân công của bạn."); return; }
+    if (!classroom) { setActionError("Lớp không còn nằm trong danh sách phân công của bạn."); return; }
     setSelectedClassId(classroom.id);
     setSelectedStudents(classroom.students.map(student => student.id));
   }, [queryClassId, classes, classesResource.loading]);
@@ -199,8 +200,8 @@ export default function Assignments({
 
   useEffect(() => {
     if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(""), 8000);
-    return () => window.clearTimeout(timer);
+    const timer = globalThis.setTimeout(() => setNotice(""), 8000);
+    return () => globalThis.clearTimeout(timer);
   }, [notice]);
 
   const handleSelectAllStudents = () => {
@@ -226,10 +227,10 @@ export default function Assignments({
     const measurementInvalid = activityType === "MEASUREMENT" && (!targetSeriesSource || !sampleTime.trim() || !Number.isFinite(Number(sampleTime)) || !measurementTolerance.trim() || !Number.isFinite(Number(measurementTolerance)) || Number(measurementTolerance) < 0);
     const investigationInvalid = activityType === "PARAMETER_INVESTIGATION" && !investigationParameter;
     if (!Number.isFinite(Number(maxScore)) || Number(maxScore) <= 0 || (dueAt && (!Number.isFinite(new Date(dueAt).getTime()) || new Date(dueAt).getTime() <= Date.now())) || measurementInvalid || investigationInvalid) {
-      setError("Chưa giao được: kiểm tra lại điểm tối đa, cấu hình loại bài và hạn nộp (phải ở tương lai)."); return;
+      setActionError("Chưa giao được: kiểm tra lại điểm tối đa, cấu hình loại bài và hạn nộp (phải ở tương lai)."); return;
     }
     setSubmitting(true);
-    setError("");
+    setActionError("");
     setNotice("");
     try {
       const selectedSeries = measurableSeries(assignmentSimulation).find(series => series.source === targetSeriesSource);
@@ -269,7 +270,7 @@ export default function Assignments({
       setNotice("Đã giao bài tập cho học sinh thành công.");
       await loadData();
     } catch {
-      setError(
+      setActionError(
         "Không thể giao bài. Hãy kiểm tra mô phỏng, lớp và danh sách học sinh đã chọn.",
       );
     } finally {
@@ -283,12 +284,12 @@ export default function Assignments({
   const handleToggleOpen = async (assignment: Assignment) => {
     const closing = assignment.status === "ACTIVE";
     if (closing && !(await confirm({ title: "Đóng bài tập", message: `Đóng bài “${assignment.title}”? Học sinh chưa nộp sẽ không nộp được nữa. Bạn có thể mở lại sau.`, confirmLabel: "Đóng bài" }))) return;
-    setError("");
+    setActionError("");
     try {
       const updated = await setAssignmentOpen(assignment.id, !closing);
       setItems(current => current.map(item => item.id === updated.id ? updated : item));
     } catch {
-      setError(closing ? "Chưa đóng được bài tập. Vui lòng thử lại." : "Chưa mở lại được bài tập. Vui lòng thử lại.");
+      setActionError(closing ? "Chưa đóng được bài tập. Vui lòng thử lại." : "Chưa mở lại được bài tập. Vui lòng thử lại.");
     }
   };
 
@@ -351,19 +352,22 @@ export default function Assignments({
     onClassChange: handleClassChange,
   };
 
-  if (canvas) return (
+  // the workspace keeps showing its saved simulations while the assignment list reloads
+  const formLoading = libraryLoading || (loading && !(workspaceLayout && saved.length > 0));
+  const renderCanvasPage = () => (
     <main className="page">
       <div className="ph"><div><p className="eyebrow">Giao bài mới</p><h1 className="h1">Thiết kế bài tập mô phỏng</h1><p className="sub">Chọn mô phỏng, đặt câu hỏi và giao cho lớp của bạn.</p></div>
         {queryClassId && classes.some(item => item.id === queryClassId) && <Link className="btn btn-ghost" to={"/lab/classes/" + encodeURIComponent(queryClassId)}>Quay lại lớp {classes.find(item => item.id === queryClassId)?.name}</Link>}</div>
-      {notice && <p className="badge b-success" role="status" style={{ alignSelf: "flex-start", margin: 0 }}>{notice}</p>}
+      {notice && <p className="badge b-success" aria-live="polite" aria-atomic="true" style={{ alignSelf: "flex-start", margin: 0 }}>{notice}</p>}
       {error && <p className="badge b-danger" role="alert" style={{ alignSelf: "flex-start", margin: 0 }}>{error}</p>}
       {libraryLoading || (loading && saved.length === 0)
-        ? <section className="card" role="status" aria-busy="true" aria-label="Đang tải dữ liệu bài tập"><div className="card-b form">
-          {["38%", "100%", "100%", "64%", "100%", "100%"].map((width, index) => <span key={index} className="sk" style={{ height: index % 3 === 0 ? 12 : 36, width }} />)}</div></section>
+        ? <section className="card" aria-live="polite" aria-atomic="true" aria-busy="true" aria-label="Đang tải dữ liệu bài tập"><div className="card-b form">
+          {["38%", "100%", "100%", "64%", "100%", "100%"].map((width, index) => <span key={index} /* NOSONAR: fixed skeleton bars, never reordered */ className="sk" style={{ height: index % 3 === 0 ? 12 : 36, width }} />)}</div></section>
         : <TeacherComposerForm key={formVersion} {...formProps} />}
       {confirmDialog}
     </main>
   );
+  if (canvas) return renderCanvasPage();
 
   return (
     <div
@@ -393,7 +397,7 @@ export default function Assignments({
         {queryClassId && classes.some(item => item.id === queryClassId) && <p><Link to={"/lab/classes/" + encodeURIComponent(queryClassId)}>← Quay lại lớp {classes.find(item => item.id === queryClassId)?.name}</Link></p>}
         {notice && (
           <div
-            className="status-pill pass assignment-banner" role="status"
+            className="status-pill pass assignment-banner" aria-live="polite" aria-atomic="true"
           >
             {notice}
           </div>
@@ -408,7 +412,7 @@ export default function Assignments({
 
         {!workspaceLayout && <header className="assignment-flow-header"><div><span className="assignment-eyebrow">Không gian giáo viên</span><h1>Bài tập mô phỏng</h1><p>Soạn bài, giao cho học sinh và theo dõi bài nộp tại một nơi.</p></div><button type="button" className="prediction-submit-btn" onClick={() => setView("create")}>+ Giao bài mới</button></header>}
         {!workspaceLayout && <div className="modern-tabs"><button className={`modern-tab-btn ${view === "history" ? "active" : ""}`} onClick={() => setView("history")}>Bài đã giao · {items.length}</button><button className={`modern-tab-btn ${view === "create" ? "active" : ""}`} onClick={() => setView("create")}>Soạn bài tập</button></div>}
-        {view === "create" && (libraryLoading || (loading && !(workspaceLayout && saved.length > 0))) && <div className={`modern-card assignment-skeleton${workspaceLayout ? " assignment-workspace-panel" : ""}`} role="status" aria-label="Đang tải dữ liệu bài tập">
+        {view === "create" && formLoading && <div className={`modern-card assignment-skeleton${workspaceLayout ? " assignment-workspace-panel" : ""}`} aria-live="polite" aria-atomic="true" aria-label="Đang tải dữ liệu bài tập">
           <span className="skeleton skeleton-title" /><span className="skeleton skeleton-line" style={{ width: "62%" }} />
           <div className="assignment-skeleton-steps"><span className="skeleton" /><span className="skeleton" /><span className="skeleton" /></div>
           <span className="skeleton skeleton-label" /><span className="skeleton skeleton-field" />
@@ -420,7 +424,7 @@ export default function Assignments({
         <div
           className="assignment-flow-body"
         >
-          {view === "create" && !libraryLoading && (!loading || (workspaceLayout && saved.length > 0)) && <TeacherAssignmentForm
+          {view === "create" && !formLoading && <TeacherAssignmentForm
             key={formVersion}
             {...formProps}
           />}

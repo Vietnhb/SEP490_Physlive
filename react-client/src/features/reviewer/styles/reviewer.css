@@ -86,7 +86,6 @@
 .reviewer-academic .reviewer-list-item[aria-current="true"] { border-color: var(--accent); background: var(--accent-soft); }
 
 .reviewer-academic .reviewer-detail { min-width: 0; display: grid; gap: 16px; align-content: start; overflow: visible; }
-.reviewer-academic .reviewer-panel { overflow: visible; }
 .reviewer-academic .reviewer-sticky-header {
   position: sticky;
   top: var(--topbar-h, 56px);
@@ -186,9 +185,8 @@
 .reviewer-academic .reviewer-link:hover { text-decoration: underline; }
 .reviewer-academic .reviewer-col-actions { text-align: right; }
 .reviewer-academic .reviewer-panel .reviewer-table-scroll .rt-TableRoot { min-width: 680px; }
-.reviewer-academic .reviewer-actions-end { flex-wrap: nowrap; }
 .reviewer-academic .reviewer-table-scroll .rt-Badge { white-space: nowrap; }
-.reviewer-academic .reviewer-actions-end { justify-content: flex-end; }
+.reviewer-academic .reviewer-actions-end { flex-wrap: nowrap; justify-content: flex-end; }
 .reviewer-academic .reviewer-consequences { display: grid; gap: 6px; margin: 12px 0 0; padding-left: 20px; color: var(--ink-2); font-size: 14px; line-height: 1.55; }
 .reviewer-academic .reviewer-summary { display: grid; gap: 10px; }
 .reviewer-academic .reviewer-summary h3 { margin-top: 6px; }
@@ -214,7 +212,7 @@
 .reviewer-academic .reviewer-spec-summary ul { padding-left: 18px; }
 
 /* ── Shared primitives (also used by DepartmentWorkspace) ── */
-.reviewer-academic .reviewer-panel { min-width: 0; }
+.reviewer-academic .reviewer-panel { overflow: visible; min-width: 0; }
 .reviewer-academic .reviewer-panel-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 18px; margin-bottom: 22px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
 .reviewer-academic .reviewer-title-group { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .reviewer-academic .reviewer-icon-tile { display: grid; place-items: center; flex-shrink: 0; width: 40px; height: 40px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); }
@@ -250,8 +248,7 @@
 .reviewer-academic .rt-SegmentedControlRoot .rt-SegmentedControlItem[data-state="on"] .rt-SegmentedControlItemLabelActive {
   font-weight: 600;
 }
-.reviewer-academic .reviewer-toolbar .rt-SegmentedControlRoot { min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
-.reviewer-academic .reviewer-toolbar .rt-SegmentedControlRoot { grid-auto-columns: minmax(max-content, 1fr); }
+.reviewer-academic .reviewer-toolbar .rt-SegmentedControlRoot { min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; grid-auto-columns: minmax(max-content, 1fr); }
 .reviewer-academic .reviewer-toolbar .rt-SegmentedControlItem { white-space: nowrap; }
 .reviewer-academic .reviewer-filter { min-width: 180px; }
 .reviewer-academic .reviewer-field-select { width: 100%; }

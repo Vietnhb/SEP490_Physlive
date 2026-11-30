@@ -29,6 +29,11 @@ axiosClient.interceptors.request.use((config) => {
     return config;
 });
 type ReadRetryConfig = InternalAxiosRequestConfig & { readRetryCount?: number };
+/** The Authorization header a request sent now would carry. */
+const currentAuthorization = () => {
+    const token = getToken();
+    return token ? `Bearer ${token}` : undefined;
+};
 axiosClient.interceptors.response.use(response => {
     if (["post", "put", "patch", "delete"].includes(response.config.method ?? "")
       && !/\/(auth\/login|billing\/quote)$/.test(response.config.url ?? "")) invalidateServerData(response.config.url);
@@ -45,10 +50,7 @@ axiosClient.interceptors.response.use(response => {
         }
     }
     if (status === 401 && config) {
-        const requestAuthorization = config.headers.Authorization;
-        const currentToken = getToken();
-        const currentAuthorization = currentToken ? `Bearer ${currentToken}` : undefined;
-        if (requestAuthorization === currentAuthorization) {
+        if (config.headers.Authorization === currentAuthorization()) {
             clearToken();
             useSessionStore.getState().setUser(null);
         }
@@ -60,7 +62,7 @@ axiosClient.interceptors.response.use(response => {
     config.readRetryCount = (config.readRetryCount ?? 0) + 1;
     await new Promise(resolve => setTimeout(resolve, 500 * config.readRetryCount!));
     // Never replay a previous user's request after a login/logout.
-    if (config.signal?.aborted || authorization !== (getToken() ? `Bearer ${getToken()}` : undefined)) throw error;
+    if (config.signal?.aborted || authorization !== currentAuthorization()) throw error;
     return axiosClient.request(config);
 });
 export default axiosClient;

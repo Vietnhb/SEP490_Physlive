@@ -34,36 +34,31 @@ public interface SupportItemRepository extends JpaRepository<SupportItem, UUID> 
     @Query("select s from SupportItem s where s.id = :id and s.kind = :kind")
     java.util.Optional<SupportItem> findDetailedByIdAndKind(@Param("id") UUID id, @Param("kind") SupportKind kind);
 
+    /** The reviewer's complaint filters as the query reads them; an id below 0, an empty pattern or a flag off means "any". */
+    record ComplaintSearch(String statusGroup, String exactStatus, int assignedToId, boolean unassignedOnly, boolean useSla,
+                           Instant slaBefore, Instant fromInstant, Instant untilInstant, String pattern) { }
+
     @EntityGraph(attributePaths = {"sender", "assignedTo", "respondedBy", "lawGap"})
     @Query("""
             select s from SupportItem s
             join s.sender sender
             left join s.assignedTo assignee
             where s.kind = com.example.backend.system.support.model.enums.SupportKind.COMPLAINT
-              and (:statusGroup = 'ALL'
-                   or (:statusGroup = 'TODO' and s.status <> com.example.backend.system.support.model.enums.SupportStatus.RESOLVED)
-                   or (:statusGroup = 'DONE' and s.status = com.example.backend.system.support.model.enums.SupportStatus.RESOLVED))
-              and (:exactStatus = 'ALL' or cast(s.status as string) = :exactStatus)
-              and (:assignedToId < 0 or assignee.id = :assignedToId)
-              and (:unassignedOnly = false or assignee is null)
-              and (:useSla = false or (s.status <> com.example.backend.system.support.model.enums.SupportStatus.RESOLVED and s.createdAt < :slaBefore))
-              and s.createdAt >= :fromInstant
-              and s.createdAt < :untilInstant
-              and (:pattern = ''
-                   or cast(function('vn_fold', coalesce(s.subject, '')) as string) like :pattern
-                   or cast(function('vn_fold', coalesce(sender.fullName, '')) as string) like :pattern
-                   or lower(coalesce(sender.email, '')) like :pattern
-                   or cast(function('vn_fold', coalesce(assignee.fullName, '')) as string) like :pattern
-                   or lower(concat('kn-', substring(cast(s.id as string), 1, 8))) like :pattern)
+              and (:#{#search.statusGroup()} = 'ALL'
+                   or (:#{#search.statusGroup()} = 'TODO' and s.status <> com.example.backend.system.support.model.enums.SupportStatus.RESOLVED)
+                   or (:#{#search.statusGroup()} = 'DONE' and s.status = com.example.backend.system.support.model.enums.SupportStatus.RESOLVED))
+              and (:#{#search.exactStatus()} = 'ALL' or cast(s.status as string) = :#{#search.exactStatus()})
+              and (:#{#search.assignedToId()} < 0 or assignee.id = :#{#search.assignedToId()})
+              and (:#{#search.unassignedOnly()} = false or assignee is null)
+              and (:#{#search.useSla()} = false or (s.status <> com.example.backend.system.support.model.enums.SupportStatus.RESOLVED and s.createdAt < :#{#search.slaBefore()}))
+              and s.createdAt >= :#{#search.fromInstant()}
+              and s.createdAt < :#{#search.untilInstant()}
+              and (:#{#search.pattern()} = ''
+                   or cast(function('vn_fold', coalesce(s.subject, '')) as string) like :#{#search.pattern()}
+                   or cast(function('vn_fold', coalesce(sender.fullName, '')) as string) like :#{#search.pattern()}
+                   or lower(coalesce(sender.email, '')) like :#{#search.pattern()}
+                   or cast(function('vn_fold', coalesce(assignee.fullName, '')) as string) like :#{#search.pattern()}
+                   or lower(concat('kn-', substring(cast(s.id as string), 1, 8))) like :#{#search.pattern()})
             """)
-    Page<SupportItem> findComplaintsForReviewPage(@Param("statusGroup") String statusGroup,
-                                                  @Param("exactStatus") String exactStatus,
-                                                  @Param("assignedToId") int assignedToId,
-                                                  @Param("unassignedOnly") boolean unassignedOnly,
-                                                  @Param("useSla") boolean useSla,
-                                                  @Param("slaBefore") Instant slaBefore,
-                                                  @Param("fromInstant") Instant fromInstant,
-                                                  @Param("untilInstant") Instant untilInstant,
-                                                  @Param("pattern") String pattern,
-                                                  Pageable pageable);
+    Page<SupportItem> findComplaintsForReviewPage(@Param("search") ComplaintSearch search, Pageable pageable);
 }

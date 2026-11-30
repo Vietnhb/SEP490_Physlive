@@ -872,20 +872,15 @@
 }
 
 @media (max-width: 768px) {
+
   .assignment-workspace-main {
     height: calc(100dvh - 54px);
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(240px, 32vh) minmax(420px, 1fr);
     padding: 10px 12px 12px;
-    overflow-y: auto;
-  }
-
-  .assignment-workspace-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(240px, 32vh) minmax(420px, 1fr) minmax(420px, 60vh); }
+    overflow-y: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(240px, 32vh) minmax(420px, 1fr) minmax(420px, 60vh); }
 
   .assignment-workspace-main > .learn-library-pane { grid-column: 1; grid-row: 1; }
   .assignment-workspace-main > .assignment-workspace-container { grid-column: 1; grid-row: 2; }
-  .assignment-history-rail { grid-column: 1; grid-row: 3; border: 1px solid var(--border-subtle); }
-  .assignment-history-rail { min-height: 60vh; }
+  .assignment-history-rail { grid-column: 1; grid-row: 3; border: 1px solid var(--border-subtle); min-height: 60vh; }
   .assignment-workspace-content { grid-column: 1; grid-row: 2; overflow: visible; }
 
   .assignment-workspace-container {

@@ -26,18 +26,42 @@ public final class AssignmentGradeCsv {
             AssignmentSubmission work = byStudent.get(student.getId());
             boolean missed = AssignmentDeadlinePolicy.missed(assignment, work, now);
             boolean completed = work != null && work.getCompletedAt() != null;
-            String state = missed ? "Quá hạn · Không nộp" : work == null ? "Chưa nộp" : work.isRetryAllowed() ? "Trả làm lại"
-                    : !completed ? "Đang làm" : work.getScore() == null ? "Chờ chấm"
-                    : work.getGradingStatus() == GradingStatus.TEACHER_CONFIRMED ? "Đã chấm" : "Điểm tạm tính";
-            BigDecimal score = missed ? BigDecimal.ZERO : completed ? work.getScore() : null;
-            String feedback = missed ? AssignmentDeadlinePolicy.FEEDBACK : work == null ? "" : work.getFeedback();
-            String grader = missed ? "Hệ thống" : work == null || work.getGradedBy() == null ? "" : work.getGradedBy().getFullName();
             row(csv, Integer.toString(++index), student.getFullName(), student.getEmail(), assignment.getSchoolClass() == null ? "" : assignment.getSchoolClass().getName(),
-                    assignment.getTitle(), number(score), number(assignment.getMaxScore()), state, time(assignment.getDueAt()), completed ? time(work.getCompletedAt()) : "",
-                    completed ? assignment.getDueAt() != null && work.getCompletedAt().isAfter(assignment.getDueAt()) ? "Có" : "Không" : "",
-                    feedback, grader, time(missed ? assignment.getDueAt() : work == null ? null : work.getGradedAt()));
+                    assignment.getTitle(), number(score(work, missed, completed)), number(assignment.getMaxScore()), state(work, missed, completed),
+                    time(assignment.getDueAt()), completed ? time(work.getCompletedAt()) : "", late(assignment, work, completed),
+                    feedback(work, missed), grader(work, missed), time(gradedAt(assignment, work, missed)));
         }
         return csv.toString().getBytes(StandardCharsets.UTF_8);
+    }
+    private static String state(AssignmentSubmission work, boolean missed, boolean completed) {
+        if (missed) return "Quá hạn · Không nộp";
+        if (work == null) return "Chưa nộp";
+        if (work.isRetryAllowed()) return "Trả làm lại";
+        if (!completed) return "Đang làm";
+        if (work.getScore() == null) return "Chờ chấm";
+        return work.getGradingStatus() == GradingStatus.TEACHER_CONFIRMED ? "Đã chấm" : "Điểm tạm tính";
+    }
+    /** A missed deadline scores zero; otherwise only a completed submission has a score. */
+    private static BigDecimal score(AssignmentSubmission work, boolean missed, boolean completed) {
+        if (missed) return BigDecimal.ZERO;
+        return completed ? work.getScore() : null;
+    }
+    private static String feedback(AssignmentSubmission work, boolean missed) {
+        if (missed) return AssignmentDeadlinePolicy.FEEDBACK;
+        return work == null ? "" : work.getFeedback();
+    }
+    private static String grader(AssignmentSubmission work, boolean missed) {
+        if (missed) return "Hệ thống";
+        return work == null || work.getGradedBy() == null ? "" : work.getGradedBy().getFullName();
+    }
+    private static String late(Assignment assignment, AssignmentSubmission work, boolean completed) {
+        if (!completed) return "";
+        return assignment.getDueAt() != null && work.getCompletedAt().isAfter(assignment.getDueAt()) ? "Có" : "Không";
+    }
+    /** A missed deadline is graded by the system at the deadline. */
+    private static Instant gradedAt(Assignment assignment, AssignmentSubmission work, boolean missed) {
+        if (missed) return assignment.getDueAt();
+        return work == null ? null : work.getGradedAt();
     }
     private static String number(BigDecimal value) { return value == null ? "" : value.stripTrailingZeros().toPlainString(); }
     private static String time(Instant value) { return value == null ? "" : TIME.format(value); }

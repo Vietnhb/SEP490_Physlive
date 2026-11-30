@@ -14,14 +14,20 @@ type Props = {
   className?: string;
 };
 
+/** Explicit LaTeX wins, then the written equation, then the expression tree (as "name = …" when it has a name). */
+function presentedEquation(latex: string | undefined, equation: string | undefined, name: string | undefined, expression: unknown, derivative: boolean): PresentedEquation {
+  if (latex !== undefined) return { latex };
+  if (equation !== undefined) return equationLatex(equation);
+  return { latex: name ? astEquationLatex(name, expression, derivative) : astLatex(expression) };
+}
+
 /** Display only. Invalid/new notation stays visible as original text. */
 export default function MathFormula({ equation, expression, name, derivative = false, latex, block = false, className = "" }: Readonly<Props>) {
-  const fallback = equation ?? latex ?? (name ? `${derivative ? `d(${name})/dt` : name} = ` : "") + JSON.stringify(expression);
+  const shownName = derivative ? `d(${name})/dt` : name;
+  const fallback = equation ?? latex ?? (name ? `${shownName} = ` : "") + JSON.stringify(expression);
   const presentation = useMemo(() => {
     try {
-      const value: PresentedEquation = latex !== undefined ? { latex }
-        : equation !== undefined ? equationLatex(equation)
-          : { latex: name ? astEquationLatex(name, expression, derivative) : astLatex(expression) };
+      const value = presentedEquation(latex, equation, name, expression, derivative);
       if (value.latex.length > 12000) throw new Error("Formula too long");
       const html = katex.renderToString(value.latex, {
         displayMode: block, throwOnError: true, trust: false, strict: "warn",

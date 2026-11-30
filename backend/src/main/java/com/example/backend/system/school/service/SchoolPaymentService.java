@@ -73,7 +73,6 @@ public class SchoolPaymentService {
     private final PasswordEncoder passwords;
     private final CurrentUserService currentUser;
     private final AccountAccessService accountAccess;
-    private final LicenseCheckService licenseCheck;
     private final jakarta.persistence.EntityManager entityManager;
     private final VnpayProperties vnpay;
     private final HttpClient http;

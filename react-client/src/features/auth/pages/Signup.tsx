@@ -39,7 +39,7 @@ export default function Signup() {
     try {
       const payment = await createSchoolCheckout(form);
       sessionStorage.setItem("physlive.schoolPayment", payment.paymentId);
-      if (payment.paymentUrl) window.location.assign(payment.paymentUrl);
+      if (payment.paymentUrl) globalThis.location.assign(payment.paymentUrl);
       else navigate(`/signup/payment-result?vnp_TxnRef=${encodeURIComponent(payment.paymentId)}`);
     } catch (err) {
       setError(axios.isAxiosError<{ message?: string }>(err) ? err.response?.data?.message || "Không thể tạo thanh toán. Vui lòng thử lại." : "Không thể kết nối tới máy chủ.");
@@ -47,6 +47,18 @@ export default function Signup() {
     }
   };
 
+  const pickSelected = () => {
+    if (selected) return money(selected.annualPriceVnd);
+    return "";
+  };
+  const renderLoading = () => {
+    if (loading) return <CardLoadingSkeleton cards={3} label="Đang tải các gói…" />;
+    if (plans.length === 0) {
+      if (error) return null;
+      return <p>Chưa có gói đăng ký khả dụng.</p>;
+    }
+    return <div className="school-signup-plans" role="radiogroup" aria-label="Gói đăng ký">{plans.map(plan => <PlanCard key={plan.code} plan={plan} name="plan" selected={selected?.code === plan.code} onSelect={(code) => field("planCode", code)} />)}</div>;
+  };
   return <main className="school-signup">
     
     <section className="school-signup-hero"><Aurora intensity={0.9} /><DotField gap={24} radius={120} /><header className="school-signup-header"><Link to="/" className="school-signup-brand" aria-label="PhysLive — về trang chủ"><BrandMark size={28} caption="Dành cho nhà trường" /></Link><span>Đã có tài khoản? <Link to="/login">Đăng nhập</Link></span></header><div className="school-signup-hero-inner"><div className="school-signup-intro"><p className="school-signup-eyebrow">Đăng ký cho nhà trường</p><h1>Bắt đầu cùng <span className="text-shine">PhysLive</span></h1><p>Chọn gói phù hợp và thiết lập tài khoản quản lý cho trường của bạn.</p></div>
@@ -56,14 +68,14 @@ export default function Signup() {
       {error && <div className="school-signup-error" role="alert">{error}{step === 0 && <button type="button" onClick={() => void loadPlans()}>Thử lại</button>}</div>}
       {step === 0 ? <section aria-labelledby="plans-heading">
         <div className="school-signup-section-heading"><div><h2 id="plans-heading">Một gói cho cả nhà trường</h2><p>Thanh toán theo năm. Hạn mức AI tính theo lượng văn bản AI thực sự xử lý (đơn vị token).</p></div><span className="school-signup-billing">Gói năm</span></div>
-        {loading ? <CardLoadingSkeleton cards={3} label="Đang tải các gói…" /> : plans.length === 0 ? (error ? null : <p>Chưa có gói đăng ký khả dụng.</p>) : <div className="school-signup-plans" role="radiogroup" aria-label="Gói đăng ký">{plans.map(plan => <PlanCard key={plan.code} plan={plan} name="plan" selected={selected?.code === plan.code} onSelect={(code) => field("planCode", code)} />)}</div>}
+        {renderLoading()}
         <div className="school-signup-bottom"><p>Giáo viên và học sinh nhận tài khoản từ quản lý trường.</p><button type="button" className="school-signup-primary" disabled={!selected || loading} onClick={() => setStep(1)}>Tiếp tục <span aria-hidden="true">→</span></button></div>
       </section> : <div className="school-signup-layout"><section className="school-signup-card">
         {step === 1 ? <form onSubmit={next}>
           <h2>Thiết lập nhà trường</h2><p className="school-signup-muted">Thông tin trường và người phụ trách quản lý.</p>
           <fieldset><legend>Thông tin trường</legend><div className="school-signup-fields">
             <label className="school-signup-wide">Tên trường<input required maxLength={200} autoComplete="organization" value={form.schoolName} onChange={e => field("schoolName", e.target.value)} placeholder="Tên đầy đủ của nhà trường" /></label>
-            <label>Mã trường<input required maxLength={80} pattern={"[A-Za-z0-9_\\-]+"} title="Chỉ dùng chữ không dấu, số, dấu gạch ngang hoặc gạch dưới" value={form.schoolCode} onChange={e => field("schoolCode", e.target.value.toUpperCase())} placeholder="THPT-NGUYENTRAI" /></label>
+            <label>Mã trường<input required maxLength={80} pattern={String.raw`[A-Za-z0-9_\-]+`} title="Chỉ dùng chữ không dấu, số, dấu gạch ngang hoặc gạch dưới" value={form.schoolCode} onChange={e => field("schoolCode", e.target.value.toUpperCase())} placeholder="THPT-NGUYENTRAI" /></label>
             <label>Số điện thoại liên hệ<input required type="tel" maxLength={20} autoComplete="tel" value={form.phoneNumber} onChange={e => field("phoneNumber", e.target.value)} /></label>
             <label className="school-signup-wide">Địa chỉ<input required maxLength={300} autoComplete="street-address" value={form.address} onChange={e => field("address", e.target.value)} /></label>
           </div></fieldset>
@@ -79,7 +91,7 @@ export default function Signup() {
           <div className="school-signup-total"><span>Tổng thanh toán / năm</span><strong>{selected && money(selected.annualPriceVnd)}</strong></div>
           <div className="school-signup-note"><strong>Kích hoạt tự động</strong><p>Sau khi xác nhận thanh toán thành công, PhysLive mở tài khoản quản lý, kích hoạt gói và thông báo cho admin.</p></div>
           <label className="school-signup-consent"><input type="checkbox" checked={accepted} onChange={e => setAccepted(e.target.checked)} /> <span>Tôi đại diện nhà trường và đồng ý với <Link to="/terms" target="_blank" rel="noopener noreferrer">Điều khoản dịch vụ</Link>.</span></label>
-          <div className="school-signup-form-footer"><button type="button" className="school-signup-secondary" disabled={busy} onClick={() => setStep(1)}>Quay lại</button><button type="button" className="school-signup-primary" disabled={!accepted || busy} onClick={() => void checkout()}>{busy ? "Đang chuyển đến VNPAY…" : `Thanh toán ${selected ? money(selected.annualPriceVnd) : ""}`}</button></div><p className="school-signup-muted">Bạn sẽ thanh toán trên VNPAY Sandbox — môi trường thử nghiệm.</p>
+          <div className="school-signup-form-footer"><button type="button" className="school-signup-secondary" disabled={busy} onClick={() => setStep(1)}>Quay lại</button><button type="button" className="school-signup-primary" disabled={!accepted || busy} onClick={() => void checkout()}>{busy ? "Đang chuyển đến VNPAY…" : `Thanh toán ${pickSelected()}`}</button></div><p className="school-signup-muted">Bạn sẽ thanh toán trên VNPAY Sandbox — môi trường thử nghiệm.</p>
         </div>}
       </section><aside className="school-signup-summary"><p className="school-signup-eyebrow">Gói đã chọn</p><h2>{selected?.name}</h2><div className="school-signup-price">{selected && money(selected.annualPriceVnd)}<span>/ năm</span></div><hr /><p>{selected && count(selected.studentQuota)} học sinh</p><p>{selected?.monthlyTokenQuota == null ? "Token AI không giới hạn" : `${count(selected.monthlyTokenQuota)} token AI mỗi tháng`}</p><button type="button" onClick={() => setStep(0)}>Đổi gói</button><div className="school-signup-note">Một tài khoản quản lý cho mỗi trường. Bạn có thể cấp tài khoản giáo viên và học sinh sau khi kích hoạt.</div></aside></div>}
       <footer className="school-signup-help"><Link to="/signup/payment-result">Đã đăng ký nhưng chưa thanh toán? Tiếp tục đăng ký</Link><p>Bạn là giáo viên hoặc học sinh? Liên hệ quản lý trường để được cấp tài khoản.</p></footer>

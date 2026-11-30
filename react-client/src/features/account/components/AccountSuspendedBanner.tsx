@@ -100,7 +100,7 @@ export default function AccountSuspendedBanner() {
           </Dialog.Description>
 
           {notice && (
-            <Callout.Root color="green" mb="3" role="status">
+            <Callout.Root color="green" mb="3" aria-live="polite" aria-atomic="true">
               <Callout.Text>{notice}</Callout.Text>
             </Callout.Root>
           )}
@@ -137,7 +137,7 @@ export default function AccountSuspendedBanner() {
             </label>
 
             <AppealEvidencePicker files={files} onChange={setFiles} disabled={submitting} />
-            {submitting && <p role="status" style={{ margin: 0, fontSize: 13 }}>{progress}</p>}
+            {submitting && <p aria-live="polite" aria-atomic="true" style={{ margin: 0, fontSize: 13 }}>{progress}</p>}
             <Flex justify="end" gap="3" mt="2">
               <Dialog.Close>
                 <Button variant="soft" color="gray" disabled={submitting}>Hủy</Button>

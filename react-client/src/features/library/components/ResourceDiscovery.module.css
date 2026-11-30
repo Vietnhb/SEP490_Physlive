@@ -7,7 +7,7 @@
 .layout.withoutCatalog { grid-template-columns: minmax(0, 1fr); }
 
 /* ---- Table of contents ---- */
-.catalog { position: sticky; top: calc(var(--header-h) + 24px); min-width: 0; max-height: calc(100vh - var(--header-h) - 48px); overflow-y: auto; padding-right: 6px; scrollbar-width: thin; }
+.catalog { position: sticky; top: calc(var(--header-h) + 24px); min-width: 0; max-height: calc(100vh - var(--header-h) - 48px); overflow-y: auto; padding: 14px 10px 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); scrollbar-width: none; }
 .nav { display: grid; gap: 4px; }
 .navHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; padding: 0 10px 8px; }
 .navHead h2 { margin: 0; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
@@ -61,11 +61,6 @@
 .resourceMotion { min-width: 0; }
 .resource { display: flex; flex-direction: column; height: 100%; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: var(--shadow-xs); transition: border-color .2s ease, box-shadow .2s ease; }
 .resource:hover, .resource:focus-within { border-color: var(--line-strong); box-shadow: var(--shadow-md); }
-.cover { --cover-ink: var(--accent); position: relative; display: grid; place-items: center; height: 132px; border-bottom: 1px solid var(--line); border-radius: 15px 15px 0 0; color: var(--cover-ink);
-  background:
-    radial-gradient(120% 90% at 85% 0%, color-mix(in srgb, var(--cover-ink) 16%, transparent), transparent 62%),
-    radial-gradient(circle, color-mix(in srgb, var(--cover-ink) 26%, transparent) 1px, transparent 1.5px) 0 0 / 16px 16px,
-    var(--surface-2); }
 .cover[data-accent="cyan"] { --cover-ink: var(--success); }
 .cover[data-accent="amber"] { --cover-ink: var(--warning); }
 .coverDiagram { width: 132px; height: 92px; transition: transform .35s cubic-bezier(.22, 1, .36, 1); }
@@ -107,7 +102,7 @@
 @media (max-width: 1160px) { .layout { gap: 24px; } }
 @media (max-width: 860px) {
   .layout { grid-template-columns: minmax(0, 1fr); gap: 20px; }
-  .catalog { position: static; max-height: 320px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+  .catalog { position: static; max-height: 320px; }
   .playback { flex-wrap: wrap; }
   .playback input { order: 3; flex-basis: 100%; }
   .pageHeading { flex-direction:column; gap:8px; }
@@ -124,15 +119,17 @@
 @media (prefers-reduced-motion: reduce) { .loading span { animation: none; } .navChevron, .coverDiagram { transition: none; } }
 
 /* Table of contents as a panel: chapters with simulations first, counts as pills, empty chapters folded away. */
-.catalog { padding: 14px 10px 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); scrollbar-width: none; }
 .catalog::-webkit-scrollbar { display: none; }
 .navCount[data-has] { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--surface-3); color: var(--ink-2); font-size: 11.5px; font-weight: 600; text-align: center; }
 .nav button.navRow[aria-pressed="true"] .navCount[data-has] { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
 .nav button.gradeTab small { margin-left: 5px; color: var(--accent); font-size: 11px; font-weight: 700; }
 .nav button.navMore, .nav button.navMore:hover:not(:disabled) { width: 100%; min-height: 32px; margin-top: 6px; padding: 0 10px; border: 1px dashed var(--line-strong); border-radius: 8px; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 500; justify-content: center; cursor: pointer; }
 .nav button.navMore:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
-.cover { overflow: hidden; }
-.cover { height:auto; aspect-ratio:16 / 9; }
+.cover { --cover-ink: var(--accent); position: relative; display: grid; place-items: center; border-bottom: 1px solid var(--line); border-radius: 15px 15px 0 0; color: var(--cover-ink);
+  background:
+    radial-gradient(120% 90% at 85% 0%, color-mix(in srgb, var(--cover-ink) 16%, transparent), transparent 62%),
+    radial-gradient(circle, color-mix(in srgb, var(--cover-ink) 26%, transparent) 1px, transparent 1.5px) 0 0 / 16px 16px,
+    var(--surface-2); overflow: hidden; height:auto; aspect-ratio:16 / 9; }
 
 /* Student community follows the compact catalogue and illustrated card design. */
 .studentCommunity.studentCommunity .pageHeading { align-items:center; margin-bottom:22px; }

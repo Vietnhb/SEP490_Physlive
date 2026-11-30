@@ -30,7 +30,11 @@ export function studentAssignmentSummary(items: Assignment[], now = Date.now()) 
 
 /** Returned work first, then approaching deadlines, allowed late work and work without a deadline. */
 export function compareStudentWork(a: Assignment, b: Assignment, now: number) {
-  const rank = (item: Assignment) => item.retryAllowed ? 0 : !item.dueAt ? 3 : Date.parse(item.dueAt) > now ? 1 : 2;
+  const rank = (item: Assignment) => {
+    if (item.retryAllowed) return 0;
+    if (!item.dueAt) return 3;
+    return Date.parse(item.dueAt) > now ? 1 : 2;
+  };
   const due = (item: Assignment) => item.dueAt ? Date.parse(item.dueAt) : Number.MAX_SAFE_INTEGER;
   return rank(a) - rank(b) || due(a) - due(b) || Date.parse(b.assignedAt) - Date.parse(a.assignedAt);
 }

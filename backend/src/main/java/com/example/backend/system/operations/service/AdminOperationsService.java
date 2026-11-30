@@ -44,7 +44,7 @@ public class AdminOperationsService {
             counts.merge("total", row.getTotal(), Long::sum);
             if (Boolean.FALSE.equals(row.getActive())) counts.merge("suspended", row.getTotal(), Long::sum);
         }
-        return new OverviewCounts(counts, schoolRepository.count(), schoolRepository.countByActiveTrue(), validationMetrics());
+        return new OverviewCounts(counts, schoolRepository.count(), schoolRepository.countByActiveTrue(), computeValidationMetrics());
     }
 
     @Transactional(readOnly = true)
@@ -138,6 +138,10 @@ public class AdminOperationsService {
 
     @Transactional(readOnly = true)
     public ValidationMetrics validationMetrics() {
+        return computeValidationMetrics();
+    }
+
+    private ValidationMetrics computeValidationMetrics() {
         long total = simulationRunRepository.count();
         long failed = simulationRunRepository.countByValidationPassedFalse();
         return new ValidationMetrics(total, failed, total == 0 ? 0 : (double) failed / total);
@@ -152,7 +156,7 @@ public class AdminOperationsService {
 
     @Transactional(readOnly = true)
     public com.example.backend.common.dto.PageResponse<ValidationRow> validationPage(int page, int size) {
-        return validationPage(page, size, null, "ALL", null, null);
+        return findValidationPage(page, size, null, "ALL", null, null);
     }
 
     @Transactional(readOnly = true)
@@ -160,6 +164,11 @@ public class AdminOperationsService {
 
     @Transactional(readOnly = true)
     public com.example.backend.common.dto.PageResponse<ValidationRow> validationPage(int page, int size, String topic, String status,
+            java.time.LocalDate fromDate, java.time.LocalDate toDate) {
+        return findValidationPage(page, size, topic, status, fromDate, toDate);
+    }
+
+    private com.example.backend.common.dto.PageResponse<ValidationRow> findValidationPage(int page, int size, String topic, String status,
             java.time.LocalDate fromDate, java.time.LocalDate toDate) {
         String normalizedStatus = status == null ? "ALL" : status.trim().toUpperCase(Locale.ROOT);
         if (!List.of("ALL", "PASS", "FAIL").contains(normalizedStatus)) throw ApiException.badRequest("Trạng thái kiểm định không hợp lệ.");

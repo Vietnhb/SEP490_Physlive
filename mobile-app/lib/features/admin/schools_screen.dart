@@ -1,10 +1,11 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 
-import '../../core/models.dart';
-import '../../core/session.dart';
-import '../../ui/theme.dart';
-import '../../ui/widgets.dart';
-import '../account/account_screens.dart';
+import 'package:physlive_mobile/core/models.dart';
+import 'package:physlive_mobile/core/session.dart';
+import 'package:physlive_mobile/ui/theme.dart';
+import 'package:physlive_mobile/ui/widgets.dart';
+import 'package:physlive_mobile/features/account/account_screens.dart';
 
 enum _Filter { all, licensed, expired, paused }
 
@@ -22,8 +23,8 @@ class _SchoolsScreenState extends State<SchoolsScreen> {
   int _reload = 0;
 
   Future<List<SchoolAccount>> _load() async {
-    final items = asJsonList(await SessionScope.api(context).get('/admin/schools')).map(SchoolAccount.new).toList();
-    items.sort((a, b) => a.name.compareTo(b.name));
+    final items = asJsonList(await SessionScope.api(context).get('/admin/schools')).map(SchoolAccount.new).toList()
+      ..sort((a, b) => a.name.compareTo(b.name));
     return items;
   }
 
@@ -40,7 +41,7 @@ class _SchoolsScreenState extends State<SchoolsScreen> {
     return Scaffold(
       appBar: const RoleTopBar(subtitle: 'Vận hành'),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _openForm(),
+        onPressed: _openForm,
         icon: const Icon(Icons.add_business_rounded),
         label: const Text('Thêm trường'),
       ),
@@ -184,7 +185,7 @@ void _show(
   final p = context.palette;
   final (label, tone) = _status(s);
   final quota = s.tokenQuota;
-  showModalBottomSheet<void>(
+  unawaited(showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
@@ -274,7 +275,7 @@ void _show(
         ]),
       ),
     ),
-  );
+  ));
 }
 
 class _SchoolFormScreen extends StatefulWidget {

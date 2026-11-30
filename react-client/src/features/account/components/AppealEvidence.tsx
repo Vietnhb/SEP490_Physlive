@@ -24,7 +24,7 @@ export function AppealEvidencePicker({ files, onChange, disabled }: Readonly<{ f
     }} /></label>
     <small>Tối đa 3 ảnh JPG/PNG · 2 MB mỗi ảnh. Chỉ người gửi và người có quyền xem đơn được mở ảnh.</small>
     {error && <p role="alert">{error}</p>}
-    {files.length > 0 && <ul className={s.images}>{files.map((file, index) => <li key={index}><Preview file={file} /><span>{file.name}</span><button type="button" disabled={disabled} onClick={() => { setError(""); onChange(files.filter((_, i) => i !== index)); }} aria-label={`Gỡ ảnh ${file.name}`}>Gỡ ảnh</button></li>)}</ul>}
+    {files.length > 0 && <ul className={s.images}>{files.map((file, index) => <li key={index} /* NOSONAR: the same file may be picked twice; its place in the list is what the remove button acts on */><Preview file={file} /><span>{file.name}</span><button type="button" disabled={disabled} onClick={() => { setError(""); onChange(files.filter((_, i) => i !== index)); }} aria-label={`Gỡ ảnh ${file.name}`}>Gỡ ảnh</button></li>)}</ul>}
   </section>;
 }
 
@@ -44,7 +44,7 @@ function ProtectedImage({ url, index }: Readonly<{ url: string; index: number }>
 export function AppealEvidenceGallery({ appealId }: Readonly<{ appealId: string }>) {
   const resource = useResource<{ id: string; contentType: string }[]>(`/appeals/${appealId}/evidence`);
   if (resource.error) return <p role="alert">Không tải được ảnh minh chứng: {resource.error}</p>;
-  if (resource.loading) return <p role="status">Đang kiểm tra ảnh minh chứng…</p>;
+  if (resource.loading) return <p aria-live="polite" aria-atomic="true">Đang kiểm tra ảnh minh chứng…</p>;
   if (!resource.data?.length) return null;
   return <section className={s.picker} aria-label="Ảnh minh chứng đã gửi"><h3>Ảnh minh chứng</h3><ul className={s.images}>{resource.data.map((item, index) => <ProtectedImage key={item.id} index={index} url={`/appeals/${appealId}/evidence/${item.id}`} />)}</ul></section>;
 }

@@ -22,6 +22,12 @@ const activityTypeOf = (assignment: Assignment): AssignmentActivityType =>
     ? assignment.questions.activityType
     : "PREDICT_OBSERVE_EXPLAIN";
 
+/** The server answers 409 when the prediction was already recorded. */
+const isConflict = (err: unknown) =>
+  typeof err === "object" && err !== null && "response" in err && (err as { response?: { status?: number } }).response?.status === 409;
+
+const isNumberText = (text: string) => Boolean(text.trim()) && Number.isFinite(Number(text));
+
 export function useAssignmentPractice(userId: number | undefined) {
   const now = useAssignmentClock();
   // Assigned items
@@ -254,6 +260,24 @@ export function useAssignmentPractice(userId: number | undefined) {
     setPlaying(false);
   };
 
+  /** The answer still belongs on screen: same session, latest request, and the student has not opened another assignment. */
+  const stillShowing = (requestId: number, assignmentId: string) =>
+    isCurrentSession() && requestId === assignmentRequestRef.current && selectedAssignmentIdRef.current === assignmentId;
+
+  // the prediction had already been sent (another tab, a retried request): reload and open the assignment as it now is
+  const reopenSentPrediction = async (assignmentId: string, requestId: number) => {
+    try {
+      const latest = await studentAssignments();
+      if (!isCurrentSession() || requestId !== assignmentRequestRef.current) return;
+      setAssignments(latest);
+      const current = latest.find(item => item.id === assignmentId);
+      if (current) await handleSelectAssignment(current);
+      else setPredictionError("Bài tập không còn khả dụng. Hãy quay lại danh sách.");
+    } catch {
+      if (isCurrentSession() && requestId === assignmentRequestRef.current) setPredictionError("Bài đã được gửi nhưng chưa tải được trạng thái mới. Vui lòng thử lại.");
+    }
+  };
+
   // Submit Prediction Gate (FR-STU-02)
   const handleSubmitPrediction = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -278,30 +302,18 @@ export function useAssignmentPractice(userId: number | undefined) {
       answerDrafts.current.delete(assignmentId);
       const updated = { ...selectedAssignment, predictionSubmitted: true, submissionCompleted: false, completedAt: null, retryAllowed: false, predictions: payload, score: submission.score, feedback: submission.feedback, gradingStatus: submission.gradingStatus };
       setAssignments(current => current.map(item => item.id === assignmentId ? updated : item));
-      if (!isCurrentSession() || requestId !== assignmentRequestRef.current || selectedAssignmentIdRef.current !== assignmentId) return;
+      if (!stillShowing(requestId, assignmentId)) return;
       void logStudentAction(assignmentId, "PREDICTION_SUBMITTED", payload).catch(() => undefined);
       setSelectedAssignment(updated);
       setPredictionSubmitted(true);
       setSubmittedPredictionText(predictionInput.trim());
       await loadAssignedSimulation(assignmentId, requestId);
     } catch (err: unknown) {
-      if (!isCurrentSession() || requestId !== assignmentRequestRef.current || selectedAssignmentIdRef.current !== assignmentId) return;
+      if (!stillShowing(requestId, assignmentId)) return;
       // If student has already submitted prediction previously, unlock simulation
-      if (typeof err === "object" && err !== null && "response" in err) {
-        const axiosErr = err as { response?: { status?: number } };
-        if (axiosErr.response?.status === 409) {
-          try {
-            const latest = await studentAssignments();
-            if (!isCurrentSession() || requestId !== assignmentRequestRef.current) return;
-            setAssignments(latest);
-            const current = latest.find(item => item.id === assignmentId);
-            if (current) await handleSelectAssignment(current);
-            else setPredictionError("Bài tập không còn khả dụng. Hãy quay lại danh sách.");
-          } catch {
-            if (isCurrentSession() && requestId === assignmentRequestRef.current) setPredictionError("Bài đã được gửi nhưng chưa tải được trạng thái mới. Vui lòng thử lại.");
-          }
-          return;
-        }
+      if (isConflict(err)) {
+        await reopenSentPrediction(assignmentId, requestId);
+        return;
       }
       setPredictionError(
         "Không thể ghi nhận câu trả lời dự đoán. Vui lòng thử lại.",
@@ -317,7 +329,7 @@ export function useAssignmentPractice(userId: number | undefined) {
     if (!isCurrentSession() || !selectedAssignment || !predictionSubmitted || !conclusionInput.trim() || completionLockRef.current) return;
     if (missedDeadline(selectedAssignment)) { setSubmissionError("Đã hết hạn nộp bài. Hệ thống ghi nhận 0 điểm vì chưa nộp bài hoàn chỉnh."); return; }
     const activityType = activityTypeOf(selectedAssignment);
-    if (activityType === "MEASUREMENT" && (!estimatedValue.trim() || !Number.isFinite(Number(estimatedValue)))) {
+    if (activityType === "MEASUREMENT" && !isNumberText(estimatedValue)) {
       setSubmissionError("Vui lòng nhập kết quả đo bằng số trước khi nộp bài.");
       return;
     }
@@ -333,7 +345,7 @@ export function useAssignmentPractice(userId: number | undefined) {
         answerText: activityType === "PREDICT_OBSERVE_EXPLAIN" ? selectedAssignment.predictions?.answerText : conclusionInput.trim(),
         estimatedValue: activityType === "MEASUREMENT" ? Number(estimatedValue) : undefined,
       });
-      if (!isCurrentSession() || requestId !== assignmentRequestRef.current || selectedAssignmentIdRef.current !== assignmentId) return;
+      if (!stillShowing(requestId, assignmentId)) return;
       const updated: Assignment = {
         ...selectedAssignment,
         submissionCompleted: true,
@@ -353,7 +365,7 @@ export function useAssignmentPractice(userId: number | undefined) {
       setSelectedAssignment(updated);
       void logStudentAction(assignmentId, "ASSIGNMENT_SUBMITTED", { conclusion: conclusionInput.trim() }).catch(() => undefined);
     } catch {
-      if (isCurrentSession() && requestId === assignmentRequestRef.current && selectedAssignmentIdRef.current === assignmentId) setSubmissionError("Không thể nộp bài. Vui lòng kiểm tra kết luận và thử lại.");
+      if (stillShowing(requestId, assignmentId)) setSubmissionError("Không thể nộp bài. Vui lòng kiểm tra kết luận và thử lại.");
     } finally {
       if (completionLockRef.current === lock) completionLockRef.current = null;
       if (isCurrentSession() && requestId === assignmentRequestRef.current) setIsSubmittingAssignment(false);

@@ -100,7 +100,7 @@ export function VersionHistoryDesk({
   const cardContent = (
     <section className={s.card} aria-label="Bảng lịch sử thay đổi phiên bản">
       <div className={s.toolbar}>
-        <div className={s.seg} role="group" aria-label="Lọc theo hành động">
+        <fieldset className={s.seg} data-ui="group" aria-label="Lọc theo hành động">
           <button type="button" className={s.segItem} aria-pressed={actionFilter === "ALL"} onClick={() => { setActionFilter("ALL"); setPage(1); }}>
             Tất cả ({all.length})
           </button>
@@ -116,7 +116,7 @@ export function VersionHistoryDesk({
           <button type="button" className={s.segItem} aria-pressed={actionFilter === "RETIRE"} onClick={() => { setActionFilter("RETIRE"); setPage(1); }}>
             Ngừng dùng ({countByFilter("RETIRE")})
           </button>
-        </div>
+        </fieldset>
 
         <div className={s.searchWrap}>
           <svg className={s.searchIcon} width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -180,7 +180,10 @@ export function VersionHistoryDesk({
               <tbody>
                 {visibleRows.map(entry => {
                   const meta = ACTION_META[entry.action] ?? { label: entry.action, actorRole: "Người thực hiện", pill: "retired" as const };
-                  const pillClass = meta.pill === "approved" ? s.stApproved : meta.pill === "draft" ? s.stDraft : s.stRetired;
+                  let pillClass: string;
+                  if (meta.pill === "approved") pillClass = s.stApproved;
+                  else if (meta.pill === "draft") pillClass = s.stDraft;
+                  else pillClass = s.stRetired;
                   const actor = entry.actorName || entry.actorEmail || "Hệ thống";
                   const targetUrl = versionTargetUrl(entry);
                   return (

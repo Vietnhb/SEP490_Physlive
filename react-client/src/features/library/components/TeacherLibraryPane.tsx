@@ -70,8 +70,8 @@ export default function TeacherLibraryPane({ folders, items, currentSimulationId
       </form>}
     </div>
     <div className="learn-library-tree">
-      {loading && <div className="learn-library-skeleton" role="status" aria-label="Đang tải thư viện">
-        {[78, 60, 70, 52, 66].map((width, index) => <span className="skeleton skeleton-line" key={index} style={{ width: `${width}%` }} />)}
+      {loading && <div className="learn-library-skeleton" aria-live="polite" aria-atomic="true" aria-label="Đang tải thư viện">
+        {[78, 60, 70, 52, 66].map(width => <span className="skeleton skeleton-line" key={width} style={{ width: `${width}%` }} />)}
       </div>}
       {!loading && error && <div className="learn-library-state error" role="alert">{error} {onRetry && <button type="button" onClick={onRetry}>Thử lại</button>}</div>}
       {!loading && !error && folders.length === 0 && <div className="learn-library-empty"><strong>Chưa có thư mục</strong><p>Tạo thư mục để lưu và tổ chức các mô phỏng đã kiểm chứng.</p></div>}

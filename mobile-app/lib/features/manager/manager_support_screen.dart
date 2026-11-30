@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../../core/format.dart';
-import '../../core/models.dart';
-import '../../core/session.dart';
-import '../../ui/theme.dart';
-import '../../ui/widgets.dart';
+import 'package:physlive_mobile/core/format.dart';
+import 'package:physlive_mobile/core/models.dart';
+import 'package:physlive_mobile/core/session.dart';
+import 'package:physlive_mobile/ui/theme.dart';
+import 'package:physlive_mobile/ui/widgets.dart';
 
 /// The operations team's support inbox: feedback and messages to answer, simulation complaints to read.
 class ManagerSupportScreen extends StatefulWidget {
@@ -30,8 +30,7 @@ class _ManagerSupportScreenState extends State<ManagerSupportScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
+  Widget build(BuildContext context) => Scaffold(
       appBar: const HeroBar(title: 'Hỗ trợ', subtitle: 'Yêu cầu từ người dùng', art: Art.complaint),
       body: Loader<List<SupportItem>>(
         load: _load,
@@ -82,7 +81,6 @@ class _ManagerSupportScreenState extends State<ManagerSupportScreen> {
         },
       ),
     );
-  }
 }
 
 Tone _statusTone(SupportItem item) => switch (item.status) {
@@ -102,7 +100,7 @@ class _SupportCard extends StatelessWidget {
     final p = context.palette;
     return ListCard(
       onTap: onTap,
-      leading: Avatar(name: item.senderName, size: 40),
+      leading: Avatar(name: item.senderName),
       title: item.subject,
       subtitle: '${item.kindLabel} · ${item.senderName}',
       trailing: Pill(item.statusLabel, tone: _statusTone(item)),
@@ -117,7 +115,7 @@ class _SupportCard extends StatelessWidget {
 
 /// One request: read it, answer it, mark it in progress or done. Complaints are read-only here.
 class ManagerSupportDetailScreen extends StatefulWidget {
-  const ManagerSupportDetailScreen({super.key, required this.item});
+  const ManagerSupportDetailScreen({required this.item, super.key});
   final SupportItem item;
 
   @override

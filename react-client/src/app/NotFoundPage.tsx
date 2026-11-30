@@ -2,7 +2,7 @@ import { Button, Card, Flex, Heading, Text } from "@radix-ui/themes";
 import { Link, useLocation } from "react-router-dom";
 
 /** Shown for an address no page answers, instead of silently opening another page. */
-export default function NotFoundPage({ home, homeLabel = "Về trang chính" }: { home: string; homeLabel?: string }) {
+export default function NotFoundPage({ home, homeLabel = "Về trang chính" }: Readonly<{ home: string; homeLabel?: string }>) {
   const { pathname } = useLocation();
   return <main className="route-not-found" style={{ display: "grid", placeItems: "center", minHeight: "50vh", padding: 16 }}>
     <Card size="4" style={{ maxWidth: 520, width: "100%" }}>

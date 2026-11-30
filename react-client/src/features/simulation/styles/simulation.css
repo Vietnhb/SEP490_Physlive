@@ -89,12 +89,6 @@
   outline: 2px solid var(--accent-line);
 }
 
-.simulation-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 9px;
-}
-
 /* One box for every kind of description: an attached photo, the text (LaTeX included) and the attach bar. */
 .simulation-composer {
   border: 1px solid var(--line-strong);
@@ -213,6 +207,9 @@
 }
 
 .simulation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
   align-items: center;
   margin-top: 22px;
 }
@@ -463,13 +460,6 @@
   height: 14px;
 }
 
-.simulation-validation {
-  display: grid;
-  gap: 8px;
-  margin-top: 24px;
-  font-size: 12px;
-}
-
 .simulation-requirement-review {
   margin: 18px 0;
   padding: 16px 18px;
@@ -554,16 +544,6 @@
 }
 
 /* 3-area workspace layout integration */
-.simulation-stage-container {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  height: 100%;
-  min-height: 0;
-  padding: 16px 20px;
-  overflow-y: auto;
-  box-sizing: border-box;
-}
 
 .simulation-stage-container .simulation-panel-heading {
   display: flex;
@@ -670,7 +650,6 @@
 }
 .sim-segmented button[aria-selected="true"] { background: var(--sim-surface); color: var(--sim-ink); box-shadow: 0 1px 3px rgba(15, 23, 42, .12); }
 .sim-segmented button:disabled { opacity: .45; cursor: not-allowed; }
-.sim-status { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; }
 
 .sim-notice {
   font-size: 13px; line-height: 1.5; padding: 10px 12px; border-radius: 10px;
@@ -894,7 +873,13 @@
 /* Teacher workspace: give the scene the room. There is no separate heading row: the page buttons
    sit in the player toolbar. Only the box changes; the scene inside is an iframe that redraws
    itself on resize, so rendering and validation are untouched. */
-.simulation-stage-container { padding: 12px 16px 16px; gap: 10px; }
+.simulation-stage-container {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  box-sizing: border-box; padding: 12px 16px 16px; gap: 10px; }
 .sim-player__actions { display: inline-flex; align-items: center; gap: 6px; }
 .sim-player__toolbar .sim-status { margin-left: auto; }
 .sim-player__actions button.sim-action,
@@ -974,7 +959,9 @@
 .sim-data-details[open] > summary { margin-bottom: 6px; }
 
 /* Verification status as a labelled card: the badge names the state, colour only repeats it. */
-.simulation-validation { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-left-width: 4px; border-radius: 10px; background: var(--surface); }
+.simulation-validation {
+  margin-top: 24px;
+  font-size: 12px; display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-left-width: 4px; border-radius: 10px; background: var(--surface); }
 .simulation-validation.is-ok { border-left-color: var(--success); }
 .simulation-validation.is-partial { border-left-color: var(--accent); }
 .simulation-validation.is-info, .simulation-validation.is-pending { border-left-color: var(--muted); }
@@ -1012,8 +999,6 @@
 .law-check.is-ambiguous .law-check__mark { color: var(--muted); }
 .law-check__body { display: grid; gap: 4px; min-width: 0; }
 .law-check__body > b { font-weight: 600; line-height: 1.45; }
-.law-check__formula { justify-self: start; max-width: 100%; padding: 4px 10px; border-radius: 8px; background: var(--surface-3); color: var(--ink); font-size: 14px; overflow-x: auto; }
-.law-check__legend { display: grid; gap: 2px; margin: 0; color: var(--ink-2); font-size: 12px; line-height: 1.45; }
 .law-check__legend .math-formula { font-size: 13px; }
 .law-check__evidence { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
 .law-check__evidence.is-failed { color: var(--warning); }
@@ -1043,7 +1028,7 @@
 @media (max-width: 640px) { .saved-toast { right: 16px; bottom: 16px; } }
 
 /* the verdict on the player's toolbar: a quiet pill with a coloured dot, one colour per verdict */
-.sim-status { display: inline-flex; align-items: center; gap: 6px; border: 1px solid transparent; line-height: 1.3; white-space: nowrap; }
+.sim-status { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid transparent; line-height: 1.3; white-space: nowrap; }
 .sim-status__dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .sim-status--ok { background: #e3f5ec; border-color: #bfe6d3; color: #1f7a57; }
 .sim-status--partial { background: #e8f3f4; border-color: #c4e2e5; color: #17707a; }
@@ -1054,5 +1039,5 @@
 :root[data-theme-effective="dark"] :is(.sim-status--info, .sim-status--pending) { background: #1c2632; border-color: #2c3a4a; color: #a9b7c6; }
 :root[data-theme-effective="dark"] .sim-status--warn { background: #33240f; border-color: #57401c; color: #f0b866; }
 /* the tested relation reads as a line of the textbook, not a button */
-.law-check__formula { padding: 2px 0 2px 10px; border-left: 2px solid var(--accent-line, #c4e2e5); border-radius: 0; background: none; }
-.law-check__legend { padding-left: 10px; }
+.law-check__formula { justify-self: start; max-width: 100%; color: var(--ink); font-size: 14px; overflow-x: auto; padding: 2px 0 2px 10px; border-left: 2px solid var(--accent-line, #c4e2e5); border-radius: 0; background: none; }
+.law-check__legend { display: grid; gap: 2px; margin: 0; color: var(--ink-2); font-size: 12px; line-height: 1.45; padding-left: 10px; }

@@ -1,8 +1,6 @@
-import PageActions from "../../../shared/layout/PageActions";
-import { Badge, Button, Heading, Select, Text, TextField } from "@radix-ui/themes";
-import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import { Badge } from "@radix-ui/themes";
+import { useEffect, useState } from "react";
 import { reviewerStatusLabel } from "../model/reviewerUtils";
-import RefreshButton from "../../../shared/ui/RefreshButton";
 
 const PATHS = {
   queue: "M4 5h16v14H4z M8 9h8 M8 13h5",
@@ -39,26 +37,13 @@ export function ReviewerIcon({ name, size = 20 }: Readonly<{ name: ReviewerIconN
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={PATHS[name]} /></svg>;
 }
 
-export function ReviewerHeader({ title, icon, count, actions }: Readonly<{ title: string; icon: ReviewerIconName; count?: number; actions?: ReactNode }>) {
-  return <header className="reviewer-panel-heading"><div className="reviewer-title-group"><span className={`reviewer-icon-tile reviewer-icon-${icon}`}><ReviewerIcon name={icon} size={23} /></span><Heading as="h1" size="6">{title}</Heading>{count !== undefined && <Badge size="2" variant="soft">{count}</Badge>}</div>{actions && <div className="reviewer-actions">{actions}</div>}</header>;
-}
-
-export function ReviewerSearch(props: ComponentProps<typeof TextField.Root>) {
-  return <TextField.Root size="3" type="search" className="reviewer-search" {...props}><TextField.Slot><ReviewerIcon name="search" size={18} /></TextField.Slot></TextField.Root>;
-}
-
-export function ReviewerFilter({ label, value, onChange, statuses }: Readonly<{ label: string; value: string; onChange: (value: string) => void; statuses: string[] }>) {
-  return <Select.Root size="3" value={value || "ALL"} onValueChange={(next) => onChange(next === "ALL" ? "" : next)}><Select.Trigger aria-label={label} className="reviewer-filter" /><Select.Content><Select.Item value="ALL">Tất cả trạng thái</Select.Item><Select.Separator />{statuses.map((status) => <Select.Item key={status} value={status}>{reviewerStatusLabel(status)}</Select.Item>)}</Select.Content></Select.Root>;
-}
-
 export function ReviewStatus({ status }: Readonly<{ status: string }>) {
-  const color = ["APPROVED", "FEATURED", "GOLD_READY", "COMPLETED", "SUCCESS", "SUCCEEDED"].includes(status) ? "green" : ["RETIRED", "REJECTED", "REMOVED", "FAILED", "ARCHIVED"].includes(status) ? "gray" : ["PENDING", "DRAFT", "DISAGREEMENT"].includes(status) ? "amber" : "indigo";
+  let color: "green" | "gray" | "amber" | "indigo";
+  if (["APPROVED", "FEATURED", "GOLD_READY", "COMPLETED", "SUCCESS", "SUCCEEDED"].includes(status)) color = "green";
+  else if (["RETIRED", "REJECTED", "REMOVED", "FAILED", "ARCHIVED"].includes(status)) color = "gray";
+  else if (["PENDING", "DRAFT", "DISAGREEMENT"].includes(status)) color = "amber";
+  else color = "indigo";
   return <Badge color={color} variant="soft" size="2">{reviewerStatusLabel(status)}</Badge>;
-}
-
-/** Sits in the area's top bar with the page's other main actions, as on every management page. */
-export function ReviewerRefresh({ refresh, loading }: Readonly<{ refresh: () => void; loading: boolean }>) {
-  return <PageActions><RefreshButton onClick={refresh} disabled={loading} /></PageActions>;
 }
 
 /** Highlights waiting items that have passed 24h / 48h SLA thresholds; refreshes every minute while open. */
@@ -66,8 +51,8 @@ export function SlaBadge({ createdAt, active = true }: Readonly<{ createdAt?: st
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!active || !createdAt) return;
-    const id = window.setInterval(() => setNow(Date.now()), 60_000);
-    return () => window.clearInterval(id);
+    const id = globalThis.setInterval(() => setNow(Date.now()), 60_000);
+    return () => globalThis.clearInterval(id);
   }, [active, createdAt]);
   if (!active || !createdAt) return null;
   const parsed = Date.parse(createdAt);
@@ -76,47 +61,4 @@ export function SlaBadge({ createdAt, active = true }: Readonly<{ createdAt?: st
   if (hours < 24) return null;
   const urgent = hours >= 48;
   return <Badge color={urgent ? "red" : "amber"} variant="soft" size="1">{urgent ? "Quá 48 giờ" : "Chờ > 24 giờ"}</Badge>;
-}
-
-/** Shared client-side pagination bar for reviewer tables and card lists. */
-export function ReviewerPagination({ total, page, pageSize, noun, onPageChange, onPageSizeChange, sizes = [5, 10, 0] }: Readonly<{
-  total: number;
-  page: number;
-  pageSize: number;
-  noun: string;
-  onPageChange: (next: number) => void;
-  onPageSizeChange: (size: number) => void;
-  sizes?: number[];
-}>) {
-  if (total <= 5) return null;
-  const totalPages = pageSize > 0 ? Math.max(1, Math.ceil(total / pageSize)) : 1;
-  const currentPage = Math.min(page, totalPages);
-  const start = total === 0 ? 0 : pageSize > 0 ? (currentPage - 1) * pageSize + 1 : 1;
-  const end = pageSize > 0 ? Math.min(total, currentPage * pageSize) : total;
-  return <div className="reviewer-pagination">
-    <Text size="2" color="gray">
-      Hiển thị <strong>{start}–{end}</strong> trong <strong>{total}</strong> {noun}
-    </Text>
-    <div className="reviewer-pagination-controls">
-      <div className="reviewer-pagination-sizes" role="group" aria-label={`Số ${noun} mỗi trang`}>
-        {sizes.map(size => (
-          <button
-            key={size}
-            type="button"
-            className={`reviewer-page-chip${pageSize === size ? " is-active" : ""}`}
-            onClick={() => onPageSizeChange(size)}
-          >
-            {size === 0 ? "Tất cả" : `${size} / trang`}
-          </button>
-        ))}
-      </div>
-      {pageSize > 0 && totalPages > 1 && (
-        <div className="reviewer-pagination-pages">
-          <Button type="button" variant="soft" color="gray" size="1" disabled={currentPage <= 1} onClick={() => onPageChange(currentPage - 1)}>← Trước</Button>
-          <Text size="2">Trang {currentPage} / {totalPages}</Text>
-          <Button type="button" variant="soft" color="gray" size="1" disabled={currentPage >= totalPages} onClick={() => onPageChange(currentPage + 1)}>Sau →</Button>
-        </div>
-      )}
-    </div>
-  </div>;
 }

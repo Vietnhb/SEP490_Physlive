@@ -33,7 +33,7 @@ export function CloneToLibrary({ item }: Readonly<{ item: LibraryItem }>) {
     finally { setBusy(false); }
   };
 
-  if (saved) return <Text as="p" size="2" mt="3" role="status">
+  if (saved) return <Text as="p" size="2" mt="3" aria-live="polite" aria-atomic="true">
     Đã lưu "{saved.title}" vào thư viện của bạn. Bản sao là của riêng bạn, chỉnh sửa không ảnh hưởng bản gốc. <Link to="/library">Mở thư viện</Link>
   </Text>;
 

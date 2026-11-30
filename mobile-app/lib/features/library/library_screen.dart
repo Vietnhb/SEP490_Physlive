@@ -1,11 +1,12 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 
-import '../../core/format.dart';
-import '../../core/models.dart';
-import '../../core/session.dart';
-import '../../ui/theme.dart';
-import '../../ui/widgets.dart';
-import 'simulation_screen.dart';
+import 'package:physlive_mobile/core/format.dart';
+import 'package:physlive_mobile/core/models.dart';
+import 'package:physlive_mobile/core/session.dart';
+import 'package:physlive_mobile/ui/theme.dart';
+import 'package:physlive_mobile/ui/widgets.dart';
+import 'package:physlive_mobile/features/library/simulation_screen.dart';
 
 typedef _Shelf = ({String label, String path, String empty});
 
@@ -24,7 +25,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   @override
   void initState() {
     super.initState();
-    _loadTopics();
+    unawaited(_loadTopics());
   }
 
   /// Topic codes (KINEMATICS) in the catalogue's own words, approved versions first, as the web shows them.
@@ -32,17 +33,19 @@ class _LibraryScreenState extends State<LibraryScreen> {
     try {
       final rows = asJsonList(
         await SessionScope.api(context).get('/schemas/topic-names'),
-      );
-      rows.sort(
+      )
+        ..sort(
         (a, b) =>
             (b['lifecycleStatus'] == 'APPROVED' ? 1 : 0) -
             (a['lifecycleStatus'] == 'APPROVED' ? 1 : 0),
       );
       final names = <String, String>{};
       for (final row in rows) {
-        final topic = asString(row['topic']), name = asString(row['name']);
-        if (topic != null && name != null && name.trim().isNotEmpty)
-          names.putIfAbsent(topic, () => name.trim());
+        final topic = asString(row['topic']);
+        final name = asString(row['name']);
+        if (topic != null && name != null && name.trim().isNotEmpty) {
+          names.putIfAbsent(topic, name.trim);
+        }
       }
       if (mounted) setState(() => _topics = names);
     } catch (_) {
@@ -120,10 +123,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
 class _ShelfView extends StatefulWidget {
   const _ShelfView({
-    super.key,
-    required this.shelf,
-    required this.query,
-    required this.topics,
+    required this.shelf, required this.query, required this.topics, super.key,
   });
   final _Shelf shelf;
   final String query;

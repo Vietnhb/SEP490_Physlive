@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 
-import '../../core/format.dart';
-import '../../core/models.dart';
-import '../../core/session.dart';
-import '../../ui/theme.dart';
-import '../../ui/widgets.dart';
-import '../account/account_screens.dart';
-import '../library/library_screen.dart';
-import '../simulation/player.dart';
-import '../simulation/scene.dart';
+import 'package:physlive_mobile/core/format.dart';
+import 'package:physlive_mobile/core/models.dart';
+import 'package:physlive_mobile/core/session.dart';
+import 'package:physlive_mobile/ui/theme.dart';
+import 'package:physlive_mobile/ui/widgets.dart';
+import 'package:physlive_mobile/features/account/account_screens.dart';
+import 'package:physlive_mobile/features/library/library_screen.dart';
+import 'package:physlive_mobile/features/simulation/player.dart';
+import 'package:physlive_mobile/features/simulation/scene.dart';
 
 /// MTeacherComposer — Giao bài mô phỏng mới (POST /assignments).
 class TeacherComposerScreen extends StatefulWidget {
@@ -534,7 +534,7 @@ class _TeacherLabScreenState extends State<TeacherLabScreen> {
                 ),
               ),
               const SizedBox(width: 8),
-              SizedBox(width: 64, height: 54, child: ArtImage(Art.library)),
+              const SizedBox(width: 64, height: 54, child: ArtImage(Art.library)),
             ],
           ),
           const SizedBox(height: 14),
@@ -717,7 +717,8 @@ class _TeacherLabScreenState extends State<TeacherLabScreen> {
 class _StepChip extends StatelessWidget {
   const _StepChip({required this.label, required this.active, required this.done});
   final String label;
-  final bool active, done;
+  final bool active;
+  final bool done;
 
   @override
   Widget build(BuildContext context) {

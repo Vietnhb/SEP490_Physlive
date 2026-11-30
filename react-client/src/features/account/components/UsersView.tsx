@@ -37,7 +37,8 @@ function roleClass(role: string): string {
 function initialsOf(fullName?: string | null, email?: string | null): string {
   const words = (fullName ?? "").trim().split(/\s+/).filter(Boolean);
   if (words.length >= 2) {
-    return (words[words.length - 2][0] + words[words.length - 1][0]).toUpperCase();
+    const [first, last] = words.slice(-2);
+    return (first[0] + last[0]).toUpperCase();
   }
   if (words.length === 1) {
     return words[0].slice(0, 2).toUpperCase();
@@ -247,6 +248,166 @@ export function UsersView({ schoolId }: Readonly<{ schoolId?: string }> = {}) {
 
   const schoolCount = counts.SCHOOL ?? 0;
 
+  const renderSchoolScoped3 = () => {
+    if (schoolScoped) return "Tài khoản học tập";
+    if (schoolCount > 0) return `Thuộc ${schoolCount.toLocaleString("vi-VN")} trường`;
+    return "Tài khoản học tập";
+  };
+  const renderSchoolScoped2 = () => {
+    if (schoolScoped) return "Tài khoản giảng dạy";
+    if (schoolCount > 0) return `Thuộc ${schoolCount.toLocaleString("vi-VN")} trường`;
+    return "Tài khoản giảng dạy";
+  };
+  const renderSchoolScoped = () => {
+    if (schoolScoped) {
+      if (schoolCount > 0) return `Ngoài ra có ${schoolCount.toLocaleString("vi-VN")} quản lý trường (chỉ xem)`;
+      return "Tài khoản giảng dạy & học tập";
+    }
+    return "Toàn bộ tài khoản trên nền tảng";
+  };
+  const pickSchoolScoped = () => {
+    if (schoolScoped) return (counts.STAFF ?? 0) + (counts.STUDENT ?? 0);
+    return counts.total ?? 0;
+  };
+  const renderStats = () => (
+    <section className={styles.stats} aria-label="Số liệu tài khoản">
+      <button type="button" className={`${styles.stat} ${styles.indigo}`} aria-pressed={selectedRole === "ALL"} onClick={() => selectRole("ALL")}>
+        <span className={styles.statIcon}><LearningIcon name="users" /></span>
+        <span className={styles.statLabel}>{schoolScoped ? "Giáo viên & Học sinh" : "Tổng tài khoản"}</span>
+        <strong className={styles.statValue}>{known ? (pickSchoolScoped()).toLocaleString("vi-VN") : "—"}</strong>
+        <span className={styles.statHint}>{renderSchoolScoped()}</span>
+        <svg className={styles.spark} viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true">
+          <path className={styles.sparkArea} d="M0 26 C18 26 32 25 48 22 C64 18 76 6 92 14 C104 20 112 24 120 24 L120 32 L0 32 Z" />
+          <path className={styles.sparkLine} d="M0 26 C18 26 32 25 48 22 C64 18 76 6 92 14 C104 20 112 24 120 24" />
+        </svg>
+      </button>
+
+      <button type="button" className={`${styles.stat} ${styles.mint}`} aria-pressed={selectedRole === "STAFF"} onClick={() => selectRole("STAFF")}>
+        <span className={styles.statIcon}><LearningIcon name="book" /></span>
+        <span className={styles.statLabel}>Giáo viên</span>
+        <strong className={styles.statValue}>{known ? (counts.STAFF ?? 0).toLocaleString("vi-VN") : "—"}</strong>
+        <span className={styles.statHint}>{renderSchoolScoped2()}</span>
+      </button>
+
+      <button type="button" className={`${styles.stat} ${styles.blue}`} aria-pressed={selectedRole === "STUDENT"} onClick={() => selectRole("STUDENT")}>
+        <span className={styles.statIcon}><LearningIcon name="users" /></span>
+        <span className={styles.statLabel}>Học sinh</span>
+        <strong className={styles.statValue}>{known ? (counts.STUDENT ?? 0).toLocaleString("vi-VN") : "—"}</strong>
+        <span className={styles.statHint}>{renderSchoolScoped3()}</span>
+      </button>
+
+      <article className={`${styles.stat} ${styles.red}`}>
+        <span className={styles.statIcon}><LockIcon /></span>
+        <span className={styles.statLabel}>Tạm khóa</span>
+        <strong className={styles.statValue}>{known ? (counts.suspended ?? 0).toLocaleString("vi-VN") : "—"}</strong>
+        <span className={styles.statHint}>Tài khoản đang bị tạm khóa</span>
+      </article>
+    </section>
+  );
+
+  const renderAccountList = () => (
+    <>
+      <Table.Root className={`${styles.tableWrap} ${tableScroll.viewport}`} size="2" variant="ghost">
+        <Table.Header>
+          <Table.Row>
+            <Table.ColumnHeaderCell>Họ tên / Email</Table.ColumnHeaderCell>
+            <Table.ColumnHeaderCell>Vai trò</Table.ColumnHeaderCell>
+            {!schoolScoped && <Table.ColumnHeaderCell>Trường</Table.ColumnHeaderCell>}
+            <Table.ColumnHeaderCell>Đăng nhập gần nhất</Table.ColumnHeaderCell>
+            <Table.ColumnHeaderCell>Trạng thái</Table.ColumnHeaderCell>
+            <Table.ColumnHeaderCell><span className="sr-only">Thao tác</span></Table.ColumnHeaderCell>
+          </Table.Row>
+        </Table.Header>
+        <Table.Body>
+          {total === 0 ? (
+            <Table.Row>
+              <Table.Cell colSpan={schoolScoped ? 5 : 6} className={styles.emptyCell}>Không tìm thấy tài khoản phù hợp.</Table.Cell>
+            </Table.Row>
+          ) : (
+            visibleItems.map(item => {
+              const rc = roleClass(item.role);
+              const editable = !(schoolScoped && item.role === "SCHOOL") && canEditUser(actorRole, item.role);
+              const isActive = item.active !== false;
+              return (
+                <Table.Row key={item.id}>
+                  <Table.Cell>
+                    <div className={styles.person}>
+                      <span className={`${styles.avatar} ${rc}`}>
+                        {item.avatarUrl ? <img src={item.avatarUrl} alt="" /> : initialsOf(item.fullName, item.email)}
+                      </span>
+                      <span className={styles.personText}>
+                        <span className={styles.personName}>
+                          {schoolScoped && ["STAFF", "STUDENT"].includes(item.role)
+                            ? <button type="button" className={styles.profileLink} onClick={() => setProfileId(item.id)} aria-label={"Xem hồ sơ " + (item.fullName || item.email)}>{item.fullName || "Chưa có họ tên"}</button>
+                            : item.fullName || "Chưa có họ tên"}
+                        </span>
+                        <span className={styles.personEmail}>{item.email}</span>
+                      </span>
+                    </div>
+                  </Table.Cell>
+                  <Table.Cell>
+                    <div className={styles.cellStack}>
+                      <span className={`${styles.roleTag} ${rc}`}>{getRoleLabel(item.role)}</span>
+                      {permissionsForRole(item.role).length > 0 && permissionSummary(item) !== getRoleLabel(item.role) && (
+                        <span className={styles.cellNote}>{permissionSummary(item)}</span>
+                      )}
+                    </div>
+                  </Table.Cell>
+                  {!schoolScoped && <Table.Cell>{schoolNameFor(item)}</Table.Cell>}
+                  <Table.Cell>
+                    <Text size="2" color="gray">{item.lastLogin ? new Date(item.lastLogin).toLocaleString("vi-VN") : "Chưa đăng nhập"}</Text>
+                  </Table.Cell>
+                  <Table.Cell>
+                    <div className={styles.cellStack}>
+                      <span className={`${styles.statusBadge} ${isActive ? styles.statusActive : styles.statusSuspended}`}>
+                        <StatusIcon active={isActive} />
+                        {isActive ? "Hoạt động" : "Tạm khóa"}
+                      </span>
+                      {item.mustChangePassword && <span className={styles.cellNote}>Cần đổi mật khẩu</span>}
+                    </div>
+                  </Table.Cell>
+                  <Table.Cell className={styles.actionCell}>
+                    {editable ? (
+                      <UserActionMenu
+                        onViewProfile={schoolId && actorRole === "SCHOOL" ? () => setProfileId(item.id) : undefined}
+                        item={item}
+                        open={openActions === item.id}
+                        disabled={busy}
+                        onToggleMenu={() => setOpenActions(openActions === item.id ? null : item.id)}
+                        onToggle={() => { if (item.active === false) void toggle(item); else { setSuspendReason(""); setError(""); setSuspendUser(item); } }}
+                        onEdit={() => edit(item)}
+                        onResetPassword={() => setResetUser(item)}
+                        onClose={() => setOpenActions(null)}
+                      />
+                    ) : (
+                      <span className={styles.readOnly}>Chỉ xem</span>
+                    )}
+                  </Table.Cell>
+                </Table.Row>
+              );
+            })
+          )}
+        </Table.Body>
+      </Table.Root>
+
+      <div className={styles.pager}>
+        <span aria-live="polite">{total === 0 ? "0 tài khoản" : `Hiển thị ${(pageStart + 1).toLocaleString("vi-VN")}–${Math.min(pageStart + pageSize, total).toLocaleString("vi-VN")} / ${total.toLocaleString("vi-VN")} tài khoản`}</span>
+        <div className={styles.pagerActions}>
+          <label className={styles.pagerSize}>
+            Số dòng/trang
+            <Select.Root size="2" value={String(pageSize)} onValueChange={value => { setPageSize(Number(value)); setPage(1); setOpenActions(null); }}>
+              <Select.Trigger aria-label="Số tài khoản trên mỗi trang" />
+              <Select.Content>{USER_PAGE_SIZES.map(size => <Select.Item key={size} value={String(size)}>{size}</Select.Item>)}</Select.Content>
+            </Select.Root>
+          </label>
+          <ThemeButton type="button" size="2" variant="surface" color="gray" disabled={currentPage <= 1} onClick={() => { setPage(Math.max(1, currentPage - 1)); setOpenActions(null); }}>Trước</ThemeButton>
+          <span>Trang {currentPage.toLocaleString("vi-VN")}/{pageCount.toLocaleString("vi-VN")}</span>
+          <ThemeButton type="button" size="2" variant="surface" color="gray" disabled={currentPage >= pageCount} onClick={() => { setPage(Math.min(pageCount, currentPage + 1)); setOpenActions(null); }}>Sau</ThemeButton>
+        </div>
+      </div>
+    </>
+  );
+
   return <div className={"admin-content " + styles.page}>
     <RefreshButton disabled={resource.refreshing} onClick={() => void load()} />
     {schoolId && profileId !== null && <SchoolAccountProfileDialog schoolId={schoolId} userId={profileId} onClose={() => setProfileId(null)} />}
@@ -266,41 +427,9 @@ export function UsersView({ schoolId }: Readonly<{ schoolId?: string }> = {}) {
     </header>
 
     {(error || resource.error) && <ErrorNotice error={error || resource.error || ""} onRetry={() => void load()} />}
-    {notice && <Callout.Root color="green" role="status"><Callout.Text>{notice}</Callout.Text></Callout.Root>}
+    {notice && <Callout.Root color="green" aria-live="polite" aria-atomic="true"><Callout.Text>{notice}</Callout.Text></Callout.Root>}
 
-    <section className={styles.stats} aria-label="Số liệu tài khoản">
-      <button type="button" className={`${styles.stat} ${styles.indigo}`} aria-pressed={selectedRole === "ALL"} onClick={() => selectRole("ALL")}>
-        <span className={styles.statIcon}><LearningIcon name="users" /></span>
-        <span className={styles.statLabel}>{schoolScoped ? "Giáo viên & Học sinh" : "Tổng tài khoản"}</span>
-        <strong className={styles.statValue}>{known ? (schoolScoped ? (counts.STAFF ?? 0) + (counts.STUDENT ?? 0) : (counts.total ?? 0)).toLocaleString("vi-VN") : "—"}</strong>
-        <span className={styles.statHint}>{schoolScoped ? (schoolCount > 0 ? `Ngoài ra có ${schoolCount.toLocaleString("vi-VN")} quản lý trường (chỉ xem)` : "Tài khoản giảng dạy & học tập") : "Toàn bộ tài khoản trên nền tảng"}</span>
-        <svg className={styles.spark} viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true">
-          <path className={styles.sparkArea} d="M0 26 C18 26 32 25 48 22 C64 18 76 6 92 14 C104 20 112 24 120 24 L120 32 L0 32 Z" />
-          <path className={styles.sparkLine} d="M0 26 C18 26 32 25 48 22 C64 18 76 6 92 14 C104 20 112 24 120 24" />
-        </svg>
-      </button>
-
-      <button type="button" className={`${styles.stat} ${styles.mint}`} aria-pressed={selectedRole === "STAFF"} onClick={() => selectRole("STAFF")}>
-        <span className={styles.statIcon}><LearningIcon name="book" /></span>
-        <span className={styles.statLabel}>Giáo viên</span>
-        <strong className={styles.statValue}>{known ? (counts.STAFF ?? 0).toLocaleString("vi-VN") : "—"}</strong>
-        <span className={styles.statHint}>{schoolScoped ? "Tài khoản giảng dạy" : schoolCount > 0 ? `Thuộc ${schoolCount.toLocaleString("vi-VN")} trường` : "Tài khoản giảng dạy"}</span>
-      </button>
-
-      <button type="button" className={`${styles.stat} ${styles.blue}`} aria-pressed={selectedRole === "STUDENT"} onClick={() => selectRole("STUDENT")}>
-        <span className={styles.statIcon}><LearningIcon name="users" /></span>
-        <span className={styles.statLabel}>Học sinh</span>
-        <strong className={styles.statValue}>{known ? (counts.STUDENT ?? 0).toLocaleString("vi-VN") : "—"}</strong>
-        <span className={styles.statHint}>{schoolScoped ? "Tài khoản học tập" : schoolCount > 0 ? `Thuộc ${schoolCount.toLocaleString("vi-VN")} trường` : "Tài khoản học tập"}</span>
-      </button>
-
-      <article className={`${styles.stat} ${styles.red}`}>
-        <span className={styles.statIcon}><LockIcon /></span>
-        <span className={styles.statLabel}>Tạm khóa</span>
-        <strong className={styles.statValue}>{known ? (counts.suspended ?? 0).toLocaleString("vi-VN") : "—"}</strong>
-        <span className={styles.statHint}>Tài khoản đang bị tạm khóa</span>
-      </article>
-    </section>
+    {renderStats()}
 
     <Dialog.Root open={showForm} onOpenChange={open => { if (!busyRef.current) setShowForm(open); }}>
       <Dialog.Content className={modal.dialog} maxWidth="620px" aria-describedby={undefined} onEscapeKeyDown={event => { if (busyRef.current) event.preventDefault(); }} onInteractOutside={event => { if (busyRef.current) event.preventDefault(); }}>
@@ -345,106 +474,7 @@ export function UsersView({ schoolId }: Readonly<{ schoolId?: string }> = {}) {
       {loading ? (
         <Loading text="Đang tải danh sách tài khoản…" headers={schoolScoped ? ["Họ tên / Email", "Vai trò", "Đăng nhập gần nhất", "Trạng thái", "Thao tác"] : ["Họ tên / Email", "Vai trò", "Trường", "Đăng nhập gần nhất", "Trạng thái", "Thao tác"]} />
       ) : (
-        <>
-          <Table.Root className={`${styles.tableWrap} ${tableScroll.viewport}`} size="2" variant="ghost">
-            <Table.Header>
-              <Table.Row>
-                <Table.ColumnHeaderCell>Họ tên / Email</Table.ColumnHeaderCell>
-                <Table.ColumnHeaderCell>Vai trò</Table.ColumnHeaderCell>
-                {!schoolScoped && <Table.ColumnHeaderCell>Trường</Table.ColumnHeaderCell>}
-                <Table.ColumnHeaderCell>Đăng nhập gần nhất</Table.ColumnHeaderCell>
-                <Table.ColumnHeaderCell>Trạng thái</Table.ColumnHeaderCell>
-                <Table.ColumnHeaderCell><span className="sr-only">Thao tác</span></Table.ColumnHeaderCell>
-              </Table.Row>
-            </Table.Header>
-            <Table.Body>
-              {total === 0 ? (
-                <Table.Row>
-                  <Table.Cell colSpan={schoolScoped ? 5 : 6} className={styles.emptyCell}>Không tìm thấy tài khoản phù hợp.</Table.Cell>
-                </Table.Row>
-              ) : (
-                visibleItems.map(item => {
-                  const rc = roleClass(item.role);
-                  const editable = !(schoolScoped && item.role === "SCHOOL") && canEditUser(actorRole, item.role);
-                  const isActive = item.active !== false;
-                  return (
-                    <Table.Row key={item.id}>
-                      <Table.Cell>
-                        <div className={styles.person}>
-                          <span className={`${styles.avatar} ${rc}`}>
-                            {item.avatarUrl ? <img src={item.avatarUrl} alt="" /> : initialsOf(item.fullName, item.email)}
-                          </span>
-                          <span className={styles.personText}>
-                            <span className={styles.personName}>
-                              {schoolScoped && ["STAFF", "STUDENT"].includes(item.role)
-                                ? <button type="button" className={styles.profileLink} onClick={() => setProfileId(item.id)} aria-label={"Xem hồ sơ " + (item.fullName || item.email)}>{item.fullName || "Chưa có họ tên"}</button>
-                                : item.fullName || "Chưa có họ tên"}
-                            </span>
-                            <span className={styles.personEmail}>{item.email}</span>
-                          </span>
-                        </div>
-                      </Table.Cell>
-                      <Table.Cell>
-                        <div className={styles.cellStack}>
-                          <span className={`${styles.roleTag} ${rc}`}>{getRoleLabel(item.role)}</span>
-                          {permissionsForRole(item.role).length > 0 && permissionSummary(item) !== getRoleLabel(item.role) && (
-                            <span className={styles.cellNote}>{permissionSummary(item)}</span>
-                          )}
-                        </div>
-                      </Table.Cell>
-                      {!schoolScoped && <Table.Cell>{schoolNameFor(item)}</Table.Cell>}
-                      <Table.Cell>
-                        <Text size="2" color="gray">{item.lastLogin ? new Date(item.lastLogin).toLocaleString("vi-VN") : "Chưa đăng nhập"}</Text>
-                      </Table.Cell>
-                      <Table.Cell>
-                        <div className={styles.cellStack}>
-                          <span className={`${styles.statusBadge} ${isActive ? styles.statusActive : styles.statusSuspended}`}>
-                            <StatusIcon active={isActive} />
-                            {isActive ? "Hoạt động" : "Tạm khóa"}
-                          </span>
-                          {item.mustChangePassword && <span className={styles.cellNote}>Cần đổi mật khẩu</span>}
-                        </div>
-                      </Table.Cell>
-                      <Table.Cell className={styles.actionCell}>
-                        {!editable ? (
-                          <span className={styles.readOnly}>Chỉ xem</span>
-                        ) : (
-                          <UserActionMenu
-                            onViewProfile={schoolId && actorRole === "SCHOOL" ? () => setProfileId(item.id) : undefined}
-                            item={item}
-                            open={openActions === item.id}
-                            disabled={busy}
-                            onToggleMenu={() => setOpenActions(openActions === item.id ? null : item.id)}
-                            onToggle={() => { if (item.active === false) void toggle(item); else { setSuspendReason(""); setError(""); setSuspendUser(item); } }}
-                            onEdit={() => edit(item)}
-                            onResetPassword={() => setResetUser(item)}
-                            onClose={() => setOpenActions(null)}
-                          />
-                        )}
-                      </Table.Cell>
-                    </Table.Row>
-                  );
-                })
-              )}
-            </Table.Body>
-          </Table.Root>
-
-          <div className={styles.pager}>
-            <span aria-live="polite">{total === 0 ? "0 tài khoản" : `Hiển thị ${(pageStart + 1).toLocaleString("vi-VN")}–${Math.min(pageStart + pageSize, total).toLocaleString("vi-VN")} / ${total.toLocaleString("vi-VN")} tài khoản`}</span>
-            <div className={styles.pagerActions}>
-              <label className={styles.pagerSize}>
-                Số dòng/trang
-                <Select.Root size="2" value={String(pageSize)} onValueChange={value => { setPageSize(Number(value)); setPage(1); setOpenActions(null); }}>
-                  <Select.Trigger aria-label="Số tài khoản trên mỗi trang" />
-                  <Select.Content>{USER_PAGE_SIZES.map(size => <Select.Item key={size} value={String(size)}>{size}</Select.Item>)}</Select.Content>
-                </Select.Root>
-              </label>
-              <ThemeButton type="button" size="2" variant="surface" color="gray" disabled={currentPage <= 1} onClick={() => { setPage(Math.max(1, currentPage - 1)); setOpenActions(null); }}>Trước</ThemeButton>
-              <span>Trang {currentPage.toLocaleString("vi-VN")}/{pageCount.toLocaleString("vi-VN")}</span>
-              <ThemeButton type="button" size="2" variant="surface" color="gray" disabled={currentPage >= pageCount} onClick={() => { setPage(Math.min(pageCount, currentPage + 1)); setOpenActions(null); }}>Sau</ThemeButton>
-            </div>
-          </div>
-        </>
+        renderAccountList()
       )}
     </section>
 

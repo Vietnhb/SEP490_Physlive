@@ -10,6 +10,10 @@ import java.util.UUID;
 
 /** Requests and responses for feedback and support messages. */
 public final class SupportContracts {
+    /** What the reviewer's complaint list is narrowed to. */
+    public record ComplaintFilter(String group, SupportStatus status, String query, boolean assignedToMe, boolean unassignedOnly,
+                                  Integer slaHours, java.time.LocalDate from, java.time.LocalDate to) { }
+
     private SupportContracts() { }
 
     public record CreateSupportRequest(

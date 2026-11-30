@@ -1,12 +1,13 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 
-import '../../core/format.dart';
-import '../../core/models.dart';
-import '../../core/session.dart';
-import '../../ui/theme.dart';
-import '../../ui/widgets.dart';
-import '../account/account_screens.dart';
-import 'payments_screen.dart';
+import 'package:physlive_mobile/core/format.dart';
+import 'package:physlive_mobile/core/models.dart';
+import 'package:physlive_mobile/core/session.dart';
+import 'package:physlive_mobile/ui/theme.dart';
+import 'package:physlive_mobile/ui/widgets.dart';
+import 'package:physlive_mobile/features/account/account_screens.dart';
+import 'package:physlive_mobile/features/admin/payments_screen.dart';
 
 class _AdminOverviewData {
   _AdminOverviewData(this.counts, this.analytics, this.managers);
@@ -45,7 +46,7 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
       ('Chấm bài', asInt(details['gradedSubmissions']) ?? 0, 'Số bài làm có thời điểm chấm gần nhất trong kỳ.'),
     ];
 
-    showModalBottomSheet<void>(
+    unawaited(showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: p.surface,
@@ -147,7 +148,7 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
           ),
         ),
       ),
-    );
+    ));
   }
 
   Future<_AdminOverviewData> _load() async {
@@ -197,7 +198,6 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
               children: [
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Expanded(
                       child: Column(
@@ -218,7 +218,7 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
                       ),
                     ),
                     const SizedBox(width: 10),
-                    SizedBox(width: 70, height: 56, child: ArtImage(Art.ops)),
+                    const SizedBox(width: 70, height: 56, child: ArtImage(Art.ops)),
                   ],
                 ),
                 const SizedBox(height: 16),

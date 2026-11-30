@@ -174,6 +174,10 @@ public interface LibraryItemRepository extends JpaRepository<LibraryItem, UUID> 
     @Query("select i.moderationStatus as status, count(i) as total from LibraryItem i where i.visibility in :visibilities and (i.active = true or i.moderationStatus = com.example.backend.system.library.model.enums.LibraryModerationStatus.REMOVED) group by i.moderationStatus")
     List<ModerationStatusCount> countByVisibilityInGroupByModerationStatus(@Param("visibilities") java.util.Set<Visibility> visibilities);
 
+    /** The moderation queue's filters as the query reads them; an id below 0, an empty topic or pattern, or a flag off means "any". */
+    record ModerationSearch(java.util.Set<Visibility> visibilities, LibraryModerationStatus status, int assignedToId, boolean unassignedOnly,
+                            boolean useSla, java.time.Instant slaBefore, String topic, String pattern) { }
+
     @Query("select i from LibraryItem i where i.visibility in :visibilities and i.moderationStatus = :status and (i.active = true or i.moderationStatus = com.example.backend.system.library.model.enums.LibraryModerationStatus.REMOVED) order by i.createdAt asc")
     List<LibraryItem> findByVisibilityInAndModerationStatusOrderByCreatedAtAsc(@Param("visibilities") java.util.Set<Visibility> visibilities, @Param("status") LibraryModerationStatus status);
     @EntityGraph(attributePaths = {"specification", "owner", "owner.school", "assignedTo"})
@@ -182,29 +186,21 @@ public interface LibraryItemRepository extends JpaRepository<LibraryItem, UUID> 
             left join i.owner owner
             left join owner.school school
             left join i.assignedTo assignee
-            where i.visibility in :visibilities
-              and i.moderationStatus = :status
+            where i.visibility in :#{#search.visibilities()}
+              and i.moderationStatus = :#{#search.status()}
               and (i.active = true or i.moderationStatus = com.example.backend.system.library.model.enums.LibraryModerationStatus.REMOVED)
-              and (:assignedToId < 0 or assignee.id = :assignedToId)
-              and (:unassignedOnly = false or assignee is null)
-              and (:useSla = false or i.createdAt < :slaBefore)
-              and (:topic = '' or lower(coalesce(i.specification.topic, '')) = lower(:topic))
-              and (:pattern = ''
-                   or cast(function('vn_fold', coalesce(i.title, '')) as string) like :pattern
-                   or cast(function('vn_fold', coalesce(i.specification.topic, '')) as string) like :pattern
-                   or cast(function('vn_fold', coalesce(owner.fullName, '')) as string) like :pattern
-                   or cast(function('vn_fold', coalesce(school.name, '')) as string) like :pattern)
+              and (:#{#search.assignedToId()} < 0 or assignee.id = :#{#search.assignedToId()})
+              and (:#{#search.unassignedOnly()} = false or assignee is null)
+              and (:#{#search.useSla()} = false or i.createdAt < :#{#search.slaBefore()})
+              and (:#{#search.topic()} = '' or lower(coalesce(i.specification.topic, '')) = lower(:#{#search.topic()}))
+              and (:#{#search.pattern()} = ''
+                   or cast(function('vn_fold', coalesce(i.title, '')) as string) like :#{#search.pattern()}
+                   or cast(function('vn_fold', coalesce(i.specification.topic, '')) as string) like :#{#search.pattern()}
+                   or cast(function('vn_fold', coalesce(owner.fullName, '')) as string) like :#{#search.pattern()}
+                   or cast(function('vn_fold', coalesce(school.name, '')) as string) like :#{#search.pattern()})
             order by i.createdAt asc
             """)
-    Page<LibraryItem> findModerationPage(@Param("visibilities") java.util.Set<Visibility> visibilities,
-                                         @Param("status") LibraryModerationStatus status,
-                                         @Param("assignedToId") int assignedToId,
-                                         @Param("unassignedOnly") boolean unassignedOnly,
-                                         @Param("useSla") boolean useSla,
-                                         @Param("slaBefore") java.time.Instant slaBefore,
-                                         @Param("topic") String topic,
-                                         @Param("pattern") String pattern,
-                                         Pageable pageable);
+    Page<LibraryItem> findModerationPage(@Param("search") ModerationSearch search, Pageable pageable);
 
     @EntityGraph(attributePaths = {"specification", "owner", "owner.school", "assignedTo"})
     @Query("select i from LibraryItem i where i.visibility in :visibilities and i.moderationStatus = :status and (i.active = true or i.moderationStatus = com.example.backend.system.library.model.enums.LibraryModerationStatus.REMOVED) order by i.createdAt asc")

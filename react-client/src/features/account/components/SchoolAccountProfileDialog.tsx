@@ -15,6 +15,27 @@ type Profile = {
   classes: { id: string; name: string; gradeLevel: number; schoolYear: string; subject: string | null }[];
 };
 
+/** Seen from a teacher's class, only that class counts; otherwise the person's own classes (taught or attended). */
+function classesHeading(fromTeacherClass: boolean, role: string) {
+  if (fromTeacherClass) return "Lớp trong phạm vi phụ trách";
+  return role === "STAFF" ? "Lớp đang được phân công" : "Lớp đang học";
+}
+
+function noClassText(fromTeacherClass: boolean, role: string) {
+  if (fromTeacherClass) return "Học sinh đã rời lớp này. Bài nộp và kết quả cũ vẫn được giữ lại.";
+  return role === "STAFF" ? "Chưa được phân công vào lớp đang hoạt động." : "Chưa được xếp vào lớp đang hoạt động.";
+}
+
+function accountStateLabel(profile: Pick<Profile, "active" | "accountStatus">) {
+  if (!profile.active) return "Tạm khóa";
+  return profile.accountStatus === "WARNED" ? "Cảnh báo" : "Hoạt động";
+}
+
+function accountStateColor(profile: Pick<Profile, "active" | "accountStatus">) {
+  if (!profile.active) return "amber";
+  return profile.accountStatus === "WARNED" ? "orange" : "green";
+}
+
 export default function SchoolAccountProfileDialog({ schoolId, teacherClassId, userId, onClose }: Readonly<{
   schoolId?: string; teacherClassId?: string; userId: number; onClose: () => void;
 }>) {
@@ -34,7 +55,7 @@ export default function SchoolAccountProfileDialog({ schoolId, teacherClassId, u
             <Avatar size="6" radius="full" src={profile.avatarUrl || undefined} fallback={<PersonIcon width="36" height="36" aria-hidden="true" />} />
             <div className={s.identityText}><h2>{profile.fullName}</h2><p>{profile.email}</p><div className={s.badges}>
               <Badge color={profile.role === "STAFF" ? "orange" : "blue"}>{getRoleLabel(profile.role)}</Badge>
-              <Badge color={!profile.active ? "amber" : profile.accountStatus === "WARNED" ? "orange" : "green"}>{!profile.active ? "Tạm khóa" : profile.accountStatus === "WARNED" ? "Cảnh báo" : "Hoạt động"}</Badge>
+              <Badge color={accountStateColor(profile)}>{accountStateLabel(profile)}</Badge>
             </div></div>
           </div>
           <dl className={s.details}>
@@ -44,10 +65,10 @@ export default function SchoolAccountProfileDialog({ schoolId, teacherClassId, u
             {profile.role === "STAFF" && <div><dt>Quyền trong trường</dt><dd>{profile.permissions.map(code => PERMISSION_LABELS[code] ?? code).join(" · ") || "Chưa cấp quyền"}</dd></div>}
           </dl>
           <section aria-labelledby="profile-classes-heading" className={s.classes}>
-            <div className={s.sectionHeading}><h3 id="profile-classes-heading">{teacherClassId ? "Lớp trong phạm vi phụ trách" : profile.role === "STAFF" ? "Lớp đang được phân công" : "Lớp đang học"}</h3></div>
+            <div className={s.sectionHeading}><h3 id="profile-classes-heading">{classesHeading(Boolean(teacherClassId), profile.role)}</h3></div>
             {profile.classes.length ? <ul>{profile.classes.map(item => <li key={item.id}>
               <div><strong>{item.name}</strong><p>Khối {item.gradeLevel} · {item.schoolYear}{item.subject ? " · " + item.subject : ""}</p></div>
-            </li>)}</ul> : <p className={s.empty}>{teacherClassId ? "Học sinh đã rời lớp này. Bài nộp và kết quả cũ vẫn được giữ lại." : profile.role === "STAFF" ? "Chưa được phân công vào lớp đang hoạt động." : "Chưa được xếp vào lớp đang hoạt động."}</p>}
+            </li>)}</ul> : <p className={s.empty}>{noClassText(Boolean(teacherClassId), profile.role)}</p>}
           </section>
         </>}
       </div>

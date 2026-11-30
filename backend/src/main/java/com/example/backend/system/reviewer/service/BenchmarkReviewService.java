@@ -168,20 +168,31 @@ public class BenchmarkReviewService {
                 .equals(canonical(benchmark.getAnnotations().get(1).getGoldSpecification()));
     }
 
+    /** Numbers without trailing zeros and text in lower case, so equal values written differently compare equal. */
+    private static String comparableText(JsonNode value) {
+        if (value.isNumber()) return java.math.BigDecimal.valueOf(value.asDouble()).stripTrailingZeros().toPlainString();
+        return value.isTextual() ? value.asText().trim().toLowerCase(java.util.Locale.ROOT) : value.toString();
+    }
+
+    /** A row's filled cells, without the annotation-only ones (confidence, source text, raw value and unit). */
+    private static java.util.Map<String, String> comparableCells(JsonNode row) {
+        java.util.Map<String, String> cells = new java.util.TreeMap<>();
+        row.fields().forEachRemaining(entry -> {
+            JsonNode value = entry.getValue();
+            if (value == null || value.isNull() || value.isTextual() && value.asText().isBlank()) return;
+            if (List.of("confidence", "sourceText", "value", "originalValue", "originalUnit").contains(entry.getKey())) return;
+            cells.put(entry.getKey(), comparableText(value));
+        });
+        return cells;
+    }
+
     /** Row order and blank cells are presentation details; two experts agree when the rows match as sets. */
     private static java.util.Map<String, java.util.List<String>> canonical(JsonNode specification) {
         java.util.Map<String, java.util.List<String>> sections = new java.util.TreeMap<>();
         for (String section : List.of(OBJECTS, QUANTITIES, RELATIONS)) {
             List<String> rows = new ArrayList<>();
             for (JsonNode row : specification == null ? com.fasterxml.jackson.databind.node.MissingNode.getInstance() : specification.path(section)) {
-                java.util.Map<String, String> cells = new java.util.TreeMap<>();
-                row.fields().forEachRemaining(entry -> {
-                    JsonNode value = entry.getValue();
-                    if (value == null || value.isNull() || value.isTextual() && value.asText().isBlank()) return;
-                    if (List.of("confidence", "sourceText", "value", "originalValue", "originalUnit").contains(entry.getKey())) return;
-                    cells.put(entry.getKey(), value.isNumber() ? java.math.BigDecimal.valueOf(value.asDouble()).stripTrailingZeros().toPlainString()
-                            : value.isTextual() ? value.asText().trim().toLowerCase(java.util.Locale.ROOT) : value.toString());
-                });
+                java.util.Map<String, String> cells = comparableCells(row);
                 if (!cells.isEmpty()) rows.add(cells.toString());
             }
             java.util.Collections.sort(rows);

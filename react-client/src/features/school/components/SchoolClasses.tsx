@@ -16,6 +16,7 @@ import ClassManagementArt from "./ClassManagementArt";
 import { ClassTableLoading } from "./SchoolLoading";
 import { FormField } from "../../../shared/ui/ManagementUI";
 import modal from "../../../shared/ui/ModalScroll.module.css";
+import LoadedContent from "../../../shared/ui/LoadedContent";
 
 type ClassStatistics = {
   activeClasses: number; unassignedClasses: number; averageSize: number; minimumSize: number; maximumSize: number;
@@ -113,6 +114,21 @@ export default function SchoolClasses() {
 
   if (!schoolId) return null;
 
+  const renderLoading = () => {
+    if (statistics.loading) return "Đang kiểm tra…";
+    if (statistics.error) return "Chưa tải được số liệu.";
+    if (stats?.activeClasses) return "Các lớp đang hoạt động đã có giáo viên phụ trách.";
+    return "Chưa có lớp cần phân công.";
+  };
+  const pickStatus = () => {
+    if (status === "ACTIVE") return "đang hoạt động";
+    if (status === "INACTIVE") return "đã xóa";
+    return "phù hợp bộ lọc";
+  };
+  const renderStatusDialog = () => (
+    <AlertDialog.Root open={statusTarget !== null} onOpenChange={open => { if (!open) setStatusTarget(null); }}><AlertDialog.Content maxWidth="480px"><AlertDialog.Title>{statusTarget?.active ? "Xóa lớp học?" : "Mở lại lớp học?"}</AlertDialog.Title><AlertDialog.Description size="2">{statusTarget?.active ? `Lớp “${statusTarget.name}” sẽ được xóa khỏi danh sách đang hoạt động. Phân công giáo viên sẽ được gỡ và xếp lớp học sinh sẽ kết thúc. Bài tập, bài nộp và điểm vẫn được lưu trữ; bạn có thể mở lại lớp.` : `Lớp “${statusTarget?.name}” sẽ hoạt động trở lại. Bạn cần phân công giáo viên và xếp học sinh lại; các phân công cũ không tự động khôi phục.`}</AlertDialog.Description><Flex gap="3" mt="4" justify="end"><AlertDialog.Cancel><Button variant="soft" color="gray">Hủy</Button></AlertDialog.Cancel><AlertDialog.Action><Button color={statusTarget?.active ? "red" : "green"} disabled={busy} onClick={() => void confirmStatusChange()}>{statusTarget?.active ? "Xóa lớp" : "Mở lại lớp"}</Button></AlertDialog.Action></Flex></AlertDialog.Content></AlertDialog.Root>
+  );
+
   return <div className={`admin-content ${s.managementPage}`}>
     <header className={s.feature}>
       <div className={s.featureCopy}>
@@ -121,13 +137,13 @@ export default function SchoolClasses() {
         <p>Sắp xếp lớp, phân công giáo viên và theo dõi học sinh trong trường.</p>
         <div className={s.featureActions}>
           {actorRole === "SCHOOL" && <Button disabled={busy || loading} onClick={() => { setForm(blankClass()); setFormError(""); setNotice(""); setShowCreate(true); }}><PlusIcon />Tạo lớp học</Button>}
-          <span>{loading ? "Đang tải danh sách…" : `${total.toLocaleString("vi-VN")} lớp ${status === "ACTIVE" ? "đang hoạt động" : status === "INACTIVE" ? "đã xóa" : "phù hợp bộ lọc"}`}</span>
+          <span>{loading ? "Đang tải danh sách…" : `${total.toLocaleString("vi-VN")} lớp ${pickStatus()}`}</span>
         </div>
       </div>
       <ClassManagementArt className={s.featureArt} />
     </header>
-    {notice && <Callout.Root color="green" role="status" mb="4"><Callout.Text>{notice}</Callout.Text></Callout.Root>}
-    {(error || resource.error) && <div className="admin-error-banner" role="alert">{error || resource.error}<Button variant="soft" color="red" onClick={() => void load()}>Tải lại</Button></div>}
+    {notice && <Callout.Root color="green" aria-live="polite" aria-atomic="true" mb="4"><Callout.Text>{notice}</Callout.Text></Callout.Root>}
+    {(error || resource.error) && <div className="admin-error-banner" role="alert">{error || resource.error}<Button variant="soft" color="red" onClick={load}>Tải lại</Button></div>}
 
     <section className={s.statistics} aria-label="Thống kê lớp đang hoạt động" aria-busy={statistics.loading}>
       {[
@@ -182,11 +198,11 @@ export default function SchoolClasses() {
                 <Table.Cell>{item.teacherNames?.filter(Boolean).join(", ") || "Chưa phân công"}</Table.Cell>
                 <Table.Cell>{item.studentCount}</Table.Cell>
                 <Table.Cell><Badge color={item.active ? "green" : "gray"} variant="soft">{item.active ? "Hoạt động" : "Đã xóa"}</Badge></Table.Cell>
-                <Table.Cell>{actorRole !== "SCHOOL" ? <span className={s.empty} style={{ padding: 0 }}>—</span> : <RowActions subject={item.name} disabled={busy} actions={item.active ? [
+                <Table.Cell>{actorRole === "SCHOOL" ? <RowActions subject={item.name} disabled={busy} actions={item.active ? [
                   { label: "Xem lớp", onSelect: () => navigate(`/school/classes/${item.id}`) },
                   { label: "Sửa lớp", onSelect: () => navigate(`/school/classes/${item.id}?mode=edit`) },
                   { label: "Xóa lớp", danger: true, onSelect: () => setStatusTarget(item) },
-                ] : [{ label: "Mở lại", onSelect: () => setStatusTarget(item) }]} />}</Table.Cell>
+                ] : [{ label: "Mở lại", onSelect: () => setStatusTarget(item) }]} /> : <span className={s.empty} style={{ padding: 0 }}>—</span>}</Table.Cell>
               </Table.Row>)}
             </Table.Body>
           </Table.Root></div>
@@ -197,10 +213,10 @@ export default function SchoolClasses() {
     </motion.div>
     <aside className={s.insights} aria-label="Phân tích lớp đang hoạt động">
       <section className={s.insightCard}><h2>Sĩ số trung bình theo khối</h2><p>Học sinh / lớp · toàn trường</p>
-        {stats?.grades.length ? stats.grades.map(item => <div key={item.gradeLevel} className={s.gradeSize}><div><span>Khối {item.gradeLevel}</span><strong>{number(item.averageSize)}</strong></div><div className={s.barTrack}><span style={{ width: `${Math.max(0, item.averageSize / Math.max(...stats.grades.map(grade => grade.averageSize), 1) * 100)}%` }} /></div></div>) : <p className={s.insightEmpty}>{statistics.loading ? "Đang tải số liệu…" : statistics.error ? "Chưa tải được số liệu." : "Chưa có lớp đang hoạt động."}</p>}
+        {stats?.grades.length ? stats.grades.map(item => <div key={item.gradeLevel} className={s.gradeSize}><div><span>Khối {item.gradeLevel}</span><strong>{number(item.averageSize)}</strong></div><div className={s.barTrack}><span style={{ width: `${Math.max(0, item.averageSize / Math.max(...stats.grades.map(grade => grade.averageSize), 1) * 100)}%` }} /></div></div>) : <p className={s.insightEmpty}><LoadedContent loading={Boolean(statistics.loading)} empty={!statistics.error} loadingView={"Đang tải số liệu…"} emptyView={"Chưa có lớp đang hoạt động."}>{() => "Chưa tải được số liệu."}</LoadedContent></p>}
       </section>
       <section className={s.insightCard}><h2>Cần chú ý</h2>
-        {stats?.needsAttention.length ? <>{stats.needsAttention.map(item => <div key={item.id} className={s.attentionItem}><span className={s.gradeTag}>{item.gradeLevel}</span><div><strong>{item.name}</strong><span>Chưa có giáo viên</span><small>{number(item.studentCount)} học sinh</small></div><Button size="1" variant="outline" color="orange" onClick={() => navigate(`/school/classes/${item.id}?mode=edit`)}>Phân công</Button></div>)}{stats.unassignedClasses > stats.needsAttention.length && <p>Còn {stats.unassignedClasses - stats.needsAttention.length} lớp chưa phân công khác.</p>}</> : <div className={s.insightEmpty}><CheckCircledIcon /><span>{statistics.loading ? "Đang kiểm tra…" : statistics.error ? "Chưa tải được số liệu." : stats?.activeClasses ? "Các lớp đang hoạt động đã có giáo viên phụ trách." : "Chưa có lớp cần phân công."}</span></div>}
+        {stats?.needsAttention.length ? <>{stats.needsAttention.map(item => <div key={item.id} className={s.attentionItem}><span className={s.gradeTag}>{item.gradeLevel}</span><div><strong>{item.name}</strong><span>Chưa có giáo viên</span><small>{number(item.studentCount)} học sinh</small></div><Button size="1" variant="outline" color="orange" onClick={() => navigate(`/school/classes/${item.id}?mode=edit`)}>Phân công</Button></div>)}{stats.unassignedClasses > stats.needsAttention.length && <p>Còn {stats.unassignedClasses - stats.needsAttention.length} lớp chưa phân công khác.</p>}</> : <div className={s.insightEmpty}><CheckCircledIcon /><span>{renderLoading()}</span></div>}
       </section>
     </aside>
     </div>
@@ -222,7 +238,7 @@ export default function SchoolClasses() {
       </Dialog.Content>
     </Dialog.Root>
 
-    <AlertDialog.Root open={statusTarget !== null} onOpenChange={open => { if (!open) setStatusTarget(null); }}><AlertDialog.Content maxWidth="480px"><AlertDialog.Title>{statusTarget?.active ? "Xóa lớp học?" : "Mở lại lớp học?"}</AlertDialog.Title><AlertDialog.Description size="2">{statusTarget?.active ? `Lớp “${statusTarget.name}” sẽ được xóa khỏi danh sách đang hoạt động. Phân công giáo viên sẽ được gỡ và xếp lớp học sinh sẽ kết thúc. Bài tập, bài nộp và điểm vẫn được lưu trữ; bạn có thể mở lại lớp.` : `Lớp “${statusTarget?.name}” sẽ hoạt động trở lại. Bạn cần phân công giáo viên và xếp học sinh lại; các phân công cũ không tự động khôi phục.`}</AlertDialog.Description><Flex gap="3" mt="4" justify="end"><AlertDialog.Cancel><Button variant="soft" color="gray">Hủy</Button></AlertDialog.Cancel><AlertDialog.Action><Button color={statusTarget?.active ? "red" : "green"} disabled={busy} onClick={() => void confirmStatusChange()}>{statusTarget?.active ? "Xóa lớp" : "Mở lại lớp"}</Button></AlertDialog.Action></Flex></AlertDialog.Content></AlertDialog.Root>
+    {renderStatusDialog()}
   </div>;
 }
 

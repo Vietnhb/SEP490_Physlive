@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../core/config.dart';
-import '../../ui/theme.dart';
+import 'package:physlive_mobile/core/config.dart';
+import 'package:physlive_mobile/ui/theme.dart';
 
 /// Changes the server the app talks to. Only reachable from the sign-in
 /// screen, so no account is ever carried from one server to another.
@@ -82,7 +82,7 @@ class _AppRestart extends InheritedWidget {
 
 /// Wraps the app so a changed server rebuilds everything from scratch.
 class AppRestartScope extends StatelessWidget {
-  const AppRestartScope({super.key, required this.restart, required this.child});
+  const AppRestartScope({required this.restart, required this.child, super.key});
   final void Function(AppConfig config) restart;
   final Widget child;
 

@@ -27,7 +27,7 @@ export default function CountUp({
   separator = '',
   onStart,
   onEnd
-}: CountUpProps) {
+}: Readonly<CountUpProps>) {
   const ref = useRef<HTMLSpanElement>(null);
   const motionValue = useMotionValue(direction === 'down' ? to : from);
 

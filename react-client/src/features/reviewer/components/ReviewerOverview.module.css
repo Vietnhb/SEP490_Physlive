@@ -162,12 +162,20 @@
 }
 
 .taskRow {
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: 16px;
   padding: 14px 20px;
   transition: background-color 140ms ease;
   cursor: pointer;
+}
+
+/* The row's button: its hit area stretches over the whole row, so a click anywhere on the row opens the task. */
+.taskOpen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
 }
 
 .taskRow:hover {

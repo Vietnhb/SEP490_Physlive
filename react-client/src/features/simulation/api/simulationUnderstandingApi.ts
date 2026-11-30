@@ -109,7 +109,7 @@ export const recognizeSimulationImage = (file: File, text?: string) => {
 };
 export const confirmSimulationInput = (sessionId: string, recognizedText: string, correctedText?: string) =>
   axiosClient.post<RecognitionResult | IntentResult>("/simulation/understand", {
-    sessionId, recognizedText, ...(correctedText !== undefined ? { correctedText } : {}),
+    sessionId, recognizedText, ...(correctedText === undefined ? {} : { correctedText }),
   }).then(response => response.data);
 
 export const reviseSimulationIntent = (intent: IntentResult, text: string) =>

@@ -21,8 +21,10 @@ export function useResource<T>(url: string, enabled = true, refreshInterval?: nu
   const refresh = useCallback(() => refetch(), [refetch]);
   const setData = useCallback((value: T | ((previous: T) => T)) => {
     if (scopeId !== sessionScope()) return;
-    queryClient.setQueryData<T>(["api", scopeId, url], previous =>
-      typeof value === "function" ? previous === undefined ? undefined : (value as (previous: T) => T)(previous) : value);
+    queryClient.setQueryData<T>(["api", scopeId, url], previous => {
+      if (typeof value !== "function") return value;
+      return previous === undefined ? undefined : (value as (previous: T) => T)(previous);
+    });
   }, [url, scopeId]);
   return { data: accessDenied ? undefined : result.data, setData, error: result.error ? message(result.error) : undefined,
     loading: result.isPending, refreshing: result.isFetching, refresh };

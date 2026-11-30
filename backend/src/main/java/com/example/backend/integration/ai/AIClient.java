@@ -119,12 +119,7 @@ public class AIClient {
             // OpenRouter normalises max_tokens across providers; reasoning tokens count
             // toward it.
             body.put(openRouter ? "max_tokens" : "max_completion_tokens", ai.visual().maxCompletionTokens());
-            if (!ai.visual().reasoningEffort().isEmpty()) {
-                if (openRouter)
-                    body.putObject("reasoning").put("effort", ai.visual().reasoningEffort()).put("exclude", true);
-                else
-                    body.put("reasoning_effort", ai.visual().reasoningEffort());
-            }
+            if (!ai.visual().reasoningEffort().isEmpty()) putReasoning(body, openRouter);
             // The JSON contract is written into the prompt only for requests where the
             // provider
             // does not enforce it (json_object / plain fallback); strict json_schema
@@ -139,38 +134,55 @@ public class AIClient {
             // the prompt and the response is parsed and validated server-side.
             JsonNode completion;
             if (ai.visual().supportsResponseFormat()) {
-                ObjectNode structured = body.deepCopy();
-                ObjectNode format = structured.putObject(RESPONSE_FORMAT);
-                if (ai.visual().strictStructuredOutput()) {
-                    var strictMessages = structured.putArray(MESSAGES);
-                    strictMessages.addObject().put("role", SYSTEM).put(CONTENT, system);
-                    strictMessages.addObject().put("role", "user").put(CONTENT, user);
-                    format.put("type", "json_schema");
-                    format.putObject("json_schema").put("name", "simulation_visual").put("strict", true).set("schema",
-                            contract);
-                } else
-                    format.put("type", JSON_OBJECT);
-                // Route only to endpoints that honour structured output (free models have many
-                // hosts).
-                if (openRouter)
-                    structured.putObject("provider").put("require_parameters", true);
-                completion = postStructured(structured, body);
+                completion = postStructured(structuredRequest(body, system, user, contract, openRouter), body);
             } else {
                 completion = post(SCENE_OPERATION, endpoint(ai.visual().baseUrl(), CHAT_COMPLETIONS), ai.visual().apiKey(), body, ai.visual().readTimeout());
             }
-            JsonNode choice = completion.path(CHOICES).path(0);
-            if ("length".equals(choice.path("finish_reason").asText()))
-                throw ApiException.upstream("Cảnh minh họa AI chưa được tạo đầy đủ. Vui lòng thử lại hoặc rút gọn mô tả");
-            if (completion.has(ERROR) && choice.isMissingNode()) {
-                log.warn("Visual AI provider error: {}", completion.path(ERROR).path(MESSAGE)
-                        .asText("unknown").replace(ai.visual().apiKey(), "[redacted]"));
-                throw ApiException.upstream("Dịch vụ tạo cảnh minh họa AI gặp lỗi. Vui lòng thử lại.");
-            }
-            // parseModelJson returns a JSON object or throws
-            return parseModelJson(choice.path(MESSAGE).path(CONTENT));
+            return visualAnswer(completion);
         } catch (IOException ex) {
             throw ApiException.upstream("Dữ liệu cảnh minh họa của AI không hợp lệ");
         }
+    }
+
+    private void putReasoning(ObjectNode body, boolean openRouter) {
+        if (openRouter)
+            body.putObject("reasoning").put("effort", ai.visual().reasoningEffort()).put("exclude", true);
+        else
+            body.put("reasoning_effort", ai.visual().reasoningEffort());
+    }
+
+    /** The request with structured output: a strict JSON schema (the contract sent once), or plain JSON mode. */
+    private ObjectNode structuredRequest(ObjectNode body, String system, String user, JsonNode contract, boolean openRouter) {
+        ObjectNode structured = body.deepCopy();
+        ObjectNode format = structured.putObject(RESPONSE_FORMAT);
+        if (ai.visual().strictStructuredOutput()) {
+            var strictMessages = structured.putArray(MESSAGES);
+            strictMessages.addObject().put("role", SYSTEM).put(CONTENT, system);
+            strictMessages.addObject().put("role", "user").put(CONTENT, user);
+            format.put("type", "json_schema");
+            format.putObject("json_schema").put("name", "simulation_visual").put("strict", true).set("schema",
+                    contract);
+        } else
+            format.put("type", JSON_OBJECT);
+        // Route only to endpoints that honour structured output (free models have many
+        // hosts).
+        if (openRouter)
+            structured.putObject("provider").put("require_parameters", true);
+        return structured;
+    }
+
+    /** The scene JSON from the first choice; a cut-off answer or a provider error is an upstream failure. */
+    private JsonNode visualAnswer(JsonNode completion) throws IOException {
+        JsonNode choice = completion.path(CHOICES).path(0);
+        if ("length".equals(choice.path("finish_reason").asText()))
+            throw ApiException.upstream("Cảnh minh họa AI chưa được tạo đầy đủ. Vui lòng thử lại hoặc rút gọn mô tả");
+        if (completion.has(ERROR) && choice.isMissingNode()) {
+            log.warn("Visual AI provider error: {}", completion.path(ERROR).path(MESSAGE)
+                    .asText("unknown").replace(ai.visual().apiKey(), "[redacted]"));
+            throw ApiException.upstream("Dịch vụ tạo cảnh minh họa AI gặp lỗi. Vui lòng thử lại.");
+        }
+        // parseModelJson returns a JSON object or throws
+        return parseModelJson(choice.path(MESSAGE).path(CONTENT));
     }
 
     /**
@@ -258,20 +270,25 @@ public class AIClient {
         JsonNode steps = completion.path("steps");
         if (steps.isArray()) {
             for (JsonNode step : steps) {
-                JsonNode content = step.path(CONTENT);
-                if ("model_output".equals(step.path("type").asText()) && content.isArray()) {
-                    for (JsonNode part : content) {
-                        String text = part.path("text").asText("");
-                        if (!text.isBlank())
-                            return text;
-                    }
-                }
+                String text = modelOutputText(step);
+                if (text != null) return text;
             }
         }
         String output = completion.path("output_text").asText("");
         if (!output.isBlank())
             return output;
         throw ApiException.upstream("Dịch vụ AI không trả về nội dung");
+    }
+
+    /** The first non-blank text of a model-output step; null for any other step. */
+    private static String modelOutputText(JsonNode step) {
+        JsonNode content = step.path(CONTENT);
+        if (!"model_output".equals(step.path("type").asText()) || !content.isArray()) return null;
+        for (JsonNode part : content) {
+            String text = part.path("text").asText("");
+            if (!text.isBlank()) return text;
+        }
+        return null;
     }
 
     private JsonNode post(String operation, URI uri, String apiKey, JsonNode payload, Duration timeout) {

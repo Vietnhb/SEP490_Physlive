@@ -1,23 +1,24 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 
-import '../../core/session.dart';
-import '../account/account_screens.dart';
-import '../admin/admin_overview_screen.dart';
-import '../admin/ops_overview_screen.dart';
-import '../admin/schools_screen.dart';
-import '../admin/users_screen.dart';
-import '../library/library_screen.dart';
-import '../manager/manager_modules_screen.dart';
-import '../manager/manager_support_screen.dart';
-import '../reviewer/reviewer_screens.dart';
-import '../reviewer/reviewer_topics_and_gaps_screen.dart';
-import '../school/school_classes_screen.dart';
-import '../school/school_overview_screen.dart';
-import '../student/student_assignments_screen.dart';
-import '../student/student_overview_screen.dart';
-import '../teacher/teacher_classes_screen.dart';
-import '../teacher/teacher_composer_and_lab_screen.dart';
-import '../teacher/teacher_overview_screen.dart';
+import 'package:physlive_mobile/core/session.dart';
+import 'package:physlive_mobile/features/account/account_screens.dart';
+import 'package:physlive_mobile/features/admin/admin_overview_screen.dart';
+import 'package:physlive_mobile/features/admin/ops_overview_screen.dart';
+import 'package:physlive_mobile/features/admin/schools_screen.dart';
+import 'package:physlive_mobile/features/admin/users_screen.dart';
+import 'package:physlive_mobile/features/library/library_screen.dart';
+import 'package:physlive_mobile/features/manager/manager_modules_screen.dart';
+import 'package:physlive_mobile/features/manager/manager_support_screen.dart';
+import 'package:physlive_mobile/features/reviewer/reviewer_screens.dart';
+import 'package:physlive_mobile/features/reviewer/reviewer_topics_and_gaps_screen.dart';
+import 'package:physlive_mobile/features/school/school_classes_screen.dart';
+import 'package:physlive_mobile/features/school/school_overview_screen.dart';
+import 'package:physlive_mobile/features/student/student_assignments_screen.dart';
+import 'package:physlive_mobile/features/student/student_overview_screen.dart';
+import 'package:physlive_mobile/features/teacher/teacher_classes_screen.dart';
+import 'package:physlive_mobile/features/teacher/teacher_composer_and_lab_screen.dart';
+import 'package:physlive_mobile/features/teacher/teacher_overview_screen.dart';
 
 typedef _Tab = ({String label, IconData icon, IconData selected, Widget page});
 
@@ -41,7 +42,7 @@ class _HomeShellState extends State<HomeShell> {
     final uid = session.user?.id;
     if (uid != null && _syncedUserId != uid) {
       _syncedUserId = uid;
-      syncNotifications(session);
+      unawaited(syncNotifications(session));
     }
   }
 

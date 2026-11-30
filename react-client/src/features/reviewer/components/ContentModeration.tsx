@@ -79,7 +79,7 @@ function StatusPill({ status }: Readonly<{ status: Filter }>) {
         </svg>
       ) : (
         <ReviewerIcon
-          name={status === "APPROVED" ? "check" : status === "FEATURED" ? "star" : "close"}
+          name={statusIcon(status)}
           size={13}
         />
       )}
@@ -99,11 +99,11 @@ export function ContentModeration() {
   const [selectedId, setSelectedId] = useState("");
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
+    const timer = globalThis.setTimeout(() => {
       setDebouncedQuery(query.trim());
       setPage(0);
     }, 250);
-    return () => window.clearTimeout(timer);
+    return () => globalThis.clearTimeout(timer);
   }, [query]);
 
   const pageUrl = useMemo(() => {
@@ -248,7 +248,7 @@ export function ContentModeration() {
             )}
 
             {filter === "PENDING" && (
-              <div className={s.quickChips} role="group" aria-label="Lọc nhanh mô phỏng chờ duyệt">
+              <fieldset className={s.quickChips} data-ui="group" aria-label="Lọc nhanh mô phỏng chờ duyệt">
                 {QUICK_FILTERS.map(item => (
                   <button
                     key={item.value}
@@ -264,7 +264,7 @@ export function ContentModeration() {
                     {item.label}
                   </button>
                 ))}
-              </div>
+              </fieldset>
             )}
           </div>
 
@@ -273,12 +273,8 @@ export function ContentModeration() {
           {!pageResource.loading && !pageResource.error && rows.length === 0 && (
             <div className={s.emptyState}>
               <span className={s.emptyIcon}><ReviewerIcon name="check" size={24} /></span>
-              <h2 className={s.emptyTitle}>
-                {hasActiveFilters ? "Không tìm thấy mô phỏng" : filter === "PENDING" ? "Đã duyệt hết!" : "Danh sách đang trống"}
-              </h2>
-              <p className={s.emptySub}>
-                {hasActiveFilters ? "Thử từ khóa hoặc bộ lọc khác." : filter === "PENDING" ? "Mô phỏng mới do giáo viên gửi sẽ xuất hiện tại đây." : "Chưa có mô phỏng nào ở trạng thái này."}
-              </p>
+              <h2 className={s.emptyTitle}>{emptyCopy(hasActiveFilters, filter).title}</h2>
+              <p className={s.emptySub}>{emptyCopy(hasActiveFilters, filter).hint}</p>
             </div>
           )}
 
@@ -304,7 +300,7 @@ export function ContentModeration() {
                     <span className={s.itemBody}>
                       <strong className={s.itemTitle} title={item.title}>{item.title}</strong>
                       <span className={s.itemMeta} title={topicLabel}>{topicLabel}</span>
-                      <span className={s.itemMeta} title={`${item.sharedByName || "Không rõ người gửi"}${item.schoolName ? ` · ${item.schoolName}` : ""}`}>
+                      <span className={s.itemMeta} title={[item.sharedByName || "Không rõ người gửi", item.schoolName].filter(Boolean).join(" · ")}>
                         {item.sharedByName || "Không rõ người gửi"}
                         {item.schoolName ? ` · ${item.schoolName}` : ""}
                       </span>
@@ -312,13 +308,7 @@ export function ContentModeration() {
                         <span className={s.itemMeta}>Gửi {timeAgo(item.createdAt)}</span>
                       )}
                       <span className={s.itemTags}>
-                        {filter === "PENDING" && (
-                          claimedByMe
-                            ? <span className={`${s.tagPill} ${s.tagMe}`}>Bạn đang nhận duyệt</span>
-                            : claimedByOther
-                              ? <span className={`${s.tagPill} ${s.tagOther}`}>{item.assignedToName} đang duyệt</span>
-                              : <span className={`${s.tagPill} ${s.tagNone}`}>Chưa ai nhận</span>
-                        )}
+                        {filter === "PENDING" && <ClaimTag claimedByMe={claimedByMe} claimedByOther={claimedByOther} name={item.assignedToName} />}
                         <SlaBadge createdAt={item.createdAt} active={filter === "PENDING"} />
                       </span>
                     </span>
@@ -373,6 +363,158 @@ export function ContentModeration() {
       </div>
     </div>
   );
+}
+
+function statusIcon(status: string) {
+  if (status === "APPROVED") return "check";
+  return status === "FEATURED" ? "star" : "close";
+}
+
+/** What an empty list says: nothing matched the filters, the queue is done, or the status has nothing yet. */
+function emptyCopy(hasActiveFilters: boolean, filter: string) {
+  if (hasActiveFilters) return { title: "Không tìm thấy mô phỏng", hint: "Thử từ khóa hoặc bộ lọc khác." };
+  if (filter === "PENDING") return { title: "Đã duyệt hết!", hint: "Mô phỏng mới do giáo viên gửi sẽ xuất hiện tại đây." };
+  return { title: "Danh sách đang trống", hint: "Chưa có mô phỏng nào ở trạng thái này." };
+}
+
+/** Who holds the item for review, as a pill: you, a colleague, or nobody yet. */
+function ClaimTag({ claimedByMe, claimedByOther, name }: Readonly<{ claimedByMe: boolean; claimedByOther: boolean; name?: string | null }>) {
+  if (claimedByMe) return <span className={`${s.tagPill} ${s.tagMe}`}>Bạn đang nhận duyệt</span>;
+  if (claimedByOther) return <span className={`${s.tagPill} ${s.tagOther}`}>{name} đang duyệt</span>;
+  return <span className={`${s.tagPill} ${s.tagNone}`}>Chưa ai nhận</span>;
+}
+
+/** What the claim means for the reviewer looking at it. */
+function claimText(claimedByMe: boolean, claimedByOther: boolean) {
+  if (claimedByMe) return "Người khác không thể quyết định mô phỏng này cho tới khi bạn bỏ nhận.";
+  if (claimedByOther) return "Mô phỏng đang được kiểm duyệt viên khác xử lý.";
+  return "Nhận duyệt để tránh kiểm duyệt trùng với đồng nghiệp.";
+}
+
+function claimBarTone(claimedByMe: boolean, claimedByOther: boolean) {
+  if (claimedByMe) return "";
+  return claimedByOther ? s.claimBarWarn : s.claimBarNeutral;
+}
+
+/** Why approval is still blocked. */
+function approveHint(claimedByOther: boolean, holder: string | null | undefined, previewOk: boolean | null) {
+  if (claimedByOther) return `Mô phỏng này đã được ${holder} nhận duyệt. Bạn chỉ có thể xem nội dung.`;
+  if (previewOk === null) return "Đang mở mô phỏng…";
+  if (previewOk === false) return "Mô phỏng lỗi nên không thể phê duyệt.";
+  return "Đánh dấu đủ 3 tiêu chí để phê duyệt.";
+}
+
+/** The pending item's claim: who holds it and the button to take or release it. */
+function ClaimBar({ claimedByMe, claimedByOther, holder, busy, onToggle }: Readonly<{
+  claimedByMe: boolean; claimedByOther: boolean; holder?: string | null; busy: boolean; onToggle: (release: boolean) => void;
+}>) {
+  return <div className={`${s.claimBar} ${claimBarTone(claimedByMe, claimedByOther)}`}>
+    <div className={s.claimInfo}>
+      <ClaimTag claimedByMe={claimedByMe} claimedByOther={claimedByOther} name={holder} />
+      <span className={s.claimText}>{claimText(claimedByMe, claimedByOther)}</span>
+    </div>
+    {!claimedByOther && (
+      <button type="button" className={`${s.surfaceBtn} ${s.surfaceBtnSm}`} disabled={busy} onClick={() => onToggle(claimedByMe)}>
+        {claimedByMe ? "Bỏ nhận duyệt" : "Nhận duyệt"}
+      </button>
+    )}
+  </div>;
+}
+
+/** The checks a reviewer confirms before approving, and an optional note for the teacher. */
+function ReviewChecklist({ itemId, checked, onCheck, note, onNote }: Readonly<{
+  itemId: string; checked: boolean[]; onCheck: (index: number, value: boolean) => void; note: string; onNote: (value: string) => void;
+}>) {
+  return <div className={s.reviewBody}>
+    <div className={s.checkGroup}>
+      <span className={s.sectionLabel}>Trước khi phê duyệt, xác nhận rằng:</span>
+      {CHECKLIST.map((label, index) => (
+        <label key={label} className={s.checkItem}>
+          <input type="checkbox" checked={checked[index]} onChange={event => onCheck(index, event.target.checked)} />
+          <span>{label}</span>
+        </label>
+      ))}
+    </div>
+    <div className={s.noteField}>
+      <label htmlFor={`mod-note-${itemId}`} className={s.sectionLabel}>
+        Ghi chú kiểm duyệt <span className={s.sectionHint}>(không bắt buộc)</span>
+      </label>
+      <textarea
+        id={`mod-note-${itemId}`}
+        className={s.textarea}
+        rows={2}
+        placeholder="Ghi nhận điểm tốt hoặc lưu ý nhỏ cho giáo viên..."
+        value={note}
+        onChange={event => onNote(event.target.value)}
+      />
+    </div>
+  </div>;
+}
+
+/** Earlier decisions on the item, folded away under a summary. */
+function ModerationHistory({ history }: Readonly<{ history: ModerationAudit[] }>) {
+  return <details className={s.historyDisclosure}>
+    <summary>Lịch sử kiểm duyệt ({history.length})</summary>
+    <table className={s.historyTable}>
+      <thead>
+        <tr>
+          <th>Thời điểm</th>
+          <th>Người duyệt</th>
+          <th>Thay đổi</th>
+          <th>Ghi chú</th>
+        </tr>
+      </thead>
+      <tbody>
+        {history.map(entry => (
+          <tr key={entry.id}>
+            <td title={formatDate(entry.decidedAt)}>{timeAgo(entry.decidedAt) || formatDate(entry.decidedAt)}</td>
+            <td>{entry.reviewerEmail || "—"}</td>
+            <td>{entry.fromStatus ? `${reviewerStatusLabel(entry.fromStatus)} → ` : ""}{reviewerStatusLabel(entry.toStatus)}</td>
+            <td>{entry.comment || "—"}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </details>;
+}
+
+function reasonSubmitLabel(busy: boolean, asking: "REJECTED" | "REMOVED") {
+  if (busy) return "Đang lưu…";
+  return asking === "REJECTED" ? "Từ chối mô phỏng" : "Gỡ mô phỏng";
+}
+
+/** The reason a teacher receives when their simulation is rejected or removed. */
+function ReasonForm({ asking, reason, busy, onReason, onBack, onSubmit }: Readonly<{
+  asking: "REJECTED" | "REMOVED"; reason: string; busy: boolean; onReason: (value: string) => void; onBack: () => void; onSubmit: (event: FormEvent) => void;
+}>) {
+  return <form className={s.reasonBox} onSubmit={onSubmit}>
+    <span className={s.sectionLabel}>{asking === "REJECTED" ? "Lý do từ chối" : "Lý do gỡ khỏi thư viện"}</span>
+    <span className={s.claimText}>Giáo viên sẽ nhận được lý do này. Chọn nhanh hoặc tự viết.</span>
+    <div className={s.reasonChips}>
+      {(asking === "REJECTED" ? REJECT_REASONS : REMOVE_REASONS).map(value => (
+        <button key={value} type="button" className={s.reasonChip} aria-pressed={reason === value} onClick={() => onReason(value)}>
+          {value}
+        </button>
+      ))}
+    </div>
+    <textarea
+      className={s.textarea}
+      rows={3}
+      required
+      autoFocus
+      placeholder="Ví dụ: Gia tốc trọng trường đang đặt 98 m/s², cần sửa thành 9,8 m/s²."
+      value={reason}
+      onChange={event => onReason(event.target.value)}
+    />
+    <div className={s.decisionRight} style={{ justifyContent: "flex-end" }}>
+      <button type="button" className={s.surfaceBtn} onClick={onBack}>
+        Quay lại
+      </button>
+      <button type="submit" className={s.dangerBtn} disabled={busy || !reason.trim()}>
+        {reasonSubmitLabel(busy, asking)}
+      </button>
+    </div>
+  </form>;
 }
 
 function ModerationDetail({
@@ -458,31 +600,8 @@ function ModerationDetail({
       </div>
 
       {status === "PENDING" && (
-        <div className={`${s.claimBar} ${claimedByMe ? "" : claimedByOther ? s.claimBarWarn : s.claimBarNeutral}`}>
-          <div className={s.claimInfo}>
-            {claimedByMe ? (
-              <>
-                <span className={`${s.tagPill} ${s.tagMe}`}>Bạn đang nhận duyệt</span>
-                <span className={s.claimText}>Người khác không thể quyết định mô phỏng này cho tới khi bạn bỏ nhận.</span>
-              </>
-            ) : claimedByOther ? (
-              <>
-                <span className={`${s.tagPill} ${s.tagOther}`}>{item.assignedToName} đang duyệt</span>
-                <span className={s.claimText}>Mô phỏng đang được kiểm duyệt viên khác xử lý.</span>
-              </>
-            ) : (
-              <>
-                <span className={`${s.tagPill} ${s.tagNone}`}>Chưa ai nhận</span>
-                <span className={s.claimText}>Nhận duyệt để tránh kiểm duyệt trùng với đồng nghiệp.</span>
-              </>
-            )}
-          </div>
-          {!claimedByOther && (
-            <button type="button" className={`${s.surfaceBtn} ${s.surfaceBtnSm}`} disabled={action.busy} onClick={() => void toggleClaim(claimedByMe)}>
-              {claimedByMe ? "Bỏ nhận duyệt" : "Nhận duyệt"}
-            </button>
-          )}
-        </div>
+        <ClaimBar claimedByMe={claimedByMe} claimedByOther={claimedByOther} holder={item.assignedToName} busy={action.busy}
+          onToggle={release => void toggleClaim(release)} />
       )}
 
       <div className={s.stageSection}>
@@ -494,100 +613,17 @@ function ModerationDetail({
       </div>
 
       {status === "PENDING" && (
-        <div className={s.reviewBody}>
-          <div className={s.checkGroup}>
-            <span className={s.sectionLabel}>Trước khi phê duyệt, xác nhận rằng:</span>
-            {CHECKLIST.map((label, index) => (
-              <label key={label} className={s.checkItem}>
-                <input
-                  type="checkbox"
-                  checked={checked[index]}
-                  onChange={event => setChecked(values => values.map((value, i) => (i === index ? event.target.checked : value)))}
-                />
-                <span>{label}</span>
-              </label>
-            ))}
-          </div>
-
-          <div className={s.noteField}>
-            <label htmlFor={`mod-note-${item.id}`} className={s.sectionLabel}>
-              Ghi chú kiểm duyệt <span className={s.sectionHint}>(không bắt buộc)</span>
-            </label>
-            <textarea
-              id={`mod-note-${item.id}`}
-              className={s.textarea}
-              rows={2}
-              placeholder="Ghi nhận điểm tốt hoặc lưu ý nhỏ cho giáo viên..."
-              value={reviewNote}
-              onChange={event => setReviewNote(event.target.value)}
-            />
-          </div>
-        </div>
+        <ReviewChecklist itemId={item.id} checked={checked} note={reviewNote} onNote={setReviewNote}
+          onCheck={(index, value) => setChecked(values => values.map((current, i) => (i === index ? value : current)))} />
       )}
 
-      {history.length > 0 && (
-        <details className={s.historyDisclosure}>
-          <summary>Lịch sử kiểm duyệt ({history.length})</summary>
-          <table className={s.historyTable}>
-            <thead>
-              <tr>
-                <th>Thời điểm</th>
-                <th>Người duyệt</th>
-                <th>Thay đổi</th>
-                <th>Ghi chú</th>
-              </tr>
-            </thead>
-            <tbody>
-              {history.map(entry => (
-                <tr key={entry.id}>
-                  <td title={formatDate(entry.decidedAt)}>{timeAgo(entry.decidedAt) || formatDate(entry.decidedAt)}</td>
-                  <td>{entry.reviewerEmail || "—"}</td>
-                  <td>{entry.fromStatus ? `${reviewerStatusLabel(entry.fromStatus)} → ` : ""}{reviewerStatusLabel(entry.toStatus)}</td>
-                  <td>{entry.comment || "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </details>
-      )}
+      {history.length > 0 && <ModerationHistory history={history} />}
 
       {action.feedback}
 
       {asking ? (
-        <form className={s.reasonBox} onSubmit={submitReason}>
-          <span className={s.sectionLabel}>{asking === "REJECTED" ? "Lý do từ chối" : "Lý do gỡ khỏi thư viện"}</span>
-          <span className={s.claimText}>Giáo viên sẽ nhận được lý do này. Chọn nhanh hoặc tự viết.</span>
-          <div className={s.reasonChips}>
-            {(asking === "REJECTED" ? REJECT_REASONS : REMOVE_REASONS).map(value => (
-              <button
-                key={value}
-                type="button"
-                className={s.reasonChip}
-                aria-pressed={reason === value}
-                onClick={() => setReason(value)}
-              >
-                {value}
-              </button>
-            ))}
-          </div>
-          <textarea
-            className={s.textarea}
-            rows={3}
-            required
-            autoFocus
-            placeholder="Ví dụ: Gia tốc trọng trường đang đặt 98 m/s², cần sửa thành 9,8 m/s²."
-            value={reason}
-            onChange={event => setReason(event.target.value)}
-          />
-          <div className={s.decisionRight} style={{ justifyContent: "flex-end" }}>
-            <button type="button" className={s.surfaceBtn} onClick={() => { setAsking(null); setReason(""); }}>
-              Quay lại
-            </button>
-            <button type="submit" className={s.dangerBtn} disabled={action.busy || !reason.trim()}>
-              {action.busy ? "Đang lưu…" : asking === "REJECTED" ? "Từ chối mô phỏng" : "Gỡ mô phỏng"}
-            </button>
-          </div>
-        </form>
+        <ReasonForm asking={asking} reason={reason} busy={action.busy} onReason={setReason}
+          onBack={() => { setAsking(null); setReason(""); }} onSubmit={submitReason} />
       ) : (
         <div className={s.decisionBar}>
           {status === "PENDING" && (
@@ -621,15 +657,7 @@ function ModerationDetail({
                 </button>
               </div>
               {approveBlocked && !action.busy && (
-                <p className={s.decisionHint}>
-                  {claimedByOther
-                    ? `Mô phỏng này đã được ${item.assignedToName} nhận duyệt. Bạn chỉ có thể xem nội dung.`
-                    : previewOk === null
-                      ? "Đang mở mô phỏng…"
-                      : previewOk === false
-                        ? "Mô phỏng lỗi nên không thể phê duyệt."
-                        : "Đánh dấu đủ 3 tiêu chí để phê duyệt."}
-                </p>
+                <p className={s.decisionHint}>{approveHint(claimedByOther, item.assignedToName, previewOk)}</p>
               )}
             </>
           )}

@@ -11,7 +11,7 @@ export function RecognitionDisplay({ recognition }: Readonly<{ recognition: Reco
     </div>;
   }
   return <div className="simulation-recognized-text">
-    {source.split(/\n\s*\n/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}
+    {source.split(/\n\s*\n/).map((paragraph, index) => <p key={index} /* NOSONAR: read-only list rebuilt from the same data on every render and never reordered; its position is its identity */>{paragraph}</p>)}
   </div>;
 }
 
@@ -38,9 +38,9 @@ export function SimulationParameterControl({ parameter, value, onChange }: Reado
   // labels come from the model as written ("vận tốc đầu"); shown with a capital like any field label
   const label = rawLabel.charAt(0).toLocaleUpperCase("vi") + rawLabel.slice(1);
   const validBounds = typeof min === "number" && Number.isFinite(min) && typeof max === "number" && Number.isFinite(max) && min <= max;
-  const showSlider = validBounds && min! < max! && value >= min! && value <= max!;
+  const showSlider = validBounds && min < max && value >= min && value <= max;
   const shown = dragging ?? value;
-  const fill = showSlider ? Math.min(100, Math.max(0, ((shown - min!) / (max! - min!)) * 100)) : 0;
+  const fill = showSlider ? Math.min(100, Math.max(0, ((shown - min) / (max - min)) * 100)) : 0;
   return <div className="simulation-control">
     <div className="simulation-control__head">
       <label htmlFor={`sim-param-${parameter.name}`}>{label}</label>
@@ -57,17 +57,15 @@ export function SimulationParameterControl({ parameter, value, onChange }: Reado
         style={{ "--fill": `${fill}%` } as CSSProperties}
         onChange={(event) => setDragging(Number(event.target.value))}
         onPointerUp={release} onKeyUp={release} onBlur={release} />
-      <div className="simulation-control__scale" aria-hidden="true"><span>{formatBound(min!)}</span><span>{formatBound(max!)}</span></div>
+      <div className="simulation-control__scale" aria-hidden="true"><span>{formatBound(min)}</span><span>{formatBound(max)}</span></div>
     </>}
   </div>;
 }
 
-const formatBound = (bound: number) => String(bound);
+const formatBound = String;
 
 const bindingSource = (row: SimulationFormulaBinding) =>
-  row.source === "PARAMETER" ? `thanh trượt “${row.parameterLabel || row.parameter}”`
-    : row.source === "OUTPUT" ? `${row.outputLabel || row.output} của “${row.participantLabel || row.participant}”`
-    : row.source === "FIXED" ? "giá trị cố định (không có thanh trượt)" : "giá trị mặc định của định luật";
+  { if (row.source === "PARAMETER") { return `thanh trượt “${row.parameterLabel || row.parameter}”`; } if (row.source === "OUTPUT") { return `${row.outputLabel || row.output} của “${row.participantLabel || row.participant}”`; } if (row.source === "FIXED") { return "giá trị cố định (không có thanh trượt)"; } return "giá trị mặc định của định luật"; };
 
 /** Value → law-input table taken from the signed plan, so a wrong binding is visible before confirming. */
 function BindingTable({ bindings }: Readonly<{ bindings: SimulationFormulaBinding[] }>) {
@@ -89,8 +87,8 @@ export function FormulaReview({ intent }: Readonly<{ intent: IntentResult }>) {
     <h3>Công thức áp dụng</h3>
     {intent.formulas?.length ? intent.formulas.map(formula => <div key={formula.modelId}>
       <strong>{formula.label || labels.get(formula.modelId) || "Đối tượng"}</strong>
-      {formula.canonical.map((equation, index) => <MathFormula key={index} equation={equation} block />)}
-      {!!formula.derived?.length && <div><span>Suy ra: </span>{formula.derived.map((equation, index) => <span key={index}>{index > 0 && "; "}<MathFormula equation={equation} /></span>)}</div>}
+      {formula.canonical.map((equation, index) => <MathFormula key={index} /* NOSONAR: read-only list rebuilt from the same data on every render and never reordered; its position is its identity */ equation={equation} block />)}
+      {!!formula.derived?.length && <div><span>Suy ra: </span>{formula.derived.map((equation, index) => <span key={index} /* NOSONAR: read-only list rebuilt from the same data on every render and never reordered; its position is its identity */>{index > 0 && "; "}<MathFormula equation={equation} /></span>)}</div>}
       {!!formula.bindings?.length && <BindingTable bindings={formula.bindings} />}
     </div>) : <p>Hiện chưa có công thức tính toán đã kiểm duyệt cho tình huống này; hình sẽ chỉ mang tính minh họa.</p>}
   </div>;

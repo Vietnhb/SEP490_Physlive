@@ -16,6 +16,7 @@ import { LawBook } from "./LawCatalogueEditor";
 import { TopicsArt } from "./TopicsArt";
 import { VersionHistoryDesk } from "./VersionHistoryDesk";
 import s from "./TopicsWorkspace.module.css";
+import { textOf } from "../../../shared/lib/textOf";
 
 type Lifecycle = "DRAFT" | "APPROVED" | "RETIRED";
 
@@ -23,7 +24,7 @@ const ORDER = ["DRAFT", "APPROVED", "RETIRED"];
 const number = (value: number) => value.toLocaleString("vi-VN");
 const gradeOf = (version: Version) => {
   const grade = (version.definition as { grade?: unknown } | undefined)?.grade;
-  return grade ? `Lớp ${String(grade)}` : "";
+  return grade ? `Lớp ${textOf(grade)}` : "";
 };
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -182,6 +183,11 @@ export function VersionsTab() {
     const targetId = decision.version.id;
     const isDelete = decision.status === "DELETE";
     let updatedVersion: Version | undefined;
+    const pickIsDelete = () => {
+      if (isDelete) return "Đã xoá bản nháp.";
+      if (decision.status === "APPROVED") return "Đã phê duyệt phiên bản mới. Phiên bản cũ cùng chủ đề đã được chuyển sang ngừng dùng.";
+      return "Đã ngừng sử dụng phiên bản.";
+    };
     const ok = await action.run(
       async () => {
         if (isDelete) {
@@ -191,7 +197,7 @@ export function VersionsTab() {
           updatedVersion = response.data;
         }
       },
-      isDelete ? "Đã xoá bản nháp." : decision.status === "APPROVED" ? "Đã phê duyệt phiên bản mới. Phiên bản cũ cùng chủ đề đã được chuyển sang ngừng dùng." : "Đã ngừng sử dụng phiên bản.",
+      pickIsDelete(),
     );
     if (ok) {
       if (isDelete) {
@@ -199,7 +205,7 @@ export function VersionsTab() {
         if (activeSelected?.id === targetId) clearSelection();
       } else if (updatedVersion) {
         const nextVersion = updatedVersion;
-        resource.setData(prev => (prev ?? []).map(item => item.id === targetId ? nextVersion : decision.status === "APPROVED" && item.schemaId.toLowerCase() === nextVersion.schemaId.toLowerCase() && item.lifecycleStatus === "APPROVED" ? { ...item, lifecycleStatus: "RETIRED" } : item));
+        resource.setData(prev => (prev ?? []).map(item => { if (item.id === targetId) { return nextVersion; } if (decision.status === "APPROVED" && item.schemaId.toLowerCase() === nextVersion.schemaId.toLowerCase() && item.lifecycleStatus === "APPROVED") { return { ...item, lifecycleStatus: "RETIRED" }; } return item; }));
         if (activeSelected?.id === targetId) setSelected(nextVersion);
       }
       setDecision(null);
@@ -256,6 +262,219 @@ export function VersionsTab() {
     );
   }
 
+  const renderTopicList = () => (
+    <div className={s.mainCol}>
+      <section className={s.card} aria-label="Danh sách chủ đề">
+        <div className={s.toolbar}>
+          <fieldset className={s.seg} data-ui="group" aria-label="Lọc trạng thái">
+            <button type="button" className={s.segItem} aria-pressed={filter === "DRAFT"} onClick={() => { setFilter("DRAFT"); setPage(1); }}>
+              Bản nháp ({draftVersions.length})
+            </button>
+            <button type="button" className={s.segItem} aria-pressed={filter === "APPROVED"} onClick={() => { setFilter("APPROVED"); setPage(1); }}>
+              Đang dùng ({approvedVersions.length})
+            </button>
+            <button type="button" className={s.segItem} aria-pressed={filter === "RETIRED"} onClick={() => { setFilter("RETIRED"); setPage(1); }}>
+              Ngừng dùng ({retiredCount})
+            </button>
+            <button type="button" className={s.segItem} aria-pressed={filter === "ALL"} onClick={() => { setFilter("ALL"); setPage(1); }}>
+              Tất cả ({all.length})
+            </button>
+          </fieldset>
+
+          <div className={s.searchWrap}>
+            <svg className={s.searchIcon} width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" />
+            </svg>
+            <input
+              type="search"
+              className={s.searchInput}
+              aria-label="Tìm chủ đề"
+              placeholder="Tìm tên hoặc mã chủ đề"
+              value={query}
+              onChange={event => { setQuery(event.target.value); setPage(1); }}
+            />
+          </div>
+
+          <button
+            type="button"
+            className={s.iconBtn}
+            onClick={() => void resource.refresh()}
+            disabled={resource.refreshing}
+            aria-label="Làm mới danh sách chủ đề"
+            title="Làm mới"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={resource.refreshing ? s.spin : undefined} aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36" /><polyline points="21 3 21 9 15 9" />
+            </svg>
+          </button>
+        </div>
+
+        <LoadState {...resource} headers={["Chủ đề", "Phiên bản", "Trạng thái", "Thao tác"]} />
+        {action.feedback}
+
+        {!resource.loading && (
+          <>
+            <div className={s.scroll}>
+              <table className={s.table}>
+                <thead>
+                  <tr>
+                    <th>Chủ đề</th>
+                    <th>Phiên bản</th>
+                    <th>Trạng thái</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleRows.map(version => {
+                    const grade = gradeOf(version);
+                    return (
+                      <tr key={version.id}>
+                        <td>
+                          <button type="button" className={s.topicLink} onClick={() => setSelected(version)}>
+                            {version.name || version.schemaId}
+                          </button>
+                          <span className={s.codeMono}>
+                            {version.schemaId}{grade ? ` · ${grade}` : ""}
+                          </span>
+                        </td>
+                        <td>
+                          <span className={s.verMono}>v{version.version}</span>
+                          {version.createdAt && <span className={s.dateSmall}>{formatDate(version.createdAt)}</span>}
+                        </td>
+                        <td>
+                          <LifecyclePill status={version.lifecycleStatus} />
+                        </td>
+                        <td className={s.actionsCell}>
+                          <div className={s.actionsWrap}>
+                            {version.lifecycleStatus === "APPROVED" && (
+                              <button type="button" className={s.surfaceBtn} onClick={() => setEditor({ version, clone: true })}>
+                                Tạo phiên bản mới
+                              </button>
+                            )}
+                            {version.lifecycleStatus === "DRAFT" && (
+                              <button type="button" className={s.surfaceBtn} onClick={() => setEditor({ version, clone: false })}>
+                                Sửa bản nháp
+                              </button>
+                            )}
+                            {version.lifecycleStatus === "RETIRED" && (
+                              <button type="button" className={s.surfaceBtn} onClick={() => setEditor({ version, clone: true })}>
+                                Nhân bản
+                              </button>
+                            )}
+                            <RowActions
+                              subject={version.name || version.schemaId}
+                              actions={[
+                                { label: "Xem chi tiết", onSelect: () => setSelected(version) },
+                                ...(version.lifecycleStatus === "DRAFT" ? [
+                                  { label: "Phê duyệt", onSelect: () => setDecision({ version, status: "APPROVED" }) },
+                                  { label: "Xoá bản nháp", danger: true, onSelect: () => setDecision({ version, status: "DELETE" }) },
+                                ] : []),
+                                ...(version.lifecycleStatus === "APPROVED" ? [
+                                  { label: "Ngừng dùng", danger: true, onSelect: () => setDecision({ version, status: "RETIRED" }) },
+                                ] : []),
+                              ]}
+                            />
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {!resource.error && rows.length === 0 && (
+                <p className={s.empty}>
+                  {query || filter !== "ALL" ? "Không có chủ đề phù hợp." : "Chưa có chủ đề nào. Bấm “Thêm chủ đề” để bắt đầu."}
+                </p>
+              )}
+            </div>
+
+            <footer className={s.pager}>
+              <span>
+                Hiển thị {rows.length ? (currentPage - 1) * pageSize + 1 : 0}–{Math.min(currentPage * pageSize, rows.length)} / {rows.length} chủ đề
+              </span>
+              <div className={s.pagerActions}>
+                <select
+                  className={s.selectSm}
+                  aria-label="Số dòng mỗi trang"
+                  value={String(pageSize)}
+                  onChange={event => { setPageSize(Number(event.target.value)); setPage(1); }}
+                >
+                  {[5, 10, 20].map(val => <option key={val} value={val}>Số dòng mỗi trang {val}</option>)}
+                </select>
+                <button type="button" className={s.surfaceBtn} disabled={currentPage <= 1} onClick={() => setPage(p => Math.max(1, p - 1))}>
+                  ← Trước
+                </button>
+                <button type="button" className={s.surfaceBtn} disabled={currentPage >= totalPages} onClick={() => setPage(p => Math.min(totalPages, p + 1))}>
+                  Sau →
+                </button>
+              </div>
+            </footer>
+          </>
+        )}
+      </section>
+    </div>
+  );
+
+  const renderStats = () => (
+    <section className={s.stats} aria-label="Chỉ số chủ đề vật lý">
+      <article className={`${s.stat} ${s.statLav}`}>
+        <span className={`${s.statIcon} ${s.icPlum}`} aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6M16 13H8M16 17H8" />
+          </svg>
+        </span>
+        <span className={s.statLabel}>Chủ đề đang dùng</span>
+        <strong className={s.statVal}>{number(approvedVersions.length)}</strong>
+        <span className={s.statHint}>{number(retiredCount)} đã ngừng dùng</span>
+      </article>
+
+      <article className={`${s.stat} ${s.statLav}`}>
+        <span className={`${s.statIcon} ${s.icPlum}`} aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6M16 13H8M16 17H8" />
+          </svg>
+        </span>
+        <span className={s.statLabel}>Bản nháp</span>
+        <strong className={s.statVal}>{number(draftVersions.length)}</strong>
+        <span className={s.statHint}>Chờ phê duyệt</span>
+      </article>
+
+      <article className={`${s.stat} ${s.statLav}`}>
+        <span className={`${s.statIcon} ${s.icPlum}`} aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6M16 13H8M16 17H8" />
+          </svg>
+        </span>
+        <span className={s.statLabel}>Định luật</span>
+        <strong className={s.statVal}>{number(structure.laws)}</strong>
+        <span className={s.statHint}>Trong {number(approvedVersions.length)} chủ đề đang dùng</span>
+        <svg className={s.spark} viewBox="0 0 120 28" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="topicsSparkGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#23919A" stopOpacity="0.28" />
+              <stop offset="100%" stopColor="#23919A" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          <path d="M0 24 C20 21, 45 18, 70 15 C92 12, 108 8, 120 5 L120 28 L0 28 Z" fill="url(#topicsSparkGrad)" />
+          <path d="M0 24 C20 21, 45 18, 70 15 C92 12, 108 8, 120 5" fill="none" stroke="#23919A" strokeWidth="2" strokeLinecap="round" />
+        </svg>
+      </article>
+
+      <article className={`${s.stat} ${s.statMint}`}>
+        <span className={`${s.statIcon} ${s.icTeal}`} aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="12" cy="12" r="1" />
+            <path d="M20.2 20.2c2-2 0-7.4-4.5-11.9S5.8 1.8 3.8 3.8s0 7.4 4.5 11.9 9.9 6.5 11.9 4.5z" />
+            <path d="M15.7 15.7c4.5-4.5 6.5-9.9 4.5-11.9s-7.4 0-11.9 4.5-6.5 9.9-4.5 11.9 7.4 0 11.9-4.5z" />
+          </svg>
+        </span>
+        <span className={s.statLabel}>Đại lượng vật lý</span>
+        <strong className={s.statVal}>{number(structure.roles)}</strong>
+        <span className={s.statHint}>{number(structure.objects)} đối tượng vật lý</span>
+      </article>
+    </section>
+  );
+
   return (
     <div className={s.page}>
       {/* Page Header */}
@@ -265,7 +484,7 @@ export function VersionsTab() {
           <p className={s.sub}>Đối tượng, đại lượng và định luật của từng chủ đề. Bản đã duyệt không sửa được, hãy tạo phiên bản mới.</p>
         </div>
         <div className={s.headingRight}>
-          <div className={s.seg} role="group" aria-label="Chế độ xem chủ đề vật lý">
+          <fieldset className={s.seg} data-ui="group" aria-label="Chế độ xem chủ đề vật lý">
             <button
               type="button"
               className={s.segItem}
@@ -282,7 +501,7 @@ export function VersionsTab() {
             >
               Lịch sử thay đổi
             </button>
-          </div>
+          </fieldset>
           <button type="button" className={s.primaryBtn} onClick={() => setEditor({ clone: false })}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M12 5v14M5 12h14" />
@@ -306,217 +525,12 @@ export function VersionsTab() {
         <>
 
       {/* 4 Tinted KPI Cards */}
-      <section className={s.stats} aria-label="Chỉ số chủ đề vật lý">
-        <article className={`${s.stat} ${s.statLav}`}>
-          <span className={`${s.statIcon} ${s.icPlum}`} aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6M16 13H8M16 17H8" />
-            </svg>
-          </span>
-          <span className={s.statLabel}>Chủ đề đang dùng</span>
-          <strong className={s.statVal}>{number(approvedVersions.length)}</strong>
-          <span className={s.statHint}>{number(retiredCount)} đã ngừng dùng</span>
-        </article>
-
-        <article className={`${s.stat} ${s.statLav}`}>
-          <span className={`${s.statIcon} ${s.icPlum}`} aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6M16 13H8M16 17H8" />
-            </svg>
-          </span>
-          <span className={s.statLabel}>Bản nháp</span>
-          <strong className={s.statVal}>{number(draftVersions.length)}</strong>
-          <span className={s.statHint}>Chờ phê duyệt</span>
-        </article>
-
-        <article className={`${s.stat} ${s.statLav}`}>
-          <span className={`${s.statIcon} ${s.icPlum}`} aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6M16 13H8M16 17H8" />
-            </svg>
-          </span>
-          <span className={s.statLabel}>Định luật</span>
-          <strong className={s.statVal}>{number(structure.laws)}</strong>
-          <span className={s.statHint}>Trong {number(approvedVersions.length)} chủ đề đang dùng</span>
-          <svg className={s.spark} viewBox="0 0 120 28" preserveAspectRatio="none" aria-hidden="true">
-            <defs>
-              <linearGradient id="topicsSparkGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#23919A" stopOpacity="0.28" />
-                <stop offset="100%" stopColor="#23919A" stopOpacity="0" />
-              </linearGradient>
-            </defs>
-            <path d="M0 24 C20 21, 45 18, 70 15 C92 12, 108 8, 120 5 L120 28 L0 28 Z" fill="url(#topicsSparkGrad)" />
-            <path d="M0 24 C20 21, 45 18, 70 15 C92 12, 108 8, 120 5" fill="none" stroke="#23919A" strokeWidth="2" strokeLinecap="round" />
-          </svg>
-        </article>
-
-        <article className={`${s.stat} ${s.statMint}`}>
-          <span className={`${s.statIcon} ${s.icTeal}`} aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="12" r="1" />
-              <path d="M20.2 20.2c2-2 0-7.4-4.5-11.9S5.8 1.8 3.8 3.8s0 7.4 4.5 11.9 9.9 6.5 11.9 4.5z" />
-              <path d="M15.7 15.7c4.5-4.5 6.5-9.9 4.5-11.9s-7.4 0-11.9 4.5-6.5 9.9-4.5 11.9 7.4 0 11.9-4.5z" />
-            </svg>
-          </span>
-          <span className={s.statLabel}>Đại lượng vật lý</span>
-          <strong className={s.statVal}>{number(structure.roles)}</strong>
-          <span className={s.statHint}>{number(structure.objects)} đối tượng vật lý</span>
-        </article>
-      </section>
+      {renderStats()}
 
       {/* Main 2-Column Split */}
       <div className={s.split}>
         {/* Left Main Column */}
-        <div className={s.mainCol}>
-          <section className={s.card} aria-label="Danh sách chủ đề">
-            <div className={s.toolbar}>
-              <div className={s.seg} role="group" aria-label="Lọc trạng thái">
-                <button type="button" className={s.segItem} aria-pressed={filter === "DRAFT"} onClick={() => { setFilter("DRAFT"); setPage(1); }}>
-                  Bản nháp ({draftVersions.length})
-                </button>
-                <button type="button" className={s.segItem} aria-pressed={filter === "APPROVED"} onClick={() => { setFilter("APPROVED"); setPage(1); }}>
-                  Đang dùng ({approvedVersions.length})
-                </button>
-                <button type="button" className={s.segItem} aria-pressed={filter === "RETIRED"} onClick={() => { setFilter("RETIRED"); setPage(1); }}>
-                  Ngừng dùng ({retiredCount})
-                </button>
-                <button type="button" className={s.segItem} aria-pressed={filter === "ALL"} onClick={() => { setFilter("ALL"); setPage(1); }}>
-                  Tất cả ({all.length})
-                </button>
-              </div>
-
-              <div className={s.searchWrap}>
-                <svg className={s.searchIcon} width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" />
-                </svg>
-                <input
-                  type="search"
-                  className={s.searchInput}
-                  aria-label="Tìm chủ đề"
-                  placeholder="Tìm tên hoặc mã chủ đề"
-                  value={query}
-                  onChange={event => { setQuery(event.target.value); setPage(1); }}
-                />
-              </div>
-
-              <button
-                type="button"
-                className={s.iconBtn}
-                onClick={() => void resource.refresh()}
-                disabled={resource.refreshing}
-                aria-label="Làm mới danh sách chủ đề"
-                title="Làm mới"
-              >
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={resource.refreshing ? s.spin : undefined} aria-hidden="true">
-                  <path d="M21 12a9 9 0 1 1-2.64-6.36" /><polyline points="21 3 21 9 15 9" />
-                </svg>
-              </button>
-            </div>
-
-            <LoadState {...resource} headers={["Chủ đề", "Phiên bản", "Trạng thái", "Thao tác"]} />
-            {action.feedback}
-
-            {!resource.loading && (
-              <>
-                <div className={s.scroll}>
-                  <table className={s.table}>
-                    <thead>
-                      <tr>
-                        <th>Chủ đề</th>
-                        <th>Phiên bản</th>
-                        <th>Trạng thái</th>
-                        <th />
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {visibleRows.map(version => {
-                        const grade = gradeOf(version);
-                        return (
-                          <tr key={version.id}>
-                            <td>
-                              <button type="button" className={s.topicLink} onClick={() => setSelected(version)}>
-                                {version.name || version.schemaId}
-                              </button>
-                              <span className={s.codeMono}>
-                                {version.schemaId}{grade ? ` · ${grade}` : ""}
-                              </span>
-                            </td>
-                            <td>
-                              <span className={s.verMono}>v{version.version}</span>
-                              {version.createdAt && <span className={s.dateSmall}>{formatDate(version.createdAt)}</span>}
-                            </td>
-                            <td>
-                              <LifecyclePill status={version.lifecycleStatus} />
-                            </td>
-                            <td className={s.actionsCell}>
-                              <div className={s.actionsWrap}>
-                                {version.lifecycleStatus === "APPROVED" && (
-                                  <button type="button" className={s.surfaceBtn} onClick={() => setEditor({ version, clone: true })}>
-                                    Tạo phiên bản mới
-                                  </button>
-                                )}
-                                {version.lifecycleStatus === "DRAFT" && (
-                                  <button type="button" className={s.surfaceBtn} onClick={() => setEditor({ version, clone: false })}>
-                                    Sửa bản nháp
-                                  </button>
-                                )}
-                                {version.lifecycleStatus === "RETIRED" && (
-                                  <button type="button" className={s.surfaceBtn} onClick={() => setEditor({ version, clone: true })}>
-                                    Nhân bản
-                                  </button>
-                                )}
-                                <RowActions
-                                  subject={version.name || version.schemaId}
-                                  actions={[
-                                    { label: "Xem chi tiết", onSelect: () => setSelected(version) },
-                                    ...(version.lifecycleStatus === "DRAFT" ? [
-                                      { label: "Phê duyệt", onSelect: () => setDecision({ version, status: "APPROVED" }) },
-                                      { label: "Xoá bản nháp", danger: true, onSelect: () => setDecision({ version, status: "DELETE" }) },
-                                    ] : []),
-                                    ...(version.lifecycleStatus === "APPROVED" ? [
-                                      { label: "Ngừng dùng", danger: true, onSelect: () => setDecision({ version, status: "RETIRED" }) },
-                                    ] : []),
-                                  ]}
-                                />
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                  {!resource.error && rows.length === 0 && (
-                    <p className={s.empty}>
-                      {query || filter !== "ALL" ? "Không có chủ đề phù hợp." : "Chưa có chủ đề nào. Bấm “Thêm chủ đề” để bắt đầu."}
-                    </p>
-                  )}
-                </div>
-
-                <footer className={s.pager}>
-                  <span>
-                    Hiển thị {rows.length ? (currentPage - 1) * pageSize + 1 : 0}–{Math.min(currentPage * pageSize, rows.length)} / {rows.length} chủ đề
-                  </span>
-                  <div className={s.pagerActions}>
-                    <select
-                      className={s.selectSm}
-                      aria-label="Số dòng mỗi trang"
-                      value={String(pageSize)}
-                      onChange={event => { setPageSize(Number(event.target.value)); setPage(1); }}
-                    >
-                      {[5, 10, 20].map(val => <option key={val} value={val}>Số dòng mỗi trang {val}</option>)}
-                    </select>
-                    <button type="button" className={s.surfaceBtn} disabled={currentPage <= 1} onClick={() => setPage(p => Math.max(1, p - 1))}>
-                      ← Trước
-                    </button>
-                    <button type="button" className={s.surfaceBtn} disabled={currentPage >= totalPages} onClick={() => setPage(p => Math.min(totalPages, p + 1))}>
-                      Sau →
-                    </button>
-                  </div>
-                </footer>
-              </>
-            )}
-          </section>
-        </div>
+        {renderTopicList()}
 
         {/* Right Insight Column */}
         <aside className={s.asideCol}>
@@ -681,10 +695,10 @@ function VersionDiffBox({ previous, next }: Readonly<{ previous: Version; next: 
   const prevCat = asRecord(prevDef.lawCatalogue);
   const nextCat = asRecord(nextDef.lawCatalogue);
   const rows: { label: string; added: number; changed: number; removed: number }[] = [
-    { label: "Định luật", ...summarizeArrayDiff(prevCat.laws, nextCat.laws, r => String(r.id ?? r.title ?? "")) },
+    { label: "Định luật", ...summarizeArrayDiff(prevCat.laws, nextCat.laws, r => textOf(r.id ?? r.title)) },
     { label: "Danh mục đại lượng", ...summarizeRecordDiff(asRecord(prevCat.roles), asRecord(nextCat.roles)) },
-    { label: "Vật thể gợi ý", ...summarizeArrayDiff(prevDef.objectTypes, nextDef.objectTypes, r => String(r.type ?? r.label ?? "")) },
-    { label: "Đại lượng gợi ý", ...summarizeArrayDiff(prevDef.quantityDefinitions, nextDef.quantityDefinitions, r => String(r.key ?? r.label ?? "")) },
+    { label: "Vật thể gợi ý", ...summarizeArrayDiff(prevDef.objectTypes, nextDef.objectTypes, r => textOf(r.type ?? r.label)) },
+    { label: "Đại lượng gợi ý", ...summarizeArrayDiff(prevDef.quantityDefinitions, nextDef.quantityDefinitions, r => textOf(r.key ?? r.label)) },
   ].map(item => ({ label: item.label, added: item.added.length, changed: item.changed.length, removed: item.removed.length }))
     .filter(item => item.added > 0 || item.changed > 0 || item.removed > 0);
   const metaChanged = previous.name !== next.name || previous.topic !== next.topic;
@@ -697,9 +711,9 @@ function VersionDiffBox({ previous, next }: Readonly<{ previous: Version; next: 
         <ul className="reviewer-diff-list">
           {metaChanged && (
             <li>
-              Thông tin chung: {previous.name !== next.name ? `Tên "${previous.name}" → "${next.name}"` : ""}
-              {previous.name !== next.name && previous.topic !== next.topic ? " · " : ""}
-              {previous.topic !== next.topic ? `Nhóm "${previous.topic}" → "${next.topic}"` : ""}
+              Thông tin chung: {previous.name === next.name ? "" : `Tên "${previous.name}" → "${next.name}"`}
+              {previous.name === next.name || previous.topic === next.topic ? "" : " · "}
+              {previous.topic === next.topic ? "" : `Nhóm "${previous.topic}" → "${next.topic}"`}
             </li>
           )}
           {rows.map(row => (
@@ -731,30 +745,35 @@ function DecisionDialog({
 }>) {
   const isDelete = decision.status === "DELETE";
   const isApprove = decision.status === "APPROVED";
-  const title = isDelete ? "Xoá bản nháp?" : isApprove ? "Phê duyệt phiên bản?" : "Ngừng sử dụng phiên bản?";
-  const actionLabel = busy ? (isDelete ? "Đang xoá…" : "Đang cập nhật…") : isDelete ? "Xoá bản nháp" : isApprove ? "Phê duyệt" : "Ngừng sử dụng";
+  let title: string;
+  if (isDelete) title = "Xoá bản nháp?";
+  else if (isApprove) title = "Phê duyệt phiên bản?";
+  else title = "Ngừng sử dụng phiên bản?";
+  let actionLabel: string;
+  if (busy) actionLabel = isDelete ? "Đang xoá…" : "Đang cập nhật…";
+  else if (isDelete) actionLabel = "Xoá bản nháp";
+  else actionLabel = isApprove ? "Phê duyệt" : "Ngừng sử dụng";
+  const renderIsDelete = () => {
+    if (isDelete) return <>
+            <li>Bản nháp này sẽ bị <strong>xoá vĩnh viễn</strong> và không thể khôi phục.</li>
+            <li>Các phiên bản đang dùng hoặc ngừng dùng của chủ đề không bị ảnh hưởng.</li>
+          </>;
+    if (isApprove) return <>
+            <li>Phiên bản đang dùng trước đó của cùng mã chủ đề sẽ tự chuyển sang <strong>Ngừng dùng</strong>.</li>
+            <li>Hệ thống sẽ dùng phiên bản này cho các mô phỏng <strong>mới</strong>. Mô phỏng cũ giữ nguyên phiên bản đã dùng.</li>
+            <li>Sau khi phê duyệt, nội dung <strong>không sửa được</strong> — muốn thay đổi phải tạo phiên bản mới.</li>
+          </>;
+    return <>
+            <li>Mô phỏng mới sẽ không dùng phiên bản này nữa.</li>
+            <li>Mô phỏng và bài tập đã tạo trước đó vẫn hoạt động bình thường.</li>
+          </>;
+  };
   return (
     <ReviewerDialog title={title} onClose={onClose}>
       <Text as="p" size="3"><strong>{decision.version.name || decision.version.schemaId}</strong> · v{decision.version.version}</Text>
       {isApprove && previousApproved && <VersionDiffBox previous={previousApproved} next={decision.version} />}
       <ul className="reviewer-consequences">
-        {isDelete ? (
-          <>
-            <li>Bản nháp này sẽ bị <strong>xoá vĩnh viễn</strong> và không thể khôi phục.</li>
-            <li>Các phiên bản đang dùng hoặc ngừng dùng của chủ đề không bị ảnh hưởng.</li>
-          </>
-        ) : isApprove ? (
-          <>
-            <li>Phiên bản đang dùng trước đó của cùng mã chủ đề sẽ tự chuyển sang <strong>Ngừng dùng</strong>.</li>
-            <li>Hệ thống sẽ dùng phiên bản này cho các mô phỏng <strong>mới</strong>. Mô phỏng cũ giữ nguyên phiên bản đã dùng.</li>
-            <li>Sau khi phê duyệt, nội dung <strong>không sửa được</strong> — muốn thay đổi phải tạo phiên bản mới.</li>
-          </>
-        ) : (
-          <>
-            <li>Mô phỏng mới sẽ không dùng phiên bản này nữa.</li>
-            <li>Mô phỏng và bài tập đã tạo trước đó vẫn hoạt động bình thường.</li>
-          </>
-        )}
+        {renderIsDelete()}
       </ul>
       {feedback}
       <div className="reviewer-form-footer">
@@ -837,14 +856,14 @@ function VersionDetail({
         <LawBook value={catalogue} shared={sharedCatalogue} />
         <details className="reviewer-disclosure">
           <summary>Vật và đại lượng thường gặp trong đề bài (gợi ý cho AI): {objects.length} vật, {quantities.length} đại lượng</summary>
-          <div className="reviewer-chips">{objects.map((item, index) => <Badge key={"o" + index} color="gray" variant="soft" size="2">{String(item.label ?? item.type ?? "—")}</Badge>)}</div>
-          <div className="reviewer-chips" style={{ marginTop: 8 }}>{quantities.map((item, index) => <Badge key={"q" + index} color="indigo" variant="soft" size="2">{String(item.label ?? item.key ?? "—")}{item.symbol ? ` (${String(item.symbol)})` : ""}</Badge>)}</div>
+          <div className="reviewer-chips">{objects.map((item, index) => <Badge key={"o" + index} color="gray" variant="soft" size="2">{textOf(item.label ?? item.type ?? "—")}</Badge>)}</div>
+          <div className="reviewer-chips" style={{ marginTop: 8 }}>{quantities.map((item, index) => <Badge key={"q" + index} color="indigo" variant="soft" size="2">{textOf(item.label ?? item.key ?? "—")}{item.symbol ? ` (${textOf(item.symbol)})` : ""}</Badge>)}</div>
         </details>
         {examples.length > 0 && (
           <details className="reviewer-disclosure">
             <summary>Bài mẫu ({examples.length}) — chỉ để tham khảo</summary>
             <Text as="p" size="1" color="gray" mb="2">Ví dụ về kí hiệu và công thức cho AI, và để mở lại mô phỏng đã lưu trước đây. Chúng không còn quyết định mô phỏng nào được tạo.</Text>
-            <ul>{examples.map((item, index) => <li key={index}><Text size="2">{String(item.title ?? item.capabilityId ?? "")}</Text></li>)}</ul>
+            <ul>{examples.map((item, index) => <li key={index} /* NOSONAR: read-only list rebuilt from the same data on every render and never reordered; its position is its identity */><Text size="2">{textOf(item.title ?? item.capabilityId)}</Text></li>)}</ul>
           </details>
         )}
         {limitations.length > 0 && (

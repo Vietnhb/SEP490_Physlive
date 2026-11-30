@@ -1,18 +1,18 @@
 import 'package:flutter/material.dart';
 
-import '../../core/api.dart';
-import '../../core/models.dart';
-import '../../core/session.dart';
-import '../../ui/theme.dart';
-import '../../ui/widgets.dart';
-import '../simulation/export.dart';
-import '../simulation/player.dart';
-import '../simulation/scene.dart';
+import 'package:physlive_mobile/core/api.dart';
+import 'package:physlive_mobile/core/models.dart';
+import 'package:physlive_mobile/core/session.dart';
+import 'package:physlive_mobile/ui/theme.dart';
+import 'package:physlive_mobile/ui/widgets.dart';
+import 'package:physlive_mobile/features/simulation/export.dart';
+import 'package:physlive_mobile/features/simulation/player.dart';
+import 'package:physlive_mobile/features/simulation/scene.dart';
 
 /// A library simulation as its author saved it. A teacher can change its
 /// parameters; the backend computes the new run, the app only draws it.
 class SimulationScreen extends StatelessWidget {
-  const SimulationScreen({super.key, required this.item, this.initialScene});
+  const SimulationScreen({required this.item, super.key, this.initialScene});
   final LibraryItem item;
   final SimulationScene? initialScene;
 

@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 
-import '../../core/format.dart';
-import '../../core/models.dart';
-import '../../core/session.dart';
-import '../../ui/theme.dart';
-import '../../ui/widgets.dart';
-import '../account/account_screens.dart';
-import 'teacher_assignment_screen.dart';
-import 'teacher_composer_and_lab_screen.dart';
-import 'teacher_reports_screen.dart';
+import 'package:physlive_mobile/core/format.dart';
+import 'package:physlive_mobile/core/models.dart';
+import 'package:physlive_mobile/core/session.dart';
+import 'package:physlive_mobile/ui/theme.dart';
+import 'package:physlive_mobile/ui/widgets.dart';
+import 'package:physlive_mobile/features/account/account_screens.dart';
+import 'package:physlive_mobile/features/teacher/teacher_assignment_screen.dart';
+import 'package:physlive_mobile/features/teacher/teacher_composer_and_lab_screen.dart';
+import 'package:physlive_mobile/features/teacher/teacher_reports_screen.dart';
 
 class _ClassesData {
   _ClassesData(this.classes, this.assignmentCount, this.awaitingCount);
@@ -98,7 +98,7 @@ class _TeacherClassesScreenState extends State<TeacherClassesScreen> {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  SizedBox(width: 68, height: 54, child: ArtImage(Art.classes)),
+                  const SizedBox(width: 68, height: 54, child: ArtImage(Art.classes)),
                 ],
               ),
               const SizedBox(height: 14),
@@ -216,7 +216,7 @@ class _ClassCard extends StatelessWidget {
 
 /// MTeacherClass — Chi tiết lớp (3 tab: Học sinh, Bài đã giao, Bảng điểm).
 class TeacherClassScreen extends StatefulWidget {
-  const TeacherClassScreen({super.key, required this.item});
+  const TeacherClassScreen({required this.item, super.key});
   final TeacherClass item;
 
   @override
@@ -229,8 +229,8 @@ class _TeacherClassScreenState extends State<TeacherClassScreen> {
 
   Future<List<Assignment>> _loadAssignments() async {
     final all = asJsonList(await SessionScope.api(context).get('/assignments/mine/teacher')).map(Assignment.new);
-    final mine = all.where((a) => a.className == widget.item.name).toList();
-    mine.sort((a, b) => (b.assignedAt ?? DateTime(0)).compareTo(a.assignedAt ?? DateTime(0)));
+    final mine = all.where((a) => a.className == widget.item.name).toList()
+      ..sort((a, b) => (b.assignedAt ?? DateTime(0)).compareTo(a.assignedAt ?? DateTime(0)));
     return mine;
   }
 

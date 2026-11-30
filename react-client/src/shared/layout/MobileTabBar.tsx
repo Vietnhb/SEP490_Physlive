@@ -6,7 +6,10 @@ type IconName = Parameters<typeof LearningIcon>[0]["name"];
 
 export type TabItem = { to: string; label: string; icon: IconName; active: boolean; badge?: number };
 
-const count = (value?: number) => value && value > 0 ? (value > 99 ? "99+" : String(value)) : null;
+const count = (value?: number) => {
+  if (!value || value <= 0) return null;
+  return value > 99 ? "99+" : String(value);
+};
 
 /**
  * Phone navigation: the area's own sections as a bottom tab bar, the way a phone app is used with one thumb.

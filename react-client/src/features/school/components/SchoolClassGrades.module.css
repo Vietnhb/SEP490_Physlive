@@ -1,4 +1,3 @@
-.panel { min-width: 0; padding: 24px; border: 1px solid var(--gray-6); border-radius: 12px; background: var(--color-panel-solid); }
 .panel h2 { margin: 0 0 6px; font-size: 19px; overflow-wrap: anywhere; } .panel p { color: var(--gray-11); line-height: 1.7; }
 .heading { margin-bottom: 20px; } .heading p { margin: 4px 0 0; } .heading .assignedBy { font-size: 13px; } .panel .success { color: var(--green-11); }
 .scroll { width: 100%; border: 1px solid var(--gray-6); border-radius: 10px; overflow: clip; }
@@ -58,7 +57,7 @@
 .scroll tbody tr { height: 96px; }
 
 /* Compact gradebook workspace inspired by dedicated classroom grade views. */
-.panel { padding:18px; border-radius:10px; }.panel .heading { margin-bottom:14px; }.panel .heading h2 { font-size:17px; }.panel .heading p { font-size:12px; margin-top:4px; }.panel .heading .assignedBy { font-size:11px; }.panel .filters { gap:10px 14px; padding:14px; border-radius:8px; }.panel .filters label { font-size:11px; gap:6px; }.panel .assignmentPager { margin:14px 0 10px; font-size:12px; }.panel .scroll th,.panel .scroll td { padding:10px; }.panel .scroll thead th { height:44px; font-size:12px; }.panel .gradeCell { min-height:58px; font-size:12px; border-radius:6px; }.panel .gradeCell strong { font-size:14px; }.panel .gradeCell small { font-size:11px; }.panel .studentName { font-size:12px; }.panel .scroll small { font-size:11px; }.panel .studentPager { margin-top:12px; font-size:12px; }
+.panel { min-width: 0; border: 1px solid var(--gray-6); background: var(--color-panel-solid); padding:18px; border-radius:10px; }.panel .heading { margin-bottom:14px; }.panel .heading h2 { font-size:17px; }.panel .heading p { font-size:12px; margin-top:4px; }.panel .heading .assignedBy { font-size:11px; }.panel .filters { gap:10px 14px; padding:14px; border-radius:8px; }.panel .filters label { font-size:11px; gap:6px; }.panel .assignmentPager { margin:14px 0 10px; font-size:12px; }.panel .scroll th,.panel .scroll td { padding:10px; }.panel .scroll thead th { height:44px; font-size:12px; }.panel .gradeCell { min-height:58px; font-size:12px; border-radius:6px; }.panel .gradeCell strong { font-size:14px; }.panel .gradeCell small { font-size:11px; }.panel .studentName { font-size:12px; }.panel .scroll small { font-size:11px; }.panel .studentPager { margin-top:12px; font-size:12px; }
 @media(max-width:700px) { .panel { padding:14px; }.panel .filters { padding:12px; }.panel .scroll th,.panel .scroll td { padding:8px; } }
 
 .panel .scroll .studentColumn small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:100%; }

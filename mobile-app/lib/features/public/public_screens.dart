@@ -1,14 +1,15 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../core/format.dart';
-import '../../core/models.dart';
-import '../../core/session.dart';
-import '../../ui/theme.dart';
-import '../../ui/widgets.dart';
-import '../auth/login_screen.dart';
-import '../auth/server_screen.dart';
-import '../library/simulation_screen.dart';
+import 'package:physlive_mobile/core/format.dart';
+import 'package:physlive_mobile/core/models.dart';
+import 'package:physlive_mobile/core/session.dart';
+import 'package:physlive_mobile/ui/theme.dart';
+import 'package:physlive_mobile/ui/widgets.dart';
+import 'package:physlive_mobile/features/auth/login_screen.dart';
+import 'package:physlive_mobile/features/auth/server_screen.dart';
+import 'package:physlive_mobile/features/library/simulation_screen.dart';
 
 /// Public 3-tab shell shown before sign-in: Khám phá, Cộng đồng, Đăng nhập.
 class PublicShell extends StatefulWidget {
@@ -175,7 +176,6 @@ class _CanvasHeading extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Expanded(
           child: Column(
@@ -211,9 +211,7 @@ class _CanvasHeading extends StatelessWidget {
 /// MLanding — Giới thiệu PhysLive.
 class PublicLandingScreen extends StatelessWidget {
   const PublicLandingScreen({
-    super.key,
-    required this.onExploreCommunity,
-    required this.onOpenLogin,
+    required this.onExploreCommunity, required this.onOpenLogin, super.key,
   });
   final VoidCallback onExploreCommunity;
   final VoidCallback onOpenLogin;
@@ -261,7 +259,7 @@ class PublicLandingScreen extends StatelessWidget {
                     style: TextStyle(color: p.muted, fontSize: 12.5, height: 1.55),
                   ),
                   const SizedBox(height: 12),
-                  Center(child: ArtImage(Art.pendulum, height: 146)),
+                  const Center(child: ArtImage(Art.pendulum, height: 146)),
                   const SizedBox(height: 14),
                   Wrap(
                     spacing: 10,
@@ -297,13 +295,13 @@ class PublicLandingScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 14),
-                  _FeatureRow(
+                  const _FeatureRow(
                     icon: Icons.groups_outlined,
                     title: 'Quản lý lớp và tài khoản',
                     subtitle: 'Một nơi để theo dõi việc học bằng mô phỏng',
                   ),
                   Divider(height: 24, color: p.line),
-                  _FeatureRow(
+                  const _FeatureRow(
                     icon: Icons.verified_user_outlined,
                     title: 'Giấy phép theo quy mô',
                     subtitle: 'Hạn mức học sinh và AI minh bạch',
@@ -387,7 +385,7 @@ class _PublicCommunityScreenState extends State<PublicCommunityScreen> {
   ).map(LibraryItem.new).toList();
 
   void _openFilters(List<String> topics) {
-    showModalBottomSheet<void>(
+    unawaited(showModalBottomSheet<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheet) => Padding(
@@ -444,7 +442,7 @@ class _PublicCommunityScreenState extends State<PublicCommunityScreen> {
           ),
         ),
       ),
-    );
+    ));
   }
 
   @override
@@ -624,8 +622,8 @@ class _PublicSimCard extends StatelessWidget {
   }
 }
 
-class _PublicPlan {
-  _PublicPlan(this.raw);
+class PublicPlan {
+  PublicPlan(this.raw);
   final Map<String, dynamic> raw;
   String get code => asString(raw['code']) ?? '';
   String get name => asString(raw['name']) ?? code;
@@ -646,9 +644,9 @@ class PublicPlansScreen extends StatefulWidget {
 class _PublicPlansScreenState extends State<PublicPlansScreen> {
   String? _selectedCode;
 
-  Future<List<_PublicPlan>> _load() async {
+  Future<List<PublicPlan>> _load() async {
     final rows = asJsonList(await SessionScope.api(context).get('/auth/plans'));
-    return rows.map(_PublicPlan.new).toList();
+    return rows.map(PublicPlan.new).toList();
   }
 
   @override
@@ -656,7 +654,7 @@ class _PublicPlansScreenState extends State<PublicPlansScreen> {
     final p = context.palette;
     return Scaffold(
       appBar: PublicTopBar(onBack: () => Navigator.of(context).pop()),
-      body: Loader<List<_PublicPlan>>(
+      body: Loader<List<PublicPlan>>(
         load: _load,
         builder: (context, plans, reload) {
           final activeCode = _selectedCode ??
@@ -723,7 +721,7 @@ class _PlanOptionCard extends StatelessWidget {
     required this.selected,
     required this.onTap,
   });
-  final _PublicPlan plan;
+  final PublicPlan plan;
   final bool selected;
   final VoidCallback onTap;
 
@@ -732,7 +730,7 @@ class _PlanOptionCard extends StatelessWidget {
     final p = context.palette;
     final tokenText = plan.monthlyTokenQuota == null
         ? 'Không giới hạn token'
-        : '${formatInt(plan.monthlyTokenQuota!)} token/tháng';
+        : '${formatInt(plan.monthlyTokenQuota)} token/tháng';
     return Material(
       color: selected ? p.accentSoft.withValues(alpha: 0.65) : p.surface,
       shape: RoundedRectangleBorder(
@@ -817,8 +815,8 @@ class _PlanOptionCard extends StatelessWidget {
 
 /// MSignup — Đăng ký trường mới (POST /api/auth/school-checkout).
 class SchoolSignupScreen extends StatefulWidget {
-  const SchoolSignupScreen({super.key, required this.plan});
-  final _PublicPlan plan;
+  const SchoolSignupScreen({required this.plan, super.key});
+  final PublicPlan plan;
 
   @override
   State<SchoolSignupScreen> createState() => _SchoolSignupScreenState();

@@ -128,12 +128,6 @@ export type EntitySpec = Record<string, unknown>;
 
 export type QuantitySpec = Record<string, unknown>;
 
-export type BindingSpec = VisualizationBinding;
-
-export type VisualSpec = VisualizationNode;
-
-export type ControlSpec = VisualizationControl;
-
 export type ChartSpec = Record<string, unknown>;
 
 export type SimulationSpec = {
@@ -142,9 +136,9 @@ export type SimulationSpec = {
   endCondition?: EndCondition;
   entities: EntitySpec[];
   quantities: QuantitySpec[];
-  bindings: BindingSpec[];
-  visuals: VisualSpec[];
-  controls?: ControlSpec[];
+  bindings: VisualizationBinding[];
+  visuals: VisualizationNode[];
+  controls?: VisualizationControl[];
   charts?: ChartSpec[];
 };
 

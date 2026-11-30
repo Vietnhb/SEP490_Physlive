@@ -31,7 +31,7 @@ export default function SimulationWorkspace({ embedded = false }: Readonly<{ emb
   });
   useEffect(() => { if (fresh) startFresh(); }, [fresh]);
   return (
-    <div className="learning-app simulation-workspace-app teacher-workspace-m3" onPaste={events.onPaste} onDrop={events.onDrop}
+    <div className="learning-app simulation-workspace-app teacher-workspace-m3" onPaste={events.onPaste} /* NOSONAR: paste and drop target for images; the upload button is the keyboard way */ onDrop={events.onDrop}
       onDragOver={event => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}>
       {/* "Mô phỏng mới" lives in the library pane; the header offers it only when that pane is not on screen */}
       {/* in the teacher shell the library pane folds itself (its own buttons); the top bar keeps only "Mô phỏng mới" for readers without a library */}

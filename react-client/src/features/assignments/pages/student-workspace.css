@@ -9,10 +9,8 @@
 .main.student-main.student-workspace > .modern-container { width: 100%; max-width: none; margin-inline: 0; padding: 0; }
 .student-workspace .rt-Card { border-radius: 12px; background: var(--surface); }
 .student-workspace .rt-Button .learn-icon, .student-workspace .rt-IconButton .learn-icon, .student-workspace .rt-TextFieldSlot .learn-icon, .student-workspace .rt-CalloutIcon .learn-icon { width: 17px; height: 17px; }
-
-.student-workspace .student-stat-tile { display: grid; place-items: center; flex: 0 0 40px; width: 40px; height: 40px; border-radius: 10px; }
 .student-workspace .student-stat-tile .learn-icon { width: 20px; height: 20px; }
-.student-workspace .student-stat-tile { color: var(--muted); background: var(--surface-3); }
+.student-workspace .student-stat-tile { display: grid; place-items: center; flex: 0 0 40px; width: 40px; height: 40px; border-radius: 10px; color: var(--muted); background: var(--surface-3); }
 .student-workspace .student-classes { margin-bottom: 28px; }
 .student-workspace .student-section-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 .student-workspace .student-class-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 16px; }

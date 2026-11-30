@@ -837,7 +837,7 @@
 .learning-app .simulation-shortcut {
   display: flex; align-items: flex-start; gap: 10px; width: 100%;
   padding: 12px; border: 1px solid var(--learn-line); border-radius: 12px;
-  background: var(--surface-2); color: var(--learn-ink); text-align: left; cursor: pointer;
+  background: var(--surface-2); color: var(--learn-ink); text-align: left; cursor: pointer; justify-content: flex-start;
 }
 .simulation-shortcut > .learn-icon { flex: 0 0 auto; margin-top: 2px; color: var(--learn-blue); }
 .simulation-shortcut > span { min-width: 0; }
@@ -976,9 +976,6 @@
   .learning-app > .learn-workspace {
     height: calc(100dvh - 54px - var(--mobile-tabbar-h, 0px));
   }
-  .learn-header {
-    padding-inline: 16px;
-  }
   .learn-brand {
     font-size: 17px;
   }
@@ -988,6 +985,7 @@
     display: none;
   }
   .learn-header {
+    padding-inline: 16px;
     gap: 8px;
   }
   .learn-workspace {
@@ -1503,5 +1501,4 @@
 .simulation-shortcut-glyph { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 10px; background: color-mix(in srgb, var(--learn-blue) 10%, transparent); color: var(--learn-blue); }
 .simulation-shortcut-glyph .physics-glyph { width: 26px; height: 26px; }
 /* a short title must not float to the middle: shortcuts always read from the left edge */
-.learning-app .simulation-shortcut { justify-content: flex-start; }
 .learning-app .simulation-shortcut > span:last-child { flex: 1 1 auto; min-width: 0; }

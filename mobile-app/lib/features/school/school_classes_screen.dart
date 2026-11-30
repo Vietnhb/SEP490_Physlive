@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 
-import '../../core/api.dart';
-import '../../core/format.dart';
-import '../../core/models.dart';
-import '../../core/session.dart';
-import '../../ui/theme.dart';
-import '../../ui/widgets.dart';
-import '../account/account_screens.dart';
-import '../simulation/export.dart';
+import 'package:physlive_mobile/core/api.dart';
+import 'package:physlive_mobile/core/format.dart';
+import 'package:physlive_mobile/core/models.dart';
+import 'package:physlive_mobile/core/session.dart';
+import 'package:physlive_mobile/ui/theme.dart';
+import 'package:physlive_mobile/ui/widgets.dart';
+import 'package:physlive_mobile/features/account/account_screens.dart';
+import 'package:physlive_mobile/features/simulation/export.dart';
 
 /// MSchoolClasses — Quản lý lớp học (KPI, tìm kiếm, tạo lớp, chỉnh sửa, sĩ số theo khối).
 class SchoolClassesScreen extends StatefulWidget {
@@ -29,8 +29,8 @@ class _SchoolClassesScreenState extends State<SchoolClassesScreen> {
     final items = asJsonList(await SessionScope.api(context).get(
       '/schools/$schoolId/classes',
       query: {'includeInactive': '$_includeArchived'},
-    ));
-    items.sort((a, b) {
+    ))
+      ..sort((a, b) {
       final activeCmp = (b['active'] != false ? 1 : 0).compareTo(a['active'] != false ? 1 : 0);
       if (activeCmp != 0) return activeCmp;
       final g = (asInt(a['gradeLevel']) ?? 0).compareTo(asInt(b['gradeLevel']) ?? 0);
@@ -130,7 +130,7 @@ class _SchoolClassesScreenState extends State<SchoolClassesScreen> {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  SizedBox(width: 68, height: 54, child: ArtImage(Art.classes)),
+                  const SizedBox(width: 68, height: 54, child: ArtImage(Art.classes)),
                 ],
               ),
               const SizedBox(height: 14),
@@ -177,7 +177,7 @@ class _SchoolClassesScreenState extends State<SchoolClassesScreen> {
               ],
               const SizedBox(height: 12),
               FilledButton.icon(
-                onPressed: () => _openForm(),
+                onPressed: _openForm,
                 icon: const Icon(Icons.add_rounded, size: 18),
                 label: const Text('Tạo lớp học'),
               ),
@@ -498,7 +498,7 @@ class _SchoolClassFormScreenState extends State<SchoolClassFormScreen> {
 
 /// MSchoolClass + MSchoolGrades — Thành viên lớp (Học sinh, Giáo viên, Bảng điểm).
 class SchoolClassDetailScreen extends StatefulWidget {
-  const SchoolClassDetailScreen({super.key, required this.classId, required this.className});
+  const SchoolClassDetailScreen({required this.classId, required this.className, super.key});
   final String classId;
   final String className;
 
@@ -746,7 +746,7 @@ class _SchoolClassDetailScreenState extends State<SchoolClassDetailScreen> {
             menuMaxHeight: 320,
             decoration: const InputDecoration(labelText: 'Bài tập'),
             items: [
-              const DropdownMenuItem<String?>(value: null, child: Text('Tất cả bài (Điểm trung bình)')),
+              const DropdownMenuItem<String?>(child: Text('Tất cả bài (Điểm trung bình)')),
               for (final a in assignments)
                 DropdownMenuItem<String?>(
                   value: asString(a['id']),
@@ -767,7 +767,7 @@ class _SchoolClassDetailScreenState extends State<SchoolClassDetailScreen> {
                   () {
                     final st = shown[i];
                     final cells = asJsonList(st['cells']);
-                    String subtitle = asString(st['email']) ?? '';
+                    var subtitle = asString(st['email']) ?? '';
                     Pill trailing;
                     if (validSelected == null) {
                       final graded = cells.where((c) => asDouble(c['score']) != null).toList();

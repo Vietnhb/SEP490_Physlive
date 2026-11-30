@@ -1,5 +1,5 @@
 /** Local SVG artwork; no external asset request. */
-export default function ClassManagementArt({ className }: { className?: string }) {
+export default function ClassManagementArt({ className }: Readonly<{ className?: string }>) {
   return <svg className={className} viewBox="0 0 320 160" fill="none" aria-hidden="true">
     <ellipse cx="164" cy="143" rx="130" ry="9" fill="#CEE4E7" />
     <circle cx="205" cy="71" r="62" fill="#E3EFF5" />

@@ -15,7 +15,7 @@ export type BackendFieldMeta = Record<string, { unit?: string; label?: string; s
 /** Display form of SI unit strings used in schemas (m/s^2 → m/s², degC → °C, ohm → Ω, m3 → m³; a pure number "1" has none). */
 export const prettyUnit = (unit: string) => unit.trim() === "1" ? "" : unit
   .replaceAll(/\bdegC\b/g, "°C").replaceAll(/\bdegF\b/g, "°F").replaceAll(/\bohm\b/g, "Ω")
-  .replaceAll(/\^2|(?<=[a-zA-Z])2(?![0-9])/g, "²").replaceAll(/\^3|(?<=[a-zA-Z])3(?![0-9])/g, "³")
+  .replaceAll(/\^2|(?<=[a-zA-Z])2(?!\d)/g, "²").replaceAll(/\^3|(?<=[a-zA-Z])3(?!\d)/g, "³")
   .replaceAll("*", "·");
 export type SimulationModelRef = { id: string; label?: string; capabilityId?: string; inputs?: Record<string, string | number> };
 
@@ -48,30 +48,32 @@ function splitKey(key: string): [string, string] | null {
   return index > 0 ? [key.slice(0, index), key.slice(index + 1)] : null;
 }
 
-/** Group backend fields for the numeric data panel. Pure and serialisable. */
-export function describeScene(timeline: SolverTimeline, models: readonly SimulationModelRef[] = [],
-  backendMeta: BackendFieldMeta = {}, observables: readonly SceneObservable[] = [],
-  parameters: readonly { name: string; label?: string; unit?: string }[] = []): SceneDescriptor {
-  const fields: Record<string, FieldMeta> = {};
+/** Every finite value each backend field takes over the run, in frame order ("t" is the clock, not a field). */
+function collectSeries(timeline: SolverTimeline) {
   const series: Record<string, number[]> = {};
   for (const frame of timeline.frames) for (const [key, value] of Object.entries(frame.values)) {
     if (key === "t" || !Number.isFinite(value)) continue;
-    (series[key] ??= []).push(value);
+    series[key] ??= [];
+    series[key].push(value);
   }
-  const order: string[] = models.map(model => model.id);
-  for (const key of Object.keys(series)) {
-    const parts = splitKey(key);
-    const participantId = parts ? parts[0] : "_";
-    const quantity = parts ? parts[1] : key;
-    if (!order.includes(participantId)) order.push(participantId);
-    let min = Infinity, max = -Infinity;
-    for (const value of series[key]) { if (value < min) min = value; if (value > max) max = value; }
-    /* names, symbols and units are the approved catalog's, sent by the backend with the run */
-    const supplied = backendMeta[key], label = supplied?.label?.trim() || readable(quantity);
-    fields[key] = { key, participantId, quantity, min, max, label, symbol: supplied?.symbol?.trim() || label,
-      unit: typeof supplied?.unit === "string" ? prettyUnit(supplied.unit) : "",
-      ...(supplied?.rendererRole ? { role: supplied.rendererRole } : {}) };
-  }
+  return series;
+}
+
+/** A field's range and names. Names, symbols and units are the approved catalog's, sent by the backend with the run. */
+function describeField(key: string, values: number[], supplied: BackendFieldMeta[string] | undefined): FieldMeta {
+  const parts = splitKey(key);
+  const participantId = parts ? parts[0] : "_";
+  const quantity = parts ? parts[1] : key;
+  let min = Infinity, max = -Infinity;
+  for (const value of values) { if (value < min) { min = value; } if (value > max) { max = value; } }
+  const label = supplied?.label?.trim() || readable(quantity);
+  return { key, participantId, quantity, min, max, label, symbol: supplied?.symbol?.trim() || label,
+    unit: typeof supplied?.unit === "string" ? prettyUnit(supplied.unit) : "",
+    ...(supplied?.rendererRole ? { role: supplied.rendererRole } : {}) };
+}
+
+/** Participants in model order (then first appearance) that have at least one field, each with its colour slot. */
+function participantsOf(order: string[], fields: Record<string, FieldMeta>, models: readonly SimulationModelRef[]) {
   const participants: SceneParticipant[] = [];
   for (const id of order) {
     const own = Object.values(fields).filter(field => field.participantId === id);
@@ -79,7 +81,11 @@ export function describeScene(timeline: SolverTimeline, models: readonly Simulat
     const model = models.find(item => item.id === id);
     participants.push({ id, label: model?.label?.trim() || id, colorIndex: participants.length });
   }
-  /* the plan names what the learner watches: such a value carries its name in the user's words and its object */
+  return participants;
+}
+
+/** The plan names what the learner watches: such a value carries its name in the user's words and its object. */
+function watchFields(observables: readonly SceneObservable[], fields: Record<string, FieldMeta>) {
   const watched: string[] = [];
   for (const item of observables) {
     const meta = item && typeof item.field === "string" ? fields[item.field] : undefined;
@@ -88,6 +94,23 @@ export function describeScene(timeline: SolverTimeline, models: readonly Simulat
     if (typeof item.label === "string" && item.label.trim()) meta.caption = item.label.trim();
     if (typeof item.object === "string" && item.object.trim()) meta.object = item.object.trim();
   }
+  return watched;
+}
+
+/** Group backend fields for the numeric data panel. Pure and serialisable. */
+export function describeScene(timeline: SolverTimeline, models: readonly SimulationModelRef[] = [],
+  backendMeta: BackendFieldMeta = {}, observables: readonly SceneObservable[] = [],
+  parameters: readonly { name: string; label?: string; unit?: string }[] = []): SceneDescriptor {
+  const fields: Record<string, FieldMeta> = {};
+  const series = collectSeries(timeline);
+  const order: string[] = models.map(model => model.id);
+  for (const key of Object.keys(series)) {
+    const field = describeField(key, series[key], backendMeta[key]);
+    if (!order.includes(field.participantId)) order.push(field.participantId);
+    fields[key] = field;
+  }
+  const participants = participantsOf(order, fields, models);
+  const watched = watchFields(observables, fields);
   return { participants, fields, durationSeconds: timeline.durationSeconds, observables: watched,
     parameters: Object.fromEntries(parameters.filter(item => item && typeof item.name === "string")
       .map(item => [item.name, { label: item.label?.trim() || item.name, unit: item.unit ? prettyUnit(item.unit) : "" }])),
@@ -106,11 +129,16 @@ export const seriesColor = (theme: ThemeName, index: number) =>
 
 /** "Nice" tick spacing (1, 2, 2.5, 5 × 10ⁿ) for axes, rulers and strobe intervals. */
 export function niceStep(span: number, targetTicks = 6) {
-  if (!(span > 0) || !Number.isFinite(span)) return 1;
+  if (span <= 0 || !Number.isFinite(span)) return 1;
   const raw = span / Math.max(1, targetTicks);
   const power = 10 ** Math.floor(Math.log10(raw));
   const fraction = raw / power;
-  const nice = fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 2.5 ? 2.5 : fraction <= 5 ? 5 : 10;
+  let nice: 1 | 2 | 5 | 10 | 2.5;
+  if (fraction <= 1) nice = 1;
+  else if (fraction <= 2) nice = 2;
+  else if (fraction <= 2.5) nice = 2.5;
+  else if (fraction <= 5) nice = 5;
+  else nice = 10;
   return nice * power;
 }
 
@@ -136,9 +164,10 @@ export function formatNumber(value: number, significant = 4, scale = 0) {
 
 const TIME_UNITS: Array<[number, string]> = [[31557600, "năm"], [86400, "ngày"], [3600, "h"], [60, "min"], [1, "s"],
   [1e-3, "ms"], [1e-6, "µs"], [1e-9, "ns"]];
+const [SMALLEST_TIME_UNIT] = TIME_UNITS.slice(-1);
 /** Unit that suits a whole run (e.g. 6000 s → h, 1.3e-7 s → ns). */
 export function timeUnitFor(durationSeconds: number): [number, string] {
-  return TIME_UNITS.find(([size]) => durationSeconds / size >= 1) ?? TIME_UNITS[TIME_UNITS.length - 1];
+  return TIME_UNITS.find(([size]) => durationSeconds / size >= 1) ?? SMALLEST_TIME_UNIT;
 }
 export function formatTime(seconds: number, durationSeconds: number, digits = 2) {
   const [size, unit] = timeUnitFor(durationSeconds);

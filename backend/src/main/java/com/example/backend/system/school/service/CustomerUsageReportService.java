@@ -17,6 +17,14 @@ import org.springframework.transaction.annotation.*;
 @RequiredArgsConstructor
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class CustomerUsageReportService {
+    private static final String METRIC_TOKENS = "tokens";
+    private static final String METRIC_REVENUE = "revenue";
+    private static final String METRIC_SUBMISSIONS = "submissions";
+    private static final String METRIC_ASSIGNMENTS = "assignments";
+    private static final String METRIC_ACTIVE_USERS = "activeUsers";
+    private static final String ATTENTION_QUOTA = "QUOTA";
+    private static final String ATTENTION_EXPIRING = "EXPIRING";
+    private static final String ATTENTION_UNKNOWN = "UNKNOWN";
     private final CurrentUserService current;
     private final NamedParameterJdbcTemplate jdbc;
     static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
@@ -102,8 +110,8 @@ public class CustomerUsageReportService {
         """;
     static final RowMapper<Row> ROW = (rs,i) -> new Row(rs.getObject("id",UUID.class),rs.getString("name"),
         rs.getString("code"),rs.getString("plan_code"),rs.getObject("license_end",LocalDate.class),
-        rs.getLong("active_users"),rs.getLong("ai_calls"),rs.getLong("assignments"),rs.getLong("submissions"),
-        rs.getLong("tokens"),rs.getLong("revenue"),rs.getTimestamp("last_activity")==null?null:rs.getTimestamp("last_activity").toInstant(),rs.getString("attention"),rs.getTimestamp("last_contact_at")==null?null:rs.getTimestamp("last_contact_at").toInstant(),rs.getTimestamp("next_follow_up_at")==null?null:rs.getTimestamp("next_follow_up_at").toInstant(),rs.getString("last_contact_outcome"));
+        rs.getLong("active_users"),rs.getLong("ai_calls"),rs.getLong(METRIC_ASSIGNMENTS),rs.getLong(METRIC_SUBMISSIONS),
+        rs.getLong(METRIC_TOKENS),rs.getLong(METRIC_REVENUE),rs.getTimestamp("last_activity")==null?null:rs.getTimestamp("last_activity").toInstant(),rs.getString("attention"),rs.getTimestamp("last_contact_at")==null?null:rs.getTimestamp("last_contact_at").toInstant(),rs.getTimestamp("next_follow_up_at")==null?null:rs.getTimestamp("next_follow_up_at").toInstant(),rs.getString("last_contact_outcome"));
 
     Context prepare(int year,Integer month,String query,String plan,String sort,String attention,UUID schoolId) {
         var user=current.requireCurrentUser();
@@ -114,53 +122,100 @@ public class CustomerUsageReportService {
             throw ApiException.badRequest("Năm hoặc tháng không hợp lệ.");
         if(query==null || query.length()>200 || plan==null || plan.length()>80)
             throw ApiException.badRequest("Bộ lọc quá dài.");
-        if(!Set.of("aiCalls","activeUsers","assignments","submissions","tokens","revenue").contains(sort)
-            || !Set.of("ALL","EXPIRING","QUOTA","IDLE","UNKNOWN","NONE").contains(attention))
+        if(!Set.of("aiCalls",METRIC_ACTIVE_USERS,METRIC_ASSIGNMENTS,METRIC_SUBMISSIONS,METRIC_TOKENS,METRIC_REVENUE).contains(sort)
+            || !Set.of("ALL",ATTENTION_EXPIRING,ATTENTION_QUOTA,"IDLE",ATTENTION_UNKNOWN,"NONE").contains(attention))
             throw ApiException.badRequest("Bộ lọc chăm sóc hoặc sắp xếp không hợp lệ.");
-        var now=Instant.now();var today=now.atZone(ZONE).toLocalDate();
+        var now=Instant.now();
+        var today=now.atZone(ZONE).toLocalDate();
         LocalDate start=LocalDate.of(year,month==null?1:month,1);
         LocalDate end=month==null?start.plusYears(1):start.plusMonths(1);
         Map<String,Object> p=new HashMap<>();
-        p.put("query",query.trim().toLowerCase(Locale.ROOT));p.put("plan",plan);p.put("schoolId",schoolId==null?null:schoolId.toString());
-        p.put("from",stamp(start));p.put("until",stamp(end));p.put("now",Timestamp.from(now));
-        p.put("today",java.sql.Date.valueOf(today));p.put("soon",java.sql.Date.valueOf(today.plusDays(30)));
+        p.put("query",query.trim().toLowerCase(Locale.ROOT));
+        p.put("plan",plan);
+        p.put("schoolId",schoolId==null?null:schoolId.toString());
+        p.put("from",stamp(start));
+        p.put("until",stamp(end));
+        p.put("now",Timestamp.from(now));
+        p.put("today",java.sql.Date.valueOf(today));
+        p.put("soon",java.sql.Date.valueOf(today.plusDays(30)));
         p.put("idle",Timestamp.from(now.minus(Duration.ofDays(30))));
-        p.put("quotaFrom",stamp(today.withDayOfMonth(1)));p.put("quotaUntil",stamp(today.withDayOfMonth(1).plusMonths(1)));
+        p.put("quotaFrom",stamp(today.withDayOfMonth(1)));
+        p.put("quotaUntil",stamp(today.withDayOfMonth(1).plusMonths(1)));
         return new Context(p,now);
     }
-    private static Timestamp stamp(LocalDate day){return Timestamp.from(day.atStartOfDay(ZONE).toInstant());}
+    private static Timestamp stamp(LocalDate day){
+     return Timestamp.from(day.atStartOfDay(ZONE).toInstant());
+    }
     static Comparator<Row> order(String sort){
-        java.util.function.ToLongFunction<Row> value=switch(sort){case "activeUsers"->Row::activeUsers;case "assignments"->Row::assignments;
-            case "submissions"->Row::submissions;case "tokens"->Row::tokens;case "revenue"->Row::revenue;default->Row::aiCalls;};
+        java.util.function.ToLongFunction<Row> value=switch(sort){
+         case METRIC_ACTIVE_USERS->Row::activeUsers;
+         case METRIC_ASSIGNMENTS->Row::assignments;
+            case METRIC_SUBMISSIONS->Row::submissions;
+            case METRIC_TOKENS->Row::tokens;
+            case METRIC_REVENUE->Row::revenue;
+            default->Row::aiCalls;
+            };
         return Comparator.comparingLong(value).reversed().thenComparing(Row::name).thenComparing(Row::id);
     }
-    public Report report(int year,Integer month,String query,String plan,String sort,String attention,UUID schoolId,int page,int size){
+    /** Which customers and period the report covers, and how its table is sorted and filtered by attention. */
+    public record ReportQuery(int year,Integer month,String query,String plan,String sort,String attention,UUID schoolId){}
+    public Report report(ReportQuery request,int page,int size){
+        int year=request.year();
+        Integer month=request.month();
+        String query=request.query();
+        String plan=request.plan();
+        String sort=request.sort();
+        String attention=request.attention();
+        UUID schoolId=request.schoolId();
         Context ctx=prepare(year,month,query,plan,sort,attention,schoolId);
         List<Row> all=jdbc.query(ROWS,ctx.params(),ROW);
         List<Row> filtered=all.stream().filter(row->"ALL".equals(attention)||attention.equals(row.attention())).sorted(order(sort)).toList();
         // Use the same school set for every chart, total, export and table (not just the visible page).
         ctx.params().put("ids",filtered.stream().map(Row::id).toList());
-        long users=0;Instant first=null;List<Point> trend=new ArrayList<>();
+        long users=0;
+        Instant first=null;
+        List<Point> trend=new ArrayList<>();
         if(!filtered.isEmpty()){
             var meta=jdbc.queryForMap(SOURCES+"SELECT count(DISTINCT actor) FILTER(WHERE at>=:from AND at<:until) AS users,min(at) AS first FROM events WHERE school_id IN (:ids)",ctx.params());
-            users=((Number)meta.get("users")).longValue();if(meta.get("first") instanceof Timestamp time)first=time.toInstant();
+            users=((Number)meta.get("users")).longValue();
+            if(meta.get("first") instanceof Timestamp time)first=time.toInstant();
             String bucket=month==null?"YYYY-MM":"YYYY-MM-DD";
             var points=jdbc.queryForList(SOURCES+"SELECT to_char(at AT TIME ZONE 'Asia/Ho_Chi_Minh','"+bucket+"') AS label,count(DISTINCT actor) AS users,count(*) FILTER(WHERE kind='AI') AS calls,count(*) FILTER(WHERE kind='ASSIGNED') AS assigned,count(*) FILTER(WHERE kind='SUBMITTED') AS submitted,coalesce(sum(tokens),0) AS tokens,coalesce(sum(revenue),0) AS revenue FROM events WHERE school_id IN (:ids) AND at>=:from AND at<:until GROUP BY label ORDER BY label",ctx.params());
-            for(var p:points)trend.add(new Point((String)p.get("label"),num(p,"users"),num(p,"calls"),num(p,"assigned"),num(p,"submitted"),num(p,"tokens"),num(p,"revenue")));
+            for(var p:points)trend.add(new Point((String)p.get("label"),num(p,"users"),num(p,"calls"),num(p,"assigned"),num(p,"submitted"),num(p,METRIC_TOKENS),num(p,METRIC_REVENUE)));
         }
-        int count=month==null?12:YearMonth.of(year,month).lengthOfMonth();Map<String,Point> points=new HashMap<>();trend.forEach(point->points.put(point.label(),point));trend.clear();
-        for(int i=1;i<=count;i++){String key=month==null?String.format(Locale.ROOT,"%04d-%02d",year,i):String.format(Locale.ROOT,"%04d-%02d-%02d",year,month,i);trend.add(points.getOrDefault(key,new Point(key,0,0,0,0,0,0)));}
+        int count=month==null?12:YearMonth.of(year,month).lengthOfMonth();
+        Map<String,Point> points=new HashMap<>();
+        trend.forEach(point->points.put(point.label(),point));
+        trend.clear();
+        for(int i=1;i<=count;i++){
+         String key=month==null?String.format(Locale.ROOT,"%04d-%02d",year,i):String.format(Locale.ROOT,"%04d-%02d-%02d",year,month,i);
+         trend.add(points.getOrDefault(key,new Point(key,0,0,0,0,0,0)));
+        }
         Summary summary=new Summary(filtered.size(),filtered.stream().filter(r->r.activeUsers()>0).count(),users,
             filtered.stream().mapToLong(Row::aiCalls).sum(),filtered.stream().mapToLong(Row::assignments).sum(),filtered.stream().mapToLong(Row::submissions).sum(),
             filtered.stream().mapToLong(Row::tokens).sum(),filtered.stream().mapToLong(Row::revenue).sum());
-        var groups=List.of("EXPIRING","QUOTA","IDLE","UNKNOWN","NONE").stream().map(key->new Group(key,filtered.stream().filter(r->key.equals(r.attention())).count())).toList();
-        size=Math.clamp(size,1,50);int pages=Math.max(1,(filtered.size()+size-1)/size);page=Math.clamp(page,0,pages-1);
+        var groups=List.of(ATTENTION_EXPIRING,ATTENTION_QUOTA,"IDLE",ATTENTION_UNKNOWN,"NONE").stream().map(key->new Group(key,filtered.stream().filter(r->key.equals(r.attention())).count())).toList();
+        size=Math.clamp(size,1,50);
+        int pages=Math.max(1,(filtered.size()+size-1)/size);
+        page=Math.clamp(page,0,pages-1);
         List<String> plans=jdbc.queryForList("SELECT DISTINCT plan_code FROM schools WHERE plan_code IS NOT NULL ORDER BY plan_code",Map.of(),String.class);
         return new Report(year,month,summary,trend,filtered.stream().filter(r->metric(r,sort)>0).limit(5).toList(),groups,
             filtered.subList(page*size,Math.min(filtered.size(),(page+1)*size)),filtered.size(),page,size,pages,plans,first,ctx.now());
     }
-    private static long num(Map<String,Object> row,String key){var value=row.get(key);return value instanceof Number n?n.longValue():0L;}
-    private static long metric(Row row,String sort){return switch(sort){case "activeUsers"->row.activeUsers();case "assignments"->row.assignments();case "submissions"->row.submissions();case "tokens"->row.tokens();case "revenue"->row.revenue();default->row.aiCalls();};}
+    private static long num(Map<String,Object> row,String key){
+     var value=row.get(key);
+     return value instanceof Number n?n.longValue():0L;
+    }
+    private static long metric(Row row,String sort){
+     return switch(sort){
+      case METRIC_ACTIVE_USERS->row.activeUsers();
+      case METRIC_ASSIGNMENTS->row.assignments();
+      case METRIC_SUBMISSIONS->row.submissions();
+      case METRIC_TOKENS->row.tokens();
+      case METRIC_REVENUE->row.revenue();
+      default->row.aiCalls();
+     };
+    }
     public byte[] csv(int year,Integer month,String query,String plan,String sort,String attention){
         Context ctx=prepare(year,month,query,plan,sort,attention,null);
         var rows=jdbc.query(ROWS,ctx.params(),ROW).stream().filter(r->"ALL".equals(attention)||attention.equals(r.attention())).sorted(order(sort)).toList();
@@ -169,5 +224,13 @@ public class CustomerUsageReportService {
         for(var row:rows)ClassAssignmentReportService.csvRow(csv,year,month==null?"Cả năm":month,row.name(),row.code(),row.plan(),row.activeUsers(),row.aiCalls(),row.assignments(),row.submissions(),row.tokens(),row.revenue(),row.lastActivity()==null?"Chưa ghi nhận":row.lastActivity().atZone(ZONE).toLocalDateTime(),attentionLabel(row.attention()));
         return csv.toString().getBytes(StandardCharsets.UTF_8);
     }
-    private static String attentionLabel(String key){return switch(key){case "EXPIRING"->"Hết hạn trong 30 ngày";case "QUOTA"->"Đã dùng từ 80% token tháng hiện tại";case "IDLE"->"Không hoạt động 30 ngày";case "UNKNOWN"->"Chưa ghi nhận hoạt động";default->"Đang theo dõi";};}
+    private static String attentionLabel(String key){
+     return switch(key){
+      case ATTENTION_EXPIRING->"Hết hạn trong 30 ngày";
+      case ATTENTION_QUOTA->"Đã dùng từ 80% token tháng hiện tại";
+      case "IDLE"->"Không hoạt động 30 ngày";
+      case ATTENTION_UNKNOWN->"Chưa ghi nhận hoạt động";
+      default->"Đang theo dõi";
+     };
+    }
 }

@@ -23,10 +23,5 @@ export type CurriculumTopic = { id: string; name: LocalizedName; slug: string; e
 
 export type CurriculumTree = { topics: CurriculumTopic[] };
 
-export const adminCurriculum = () => axiosClient.get<CurriculumTree>("/admin/curriculum").then(r => r.data);
-
 export const toggleCurriculum = (type: "topic" | "module" | "level" | "lesson", id: string) =>
   axiosClient.put<CurriculumTree>(`/admin/curriculum/${type}/${id}/toggle`).then(r => r.data);
-
-export const createCurriculumNode = (path: string, payload: { name: string | LocalizedName; slug?: string; sortOrder?: number }) =>
-  axiosClient.post<CurriculumTree>(`/admin/curriculum/${path}`, payload).then(r => r.data);

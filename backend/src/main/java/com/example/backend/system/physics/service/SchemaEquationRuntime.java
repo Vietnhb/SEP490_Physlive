@@ -128,7 +128,7 @@ public class SchemaEquationRuntime {
      */
     public Set<String> changingInputs(JsonNode capability) {
         JsonNode math = capability.path(EXECUTION).path("math");
-        Set<String> inputs = new LinkedHashSet<>();
+        Set<String> inputs = new LinkedHashSet<>(); // NOSONAR: read by symbols() in the loop below, inside a lambda
         Set<String> declared = new LinkedHashSet<>();
         Set<String> states = new HashSet<>();
         Set<String> clocks = new HashSet<>(Set.of("t"));
@@ -191,28 +191,10 @@ public class SchemaEquationRuntime {
     public ObjectNode compute(JsonNode definition, JsonNode spec, JsonNode overrides) {
         Map<String, Double> parameters = new LinkedHashMap<>();
         Map<String, String> parameterUnits = new LinkedHashMap<>();
-        for (JsonNode parameter : spec.path("parameters")) {
-            String name = parameter.path("name").asText();
-            double value = overrides.has(name) ? overrides.path(name).asDouble(Double.NaN)
-                    : parameter.path(VALUE).asDouble(Double.NaN);
-            require(!name.isBlank() && !parameters.containsKey(name) && Double.isFinite(value), "Tham số không hợp lệ");
-            require(value >= parameter.path("min").asDouble(-Double.MAX_VALUE)
-                    && value <= parameter.path("max").asDouble(Double.MAX_VALUE), "Tham số nằm ngoài phạm vi cho phép: " + name);
-            parameters.put(name, value);
-            parameterUnits.put(name, parameter.path("unit").asText());
-        }
+        for (JsonNode parameter : spec.path("parameters")) readParameter(parameter, overrides, parameters, parameterUnits);
         overrides.fieldNames().forEachRemaining(name -> require(parameters.containsKey(name), "Tham số không xác định: " + name));
         double duration = spec.path(DURATION_SECONDS).asDouble(Double.NaN);
-        if (spec.hasNonNull("durationParameter")) {
-            String key = spec.path("durationParameter").asText();
-            require(parameters.containsKey(key), "Tham số thời gian không xác định");
-            for (JsonNode parameter : spec.path("parameters")) if (parameter.path("name").asText().equals(key)) {
-                String unit = parameter.path("unit").asText();
-                require(sameQuantity(unit, "s") && close(convert(parameter.path(VALUE).asDouble(), unit, "s"), duration),
-                        "Tham số thời gian phải khớp thời lượng ban đầu và dùng đơn vị thời gian");
-            }
-            duration = convert(parameters.get(key), parameterUnits.get(key), "s");
-        }
+        if (spec.hasNonNull("durationParameter")) duration = durationFromSlider(spec, duration, parameters, parameterUnits);
         require(Double.isFinite(duration) && duration > 0 && duration <= maxDuration, "Thời lượng mô phỏng không hợp lệ");
         List<Bound> bindings = bind(definition, spec, parameters, parameterUnits);
         // Physical time scales range from milliseconds (AC, RC) to years (decay, orbits).
@@ -233,12 +215,7 @@ public class SchemaEquationRuntime {
         // A result that swings faster than the samples can follow would be drawn as a false, jagged curve
         // whatever the law is; sample it finer while the budget allows.
         // (not for a large group whose members each switch at their own instant: its totals are staircases at any step)
-        boolean staircase = false;
-        for (Bound bound : bindings) {
-            List<JsonNode> conditions = new ArrayList<>();
-            bound.math().path(OUTPUTS).forEach(equation -> collectConditions(equation, conditions));
-            staircase |= conditions.size() > MAX_LOCATED_CONDITIONS;
-        }
+        boolean staircase = bindings.stream().anyMatch(SchemaEquationRuntime::staircase);
         while (!staircase && underSampled(result.path("solverTimeline").path("frames")) && steps * 2L <= Math.min(budgetSteps, MAX_DETAIL_STEPS)) {
             steps *= 2;
             result = run(coverage, bindings, duration, steps);
@@ -247,6 +224,38 @@ public class SchemaEquationRuntime {
     }
 
     private static final int MAX_DETAIL_STEPS = 2048;
+
+    /** A slider's value (or the teacher's override) within its range, under a name used once. */
+    private static void readParameter(JsonNode parameter, JsonNode overrides, Map<String, Double> parameters, Map<String, String> parameterUnits) {
+        String name = parameter.path("name").asText();
+        double value = overrides.has(name) ? overrides.path(name).asDouble(Double.NaN)
+                : parameter.path(VALUE).asDouble(Double.NaN);
+        require(!name.isBlank() && !parameters.containsKey(name) && Double.isFinite(value), "Tham số không hợp lệ");
+        require(value >= parameter.path("min").asDouble(-Double.MAX_VALUE)
+                && value <= parameter.path("max").asDouble(Double.MAX_VALUE), "Tham số nằm ngoài phạm vi cho phép: " + name);
+        parameters.put(name, value);
+        parameterUnits.put(name, parameter.path("unit").asText());
+    }
+
+    /** The run lasts as long as its duration slider says; the slider must start at the stated duration, in a time unit. */
+    private double durationFromSlider(JsonNode spec, double duration, Map<String, Double> parameters, Map<String, String> parameterUnits) {
+        String key = spec.path("durationParameter").asText();
+        require(parameters.containsKey(key), "Tham số thời gian không xác định");
+        for (JsonNode parameter : spec.path("parameters")) {
+            if (!parameter.path("name").asText().equals(key)) continue;
+            String unit = parameter.path("unit").asText();
+            require(sameQuantity(unit, "s") && close(convert(parameter.path(VALUE).asDouble(), unit, "s"), duration),
+                    "Tham số thời gian phải khớp thời lượng ban đầu và dùng đơn vị thời gian");
+        }
+        return convert(parameters.get(key), parameterUnits.get(key), "s");
+    }
+
+    /** A large group whose members each switch at their own instant: its totals are staircases at any step. */
+    private static boolean staircase(Bound bound) {
+        List<JsonNode> conditions = new ArrayList<>();
+        bound.math().path(OUTPUTS).forEach(equation -> collectConditions(equation, conditions));
+        return conditions.size() > MAX_LOCATED_CONDITIONS;
+    }
 
     /**
      * True when straight lines between the samples misrepresent some result: at more than a few of its samples
@@ -258,34 +267,43 @@ public class SchemaEquationRuntime {
         if (count < 5) return false;
         var keys = frames.get(0).path(VALUES).fieldNames();
         while (keys.hasNext()) {
-            String key = keys.next();
-            double min = Double.POSITIVE_INFINITY;
-            double max = Double.NEGATIVE_INFINITY;
-            for (JsonNode frame : frames) {
-                double value = frame.path(VALUES).path(key).asDouble();
-                min = Math.min(min, value);
-                max = Math.max(max, value);
-            }
-            double range = max - min;
-            double flat = 1e-9 * Math.max(Math.abs(min), Math.abs(max));
-            // a result that does not move (or is undefined: NaN compares false) cannot be drawn wrongly
-            boolean moves = range > flat;
-            if (!moves) continue;
-            int off = 0;
-            for (int i = 1; i < count - 1; i++) {
-                double before = frames.get(i - 1).path("t").asDouble();
-                double here = frames.get(i).path("t").asDouble();
-                double after = frames.get(i + 1).path("t").asDouble();
-                boolean spanned = after > before;
-                if (!spanned) continue;
-                double a = frames.get(i - 1).path(VALUES).path(key).asDouble();
-                double b = frames.get(i + 1).path(VALUES).path(key).asDouble();
-                double line = a + (b - a) * (here - before) / (after - before);
-                if (Math.abs(frames.get(i).path(VALUES).path(key).asDouble() - line) > 0.02 * range) off++;
-            }
-            if (off > 0.08 * (count - 2)) return true;
+            if (underSampled(frames, keys.next())) return true;
         }
         return false;
+    }
+
+    private static boolean underSampled(JsonNode frames, String key) {
+        int count = frames.size();
+        double min = Double.POSITIVE_INFINITY;
+        double max = Double.NEGATIVE_INFINITY;
+        for (JsonNode frame : frames) {
+            double value = frame.path(VALUES).path(key).asDouble();
+            min = Math.min(min, value);
+            max = Math.max(max, value);
+        }
+        double range = max - min;
+        double flat = 1e-9 * Math.max(Math.abs(min), Math.abs(max));
+        // a result that does not move (or is undefined: NaN compares false) cannot be drawn wrongly
+        boolean moves = range > flat;
+        if (!moves) return false;
+        int off = 0;
+        for (int i = 1; i < count - 1; i++) {
+            if (offTheLine(frames, key, i, range)) off++;
+        }
+        return off > 0.08 * (count - 2);
+    }
+
+    /** Whether the sample lies far from the straight line joining its two neighbours. */
+    private static boolean offTheLine(JsonNode frames, String key, int i, double range) {
+        double before = frames.get(i - 1).path("t").asDouble();
+        double here = frames.get(i).path("t").asDouble();
+        double after = frames.get(i + 1).path("t").asDouble();
+        boolean spanned = after > before;
+        if (!spanned) return false;
+        double a = frames.get(i - 1).path(VALUES).path(key).asDouble();
+        double b = frames.get(i + 1).path(VALUES).path(key).asDouble();
+        double line = a + (b - a) * (here - before) / (after - before);
+        return Math.abs(frames.get(i).path(VALUES).path(key).asDouble() - line) > 0.02 * range;
     }
 
     private static boolean close(double a, double b) {
@@ -592,8 +610,8 @@ public class SchemaEquationRuntime {
                     double value;
                     try { value = evaluate(node.get(1), scope(bound, OUTPUTS), 0, new int[]{0}); }
                     catch (ApiException undefined) { value = Double.NaN; }
-                    own.put(node.get(1), node.get(0).asText().equals("sign") ? (int) Math.signum(value)
-                            : value > 0 || latched.getOrDefault(bound.id, NONE).containsKey(node.get(1)) ? 1 : 0);
+                    boolean on = value > 0 || latched.getOrDefault(bound.id, NONE).containsKey(node.get(1));
+                    own.put(node.get(1), sideOf(node.get(0).asText(), value, on));
                 }
                 all.put(bound.id, own);
             }
@@ -612,8 +630,15 @@ public class SchemaEquationRuntime {
             for (String phase : List.of(RATES, OUTPUTS)) bound.math().path(phase).forEach(equation -> collectConditions(equation, all));
             bound.math().path(JUMPS).forEach(list -> list.forEach(pair -> collectConditions(pair.get(0), all)));
             if (all.size() <= MAX_LOCATED_CONDITIONS) return all;
-            List<JsonNode> needed = new ArrayList<>();
-            Set<String> seen = new HashSet<>();
+            List<JsonNode> needed = conditionsReached(bound, startingPoints(bound));
+            List<JsonNode> rest = new ArrayList<>();
+            for (JsonNode node : all) if (needed.stream().noneMatch(known -> known == node)) { if (node.get(0).asText().equals(OP_LATCHED)) needed.add(node); else rest.add(node); }
+            loose.put(bound.id, rest);
+            return needed;
+        }
+
+        /** What the motion depends on: the rates, the jumps, and the results other stages end on. */
+        private java.util.ArrayDeque<JsonNode> startingPoints(Bound bound) {
             java.util.ArrayDeque<JsonNode> open = new java.util.ArrayDeque<>();
             bound.math().path(RATES).forEach(open::add);
             bound.math().path(JUMPS).forEach(list -> list.forEach(pair -> { open.add(pair.get(0)); open.add(pair.get(1)); }));
@@ -621,16 +646,21 @@ public class SchemaEquationRuntime {
                 if (other.until != null && other.until.sourceId.equals(bound.id) && bound.math().path(OUTPUTS).has(other.until.key))
                     open.add(bound.math().path(OUTPUTS).get(other.until.key));
             }
+            return open;
+        }
+
+        /** The conditions in those expressions and in every result they read, each result followed once. */
+        private List<JsonNode> conditionsReached(Bound bound, java.util.ArrayDeque<JsonNode> open) {
+            List<JsonNode> needed = new ArrayList<>();
+            Set<String> seen = new HashSet<>();
+            JsonNode outputs = bound.math().path(OUTPUTS);
             while (!open.isEmpty()) {
                 JsonNode ast = open.pop();
                 collectConditions(ast, needed);
                 Set<String> names = new LinkedHashSet<>();
                 names(ast, names);
-                for (String name : names) if (seen.add(name) && bound.math().path(OUTPUTS).has(name)) open.add(bound.math().path(OUTPUTS).get(name));
+                for (String name : names) if (seen.add(name) && outputs.has(name)) open.add(outputs.get(name));
             }
-            List<JsonNode> rest = new ArrayList<>();
-            for (JsonNode node : all) if (needed.stream().noneMatch(known -> known == node)) { if (node.get(0).asText().equals(OP_LATCHED)) needed.add(node); else rest.add(node); }
-            loose.put(bound.id, rest);
             return needed;
         }
 
@@ -641,7 +671,7 @@ public class SchemaEquationRuntime {
                 if (!running(bound.id)) { sides.add(0); continue; }
                 double value;
                 try { value = evaluate(node.get(1), scope(bound, OUTPUTS), 0, new int[]{0}); } catch (ApiException undefined) { value = Double.NaN; }
-                sides.add(node.get(0).asText().equals("sign") ? (int) Math.signum(value) : value > 0 ? 1 : 0);
+                sides.add(sideOf(node.get(0).asText(), value, value > 0));
             }
             return sides;
         }
@@ -659,25 +689,31 @@ public class SchemaEquationRuntime {
                 var jumps = bound.math().path(JUMPS).fields();
                 while (jumps.hasNext()) {
                     var entry = jumps.next();
-                    for (JsonNode pair : entry.getValue()) {
-                        JsonNode condition = pair.get(0).get(1);
-                        Integer was = held.get(bound.id).get(condition);
-                        // the condition has just come to hold: it was off when held, and holds now
-                        boolean comesToHold = was != null && was == 0 && evaluate(condition, scope(bound, OUTPUTS), 0, new int[]{0}) > 0;
-                        if (comesToHold) {
-                            double value = evaluate(pair.get(1), scope(bound, OUTPUTS), 0, new int[]{0});
-                            require(Double.isFinite(value), "Bước nhảy của " + entry.getKey() + " cho giá trị không xác định");
-                            if (next.get(bound.id) == states.get(bound.id)) next.put(bound.id, new LinkedHashMap<>(states.get(bound.id)));
-                            next.get(bound.id).put(entry.getKey(), value);
-                            any = true;
-                            hit.add(entry.getKey());
-                            break;
-                        }
-                    }
+                    Double value = jumpValue(bound, entry.getKey(), entry.getValue(), held.get(bound.id));
+                    if (value == null) continue;
+                    if (next.get(bound.id) == states.get(bound.id)) next.put(bound.id, new LinkedHashMap<>(states.get(bound.id)));
+                    next.get(bound.id).put(entry.getKey(), value);
+                    any = true;
+                    hit.add(entry.getKey());
                 }
             }
             if (any) at(next, time);
             return hit;
+        }
+
+        /** The new value of the first jump whose condition has just come to hold: it was off when held, and holds now. */
+        private Double jumpValue(Bound bound, String key, JsonNode pairs, java.util.IdentityHashMap<JsonNode, Integer> wasHeld) {
+            for (JsonNode pair : pairs) {
+                JsonNode condition = pair.get(0).get(1);
+                Integer was = wasHeld.get(condition);
+                boolean comesToHold = was != null && was == 0 && evaluate(condition, scope(bound, OUTPUTS), 0, new int[]{0}) > 0;
+                if (comesToHold) {
+                    double value = evaluate(pair.get(1), scope(bound, OUTPUTS), 0, new int[]{0});
+                    require(Double.isFinite(value), "Bước nhảy của " + key + " cho giá trị không xác định");
+                    return value;
+                }
+            }
+            return null;
         }
 
         /** Holds every condition on the side it is on now (true), or lets conditions evaluate as they are (false). */
@@ -790,76 +826,109 @@ public class SchemaEquationRuntime {
             Map<String, Map<String, Double>> k1 = null;
             if (i < steps) k1 = sim.derivative(state, t); else sim.at(state, t);
             out.times.add(t);
-            if (!sim.loose.isEmpty()) {
-                List<Integer> sides = sim.looseSides();
-                if (looseBefore != null && !sides.equals(looseBefore)) out.switches.add(t);
-                looseBefore = sides;
-            }
-            for (Bound bound : bounds) {
-                boolean running = sim.running(bound.id);
-                out.outputs.get(bound.id).add(running || sim.finished.containsKey(bound.id) ? sim.results(bound) : null);
-                out.rates.get(bound.id).add(running && k1 != null ? k1.get(bound.id) : null);
-                out.inputs.get(bound.id).add(running ? sim.inputs(bound) : null);
-            }
+            if (!sim.loose.isEmpty()) looseBefore = recordLooseSwitch(sim, out, looseBefore, t);
+            recordSample(sim, out, k1);
             out.endTime = t;
             if (i == steps) break;
-            double remaining = h;
-            sim.hold(true);
-            if (sim.conditions.values().stream().anyMatch(list -> !list.isEmpty())) k1 = sim.derivative(state, t);
-            for (int events = 0; ; events++) {
-                Map<String, Double> before = new LinkedHashMap<>();
-                for (Bound bound : bounds) if (bound.until != null && sim.running(bound.id)) before.put(bound.id, sim.distance(bound));
-                Map<String, Map<String, Double>> next = sim.step(state, t, remaining, k1);
-                sim.at(next, t + remaining);
-                List<Bound> ending = crossed(sim, bounds, before);
-                if (ending.isEmpty() && !sim.switched()) break;
-                require(events < MAX_EVENTS_PER_STEP, "Trong một bước tính có quá nhiều lần kết thúc giai đoạn hoặc đổi điều kiện (if, sign) liên tiếp. "
-                        + "Một điều kiện đổi qua lại liên tục thường là vật đã dừng lại mà phương trình vẫn coi là đang chuyển động: hãy kết thúc bằng until, hoặc viết riêng trạng thái đứng yên");
-                // the earliest instant in this step at which one of them has reached its value, or a condition changes side
-                double low = 0;
-                double high = remaining;
-                for (int cut = 0; cut < EVENT_BISECTIONS && high - low > Math.ulp(t + high); cut++) {
-                    double middle = (low + high) / 2;
-                    sim.at(sim.step(state, t, middle, k1), t + middle);
-                    if (crossed(sim, bounds, before).isEmpty() && !sim.switched()) low = middle; else high = middle;
-                }
-                sim.at(sim.step(state, t, high, k1), t + high);
-                // just past the change the conditions are read as they are: a result that jumps there may end a stage
-                var held = sim.lock;
-                sim.hold(false);
-                List<String> hit = sim.jump(held);
-                if (!hit.isEmpty()) out.jumped.add(Map.entry(sim.time, hit));
-                List<Bound> ended = crossed(sim, bounds, before);
-                if (ended.isEmpty()) out.switches.add(sim.time);
-                for (Bound bound : ended) {
-                    sim.finish(bound);
-                    out.end.put(bound.id, sim.time);
-                    for (Bound follower : bounds) if (bound.id.equals(follower.after)) begin(sim, out, follower);
-                }
-                // from here the equations run in the form the conditions have just past the change
-                sim.hold(true);
-                Map<String, Map<String, Double>> snapshot = new LinkedHashMap<>();
-                for (Bound bound : bounds) if (sim.running(bound.id) || sim.finished.containsKey(bound.id)) snapshot.put(bound.id, sim.results(bound));
-                out.events.add(Map.entry(sim.time, snapshot));
-                out.endTime = sim.time;
-                if (sim.states.isEmpty()) { over = true; break; }
-                t = sim.time;
-                remaining = duration * (i + 1) / steps - t;
-                state = sim.states;
-                if (remaining <= 0) break;
-                k1 = sim.derivative(state, t);
-            }
+            over = advance(sim, out, state, t, k1, h, duration * (i + 1) / steps);
             sim.hold(false);
         }
         // before it starts, a participant shows the state it will start from
         sim.at(sim.states, out.endTime);
-        for (Bound bound : bounds) {
-            Map<String, Double> first = out.startOutputs.containsKey(bound.id) ? out.startOutputs.get(bound.id) : sim.results(bound);
-            List<Map<String, Double>> series = out.outputs.get(bound.id);
-            for (int i = 0; i < series.size(); i++) if (series.get(i) == null) series.set(i, first);
-            for (var event : out.events) event.getValue().putIfAbsent(bound.id, first);
-        }
+        for (Bound bound : bounds) fillBeforeStart(sim, out, bound);
         return out;
+    }
+
+    /** A condition that is not located changes side between two samples: the equations change form there. */
+    private static List<Integer> recordLooseSwitch(Simulation sim, Trajectory out, List<Integer> looseBefore, double t) {
+        List<Integer> sides = sim.looseSides();
+        if (looseBefore != null && !sides.equals(looseBefore)) out.switches.add(t);
+        return sides;
+    }
+
+    /** Every participant's results, rates and inputs at this sample (null where it is not running, or not yet started). */
+    private static void recordSample(Simulation sim, Trajectory out, Map<String, Map<String, Double>> k1) {
+        for (Bound bound : sim.bounds) {
+            boolean running = sim.running(bound.id);
+            out.outputs.get(bound.id).add(running || sim.finished.containsKey(bound.id) ? sim.results(bound) : null);
+            out.rates.get(bound.id).add(running && k1 != null ? k1.get(bound.id) : null);
+            out.inputs.get(bound.id).add(running ? sim.inputs(bound) : null);
+        }
+    }
+
+    /**
+     * Steps from one sample to the next, stopping at every stage end or condition change inside the interval;
+     * true when no participant is left running.
+     */
+    private boolean advance(Simulation sim, Trajectory out, Map<String, Map<String, Double>> start, double from,
+                            Map<String, Map<String, Double>> slope, double h, double end) {
+        Map<String, Map<String, Double>> state = start;
+        Map<String, Map<String, Double>> k1 = slope;
+        double t = from;
+        double remaining = h;
+        sim.hold(true);
+        if (sim.conditions.values().stream().anyMatch(list -> !list.isEmpty())) k1 = sim.derivative(state, t);
+        for (int events = 0; ; events++) {
+            Map<String, Double> before = new LinkedHashMap<>();
+            for (Bound bound : sim.bounds) if (bound.until != null && sim.running(bound.id)) before.put(bound.id, sim.distance(bound));
+            Map<String, Map<String, Double>> next = sim.step(state, t, remaining, k1);
+            sim.at(next, t + remaining);
+            List<Bound> ending = crossed(sim, sim.bounds, before);
+            if (ending.isEmpty() && !sim.switched()) return false;
+            require(events < MAX_EVENTS_PER_STEP, "Trong một bước tính có quá nhiều lần kết thúc giai đoạn hoặc đổi điều kiện (if, sign) liên tiếp. "
+                    + "Một điều kiện đổi qua lại liên tục thường là vật đã dừng lại mà phương trình vẫn coi là đang chuyển động: hãy kết thúc bằng until, hoặc viết riêng trạng thái đứng yên");
+            locateEvent(sim, state, t, remaining, k1, before);
+            passEvent(sim, out, before);
+            if (sim.states.isEmpty()) return true;
+            t = sim.time;
+            remaining = end - t;
+            state = sim.states;
+            if (remaining <= 0) return false;
+            k1 = sim.derivative(state, t);
+        }
+    }
+
+    /** The earliest instant in this step at which a stage reaches its end value, or a condition changes side. */
+    private void locateEvent(Simulation sim, Map<String, Map<String, Double>> state, double t, double remaining,
+                             Map<String, Map<String, Double>> k1, Map<String, Double> before) {
+        double low = 0;
+        double high = remaining;
+        for (int cut = 0; cut < EVENT_BISECTIONS && high - low > Math.ulp(t + high); cut++) {
+            double middle = (low + high) / 2;
+            sim.at(sim.step(state, t, middle, k1), t + middle);
+            if (crossed(sim, sim.bounds, before).isEmpty() && !sim.switched()) low = middle; else high = middle;
+        }
+        sim.at(sim.step(state, t, high, k1), t + high);
+    }
+
+    /** Just past the change: jumps apply, stages that reached their end finish and their followers begin. */
+    private void passEvent(Simulation sim, Trajectory out, Map<String, Double> before) {
+        // just past the change the conditions are read as they are: a result that jumps there may end a stage
+        var held = sim.lock;
+        sim.hold(false);
+        List<String> hit = sim.jump(held);
+        if (!hit.isEmpty()) out.jumped.add(Map.entry(sim.time, hit));
+        List<Bound> ended = crossed(sim, sim.bounds, before);
+        if (ended.isEmpty()) out.switches.add(sim.time);
+        for (Bound bound : ended) {
+            sim.finish(bound);
+            out.end.put(bound.id, sim.time);
+            for (Bound follower : sim.bounds) if (bound.id.equals(follower.after)) begin(sim, out, follower);
+        }
+        // from here the equations run in the form the conditions have just past the change
+        sim.hold(true);
+        Map<String, Map<String, Double>> snapshot = new LinkedHashMap<>();
+        for (Bound bound : sim.bounds) if (sim.running(bound.id) || sim.finished.containsKey(bound.id)) snapshot.put(bound.id, sim.results(bound));
+        out.events.add(Map.entry(sim.time, snapshot));
+        out.endTime = sim.time;
+    }
+
+    /** Before it starts, a participant shows the state it will start from. */
+    private static void fillBeforeStart(Simulation sim, Trajectory out, Bound bound) {
+        Map<String, Double> first = out.startOutputs.containsKey(bound.id) ? out.startOutputs.get(bound.id) : sim.results(bound);
+        List<Map<String, Double>> series = out.outputs.get(bound.id);
+        for (int i = 0; i < series.size(); i++) if (series.get(i) == null) series.set(i, first);
+        for (var event : out.events) event.getValue().putIfAbsent(bound.id, first);
     }
 
     private void begin(Simulation sim, Trajectory out, Bound bound) {
@@ -882,147 +951,250 @@ public class SchemaEquationRuntime {
         ObjectNode result = json.createObjectNode();
         ObjectNode validation = result.putObject(VALIDATION);
         var flags = validation.putArray("flags");
-        var assumptions = validation.putArray("assumptions");
-        var evidence = validation.putArray("convergenceEvidence");
-        ObjectNode invariants = validation.putObject("invariantResults");
+        Verdict verdict = new Verdict(validation, !bindings.isEmpty());
         validation.put("solverVersion", "schema-ast-rk4/1.0");
         validation.put("formulaSource", "APPROVED_TOPIC_SCHEMA");
         validation.put("verificationScope", "Các đại lượng chuẩn đã được liên kết; các giả định vẫn được hiển thị để kiểm tra");
-        Trajectory coarse = integrate(bindings, duration, steps);
-        Trajectory fine = integrate(bindings, duration, steps * 2);
-        boolean allReference = !bindings.isEmpty();
-        boolean numericalEvidence = !bindings.isEmpty();
-        boolean passed = true;
-        double absoluteError = 0;
-        double relativeError = 0;
-        double maxResidual = 0;
-        int benchmarksChecked = 0;
-        double h = duration / steps;
-        for (Bound bound : bindings) {
-            JsonNode math = bound.math();
-            double absTolerance = bound.capability.path(VALIDATION).path("absoluteTolerance").asDouble(Double.NaN);
-            double relTolerance = bound.capability.path(VALIDATION).path("relativeTolerance").asDouble(Double.NaN);
-            require(Double.isFinite(absTolerance) && absTolerance >= 0 && Double.isFinite(relTolerance) && relTolerance >= 0,
-                    "Mô hình cần có sai số cho phép để kiểm định");
-            List<Map<String, Double>> samples = coarse.outputs.get(bound.id);
-            List<Map<String, Double>> liveInputs = coarse.inputs.get(bound.id);
-            // A law with no reference solution may ask to be judged by step refinement alone, each result against
-            // its own size over the run (a result that passes through zero has no size of its own there).
-            boolean byRefinement = bound.capability.path(VALIDATION).path("strategy").asText().equals("step_refinement");
-            Map<String, Double> size = new LinkedHashMap<>();
-            if (byRefinement) {
-                // results of the same unit share one yardstick, so a sum that cancels to zero is still judged fairly
-                Map<String, Double> worth = new LinkedHashMap<>();
-                Map<String, String> unitOf = new LinkedHashMap<>();
-                for (JsonNode output : bound.capability.path(OUTPUTS)) unitOf.put(output.path("key").asText(), canonicalUnit.getOrDefault(output.path("unit").asText(), output.path("unit").asText()));
-                for (Map<String, Double> sample : samples) {
-                    if (sample != null) sample.forEach((key, value) -> worth.merge(unitOf.getOrDefault(key, key), Math.abs(value), Math::max));
-                }
-                unitOf.forEach((key, unit) -> size.put(key, worth.getOrDefault(unit, 0.0)));
-            }
-            Map<String, Double> startInputs = coarse.startInputs.get(bound.id);
-            double start = coarse.start.getOrDefault(bound.id, Double.NaN);
-            int first = -1;
-            int last = -1;
-            for (int i = 0; i < samples.size(); i++) {
-                if (liveInputs.get(i) == null) continue;
-                if (first < 0) first = i;
-                last = i;
-            }
-            // an input that reads another participant either accepts a changing value or must stay what it was at the start
-            boolean driven = false;
-            for (int i = first; first >= 0 && i <= last; i++) for (String key : bound.references.keySet()) {
-                double value = liveInputs.get(i).get(key);
-                double initial = startInputs.get(key);
-                Bound source = bindings.get(indexOf(bindings, bound.references.get(key).substring(0, bound.references.get(key).lastIndexOf('.'))));
-                if (Math.abs(value - initial) <= source.absTolerance() + source.relTolerance() * Math.abs(initial)) continue;
-                require(bound.changing.contains(key), "Kết quả " + bound.references.get(key) + " thay đổi theo thời gian nên không dùng làm đầu vào "
-                        + key + " của " + bound.id + " được: định luật này chỉ đúng khi " + key + " không đổi");
-                driven = true;
-            }
-            boolean hasReference = math.path(CLOSED_FORM).isObject() && !math.path(CLOSED_FORM).isEmpty() && !driven;
-            allReference &= hasReference;
-            Map<String, Double> initialInvariants = new LinkedHashMap<>();
-            for (int i = first; first >= 0 && i <= last; i++) {
-                Map<String, Double> sample = samples.get(i);
-                Map<String, Double> reference = hasReference ? evaluateMap(math.path(CLOSED_FORM), startInputs,
-                        Map.of("t", coarse.times.get(i) - start)) : fineSample(fine, bound.id, i * 2);
-                if (reference != null) for (Map.Entry<String, Double> output : sample.entrySet()) {
-                    String key = output.getKey();
-                    double value = output.getValue();
-                    require(reference.containsKey(key), "Dữ liệu đối chiếu thiếu đầu ra chuẩn: " + key);
-                    double error = Math.abs(value - reference.get(key));
-                    double scale = Math.max(Math.max(Math.abs(value), Math.abs(reference.get(key))), size.getOrDefault(key, 0.0));
-                    absoluteError = Math.max(absoluteError, error);
-                    relativeError = Math.max(relativeError, error / Math.max(scale, absTolerance > 0 ? absTolerance : Double.MIN_NORMAL));
-                    passed &= error <= absTolerance + relTolerance * scale;
-                }
-                if (!driven) {
-                    Map<String, Double> inv = evaluateMap(math.path(INVARIANTS), startInputs, sample);
-                    if (i == first) initialInvariants.putAll(inv);
-                    for (var invariant : inv.entrySet()) {
-                        double baseline = initialInvariants.get(invariant.getKey());
-                        boolean valid = Math.abs(invariant.getValue() - baseline) <= absTolerance + relTolerance * Math.abs(baseline);
-                        String name = bound.id + "." + invariant.getKey();
-                        invariants.put(name, invariants.path(name).asBoolean(true) && valid);
-                        passed &= valid;
-                    }
-                }
-                double stencilFrom = i >= 2 ? coarse.times.get(i - 2) : 0;
-                double stencilTo = coarse.times.get(Math.min(i + 2, coarse.times.size() - 1));
-                boolean smooth = coarse.switches.stream().noneMatch(at -> at >= stencilFrom && at <= stencilTo);
-                if (smooth && !byRefinement && i >= first + 2 && i <= last - 2 && coarse.times.get(i - 2) >= start) {
-                    for (var rate : coarse.rates.get(bound.id).get(i).entrySet()) {
-                        String key = rate.getKey();
-                        require(sample.containsKey(key), "Kết quả bộ giải thiếu trạng thái phương trình vi phân: " + key);
-                        double derivative = (-samples.get(i + 2).get(key) + 8 * samples.get(i + 1).get(key)
-                                - 8 * samples.get(i - 1).get(key) + samples.get(i - 2).get(key)) / (12 * duration / steps);
-                        double residual = Math.abs(derivative - rate.getValue());
-                        maxResidual = Math.max(maxResidual, residual);
-                        passed &= residual <= absTolerance + relTolerance * Math.abs(rate.getValue());
-                    }
-                }
-            }
-            int declaredBenchmarks = 0;
-            for (JsonNode benchmark : bound.capability.path(VALIDATION).path("benchmarks")) {
-                if (startInputs == null || !benchmark.path(EXPECTED_OUTPUTS).isObject() || benchmark.path(EXPECTED_OUTPUTS).isEmpty()) continue;
-                Map<String, Double> benchmarkInputs = new LinkedHashMap<>(startInputs);
-                benchmark.path("inputs").fields().forEachRemaining(field -> benchmarkInputs.put(field.getKey(), field.getValue().asDouble()));
-                double benchmarkDuration = benchmark.path(DURATION_SECONDS).asDouble(1);
-                require(benchmarkDuration > 0 && benchmarkDuration <= maxDuration, "Thời lượng kiểm chuẩn không hợp lệ");
-                int benchmarkSteps = (int) Math.ceil(benchmarkDuration / defaultStep);
-                require(benchmarkSteps <= maxSamples, "Số mẫu kiểm chuẩn vượt quá giới hạn");
-                var benchmarkSamples = integrate(List.of(bound.alone(benchmarkInputs)), benchmarkDuration, benchmarkSteps).outputs.get(bound.id);
-                Map<String, Double> end = benchmarkSamples.get(benchmarkSamples.size() - 1);
-                var expected = benchmark.path(EXPECTED_OUTPUTS).fields();
-                while (expected.hasNext()) {
-                    var field = expected.next();
-                    require(end.containsKey(field.getKey()), "Bài kiểm chuẩn tham chiếu đến đầu ra không xác định");
-                    double value = field.getValue().asDouble(Double.NaN);
-                    passed &= Double.isFinite(value) && Math.abs(end.get(field.getKey()) - value) <= absTolerance + relTolerance * Math.abs(value);
-                }
-                declaredBenchmarks++; benchmarksChecked++;
-            }
-            boolean hasInvariants = math.path(INVARIANTS).isObject() && !math.path(INVARIANTS).isEmpty();
-            if (driven) {
-                // the law itself is checked on its own with the inputs it started from; the coupled run by halving the step
-                String law = run(true, List.of(bound.alone(startInputs)), Math.max(coarse.times.get(last) - start, h), Math.max(4, last - first))
-                        .path(VALIDATION).path(STATUS).asText();
-                passed &= !law.equals(FLAGGED);
-                numericalEvidence &= law.startsWith("VERIFIED") && steps >= 4;
-                evidence.add(bound.id + ": inputs change during the run; the law verified on its own (" + law
-                        + "), the coupled run by step refinement h -> h/2 over " + (last - first + 1) + " checkpoints");
-            } else {
-                numericalEvidence &= hasReference || (hasInvariants && declaredBenchmarks > 0 && steps >= 4) || (byRefinement && steps >= 4);
-                evidence.add(bound.id + ": compared " + (first < 0 ? 0 : last - first + 1) + " checkpoints using "
-                        + (hasReference ? "independent approved closed-form AST" : "step refinement h -> h/2 and declared invariants"));
-            }
-            for (JsonNode assumption : bound.capability.path("assumptions")) assumptions.add(assumption.asText());
-        }
+        Runs runs = new Runs(integrate(bindings, duration, steps), integrate(bindings, duration, steps * 2), bindings, duration, steps);
+        for (Bound bound : bindings) verify(bound, runs, verdict);
         boolean staged = bindings.stream().anyMatch(bound -> bound.after != null || bound.until != null);
-        ObjectNode timeline = result.putObject("solverTimeline");
-        timeline.put(DURATION_SECONDS, staged ? coarse.endTime : duration);
-        var frames = timeline.putArray("frames");
+        timeline(result.putObject("solverTimeline"), runs.coarse(), bindings, staged ? runs.coarse().endTime : duration, staged);
+        String status;
+        if (!verdict.passed) status = FLAGGED;
+        else if (!coverage || !verdict.numericalEvidence) status = "VISUAL_ONLY_UNVERIFIED";
+        else if (verdict.allReference) status = "VERIFIED_ANALYTICAL";
+        else status = "VERIFIED_NUMERICAL";
+        if (!coverage) flags.add("Một phần nội dung vật lý chưa được liên kết với phương trình thực thi đã phê duyệt.");
+        if (!verdict.numericalEvidence && !bindings.isEmpty()) flags.add("Minh chứng tính toán số chưa đầy đủ.");
+        if (!verdict.passed) flags.add("Kết quả đối chiếu hoặc kiểm tra đại lượng bảo toàn không đạt; mô phỏng chưa được xác minh.");
+        validation.put(STATUS, status);
+        validation.put("executionMethod", bindings.isEmpty() ? "VISUAL_ONLY" : "NUMERICAL");
+        validation.put("solverMethod", "RK4");
+        validation.put("verificationMethod", verdict.allReference ? "CLOSED_FORM_CHECKPOINTS" : "STEP_REFINEMENT_AND_INVARIANTS");
+        validation.put("absoluteError", verdict.absoluteError);
+        validation.put("relativeError", verdict.relativeError);
+        validation.put("maxOdeResidual", verdict.maxResidual);
+        validation.put("benchmarkSummary", "Đã kiểm tra " + verdict.benchmarksChecked + " liên kết kiểm chuẩn được phê duyệt");
+        if (verdict.allReference) validation.put("referenceSolverVersion", "schema-ast-closed-form/1.0");
+        return result;
+    }
+
+    /** The run at the chosen step and at half of it, with what it was computed for. */
+    private record Runs(Trajectory coarse, Trajectory fine, List<Bound> bindings, double duration, int steps) { }
+
+    /** What the verification of one run has found so far. */
+    private static final class Verdict {
+        boolean passed = true;
+        boolean allReference;
+        boolean numericalEvidence;
+        double absoluteError;
+        double relativeError;
+        double maxResidual;
+        int benchmarksChecked;
+        final com.fasterxml.jackson.databind.node.ArrayNode assumptions;
+        final com.fasterxml.jackson.databind.node.ArrayNode evidence;
+        final ObjectNode invariants;
+
+        Verdict(ObjectNode validation, boolean anyBinding) {
+            assumptions = validation.putArray("assumptions");
+            evidence = validation.putArray("convergenceEvidence");
+            invariants = validation.putObject("invariantResults");
+            allReference = anyBinding;
+            numericalEvidence = anyBinding;
+        }
+    }
+
+    /** One participant's part of the run, and how it is judged. */
+    private record Checked(Bound bound, double absTolerance, double relTolerance, Map<String, Double> startInputs, double start,
+                           Map<String, Double> size, boolean byRefinement, boolean hasReference, boolean driven, int first, int last) { }
+
+    private void verify(Bound bound, Runs runs, Verdict verdict) {
+        Trajectory coarse = runs.coarse();
+        JsonNode math = bound.math();
+        double absTolerance = bound.capability.path(VALIDATION).path("absoluteTolerance").asDouble(Double.NaN);
+        double relTolerance = bound.capability.path(VALIDATION).path("relativeTolerance").asDouble(Double.NaN);
+        require(Double.isFinite(absTolerance) && absTolerance >= 0 && Double.isFinite(relTolerance) && relTolerance >= 0,
+                "Mô hình cần có sai số cho phép để kiểm định");
+        List<Map<String, Double>> samples = coarse.outputs.get(bound.id);
+        List<Map<String, Double>> liveInputs = coarse.inputs.get(bound.id);
+        // A law with no reference solution may ask to be judged by step refinement alone, each result against
+        // its own size over the run (a result that passes through zero has no size of its own there).
+        boolean byRefinement = bound.capability.path(VALIDATION).path("strategy").asText().equals("step_refinement");
+        Map<String, Double> size = byRefinement ? refinementSizes(bound, samples) : new LinkedHashMap<>();
+        Map<String, Double> startInputs = coarse.startInputs.get(bound.id);
+        double start = coarse.start.getOrDefault(bound.id, Double.NaN);
+        int[] span = liveSpan(liveInputs, samples.size());
+        int first = span[0];
+        int last = span[1];
+        boolean driven = driven(bound, runs.bindings(), liveInputs, startInputs, first, last);
+        boolean hasReference = math.path(CLOSED_FORM).isObject() && !math.path(CLOSED_FORM).isEmpty() && !driven;
+        verdict.allReference &= hasReference;
+        Checked checked = new Checked(bound, absTolerance, relTolerance, startInputs, start, size, byRefinement, hasReference, driven, first, last);
+        Map<String, Double> initialInvariants = new LinkedHashMap<>();
+        for (int i = first; first >= 0 && i <= last; i++) {
+            Map<String, Double> sample = samples.get(i);
+            Map<String, Double> reference = hasReference ? evaluateMap(math.path(CLOSED_FORM), startInputs,
+                    Map.of("t", coarse.times.get(i) - start)) : fineSample(runs.fine(), bound.id, i * 2);
+            if (reference != null) compareReference(checked, sample, reference, verdict);
+            if (!driven) checkInvariants(checked, i, sample, initialInvariants, verdict);
+            checkResiduals(checked, i, runs, verdict);
+        }
+        int declaredBenchmarks = checkBenchmarks(checked, verdict);
+        if (driven) verifyAlone(checked, runs, verdict);
+        else recordEvidence(checked, declaredBenchmarks, runs.steps(), verdict);
+        for (JsonNode assumption : bound.capability.path("assumptions")) verdict.assumptions.add(assumption.asText());
+    }
+
+    /** The first and last sample at which the participant runs; -1 for both when it never does. */
+    private static int[] liveSpan(List<Map<String, Double>> liveInputs, int count) {
+        int first = -1;
+        int last = -1;
+        for (int i = 0; i < count; i++) {
+            if (liveInputs.get(i) == null) continue;
+            if (first < 0) first = i;
+            last = i;
+        }
+        return new int[]{first, last};
+    }
+
+    /** The law itself is checked on its own with the inputs it started from; the coupled run by halving the step. */
+    private void verifyAlone(Checked checked, Runs runs, Verdict verdict) {
+        Bound bound = checked.bound();
+        int first = checked.first();
+        int last = checked.last();
+        double h = runs.duration() / runs.steps();
+        String law = run(true, List.of(bound.alone(checked.startInputs())), Math.max(runs.coarse().times.get(last) - checked.start(), h), Math.max(4, last - first))
+                .path(VALIDATION).path(STATUS).asText();
+        verdict.passed &= !law.equals(FLAGGED);
+        verdict.numericalEvidence &= law.startsWith("VERIFIED") && runs.steps() >= 4;
+        verdict.evidence.add(bound.id + ": inputs change during the run; the law verified on its own (" + law
+                + "), the coupled run by step refinement h -> h/2 over " + (last - first + 1) + " checkpoints");
+    }
+
+    private static void recordEvidence(Checked checked, int declaredBenchmarks, int steps, Verdict verdict) {
+        JsonNode math = checked.bound().math();
+        boolean hasInvariants = math.path(INVARIANTS).isObject() && !math.path(INVARIANTS).isEmpty();
+        verdict.numericalEvidence &= checked.hasReference() || (hasInvariants && declaredBenchmarks > 0 && steps >= 4) || (checked.byRefinement() && steps >= 4);
+        int first = checked.first();
+        verdict.evidence.add(checked.bound().id + ": compared " + (first < 0 ? 0 : checked.last() - first + 1) + " checkpoints using "
+                + (checked.hasReference() ? "independent approved closed-form AST" : "step refinement h -> h/2 and declared invariants"));
+    }
+
+    /** Results of the same unit share one yardstick, so a sum that cancels to zero is still judged fairly. */
+    private Map<String, Double> refinementSizes(Bound bound, List<Map<String, Double>> samples) {
+        Map<String, Double> size = new LinkedHashMap<>();
+        Map<String, Double> worth = new LinkedHashMap<>();
+        Map<String, String> unitOf = new LinkedHashMap<>();
+        for (JsonNode output : bound.capability.path(OUTPUTS)) unitOf.put(output.path("key").asText(), canonicalUnit.getOrDefault(output.path("unit").asText(), output.path("unit").asText()));
+        for (Map<String, Double> sample : samples) {
+            if (sample != null) sample.forEach((key, value) -> worth.merge(unitOf.getOrDefault(key, key), Math.abs(value), Math::max));
+        }
+        unitOf.forEach((key, unit) -> size.put(key, worth.getOrDefault(unit, 0.0)));
+        return size;
+    }
+
+    /** An input that reads another participant either accepts a changing value or must stay what it was at the start. */
+    private static boolean driven(Bound bound, List<Bound> bindings, List<Map<String, Double>> liveInputs, Map<String, Double> startInputs, int first, int last) {
+        boolean driven = false;
+        for (int i = first; first >= 0 && i <= last; i++) for (String key : bound.references.keySet()) {
+            double value = liveInputs.get(i).get(key);
+            double initial = startInputs.get(key);
+            Bound source = bindings.get(indexOf(bindings, bound.references.get(key).substring(0, bound.references.get(key).lastIndexOf('.'))));
+            if (Math.abs(value - initial) <= source.absTolerance() + source.relTolerance() * Math.abs(initial)) continue;
+            require(bound.changing.contains(key), "Kết quả " + bound.references.get(key) + " thay đổi theo thời gian nên không dùng làm đầu vào "
+                    + key + " của " + bound.id + " được: định luật này chỉ đúng khi " + key + " không đổi");
+            driven = true;
+        }
+        return driven;
+    }
+
+    private static void compareReference(Checked checked, Map<String, Double> sample, Map<String, Double> reference, Verdict verdict) {
+        double absTolerance = checked.absTolerance();
+        for (Map.Entry<String, Double> output : sample.entrySet()) {
+            String key = output.getKey();
+            double value = output.getValue();
+            require(reference.containsKey(key), "Dữ liệu đối chiếu thiếu đầu ra chuẩn: " + key);
+            double error = Math.abs(value - reference.get(key));
+            double scale = Math.max(Math.max(Math.abs(value), Math.abs(reference.get(key))), checked.size().getOrDefault(key, 0.0));
+            verdict.absoluteError = Math.max(verdict.absoluteError, error);
+            verdict.relativeError = Math.max(verdict.relativeError, error / Math.max(scale, absTolerance > 0 ? absTolerance : Double.MIN_NORMAL));
+            verdict.passed &= error <= absTolerance + checked.relTolerance() * scale;
+        }
+    }
+
+    /** Each declared invariant keeps the value it had at the participant's first live sample. */
+    private void checkInvariants(Checked checked, int i, Map<String, Double> sample, Map<String, Double> initialInvariants, Verdict verdict) {
+        Map<String, Double> inv = evaluateMap(checked.bound().math().path(INVARIANTS), checked.startInputs(), sample);
+        if (i == checked.first()) initialInvariants.putAll(inv);
+        for (var invariant : inv.entrySet()) {
+            double baseline = initialInvariants.get(invariant.getKey());
+            boolean valid = Math.abs(invariant.getValue() - baseline) <= checked.absTolerance() + checked.relTolerance() * Math.abs(baseline);
+            String name = checked.bound().id + "." + invariant.getKey();
+            verdict.invariants.put(name, verdict.invariants.path(name).asBoolean(true) && valid);
+            verdict.passed &= valid;
+        }
+    }
+
+    /** Where the run is smooth, a five-point derivative of each state agrees with the rate the equations gave. */
+    private static void checkResiduals(Checked checked, int i, Runs runs, Verdict verdict) {
+        Trajectory coarse = runs.coarse();
+        double stencilFrom = i >= 2 ? coarse.times.get(i - 2) : 0;
+        double stencilTo = coarse.times.get(Math.min(i + 2, coarse.times.size() - 1));
+        boolean smooth = coarse.switches.stream().noneMatch(at -> at >= stencilFrom && at <= stencilTo);
+        // a participant that never started (start NaN) is not checked
+        if (!smooth || checked.byRefinement() || i < checked.first() + 2 || i > checked.last() - 2
+                || Double.isNaN(checked.start()) || coarse.times.get(i - 2) < checked.start()) return;
+        List<Map<String, Double>> samples = coarse.outputs.get(checked.bound().id);
+        Map<String, Double> sample = samples.get(i);
+        for (var rate : coarse.rates.get(checked.bound().id).get(i).entrySet()) {
+            String key = rate.getKey();
+            require(sample.containsKey(key), "Kết quả bộ giải thiếu trạng thái phương trình vi phân: " + key);
+            double derivative = (-samples.get(i + 2).get(key) + 8 * samples.get(i + 1).get(key)
+                    - 8 * samples.get(i - 1).get(key) + samples.get(i - 2).get(key)) / (12 * runs.duration() / runs.steps());
+            double residual = Math.abs(derivative - rate.getValue());
+            verdict.maxResidual = Math.max(verdict.maxResidual, residual);
+            verdict.passed &= residual <= checked.absTolerance() + checked.relTolerance() * Math.abs(rate.getValue());
+        }
+    }
+
+    /** Runs each approved benchmark of the law on its own and compares the expected outputs; returns how many ran. */
+    private int checkBenchmarks(Checked checked, Verdict verdict) {
+        Bound bound = checked.bound();
+        Map<String, Double> startInputs = checked.startInputs();
+        int declaredBenchmarks = 0;
+        for (JsonNode benchmark : bound.capability.path(VALIDATION).path("benchmarks")) {
+            if (startInputs == null || !benchmark.path(EXPECTED_OUTPUTS).isObject() || benchmark.path(EXPECTED_OUTPUTS).isEmpty()) continue;
+            Map<String, Double> benchmarkInputs = new LinkedHashMap<>(startInputs);
+            benchmark.path("inputs").fields().forEachRemaining(field -> benchmarkInputs.put(field.getKey(), field.getValue().asDouble()));
+            double benchmarkDuration = benchmark.path(DURATION_SECONDS).asDouble(1);
+            require(benchmarkDuration > 0 && benchmarkDuration <= maxDuration, "Thời lượng kiểm chuẩn không hợp lệ");
+            int benchmarkSteps = (int) Math.ceil(benchmarkDuration / defaultStep);
+            require(benchmarkSteps <= maxSamples, "Số mẫu kiểm chuẩn vượt quá giới hạn");
+            var benchmarkSamples = integrate(List.of(bound.alone(benchmarkInputs)), benchmarkDuration, benchmarkSteps).outputs.get(bound.id);
+            Map<String, Double> end = benchmarkSamples.get(benchmarkSamples.size() - 1);
+            var expected = benchmark.path(EXPECTED_OUTPUTS).fields();
+            while (expected.hasNext()) {
+                var field = expected.next();
+                require(end.containsKey(field.getKey()), "Bài kiểm chuẩn tham chiếu đến đầu ra không xác định");
+                double value = field.getValue().asDouble(Double.NaN);
+                verdict.passed &= Double.isFinite(value) && Math.abs(end.get(field.getKey()) - value) <= checked.absTolerance() + checked.relTolerance() * Math.abs(value);
+            }
+            declaredBenchmarks++;
+            verdict.benchmarksChecked++;
+        }
+        return declaredBenchmarks;
+    }
+
+    /** The frames (grid samples with the event instants between them), the breaks and jumps, and each stage's span. */
+    private void timeline(ObjectNode timeline, Trajectory coarse, List<Bound> bindings, double duration, boolean staged) {
+        timeline.put(DURATION_SECONDS, duration);
+        writeFrames(timeline.putArray("frames"), coarse, bindings);
+        if (!coarse.events.isEmpty()) breaksAndJumps(timeline, coarse);
+        if (staged) writePhases(timeline.putObject("phases"), coarse, bindings);
+    }
+
+    /** The grid samples in time order, with each event instant between them (an event at a grid time is that sample). */
+    private void writeFrames(com.fasterxml.jackson.databind.node.ArrayNode frames, Trajectory coarse, List<Bound> bindings) {
         int event = 0;
         for (int i = 0; i < coarse.times.size(); i++) {
             double t = coarse.times.get(i);
@@ -1034,41 +1206,24 @@ public class SchemaEquationRuntime {
             frame(frames, t, bindings, values);
         }
         for (; event < coarse.events.size(); event++) frame(frames, coarse.events.get(event).getKey(), bindings, coarse.events.get(event).getValue());
-        if (!coarse.events.isEmpty()) {
-            // instants where the equations changed form or a stage ended: results may have a corner or a jump there
-            var breaks = timeline.putArray("breaks");
-            coarse.events.forEach(moment -> breaks.add(moment.getKey()));
-            if (!coarse.jumped.isEmpty()) {
-                var jumps = timeline.putArray(JUMPS);
-                for (var moment : coarse.jumped) { var names = jumps.addObject().put("t", moment.getKey()).putArray("quantities"); moment.getValue().forEach(names::add); }
-            }
+    }
+
+    private static void writePhases(ObjectNode phases, Trajectory coarse, List<Bound> bindings) {
+        for (Bound bound : bindings) {
+            ObjectNode phase = phases.putObject(bound.id);
+            if (coarse.start.containsKey(bound.id)) phase.put("start", coarse.start.get(bound.id)); else phase.putNull("start");
+            if (coarse.end.containsKey(bound.id)) phase.put("end", coarse.end.get(bound.id)); else phase.putNull("end");
         }
-        if (staged) {
-            ObjectNode phases = timeline.putObject("phases");
-            for (Bound bound : bindings) {
-                ObjectNode phase = phases.putObject(bound.id);
-                if (coarse.start.containsKey(bound.id)) phase.put("start", coarse.start.get(bound.id)); else phase.putNull("start");
-                if (coarse.end.containsKey(bound.id)) phase.put("end", coarse.end.get(bound.id)); else phase.putNull("end");
-            }
+    }
+
+    /** Instants where the equations changed form or a stage ended: results may have a corner or a jump there. */
+    private static void breaksAndJumps(ObjectNode timeline, Trajectory coarse) {
+        var breaks = timeline.putArray("breaks");
+        coarse.events.forEach(moment -> breaks.add(moment.getKey()));
+        if (!coarse.jumped.isEmpty()) {
+            var jumps = timeline.putArray(JUMPS);
+            for (var moment : coarse.jumped) { var names = jumps.addObject().put("t", moment.getKey()).putArray("quantities"); moment.getValue().forEach(names::add); }
         }
-        String status;
-        if (!passed) status = FLAGGED;
-        else if (!coverage || !numericalEvidence) status = "VISUAL_ONLY_UNVERIFIED";
-        else if (allReference) status = "VERIFIED_ANALYTICAL";
-        else status = "VERIFIED_NUMERICAL";
-        if (!coverage) flags.add("Một phần nội dung vật lý chưa được liên kết với phương trình thực thi đã phê duyệt.");
-        if (!numericalEvidence && !bindings.isEmpty()) flags.add("Minh chứng tính toán số chưa đầy đủ.");
-        if (!passed) flags.add("Kết quả đối chiếu hoặc kiểm tra đại lượng bảo toàn không đạt; mô phỏng chưa được xác minh.");
-        validation.put(STATUS, status);
-        validation.put("executionMethod", bindings.isEmpty() ? "VISUAL_ONLY" : "NUMERICAL");
-        validation.put("solverMethod", "RK4");
-        validation.put("verificationMethod", allReference ? "CLOSED_FORM_CHECKPOINTS" : "STEP_REFINEMENT_AND_INVARIANTS");
-        validation.put("absoluteError", absoluteError);
-        validation.put("relativeError", relativeError);
-        validation.put("maxOdeResidual", maxResidual);
-        validation.put("benchmarkSummary", "Đã kiểm tra " + benchmarksChecked + " liên kết kiểm chuẩn được phê duyệt");
-        if (allReference) validation.put("referenceSolverVersion", "schema-ast-closed-form/1.0");
-        return result;
     }
 
     private static Map<String, Double> fineSample(Trajectory fine, String id, int index) {
@@ -1091,19 +1246,9 @@ public class SchemaEquationRuntime {
     // ---------------------------------------------------------------- dimensions
 
     private void checkDimensions(JsonNode capability) {
+        capability.path(EXECUTION).path("math").path(JUMPS).fields().forEachRemaining(entry ->
+                entry.getValue().forEach(pair -> checkJump(capability, entry.getKey(), pair)));
         Map<String, Map<String, Double>> symbols = new LinkedHashMap<>();
-        capability.path(EXECUTION).path("math").path(JUMPS).fields().forEachRemaining(entry -> entry.getValue().forEach(pair -> {
-            Map<String, Map<String, Double>> known = new LinkedHashMap<>();
-            known.put("t", Map.of("T", 1.0));
-            for (String group : List.of(CANONICAL_INPUTS, OUTPUTS)) for (JsonNode quantity : capability.path(group)) known.put(quantity.path("key").asText(), unitDimensions.get(quantity.path("unit").asText()));
-            try {
-                dimension(pair.get(0), known, 0, new int[]{0});
-                Map<String, Double> actual = dimension(pair.get(1), known, 0, new int[]{0});
-                require(actual == null || actual.equals(known.get(entry.getKey())), "Giá trị sau bước nhảy không cùng thứ nguyên với đại lượng");
-            } catch (ApiException error) {
-                throw ApiException.unprocessable(error.getMessage() + " (trong bước nhảy của " + entry.getKey() + ")");
-            }
-        }));
         symbols.put("t", Map.of("T", 1.0));
         for (String group : List.of(CANONICAL_INPUTS, OUTPUTS)) for (JsonNode quantity : capability.path(group)) {
             String unit = quantity.path("unit").asText();
@@ -1115,24 +1260,42 @@ public class SchemaEquationRuntime {
             var equations = math.path(phase).fields();
             while (equations.hasNext()) {
                 var equation = equations.next();
-                Map<String, Double> actual;
-                try {
-                    actual = dimension(equation.getValue(), symbols, 0, new int[]{0});
-                } catch (ApiException error) {
-                    // say which equation, so its author can correct it
-                    throw ApiException.unprocessable(error.getMessage() + " (trong phương trình của " + equation.getKey()
-                            + phaseNote(phase, ", tốc độ biến thiên", ", giá trị ban đầu") + ")");
-                }
-                if (!phase.equals(INVARIANTS)) {
-                    require(symbols.containsKey(equation.getKey()), "Đơn vị của trạng thái hoặc đầu ra chưa được khai báo: " + equation.getKey());
-                    Map<String, Double> expected = symbols.get(equation.getKey());
-                    if (phase.equals(RATES)) expected = combine(expected, Map.of("T", 1.0), -1);
-                    require(actual == null || actual.equals(expected), "Hai vế không cùng thứ nguyên trong phương trình của " + equation.getKey()
-                            + phaseNote(phase, " (tốc độ biến thiên phải có đơn vị của đại lượng chia cho giây)", " (giá trị ban đầu)")
-                            + ": đơn vị khai báo không khớp với biểu thức");
-                }
+                checkEquation(phase, equation.getKey(), equation.getValue(), symbols);
             }
         }
+    }
+
+    /** The value after a jump has the dimension of the quantity it replaces. */
+    private void checkJump(JsonNode capability, String key, JsonNode pair) {
+        Map<String, Map<String, Double>> known = new LinkedHashMap<>();
+        known.put("t", Map.of("T", 1.0));
+        for (String group : List.of(CANONICAL_INPUTS, OUTPUTS)) for (JsonNode quantity : capability.path(group)) known.put(quantity.path("key").asText(), unitDimensions.get(quantity.path("unit").asText()));
+        try {
+            dimension(pair.get(0), known, 0, new int[]{0});
+            Map<String, Double> actual = dimension(pair.get(1), known, 0, new int[]{0});
+            require(actual == null || actual.equals(known.get(key)), "Giá trị sau bước nhảy không cùng thứ nguyên với đại lượng");
+        } catch (ApiException error) {
+            throw ApiException.unprocessable(error.getMessage() + " (trong bước nhảy của " + key + ")");
+        }
+    }
+
+    /** Both sides of an equation share a dimension; a rate is its state's dimension per second. */
+    private void checkEquation(String phase, String key, JsonNode expression, Map<String, Map<String, Double>> symbols) {
+        Map<String, Double> actual;
+        try {
+            actual = dimension(expression, symbols, 0, new int[]{0});
+        } catch (ApiException error) {
+            // say which equation, so its author can correct it
+            throw ApiException.unprocessable(error.getMessage() + " (trong phương trình của " + key
+                    + phaseNote(phase, ", tốc độ biến thiên", ", giá trị ban đầu") + ")");
+        }
+        if (phase.equals(INVARIANTS)) return;
+        require(symbols.containsKey(key), "Đơn vị của trạng thái hoặc đầu ra chưa được khai báo: " + key);
+        Map<String, Double> expected = symbols.get(key);
+        if (phase.equals(RATES)) expected = combine(expected, Map.of("T", 1.0), -1);
+        require(actual == null || actual.equals(expected), "Hai vế không cùng thứ nguyên trong phương trình của " + key
+                + phaseNote(phase, " (tốc độ biến thiên phải có đơn vị của đại lượng chia cho giây)", " (giá trị ban đầu)")
+                + ": đơn vị khai báo không khớp với biểu thức");
     }
 
     private static final Set<String> UNARY = Set.of("neg", "sin", "cos", "tan", "sqrt", "exp", "abs", "log", "asin", "acos", "atan", "sign", OP_FLOOR, OP_LATCHED);
@@ -1158,26 +1321,29 @@ public class SchemaEquationRuntime {
         return switch (op) {
             case "add", "sub", "min", "max", "mod" -> { require(a == null || b == null || a.equals(b), "Không thể cộng các đại lượng khác thứ nguyên"); yield a == null ? b : a; }
             case "mul" -> a == null || b == null ? null : combine(a, b, 1);
-            case "div" -> a == null ? null : combine(a, b == null ? Map.of() : b, -1);
+            case "div" -> a == null ? null : combine(a, java.util.Objects.requireNonNullElse(b, Map.of()), -1);
             case "neg", "abs" -> a;
-            case "sqrt", "pow" -> {
-                double exponent = op.equals("sqrt") ? 0.5 : ast.path(2).asDouble(Double.NaN);
-                require(Double.isFinite(exponent) && (b == null || b.isEmpty()), "Số mũ thứ nguyên phải là hằng số");
-                Map<String, Double> result = new LinkedHashMap<>();
-                if (a != null) a.forEach((key, value) -> { if (value * exponent != 0) result.put(key, value * exponent); });
-                yield result;
-            }
+            case "sqrt", "pow" -> powerDimension(op.equals("sqrt") ? 0.5 : ast.path(2).asDouble(Double.NaN), a, b);
             case "sin", "cos", "tan", "exp", "log", "asin", "acos", "atan", OP_FLOOR -> {
                 require(a == null || a.isEmpty(), "Đầu vào hàm siêu việt phải không có thứ nguyên; góc dùng đơn vị radian"); yield Map.of(); }
             case "sign", OP_LATCHED -> Map.of();
             case OP_ATAN2 -> { require(a == null || b == null || a.equals(b), "Hai thành phần của atan2 phải cùng thứ nguyên"); yield Map.of(); }
-            case "if" -> {
-                Map<String, Double> otherwise = dimension(ast.get(3), symbols, depth + 1, nodes);
-                require(b == null || otherwise == null || b.equals(otherwise), "Hai nhánh của điều kiện phải cùng thứ nguyên");
-                yield b == null ? otherwise : b;
-            }
+            case "if" -> branchDimension(b, dimension(ast.get(3), symbols, depth + 1, nodes));
             default -> throw ApiException.unprocessable("Phép toán thứ nguyên không xác định: " + op);
         };
+    }
+
+    /** A power needs a constant exponent; each dimension is multiplied by it. */
+    private static Map<String, Double> powerDimension(double exponent, Map<String, Double> a, Map<String, Double> b) {
+        require(Double.isFinite(exponent) && (b == null || b.isEmpty()), "Số mũ thứ nguyên phải là hằng số");
+        Map<String, Double> result = new LinkedHashMap<>();
+        if (a != null) a.forEach((key, value) -> { if (value * exponent != 0) result.put(key, value * exponent); });
+        return result;
+    }
+
+    private static Map<String, Double> branchDimension(Map<String, Double> positive, Map<String, Double> otherwise) {
+        require(positive == null || otherwise == null || positive.equals(otherwise), "Hai nhánh của điều kiện phải cùng thứ nguyên");
+        return positive == null ? otherwise : positive;
     }
 
     private Map<String, Double> combine(Map<String, Double> a, Map<String, Double> b, double sign) {
@@ -1218,6 +1384,12 @@ public class SchemaEquationRuntime {
         return evaluate(ast, lookup, 0, new int[]{0});
     }
 
+    /** Which side of a condition a run is on: sign() keeps the sign of its value, other conditions are 1 when on, else 0. */
+    private static int sideOf(String op, double value, boolean on) {
+        if (op.equals("sign")) return (int) Math.signum(value);
+        return on ? 1 : 0;
+    }
+
     private double evaluate(JsonNode ast, ToDoubleFunction<String> lookup, int depth, int[] nodes) {
         require(depth <= maxDepth && ++nodes[0] <= maxNodes, "Cấu trúc phương trình vượt quá giới hạn xử lý");
         if (ast.isNumber()) return ast.asDouble();
@@ -1228,10 +1400,20 @@ public class SchemaEquationRuntime {
         double a = evaluate(ast.get(1), lookup, depth + 1, nodes);
         // only the chosen branch of a condition is evaluated, so the other may be undefined there
         Integer held = (op.equals("if") || op.equals("sign") || op.equals(OP_LATCHED)) && lookup instanceof Scope scope ? scope.side(ast.get(1)) : null;
-        if (op.equals("if")) return evaluate(ast.get((held != null ? held > 0 : a > 0) ? 2 : 3), lookup, depth + 1, nodes);
+        if (op.equals("if")) {
+            boolean positive = held != null ? held > 0 : a > 0;
+            return evaluate(ast.get(positive ? 2 : 3), lookup, depth + 1, nodes);
+        }
         if (held != null) return held;
         double b = ast.size() > 2 ? evaluate(ast.get(2), lookup, depth + 1, nodes) : 0;
-        double value = switch (op) {
+        double value = apply(op, a, b);
+        require(Double.isFinite(value), NOT_FINITE);
+        return value;
+    }
+
+    /** One arithmetic operation; a division or remainder by zero has no value. */
+    private static double apply(String op, double a, double b) {
+        return switch (op) {
             case "add" -> a + b;
             case "sub" -> a - b;
             case "mul" -> a * b;
@@ -1263,8 +1445,6 @@ public class SchemaEquationRuntime {
             case OP_FLOOR -> Math.floor(a);
             default -> throw ApiException.unprocessable("Phép toán số học không được hỗ trợ: " + op);
         };
-        require(Double.isFinite(value), NOT_FINITE);
-        return value;
     }
 
     /** The note that names which part of an equation a message is about. */

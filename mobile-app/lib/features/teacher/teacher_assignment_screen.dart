@@ -1,17 +1,18 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../core/format.dart';
-import '../../core/models.dart';
-import '../../core/session.dart';
-import '../../ui/theme.dart';
-import '../../ui/widgets.dart';
-import '../account/account_screens.dart';
-import 'teacher_composer_and_lab_screen.dart';
+import 'package:physlive_mobile/core/format.dart';
+import 'package:physlive_mobile/core/models.dart';
+import 'package:physlive_mobile/core/session.dart';
+import 'package:physlive_mobile/ui/theme.dart';
+import 'package:physlive_mobile/ui/widgets.dart';
+import 'package:physlive_mobile/features/account/account_screens.dart';
+import 'package:physlive_mobile/features/teacher/teacher_composer_and_lab_screen.dart';
 
 /// An assignment the teacher gave: who handed in, the work, and grading.
 class TeacherAssignmentScreen extends StatefulWidget {
-  const TeacherAssignmentScreen({super.key, required this.assignment});
+  const TeacherAssignmentScreen({required this.assignment, super.key});
   final Assignment assignment;
 
   @override
@@ -115,11 +116,11 @@ class _TeacherAssignmentScreenState extends State<TeacherAssignmentScreen> {
               enabled: !_toggling,
               onSelected: (value) {
                 if (value == 'edit') {
-                  _openEdit();
+                  unawaited(_openEdit());
                 } else if (value == 'duplicate') {
-                  _openDuplicate();
+                  unawaited(_openDuplicate());
                 } else if (value == 'toggle') {
-                  _toggleOpen();
+                  unawaited(_toggleOpen());
                 }
               },
               itemBuilder: (_) => [
@@ -141,7 +142,7 @@ class _TeacherAssignmentScreenState extends State<TeacherAssignmentScreen> {
             child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
               Wrap(spacing: 6, runSpacing: 6, children: [
                 if (a.className != null) Pill(a.className!, tone: Tone.accent),
-                a.closed ? const Pill('Đã đóng') : const Pill('Đang mở', tone: Tone.success),
+                if (a.closed) const Pill('Đã đóng') else const Pill('Đang mở', tone: Tone.success),
                 if (a.dueAt != null) Pill('Hạn ${formatDateTime(a.dueAt)}'),
                 if (a.dueAt != null)
                   Pill(
@@ -209,7 +210,8 @@ class _TeacherAssignmentScreenState extends State<TeacherAssignmentScreen> {
 
 class _Stat extends StatelessWidget {
   const _Stat({required this.label, required this.value, this.highlight = false});
-  final String label, value;
+  final String label;
+  final String value;
   final bool highlight;
 
   @override
@@ -417,7 +419,7 @@ class _GradeSheetState extends State<_GradeSheet> {
             controller: _score,
             enabled: !_busy,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+            inputFormatters: [FilteringTextInputFormatter.allow(RegExp('[0-9.,]'))],
             decoration: InputDecoration(labelText: 'Điểm', suffixText: '/ ${formatScore(s.maxScore)}'),
           ),
           const SizedBox(height: 12),
@@ -480,7 +482,7 @@ class _EditAssignmentScreenState extends State<_EditAssignmentScreen> {
   @override
   void initState() {
     super.initState();
-    _loadLiveState();
+    unawaited(_loadLiveState());
   }
 
   Future<void> _loadLiveState() async {
@@ -509,7 +511,7 @@ class _EditAssignmentScreenState extends State<_EditAssignmentScreen> {
           }),
         );
       }
-      List<Json> classStudents = _classStudents;
+      var classStudents = _classStudents;
       if (results.length > 2 && results[2] != null) {
         final classes = asJsonList(results[2]).map(TeacherClass.new).toList();
         final match = classes.where((c) => c.id == cid).firstOrNull;

@@ -65,7 +65,8 @@ function getInitials(fullName?: string | null, email?: string) {
   if (source) {
     const parts = source.split(/\s+/).filter(Boolean);
     if (parts.length >= 2) {
-      return `${parts[parts.length - 2][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+      const [first, last] = parts.slice(-2);
+      return `${first[0]}${last[0]}`.toUpperCase();
     }
     return parts[0].slice(0, 2).toUpperCase();
   }
@@ -192,138 +193,20 @@ export default function AdminDirectory() {
   const pageStart = (currentPage - 1) * pageSize;
   const visibleRoles = tier === "ALL" ? Object.values(ROLE_NAMES) : USER_TIERS[tier].roles;
 
-  return (
-    <div className={s.page}>
-      <header className={s.heading}>
-        <div className={s.headingText}>
-          <h1 className={s.title}>Tài khoản người dùng</h1>
-          <p className={s.subtitle}>Xem mọi tài khoản theo nhóm. Chỉ tài khoản Vận hành do Quản trị hệ thống quản lý.</p>
-        </div>
-        <div className={s.headingRight}>
-          {canManageManagers && (
-            <PageActions>
-              <ManagerAccountActions onSaved={managerSaved} />
-            </PageActions>
-          )}
-          <div className={s.headerArt}>
-            <UsersArt />
-          </div>
-        </div>
-      </header>
-
-      {notice && (
-        <Callout.Root color="green" role="status">
-          <Callout.Text>{notice}</Callout.Text>
-        </Callout.Root>
-      )}
-
-      <section className={s.card} aria-label="Danh sách tài khoản">
-        {/* Underline Tier Filter Tabs */}
-        <div className={s.ftabs} role="tablist" aria-label="Lọc theo cấp bậc tài khoản">
-          {TIER_ORDER.map(key => {
-            const item = USER_TIERS[key];
-            const isActive = tier === key;
-            return (
-              <button
-                key={key}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                className={`${s.tab} ${isActive ? s.tabActive : ""}`}
-                onClick={() => {
-                  setTier(key);
-                  setRole("");
-                  setPage(1);
-                }}
-              >
-                <span>{item.label}</span>
-                <span className={s.tabCount}>{loading && !resource.data ? "…" : tierCounts[key].toLocaleString("vi-VN")}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Dynamic Tier Hint */}
-        <div className={s.tierHint}>{USER_TIERS[tier].hint}</div>
-
-        {/* Search & Dropdown Toolbar */}
-        <div className={s.toolbar}>
-          <div className={s.searchWrap}>
-            <MagnifyingGlassIcon className={s.searchIcon} aria-hidden="true" />
-            <input
-              type="search"
-              className={s.searchInput}
-              aria-label="Tìm tài khoản"
-              placeholder="Tìm tên, email, mã hoặc trường…"
-              value={query}
-              onChange={e => {
-                setQuery(e.target.value);
-                setPage(1);
-              }}
-            />
-          </div>
-
-          <select
-            className={s.filterSelect}
-            aria-label="Lọc vai trò"
-            value={role}
-            onChange={e => {
-              setRole(e.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">Tất cả vai trò</option>
-            {visibleRoles.map(value => (
-              <option key={value} value={value}>
-                {getRoleLabel(value)}
-              </option>
-            ))}
-          </select>
-
-          <select
-            className={s.filterSelect}
-            aria-label="Lọc trạng thái"
-            value={status}
-            onChange={e => {
-              setStatus(e.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">Tất cả trạng thái</option>
-            <option value="ACTIVE">Hoạt động</option>
-            <option value="WARNED">Cảnh báo</option>
-            <option value="SUSPENDED">Tạm khóa</option>
-          </select>
-
-          <button
-            type="button"
-            className={s.iconBtn}
-            onClick={() => void load()}
-            disabled={loading}
-            aria-label="Làm mới danh sách"
-            title="Làm mới danh sách"
-          >
-            <ReloadIcon width={15} height={15} className={loading ? s.spin : undefined} />
-          </button>
-        </div>
-
-        {/* Table / States */}
-        {error ? (
-          <div className={s.emptyState} role="alert">
+  const renderError = () => {
+    if (error) return <div className={s.emptyState} role="alert">
             <p>{error}</p>
             <button type="button" className={s.surfaceBtn} onClick={() => void load()}>
               Thử lại
             </button>
-          </div>
-        ) : loading ? (
-          <div style={{ padding: "16px 20px" }}>
+          </div>;
+    if (loading) return <div style={{ padding: "16px 20px" }}>
             <TableLoadingSkeleton
               label="Đang tải tài khoản…"
               headers={["Người dùng", "Vai trò", "Đơn vị trực thuộc", "Trạng thái", "Chi tiết"]}
             />
-          </div>
-        ) : total === 0 ? (
-          <div className={s.emptyState}>
+          </div>;
+    if (total === 0) return <div className={s.emptyState}>
             <MagnifyingGlassIcon width={24} height={24} />
             <h3>Chưa tìm thấy tài khoản</h3>
             <p>Thử tìm theo từ khóa khác hoặc thay đổi nhóm, vai trò hay trạng thái.</p>
@@ -340,9 +223,8 @@ export default function AdminDirectory() {
             >
               Xóa bộ lọc
             </button>
-          </div>
-        ) : (
-          <>
+          </div>;
+    return <>
             <div className={s.tableWrap}>
               <table className={s.table}>
                 <thead>
@@ -488,8 +370,125 @@ export default function AdminDirectory() {
                 </button>
               </div>
             </div>
-          </>
-        )}
+          </>;
+  };
+  return (
+    <div className={s.page}>
+      <header className={s.heading}>
+        <div className={s.headingText}>
+          <h1 className={s.title}>Tài khoản người dùng</h1>
+          <p className={s.subtitle}>Xem mọi tài khoản theo nhóm. Chỉ tài khoản Vận hành do Quản trị hệ thống quản lý.</p>
+        </div>
+        <div className={s.headingRight}>
+          {canManageManagers && (
+            <PageActions>
+              <ManagerAccountActions onSaved={managerSaved} />
+            </PageActions>
+          )}
+          <div className={s.headerArt}>
+            <UsersArt />
+          </div>
+        </div>
+      </header>
+
+      {notice && (
+        <Callout.Root color="green" aria-live="polite" aria-atomic="true">
+          <Callout.Text>{notice}</Callout.Text>
+        </Callout.Root>
+      )}
+
+      <section className={s.card} aria-label="Danh sách tài khoản">
+        {/* Underline Tier Filter Tabs */}
+        <div className={s.ftabs} role="tablist" aria-label="Lọc theo cấp bậc tài khoản">
+          {TIER_ORDER.map(key => {
+            const item = USER_TIERS[key];
+            const isActive = tier === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                className={`${s.tab} ${isActive ? s.tabActive : ""}`}
+                onClick={() => {
+                  setTier(key);
+                  setRole("");
+                  setPage(1);
+                }}
+              >
+                <span>{item.label}</span>
+                <span className={s.tabCount}>{loading && !resource.data ? "…" : tierCounts[key].toLocaleString("vi-VN")}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Dynamic Tier Hint */}
+        <div className={s.tierHint}>{USER_TIERS[tier].hint}</div>
+
+        {/* Search & Dropdown Toolbar */}
+        <div className={s.toolbar}>
+          <div className={s.searchWrap}>
+            <MagnifyingGlassIcon className={s.searchIcon} aria-hidden="true" />
+            <input
+              type="search"
+              className={s.searchInput}
+              aria-label="Tìm tài khoản"
+              placeholder="Tìm tên, email, mã hoặc trường…"
+              value={query}
+              onChange={e => {
+                setQuery(e.target.value);
+                setPage(1);
+              }}
+            />
+          </div>
+
+          <select
+            className={s.filterSelect}
+            aria-label="Lọc vai trò"
+            value={role}
+            onChange={e => {
+              setRole(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">Tất cả vai trò</option>
+            {visibleRoles.map(value => (
+              <option key={value} value={value}>
+                {getRoleLabel(value)}
+              </option>
+            ))}
+          </select>
+
+          <select
+            className={s.filterSelect}
+            aria-label="Lọc trạng thái"
+            value={status}
+            onChange={e => {
+              setStatus(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">Tất cả trạng thái</option>
+            <option value="ACTIVE">Hoạt động</option>
+            <option value="WARNED">Cảnh báo</option>
+            <option value="SUSPENDED">Tạm khóa</option>
+          </select>
+
+          <button
+            type="button"
+            className={s.iconBtn}
+            onClick={() => void load()}
+            disabled={loading}
+            aria-label="Làm mới danh sách"
+            title="Làm mới danh sách"
+          >
+            <ReloadIcon width={15} height={15} className={loading ? s.spin : undefined} />
+          </button>
+        </div>
+
+        {/* Table / States */}
+        {renderError()}
       </section>
 
       {/* Account Detail Dialog */}
@@ -517,7 +516,7 @@ export default function AdminDirectory() {
               </Flex>
 
               {notice && (
-                <Callout.Root color="green" role="status" mb="4">
+                <Callout.Root color="green" aria-live="polite" aria-atomic="true" mb="4">
                   <Callout.Text>{notice}</Callout.Text>
                 </Callout.Root>
               )}

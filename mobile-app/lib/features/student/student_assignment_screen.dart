@@ -1,18 +1,19 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 
-import '../../core/api.dart';
-import '../../core/format.dart';
-import '../../core/models.dart';
-import '../../core/session.dart';
-import '../../ui/theme.dart';
-import '../../ui/widgets.dart';
-import '../simulation/player.dart';
-import '../simulation/scene.dart';
+import 'package:physlive_mobile/core/api.dart';
+import 'package:physlive_mobile/core/format.dart';
+import 'package:physlive_mobile/core/models.dart';
+import 'package:physlive_mobile/core/session.dart';
+import 'package:physlive_mobile/ui/theme.dart';
+import 'package:physlive_mobile/ui/widgets.dart';
+import 'package:physlive_mobile/features/simulation/player.dart';
+import 'package:physlive_mobile/features/simulation/scene.dart';
 
 /// One assignment, in the web's steps: predict (when the activity asks for it),
 /// observe the simulation, then write the conclusion and hand it in.
 class StudentAssignmentScreen extends StatefulWidget {
-  const StudentAssignmentScreen({super.key, required this.assignment});
+  const StudentAssignmentScreen({required this.assignment, super.key});
   final Assignment assignment;
 
   @override
@@ -25,8 +26,12 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
   final _reasoning = TextEditingController();
   final _estimate = TextEditingController();
   final _conclusion = TextEditingController();
-  bool _sendingPrediction = false, _submitting = false, _simLoading = false;
-  String? _predictionError, _submitError, _simError;
+  bool _sendingPrediction = false;
+  bool _submitting = false;
+  bool _simLoading = false;
+  String? _predictionError;
+  String? _submitError;
+  String? _simError;
   SimulationScene? _scene;
   bool _sceneMissing = false;
 
@@ -46,7 +51,7 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _log('ASSIGNMENT_OPENED');
-      if (!_a.needsPrediction) _loadSimulation();
+      if (!_a.needsPrediction) unawaited(_loadSimulation());
     });
   }
 
@@ -60,8 +65,8 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
   }
 
   void _log(String action, [Object? payload]) {
-    _api.post('/student/action-logs', {'assignmentId': _a.id, 'action': action, 'payload': ?payload})
-        .catchError((_) => null);
+    unawaited(_api.post('/student/action-logs', {'assignmentId': _a.id, 'action': action, 'payload': ?payload})
+        .catchError((_) => null));
   }
 
   Future<void> _loadSimulation() async {
@@ -116,7 +121,7 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
             'gradingStatus': submission['gradingStatus'],
           }));
       _conclusion.clear();
-      _loadSimulation();
+      unawaited(_loadSimulation());
     } catch (error) {
       if (mounted) setState(() => _predictionError = errorText(error));
     } finally {
@@ -189,7 +194,7 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
     final a = _a;
     final steps = a.activity == ActivityType.predictObserveExplain
         ? ['Dự đoán', 'Quan sát', 'Kết luận']
-        : ['Đọc nhiệm vụ', a.activity == ActivityType.measurement ? 'Đo lường' : 'Khảo sát', 'Kết luận'];
+        : ['Đọc nhiệm vụ', if (a.activity == ActivityType.measurement) 'Đo lường' else 'Khảo sát', 'Kết luận'];
     final step = a.done ? 3 : (a.needsPrediction ? 0 : (_conclusion.text.trim().isNotEmpty ? 2 : 1));
     return Scaffold(
       appBar: AppBar(title: const Text('Bài tập')),

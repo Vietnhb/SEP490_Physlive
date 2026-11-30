@@ -57,7 +57,7 @@ function HomePlanCatalog() {
   }, []);
 
   if (loading) return <CardLoadingSkeleton cards={3} label="Đang tải danh mục gói…" />;
-  if (error) return <p className={s.state} role="status">{error} Bạn vẫn có thể mở trang đăng ký để thử lại.</p>;
+  if (error) return <p className={s.state} aria-live="polite" aria-atomic="true">{error} Bạn vẫn có thể mở trang đăng ký để thử lại.</p>;
   if (plans.length === 0) return <p className={s.state}>Hiện chưa có gói đăng ký khả dụng.</p>;
   return (
     <div className={s.plans}>

@@ -6,6 +6,20 @@ import { getToken } from "../../shared/lib/token";
 
 type ChangeEvent = { revision: number; path: string; clientId: string | null };
 
+/** One server-sent event block: its "event:" name and its "data:" lines joined. */
+function parseEvent(block: string) {
+  const lines = block.split("\n");
+  const event = lines.find(line => line.startsWith("event:"))?.slice(6).trim();
+  const data = lines.filter(line => line.startsWith("data:")).map(line => line.slice(5).trimStart()).join("\n");
+  return { event, data };
+}
+
+/** Support inbox and appeal lists, the pages whose changes may predate the first stream. */
+const isInboxQuery = (query: { queryKey: readonly unknown[] }) => {
+  const path = String(query.queryKey[2]).split("?")[0];
+  return query.queryKey[0] === "api" && (path.startsWith("/support/inbox") || path === "/appeals/my" || path === "/admin/appeals");
+};
+
 
 
 export function useRealtimeRevision(enabled: boolean) {
@@ -23,6 +37,42 @@ export function useRealtimeRevision(enabled: boolean) {
         setRevision(value => value + 1);
     };
 
+    const onReady = (serverRevision: number) => {
+      // Catch inbox changes made before the first stream was ready, without reloading unrelated pages.
+      if (lastServerRevision.current === null) void queryClient.invalidateQueries({ predicate: isInboxQuery });
+      else if (serverRevision !== lastServerRevision.current) refresh();
+      lastServerRevision.current = serverRevision;
+    };
+
+    const onChange = (change: ChangeEvent) => {
+      lastServerRevision.current = change.revision;
+      if (change.clientId !== clientId) refresh(change.path);
+    };
+
+    const handleBlock = (block: string) => {
+      const { event, data } = parseEvent(block);
+      if (event === "ready") onReady(Number(data));
+      else if (event === "change") onChange(JSON.parse(data) as ChangeEvent);
+    };
+
+    const readStream = async (body: ReadableStream<Uint8Array>) => {
+      const reader = body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      while (!controller.signal.aborted) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true }).replaceAll("\r", "");
+        let boundary = buffer.indexOf("\n\n");
+        while (boundary >= 0) {
+          const block = buffer.slice(0, boundary);
+          buffer = buffer.slice(boundary + 2);
+          handleBlock(block);
+          boundary = buffer.indexOf("\n\n");
+        }
+      }
+    };
+
     const consume = async () => {
       while (!controller.signal.aborted) {
         try {
@@ -35,38 +85,7 @@ export function useRealtimeRevision(enabled: boolean) {
           });
           if (!response.ok || !response.body) throw new Error(`Realtime stream returned ${response.status}`);
           retryMs = 1_000;
-          const reader = response.body.getReader();
-          const decoder = new TextDecoder();
-          let buffer = "";
-          while (!controller.signal.aborted) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            buffer += decoder.decode(value, { stream: true }).replaceAll("\r", "");
-            let boundary = buffer.indexOf("\n\n");
-            while (boundary >= 0) {
-              const block = buffer.slice(0, boundary);
-              buffer = buffer.slice(boundary + 2);
-              const event = block.split("\n").find(line => line.startsWith("event:"))?.slice(6).trim();
-              const data = block.split("\n").filter(line => line.startsWith("data:"))
-                .map(line => line.slice(5).trimStart()).join("\n");
-              if (event === "ready") {
-                const serverRevision = Number(data);
-                // Catch inbox changes made before the first stream was ready, without reloading unrelated pages.
-                if (lastServerRevision.current === null) {
-                  void queryClient.invalidateQueries({ predicate: query => {
-                    const path = String(query.queryKey[2]).split("?")[0];
-                    return query.queryKey[0] === "api" && (path.startsWith("/support/inbox") || path === "/appeals/my" || path === "/admin/appeals");
-                  } });
-                } else if (serverRevision !== lastServerRevision.current) refresh();
-                lastServerRevision.current = serverRevision;
-              } else if (event === "change") {
-                const change = JSON.parse(data) as ChangeEvent;
-                lastServerRevision.current = change.revision;
-                if (change.clientId !== clientId) refresh(change.path);
-              }
-              boundary = buffer.indexOf("\n\n");
-            }
-          }
+          await readStream(response.body);
         } catch (error) {
           if (controller.signal.aborted) return;
           console.warn("Realtime connection interrupted; reconnecting.", error);

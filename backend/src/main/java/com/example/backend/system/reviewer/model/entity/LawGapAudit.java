@@ -1,6 +1,5 @@
 package com.example.backend.system.reviewer.model.entity;
 
-import com.example.backend.system.account.model.entity.User;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;

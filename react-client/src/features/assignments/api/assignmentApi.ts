@@ -1,6 +1,6 @@
 import { saveFile } from "../../../shared/lib/saveFile";
 import axiosClient from "../../../shared/api/client";
-import type { Assignment, AssignmentSubmission, CreateAssignment, StudentOption, TeacherClassOption, UpdateAssignment } from "../../../shared/types/physlive";
+import type { Assignment, AssignmentSubmission, CreateAssignment, UpdateAssignment } from "../../../shared/types/physlive";
 import { normalizeSimulation, type BackendSimulation } from "../../simulation/api/simulationApi";
 
 /**
@@ -8,17 +8,8 @@ import { normalizeSimulation, type BackendSimulation } from "../../simulation/ap
  * Handles assignment creation, submission, and student management
  */
 
-export const studentOptions = () => 
-  axiosClient.get<StudentOption[]>("/user/students").then(r => r.data);
-
 export const createAssignment = (request: CreateAssignment) => 
   axiosClient.post<Assignment>("/assignments", request).then(r => r.data);
-
-export const teacherAssignments = () => 
-  axiosClient.get<Assignment[]>("/assignments/mine/teacher").then(r => r.data);
-
-export const teacherAssignmentClasses = () =>
-  axiosClient.get<TeacherClassOption[]>("/assignments/mine/teacher/classes").then(r => r.data);
 
 export const studentAssignments = () => 
   axiosClient.get<Assignment[]>("/assignments/mine/student").then(r => r.data);

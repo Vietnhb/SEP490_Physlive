@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
-import '../../core/api.dart';
-import '../../core/format.dart';
-import '../../core/models.dart';
-import '../../core/session.dart';
-import '../../ui/theme.dart';
-import '../../ui/widgets.dart';
-import '../account/account_screens.dart';
+import 'package:physlive_mobile/core/api.dart';
+import 'package:physlive_mobile/core/format.dart';
+import 'package:physlive_mobile/core/models.dart';
+import 'package:physlive_mobile/core/session.dart';
+import 'package:physlive_mobile/ui/theme.dart';
+import 'package:physlive_mobile/ui/widgets.dart';
+import 'package:physlive_mobile/features/account/account_screens.dart';
 
 /// MReviewerMore — Tab "Thêm" cho Kiểm duyệt (ẩn mục biên soạn nếu không có quyền CONTENT_EDIT).
 class ReviewerMoreScreen extends StatelessWidget {
@@ -192,6 +192,7 @@ class _ReviewerTopicsScreenState extends State<ReviewerTopicsScreen> {
               if (status == 'DRAFT' && versionUuid.isNotEmpty)
                 FilledButton.icon(
                   onPressed: () async {
+                    final api = SessionScope.api(context);
                     final ok = await confirm(
                       ctx,
                       title: 'Phê duyệt phiên bản v${asString(schema['version']) ?? ''}?',
@@ -200,7 +201,7 @@ class _ReviewerTopicsScreenState extends State<ReviewerTopicsScreen> {
                     );
                     if (!ok || !ctx.mounted) return;
                     try {
-                      await SessionScope.api(context).put(
+                      await api.put(
                         '/reviewer/schema-versions/$versionUuid/lifecycle',
                         null,
                         {'status': 'APPROVED'},
@@ -217,6 +218,7 @@ class _ReviewerTopicsScreenState extends State<ReviewerTopicsScreen> {
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(foregroundColor: p.danger, side: BorderSide(color: p.danger.withValues(alpha: 0.4))),
                   onPressed: () async {
+                    final api = SessionScope.api(context);
                     final ok = await confirm(
                       ctx,
                       title: 'Ngừng sử dụng phiên bản này?',
@@ -226,7 +228,7 @@ class _ReviewerTopicsScreenState extends State<ReviewerTopicsScreen> {
                     );
                     if (!ok || !ctx.mounted) return;
                     try {
-                      await SessionScope.api(context).put(
+                      await api.put(
                         '/reviewer/schema-versions/$versionUuid/lifecycle',
                         null,
                         {'status': 'RETIRED'},
@@ -951,7 +953,8 @@ class _MoreTile extends StatelessWidget {
     required this.onTap,
   });
   final IconData icon;
-  final String title, subtitle;
+  final String title;
+  final String subtitle;
   final VoidCallback onTap;
 
   @override

@@ -1,24 +1,25 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'core/config.dart';
-import 'core/session.dart';
-import 'features/account/account_screens.dart';
-import 'features/auth/server_screen.dart';
-import 'features/home/home_shell.dart';
-import 'features/public/public_screens.dart';
-import 'features/school/school_billing_and_reports_screen.dart';
-import 'ui/theme.dart';
+import 'package:physlive_mobile/core/config.dart';
+import 'package:physlive_mobile/core/session.dart';
+import 'package:physlive_mobile/features/account/account_screens.dart';
+import 'package:physlive_mobile/features/auth/server_screen.dart';
+import 'package:physlive_mobile/features/home/home_shell.dart';
+import 'package:physlive_mobile/features/public/public_screens.dart';
+import 'package:physlive_mobile/features/school/school_billing_and_reports_screen.dart';
+import 'package:physlive_mobile/ui/theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
   await appTheme.load();
   runApp(PhysLiveApp(config: await AppConfig.load()));
 }
 
 class PhysLiveApp extends StatefulWidget {
-  const PhysLiveApp({super.key, required this.config});
+  const PhysLiveApp({required this.config, super.key});
   final AppConfig? config;
 
   @override
@@ -40,9 +41,8 @@ class _PhysLiveAppState extends State<PhysLiveApp> {
   void _open(AppConfig config) {
     _session?.removeListener(_sessionChanged);
     setState(() {
-      _session = Session(config)
-        ..addListener(_sessionChanged)
-        ..restore();
+      _session = Session(config)..addListener(_sessionChanged);
+      unawaited(_session!.restore());
       _signedIn = false;
       _generation++;
     });

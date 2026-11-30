@@ -18,13 +18,13 @@ export default function BuildingProgress({ phase }: Readonly<{ phase: BuildPhase
   const [started] = useState(() => Date.now());
   const [now, setNow] = useState(started);
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
+    const timer = globalThis.setInterval(() => setNow(Date.now()), 1000);
+    return () => globalThis.clearInterval(timer);
   }, []);
   // opening a saved simulation is one step of its own, not the three of a new description
   const steps = phase === "open" ? [{ phase, label: "Tải mô phỏng, thông số và kết quả kiểm tra", title: "Đang mở mô phỏng đã lưu…" }] : STEPS;
   const current = steps.findIndex(step => step.phase === phase);
-  return <div className="simulation-stage-empty is-building" role="status" aria-live="polite" aria-busy="true">
+  return <div className="simulation-stage-empty is-building" aria-atomic="true" aria-live="polite" aria-busy="true">
     <div className="building-card">
       <div className="building-card__head">
         <b>{steps[current].title}</b>
@@ -32,11 +32,24 @@ export default function BuildingProgress({ phase }: Readonly<{ phase: BuildPhase
       </div>
       <div className="building-card__art"><ThrowIllustration /></div>
       <ol className="building-card__steps">{steps.map((step, index) => {
-        const state = index < current ? "done" : index === current ? "active" : "todo";
+        let state: "todo" | "done" | "active";
+        if (index < current) state = "done";
+        else if (index === current) state = "active";
+        else state = "todo";
+        const renderState2 = () => {
+          if (state === "done") return "xong";
+          if (state === "active") return "đang chạy";
+          return "";
+        };
+        const renderState = () => {
+          if (state === "done") return "✓";
+          if (state === "active") return <span className="building-card__spinner" />;
+          return index + 1;
+        };
         return <li key={step.phase} className={"is-" + state}>
-          <span className="building-card__mark" aria-hidden="true">{state === "done" ? "✓" : state === "active" ? <span className="building-card__spinner" /> : index + 1}</span>
+          <span className="building-card__mark" aria-hidden="true">{renderState()}</span>
           <span>{step.label}</span>
-          <small>{state === "done" ? "xong" : state === "active" ? "đang chạy" : ""}</small>
+          <small>{renderState2()}</small>
         </li>;
       })}</ol>
     </div>
@@ -46,7 +59,7 @@ export default function BuildingProgress({ phase }: Readonly<{ phase: BuildPhase
 /** The inspector while nothing is built yet but work is running: the shape of the readings to come, not an empty column. */
 export function InspectorSkeleton() {
   return <div className="inspector-skeleton" aria-hidden="true">
-    {[["38%", "18%"], ["52%", "14%"], ["44%", "20%"]].map(([label, value], index) => <div key={index} className="inspector-skeleton__row">
+    {[["38%", "18%"], ["52%", "14%"], ["44%", "20%"]].map(([label, value]) => <div key={label} className="inspector-skeleton__row">
       <span className="sk-line" style={{ width: label }} /><span className="sk-line" style={{ width: value }} />
       <span className="sk-line sk-track" />
     </div>)}

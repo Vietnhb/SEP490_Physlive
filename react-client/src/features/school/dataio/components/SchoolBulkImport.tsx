@@ -179,17 +179,11 @@ export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChan
     finally { setTemplateBusy(false); }
   };
 
-  const selectOptions = (column: string, row: Record<string, string>) => column === "role"
-    ? [{ value: "STAFF", label: "Giáo viên" }, { value: "STUDENT", label: "Học sinh" }]
-    : column === "permissions" && row.role === "STAFF"
-      ? [{ value: "TEACH", label: "Giáo viên" }, { value: "DEPARTMENT_HEAD_PHYSICS", label: "Tổ trưởng bộ môn" }, { value: "TEACH|DEPARTMENT_HEAD_PHYSICS", label: "Giáo viên + Tổ trưởng bộ môn" }]
-      : column === "gradeLevel"
-        ? [10, 11, 12].map(value => ({ value: String(value), label: String(value) }))
-        : null;
+  const selectOptions = (column: string, row: Record<string, string>) => { if (column === "role") { return [{ value: "STAFF", label: "Giáo viên" }, { value: "STUDENT", label: "Học sinh" }]; } if (column === "permissions" && row.role === "STAFF") { return [{ value: "TEACH", label: "Giáo viên" }, { value: "DEPARTMENT_HEAD_PHYSICS", label: "Tổ trưởng bộ môn" }, { value: "TEACH|DEPARTMENT_HEAD_PHYSICS", label: "Giáo viên + Tổ trưởng bộ môn" }]; } if (column === "gradeLevel") { return [10, 11, 12].map(value => ({ value: String(value), label: String(value) })); } return null; };
 
   const validationRows = preview?.rows.filter(row => row.errors.length > 0 || row.warnings.length > 0) ?? [];
 
-  if (result) return <div className={s.result} role="status">
+  if (result) return <div className={s.result} aria-live="polite" aria-atomic="true">
     <span className={s.resultIcon}><CheckCircledIcon width="28" height="28" /></span>
     <div><Text as="p" size="5" weight="bold">Nhập dữ liệu thành công</Text><Text as="p" size="2" color="gray">Đã nhập thành công {result.imported.toLocaleString("vi-VN")} bản ghi.</Text></div>
     <div className={s.resultCount}><span>Đã xử lý</span><strong>{result.imported.toLocaleString("vi-VN")}</strong></div>
@@ -212,7 +206,7 @@ export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChan
 
     {step === 1 && <section className={s.stepContent} aria-labelledby="import-step-file">
       <div className={s.sectionHeading}><div><h2 id="import-step-file">Chọn tệp {IMPORT_LABELS[kind].toLocaleLowerCase("vi")}</h2><p>Tải lên tệp CSV để hệ thống kiểm tra trước khi ghi dữ liệu.</p></div><Button variant="outline" onClick={() => void template()} loading={templateBusy} disabled={templateBusy || busy}><DownloadIcon />Tải CSV mẫu</Button></div>
-      <div className={`${s.dropzone} ${dragging ? s.dropzoneActive : ""}`} onDragEnter={event => { event.preventDefault(); setDragging(true); }} onDragOver={event => event.preventDefault()} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }} onDrop={dropFile}>
+      <div className={`${s.dropzone} ${dragging ? s.dropzoneActive : ""}`} onDragEnter= /* NOSONAR: drop target; the file button inside is the keyboard way to pick a file */{event => { event.preventDefault(); setDragging(true); }} onDragOver={event => event.preventDefault()} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }} onDrop={dropFile}>
         <span className={s.uploadIcon}><UploadIcon /></span>
         <strong>{selectedFile ? selectedFile.name : "Kéo và thả tệp CSV vào đây"}</strong>
         <Text size="2" color="gray">{selectedFile ? `${Math.max(1, Math.ceil(selectedFile.size / 1024)).toLocaleString("vi-VN")} KB · Sẵn sàng kiểm tra` : "hoặc chọn tệp từ máy tính"}</Text>
@@ -242,7 +236,12 @@ export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChan
       <div className={s.tableScroll}><Table.Root size="2" variant="surface"><Table.Header><Table.Row><Table.ColumnHeaderCell>Dòng</Table.ColumnHeaderCell>{preview.columns.map(column => <Table.ColumnHeaderCell key={column}>{columnLabels[column] ?? column}<Text as="div" size="1" color="gray">{column}</Text></Table.ColumnHeaderCell>)}<Table.ColumnHeaderCell>Trạng thái</Table.ColumnHeaderCell><Table.ColumnHeaderCell>Xóa</Table.ColumnHeaderCell></Table.Row></Table.Header><Table.Body>{preview.rows.map(row => <Table.Row key={row.row}><Table.RowHeaderCell>{row.row}</Table.RowHeaderCell>{preview.columns.map(column => {
         const options = selectOptions(column, row.data);
         const label = `${columnLabels[column] ?? column}, dòng ${row.row}`;
-        return <Table.Cell key={column} className={s.cell}>{options ? <Select.Root size="2" value={row.data[column] || undefined} disabled={busy} onValueChange={value => edit(row.row, column, value)}><Select.Trigger aria-label={label} placeholder="Chọn…" style={{ width: "100%" }} /><Select.Content>{options.map(option => <Select.Item key={option.value} value={option.value}>{option.label}</Select.Item>)}</Select.Content></Select.Root> : <TextField.Root aria-label={label} disabled={busy || column === "staffType" && row.data.role !== "STAFF"} placeholder={column === "staffType" && row.data.role !== "STAFF" ? "Không áp dụng" : undefined} type={column === "initialPassword" ? "password" : column === "dateOfBirth" ? "date" : "text"} value={row.data[column] ?? ""} onChange={event => edit(row.row, column, event.target.value)} />}</Table.Cell>;
+        const pickType = () => {
+          if (column === "initialPassword") return "password";
+          if (column === "dateOfBirth") return "date";
+          return "text";
+        };
+        return <Table.Cell key={column} className={s.cell}>{options ? <Select.Root size="2" value={row.data[column] || undefined} disabled={busy} onValueChange={value => edit(row.row, column, value)}><Select.Trigger aria-label={label} placeholder="Chọn…" style={{ width: "100%" }} /><Select.Content>{options.map(option => <Select.Item key={option.value} value={option.value}>{option.label}</Select.Item>)}</Select.Content></Select.Root> : <TextField.Root aria-label={label} disabled={busy || column === "staffType" && row.data.role !== "STAFF"} placeholder={column === "staffType" && row.data.role !== "STAFF" ? "Không áp dụng" : undefined} type={pickType()} value={row.data[column] ?? ""} onChange={event => edit(row.row, column, event.target.value)} />}</Table.Cell>;
       })}<Table.Cell className={s.validation}>{dirty ? <Text size="2" color="gray">Cần kiểm tra lại</Text> : <>{row.errors.map(message => <Text as="p" color="red" size="2" key={message}>{message}</Text>)}{row.warnings.map(message => <Text as="p" color="amber" size="2" key={message}>{message}</Text>)}{row.matches.map(match => <Text as="p" size="2" color="gray" key={match.id}>{match.fullName} · {match.dateOfBirth} · {match.email}</Text>)}{!row.errors.length && !row.warnings.length && <Badge color="green">Hợp lệ</Badge>}</>}</Table.Cell><Table.Cell><IconButton variant="ghost" color="red" aria-label={`Xóa dòng ${row.row}`} disabled={busy} onClick={() => remove(row.row)}><TrashIcon /></IconButton></Table.Cell></Table.Row>)}</Table.Body></Table.Root></div>
       {!preview.rows.length && <Text as="p" size="2" color="gray">Không còn dòng nào. Hãy quay lại và chọn tệp khác.</Text>}
       <div className={s.commitNote}>Toàn bộ lô chỉ được nhập khi mọi dòng hợp lệ. Hệ thống không tự suy đoán bản ghi tạo mới hoặc cập nhật ngoài kết quả API.</div>

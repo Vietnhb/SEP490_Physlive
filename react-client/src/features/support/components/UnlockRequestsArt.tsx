@@ -1,5 +1,5 @@
 /** Illustration drawn locally to replace unavailable template assets. */
-export default function UnlockRequestsArt({ className }: { className?: string }) {
+export default function UnlockRequestsArt({ className }: Readonly<{ className?: string }>) {
   return <svg className={className} viewBox="0 0 300 160" fill="none" aria-hidden="true">
     <ellipse cx="153" cy="144" rx="121" ry="8" fill="#D6E6ED" />
     <circle cx="164" cy="76" r="65" fill="#E7EBF9" />

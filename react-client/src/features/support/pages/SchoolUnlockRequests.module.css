@@ -10,7 +10,7 @@
 .sectionHeading { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 18px; }
 .sectionHeading h2 { margin: 0; font-size: 15px; }
 .sectionHeading > span { font-size: 12px; color: var(--gray-11); }
-.panel > :global([role="group"]) { padding: 12px; border: 1px solid var(--gray-6); background: var(--gray-2); border-radius: 10px; }
+.panel > :global([data-ui="group"]) { padding: 12px; border: 1px solid var(--gray-6); background: var(--gray-2); border-radius: 10px; }
 .panel :global(.rt-TextFieldRoot) { width: 100%; background: var(--color-panel-solid); }
 .page :global(input.rt-TextFieldInput) { min-height: 0; border: 0; padding: 0; box-shadow: none; background: transparent; }
 .page :global(.support-table) { min-width: 950px; font-size: 13px; }
@@ -34,7 +34,7 @@
 @media (max-width: 700px) { .hero { padding: 20px; } .art { display: none; } .hero h1 { font-size: 23px; } .sectionHeading { flex-direction: column; align-items: flex-start; } .panel { padding: 14px; } }
 
 .page.page { gap: 18px; }
-.statistics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 16px; }
+.statistics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 16px; margin-bottom: 18px; }
 .statCard { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; gap: 14px; padding: 22px; min-height: 150px; border-radius: 16px; background: var(--indigo-3); }
 .statCard:nth-child(2) { background: var(--teal-3); }
 .statCard::after { content: ""; position: absolute; z-index: -1; width: 155px; height: 155px; border: 30px solid var(--white-a5); border-radius: 50%; right: -75px; bottom: -115px; pointer-events: none; }
@@ -65,4 +65,3 @@
 @media(max-width: 600px) { .statCard { padding: 16px; gap: 12px; min-height: 145px; } .statCard strong { font-size: 25px; } .statistics { gap: 10px; } .statIcon { width: 27px; height: 27px; right: 12px; top: 12px; } }
 
 .page.page .hero h1 { display: block !important; }
-.statistics { margin-bottom: 18px; }

@@ -7,7 +7,7 @@ export function ClassTableLoading({ headers, rows = 6 }: Readonly<{ headers: str
 }
 
 export function ClassDetailLoading() {
-  return <Card asChild size="3"><section className={`admin-panel ${s.loadingRegion}`} role="status" aria-live="polite" aria-busy="true">
+  return <Card asChild size="3"><section className={`admin-panel ${s.loadingRegion}`} aria-atomic="true" aria-live="polite" aria-busy="true">
     <span className={s.srOnly}>Đang tải chi tiết lớp học…</span>
     <div className={s.detailHeading} aria-hidden="true"><Skeleton width="180px" height="24px" /><Skeleton width="260px" height="16px" /></div>
     <div className={s.cards} aria-hidden="true">{Array.from({ length: 4 }, (_, index) => <div key={index}><Skeleton width="72px" height="14px" /><Skeleton width="48px" height="26px" /></div>)}</div>

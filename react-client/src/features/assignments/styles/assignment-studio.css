@@ -8,7 +8,6 @@
 .studio-field { display: grid; gap: 6px; min-width: 0; }
 .studio-field > p { margin: 0; }
 .studio-required { color: var(--danger); }
-.studio-select { width: 100%; }
 .studio-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; }
 .studio-readonly { margin: 0; padding: 9px 12px; border-radius: 8px; background: var(--surface-2); color: var(--ink-2); }
 
@@ -99,12 +98,11 @@
 .studio-select-content { max-width: max(var(--radix-select-trigger-width), 280px); }
 .studio-select-content .rt-SelectItem { overflow: hidden; }
 .studio-select-content .rt-SelectItem > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.studio-select .rt-SelectTriggerInner { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Nothing in the form may widen it: long titles and option labels shrink and cut instead. */
 .studio-card, .studio-card form, .studio-step, .studio-grid > *, .studio-field > * { min-width: 0; max-width: 100%; }
-.studio-select { max-width: 100%; }
-.studio-select .rt-SelectTriggerInner { min-width: 0; }
+.studio-select { width: 100%; max-width: 100%; }
+.studio-select .rt-SelectTriggerInner { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .studio-step, .studio-field, .studio-review, .studio-config, .studio-assignment, .studio-history__list { grid-template-columns: minmax(0, 1fr); }
 
 .studio-late-policy { padding: 16px; border: 1px solid var(--gray-6); background: var(--gray-2); border-radius: 10px; margin: 16px 0 20px; }

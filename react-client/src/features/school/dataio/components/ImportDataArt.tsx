@@ -1,4 +1,4 @@
-export default function ImportDataArt({ className }: { className?: string }) {
+export default function ImportDataArt({ className }: Readonly<{ className?: string }>) {
   return <svg className={className} viewBox="0 0 220 130" fill="none" aria-hidden="true">
     <circle cx="112" cy="67" r="51" fill="#E0EFF1" />
     <path d="M37 18h51l21 22v72H37z" fill="#EEF6FB" stroke="#507C9F" strokeWidth="1.5" strokeLinejoin="round" />

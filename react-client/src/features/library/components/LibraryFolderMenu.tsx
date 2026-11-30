@@ -63,18 +63,18 @@ export default function LibraryFolderMenu({ folder, itemCount, onRenaming }: Rea
     finally { setBusy(false); }
   };
 
-  if (mode === "rename") return <form className="library-folder-rename" onSubmit={event => void rename(event)} onClick={stop}>
+  if (mode === "rename") return <form className="library-folder-rename" onSubmit={event => void rename(event)} onClick={stop} /* NOSONAR: only keeps the click inside the folder row from opening the folder */>
     <input ref={field} value={name} maxLength={120} aria-label="Tên thư mục mới" disabled={busy} onChange={event => setName(event.target.value)}
       onKeyDown={event => { if (event.key === "Escape") { stop(event); endRename(); } if (event.key === " ") event.stopPropagation(); }} onBlur={() => { if (!busy && !error) endRename(); }} />
     {error && <span className="library-folder-error" role="alert">{error}</span>}
   </form>;
 
-  return <span ref={box} className="library-folder-actions" onClick={stop}>
+  return <span ref={box} className="library-folder-actions" onClick={stop} /* NOSONAR: only keeps the click inside the folder row from opening the folder */>
     <button type="button" className="library-folder-more" aria-label={`Tùy chọn thư mục ${folder.name}`} aria-haspopup="menu" aria-expanded={Boolean(menu)}
       onClick={event => { const r = event.currentTarget.getBoundingClientRect(); const pane = event.currentTarget.closest(".learn-library-pane")?.getBoundingClientRect(); setMode(""); setError(""); setMenu(value => value ? null : { top: Math.min(r.bottom + 4, innerHeight - 170), left: Math.min(Math.max((pane?.left ?? 0) + 8, r.right - 236), innerWidth - 244) }); }}><Dots /></button>
     {/* rendered into the shell, not inside the folder row: the library pane contains its paint, and a menu inside it
         would be cut at the pane's edge and take the row's styles */}
-    {menu && createPortal(<div ref={panel} className="library-folder-menu" role="menu" aria-label={folder.name} style={{ top: menu.top, left: menu.left }} onClick={event => event.stopPropagation()}>
+    {menu && createPortal(<div ref={panel} className="library-folder-menu" role="menu" /* NOSONAR: menu items are buttons; this only keeps clicks inside the menu */ aria-label={folder.name} style={{ top: menu.top, left: menu.left }} onClick={event => event.stopPropagation()}>
       {mode === "delete" ? <div className="library-folder-confirm" role="alertdialog" aria-label="Xác nhận xóa thư mục">
         <p>Xóa thư mục <b>“{folder.name}”</b>? Không thể hoàn tác.</p>
         {error && <p className="library-folder-error" role="alert">{error}</p>}

@@ -817,3 +817,11 @@ button:where(:not(.rt-reset)):active:not(:disabled),
 .learn-back:hover {
   background: var(--surface-3);
 }
+
+/* A group of related controls drawn by its own classes: the fieldset keeps the grouping, not its default frame. */
+:where(fieldset[data-ui="group"]) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}

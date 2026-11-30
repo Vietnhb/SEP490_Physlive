@@ -130,11 +130,15 @@ public class SchoolImportService {
         requireAccess(schoolId, kind);
         if (csvBytes == null || csvBytes.length == 0) throw bad("Chọn tệp CSV.");
         if (csvBytes.length > SchoolCsvParser.MAX_BYTES) throw bad("Tệp CSV tối đa 1 MB.");
-        return preview(schoolId, new SchoolImport.Request(kind, SchoolCsvParser.parse(csvBytes, columns(kind), required(kind))));
+        return previewRequest(schoolId, new SchoolImport.Request(kind, SchoolCsvParser.parse(csvBytes, columns(kind), required(kind))));
     }
 
     @Transactional(readOnly = true)
     public SchoolImport.Preview preview(UUID schoolId, SchoolImport.Request request) {
+        return previewRequest(schoolId, request);
+    }
+
+    private SchoolImport.Preview previewRequest(UUID schoolId, SchoolImport.Request request) {
         checkRequest(request);
         User actor = requireAccess(schoolId, request.kind());
         School school = schools.findById(schoolId).orElseThrow(() -> ApiException.notFound("Không tìm thấy trường."));
@@ -181,14 +185,37 @@ public class SchoolImportService {
     private SchoolImport.Preview validate(UUID schoolId, User actor, School school, SchoolImport.Request request) {
         List<SchoolClass> schoolClasses = classes.findBySchoolIdAndIsActiveTrue(schoolId);
         List<User> schoolUsers = request.kind() == SchoolImport.Kind.USERS ? users.findBySchoolId(schoolId) : List.of();
+        List<SchoolImport.Row> normalized = request.rows().stream().map(row -> normalize(request.kind(), row)).toList();
+        Counts counts = count(request.kind(), normalized);
+        long studentCount = normalized.stream().filter(row -> STUDENT.equals(row.data().get("role"))).count();
+        boolean userQuotaExceeded = request.kind() == SchoolImport.Kind.USERS && school.getStudentQuota() != null
+                && users.countActiveStudents(schoolId) + studentCount > school.getStudentQuota();
+        long incomingEnrollments = incomingEnrollments(request.kind(), normalized);
+        boolean enrollmentQuotaExceeded = incomingEnrollments > 0 && school.getStudentQuota() != null
+                && enrollments.countActiveStudentsBySchoolId(schoolId) + incomingEnrollments > school.getStudentQuota();
+        Batch batch = new Batch(request.kind(), schoolId, schoolClasses, schoolUsers, counts, userQuotaExceeded, enrollmentQuotaExceeded);
+        List<SchoolImport.PreviewRow> result = new ArrayList<>();
+        for (SchoolImport.Row row : normalized) result.add(previewRow(batch, row));
+        int invalid = (int) result.stream().filter(row -> !row.errors().isEmpty()).count();
+        String token = invalid == 0 ? signPreview(schoolId, actor, new SchoolImport.Request(request.kind(), normalized), Instant.now().getEpochSecond()) : null;
+        return new SchoolImport.Preview(request.kind(), columns(request.kind()), List.copyOf(result), result.size() - invalid, invalid, invalid == 0, token);
+    }
+
+    /** How often each email (or email and class), identity, class and taught class occurs in the file. */
+    private record Counts(Map<String, Long> emails, Map<String, Long> identities, Map<String, Long> classes, Map<String, Long> teacherClasses) { }
+
+    /** What every row of one preview is checked against. */
+    private record Batch(SchoolImport.Kind kind, UUID schoolId, List<SchoolClass> schoolClasses, List<User> schoolUsers, Counts counts,
+                         boolean userQuotaExceeded, boolean enrollmentQuotaExceeded) { }
+
+    private static Counts count(SchoolImport.Kind kind, List<SchoolImport.Row> normalized) {
         Map<String, Long> emailCounts = new HashMap<>();
         Map<String, Long> identityCounts = new HashMap<>();
         Map<String, Long> classCounts = new HashMap<>();
         Map<String, Long> teacherClassCounts = new HashMap<>();
-        List<SchoolImport.Row> normalized = request.rows().stream().map(row -> normalize(request.kind(), row)).toList();
         for (SchoolImport.Row row : normalized) {
             var data = row.data();
-            String emailKey = switch (request.kind()) {
+            String emailKey = switch (kind) {
                 case USERS -> data.get(EMAIL);
                 case ENROLLMENTS -> data.get(STUDENT_EMAIL) + "|" + data.get(SCHOOL_YEAR);
                 case TEACHER_ASSIGNMENTS -> data.get(TEACHER_EMAIL) + "|" + data.get(CLASS_CODE).toLowerCase(Locale.ROOT) + "|" + data.get(SCHOOL_YEAR);
@@ -197,88 +224,105 @@ public class SchoolImportService {
             emailCounts.merge(emailKey, 1L, Long::sum);
             identityCounts.merge(identity(data.get(FULL_NAME), data.get(DATE_OF_BIRTH)), 1L, Long::sum);
             classCounts.merge(classKey(data.get(CLASS_CODE), data.get(SCHOOL_YEAR)), 1L, Long::sum);
-            if (request.kind() == SchoolImport.Kind.TEACHER_ASSIGNMENTS
-                    || request.kind() == SchoolImport.Kind.USERS && STAFF.equals(data.get("role")) && !data.get(CLASS_CODE).isBlank()) {
+            if (kind == SchoolImport.Kind.TEACHER_ASSIGNMENTS
+                    || kind == SchoolImport.Kind.USERS && STAFF.equals(data.get("role")) && !data.get(CLASS_CODE).isBlank()) {
                 teacherClassCounts.merge(classKey(data.get(CLASS_CODE), data.get(SCHOOL_YEAR)), 1L, Long::sum);
             }
         }
-        long studentCount = normalized.stream().filter(row -> STUDENT.equals(row.data().get("role"))).count();
-        boolean userQuotaExceeded = request.kind() == SchoolImport.Kind.USERS && school.getStudentQuota() != null
-                && users.countActiveStudents(schoolId) + studentCount > school.getStudentQuota();
-        long incomingEnrollments = incomingEnrollments(request.kind(), normalized);
-        boolean enrollmentQuotaExceeded = incomingEnrollments > 0 && school.getStudentQuota() != null
-                && enrollments.countActiveStudentsBySchoolId(schoolId) + incomingEnrollments > school.getStudentQuota();
-        List<SchoolImport.PreviewRow> result = new ArrayList<>();
-        for (SchoolImport.Row row : normalized) {
-            Map<String, String> data = row.data();
-            List<String> errors = new ArrayList<>();
-            List<String> warnings = new ArrayList<>();
-            List<SchoolImport.Match> matches = new ArrayList<>();
-            if (request.kind() == SchoolImport.Kind.USERS) {
-                requiredText(data.get(FULL_NAME), 120, "Họ tên", errors);
-                LocalDate dob = date(data.get(DATE_OF_BIRTH), errors);
-                validEmail(data.get(EMAIL), errors);
-                if (emailCounts.get(data.get(EMAIL)) > 1) errors.add("Email trùng trong tệp.");
-                if (users.findFirstByEmailIgnoreCase(data.get(EMAIL)).isPresent()) errors.add("Email đã được sử dụng.");
-                if (!Set.of(STAFF, STUDENT).contains(data.get("role"))) errors.add("Vai trò phải là STAFF hoặc STUDENT.");
-                try { PasswordPolicy.requireValid(data.get(INITIAL_PASSWORD)); }
-                catch (ApiException ex) { errors.add("Mật khẩu ban đầu cần ít nhất 8 ký tự và tối đa 72 byte UTF-8."); }
-                if (RoleName.STAFF.matches(data.get("role"))) {
-                    java.util.Optional<List<String>> codes = permissionCodes(data.get(PERMISSIONS));
-                    if (codes.isEmpty() || !STAFF_PERMISSIONS.containsAll(codes.get())) errors.add("permissions phải là TEACH, DEPARTMENT_HEAD_PHYSICS hoặc TEACH|DEPARTMENT_HEAD_PHYSICS.");
-                } else if (!data.get(PERMISSIONS).isBlank()) errors.add("permissions chỉ áp dụng cho STAFF.");
-                if (!data.get(AVATAR_URL).isBlank() && (data.get(AVATAR_URL).length() > 2000 || !data.get(AVATAR_URL).matches("https?://[^\\s]+"))) errors.add("Ảnh đại diện cần URL http hoặc https hợp lệ.");
-                if (dob != null) for (User existing : schoolUsers) {
-                    if (dob.equals(existing.getDateOfBirth()) && identity(data.get(FULL_NAME), "").equals(identity(existing.getFullName(), "")))
-                        matches.add(new SchoolImport.Match(existing.getId(), existing.getEmail(), existing.getFullName(), existing.getDateOfBirth()));
-                }
-                if (!matches.isEmpty()) warnings.add("Trùng họ tên và ngày sinh với tài khoản trong trường; vẫn tạo tài khoản mới khi email khác.");
-                if (identityCounts.get(identity(data.get(FULL_NAME), data.get(DATE_OF_BIRTH))) > 1) warnings.add("Có dòng khác trong tệp cùng họ tên và ngày sinh.");
-                if (userQuotaExceeded && RoleName.STUDENT.matches(data.get("role"))) errors.add("Số học sinh mới vượt hạn mức của trường.");
-                if (data.get(CLASS_CODE).isBlank() != data.get(SCHOOL_YEAR).isBlank()) errors.add("Nhập cả classCode và schoolYear để xếp lớp hoặc phân công.");
-            }
-            if (request.kind() == SchoolImport.Kind.CLASSES) {
-                requiredText(data.get(CLASS_CODE), 100, "Mã lớp", errors);
-                validYear(data.get(SCHOOL_YEAR), errors);
-                if (!Set.of("10", "11", "12").contains(data.get(GRADE_LEVEL))) errors.add("Khối phải là 10, 11 hoặc 12.");
-                if (data.get(SUBJECT).length() > 50) errors.add("Môn học tối đa 50 ký tự.");
-                if (classCounts.get(classKey(data.get(CLASS_CODE), data.get(SCHOOL_YEAR))) > 1) errors.add("Lớp và năm học trùng trong tệp.");
-                if (classes.existsBySchoolIdAndNameIgnoreCaseAndSchoolYear(schoolId, data.get(CLASS_CODE), data.get(SCHOOL_YEAR))) errors.add("Lớp đã tồn tại trong năm học này.");
-            } else if (!data.get(CLASS_CODE).isBlank() || request.kind() != SchoolImport.Kind.USERS) {
-                requiredText(data.get(CLASS_CODE), 100, "Mã lớp", errors);
-                validYear(data.get(SCHOOL_YEAR), errors);
-                SchoolClass target = schoolClasses.stream().filter(item -> Boolean.TRUE.equals(item.getIsActive()) && item.getName().equalsIgnoreCase(data.get(CLASS_CODE)) && item.getSchoolYear().equals(data.get(SCHOOL_YEAR))).findFirst().orElse(null);
-                if (target == null) errors.add("Không tìm thấy lớp đang hoạt động trong trường và năm học này.");
-                boolean teacherRow = request.kind() == SchoolImport.Kind.TEACHER_ASSIGNMENTS
-                        || request.kind() == SchoolImport.Kind.USERS && STAFF.equals(data.get("role"));
-                if (teacherRow) {
-                    if (teacherClassCounts.getOrDefault(classKey(data.get(CLASS_CODE), data.get(SCHOOL_YEAR)), 0L) > 1)
-                        errors.add("Mỗi lớp chỉ được có một giáo viên; lớp có nhiều dòng phân công trong tệp.");
-                    if (target != null && !assignments.findByClassIdAndIsActiveTrue(target.getId()).isEmpty())
-                        errors.add("Lớp đã có giáo viên phụ trách. Hãy gỡ phân công hiện tại trước.");
-                }
-                if (request.kind() == SchoolImport.Kind.ENROLLMENTS || request.kind() == SchoolImport.Kind.TEACHER_ASSIGNMENTS) {
-                    boolean student = request.kind() == SchoolImport.Kind.ENROLLMENTS;
-                    String email = data.get(student ? STUDENT_EMAIL : TEACHER_EMAIL);
-                    validEmail(email, errors);
-                    User person = users.findFirstByEmailIgnoreCase(email).orElse(null);
-                    if (person == null || person.getSchool() == null || !schoolId.equals(person.getSchool().getId())
-                            || Boolean.FALSE.equals(person.getActive()) || !hasRole(person, student ? RoleName.STUDENT : RoleName.STAFF)) errors.add(student ? "Học sinh không hợp lệ trong trường này." : "Giáo viên không hợp lệ trong trường này.");
-                    else if (target != null) {
-                        if (!student && !accountAccess.canTeach(person)) errors.add("Tài khoản chưa có quyền giáo viên nên không thể phân công giảng dạy.");
-                        if (student && enrollments.findActiveEnrollment(person.getId(), data.get(SCHOOL_YEAR)).isPresent()) errors.add("Học sinh đã được xếp lớp trong năm học này. Dùng chức năng chuyển lớp nếu cần.");
-                        if (!student && assignments.existsBySchoolClassIdAndTeacherIdAndIsActiveTrue(target.getId(), person.getId())) errors.add("Giáo viên đã được phân công cho lớp này.");
-                    }
-                    String key = student ? email + "|" + data.get(SCHOOL_YEAR) : email + "|" + data.get(CLASS_CODE).toLowerCase(Locale.ROOT) + "|" + data.get(SCHOOL_YEAR);
-                    if (emailCounts.get(key) > 1) errors.add(student ? "Học sinh có nhiều dòng trong cùng năm học." : "Phân công trùng trong tệp.");
-                }
-            }
-            if (enrollmentQuotaExceeded && (request.kind() == SchoolImport.Kind.ENROLLMENTS || STUDENT.equals(data.get("role")) && !data.get(CLASS_CODE).isBlank())) errors.add("Số lượt xếp lớp vượt hạn mức của trường.");
-            result.add(new SchoolImport.PreviewRow(row.row(), data, List.copyOf(errors), List.copyOf(warnings), List.copyOf(matches)));
+        return new Counts(emailCounts, identityCounts, classCounts, teacherClassCounts);
+    }
+
+    private SchoolImport.PreviewRow previewRow(Batch batch, SchoolImport.Row row) {
+        Map<String, String> data = row.data();
+        List<String> errors = new ArrayList<>();
+        List<String> warnings = new ArrayList<>();
+        List<SchoolImport.Match> matches = new ArrayList<>();
+        if (batch.kind() == SchoolImport.Kind.USERS) checkUser(batch, data, errors, warnings, matches);
+        if (batch.kind() == SchoolImport.Kind.CLASSES) checkClass(batch, data, errors);
+        else if (!data.get(CLASS_CODE).isBlank() || batch.kind() != SchoolImport.Kind.USERS) checkPlacement(batch, data, errors);
+        if (batch.enrollmentQuotaExceeded() && (batch.kind() == SchoolImport.Kind.ENROLLMENTS || STUDENT.equals(data.get("role")) && !data.get(CLASS_CODE).isBlank())) errors.add("Số lượt xếp lớp vượt hạn mức của trường.");
+        return new SchoolImport.PreviewRow(row.row(), data, List.copyOf(errors), List.copyOf(warnings), List.copyOf(matches));
+    }
+
+    private void checkUser(Batch batch, Map<String, String> data, List<String> errors, List<String> warnings, List<SchoolImport.Match> matches) {
+        requiredText(data.get(FULL_NAME), 120, "Họ tên", errors);
+        LocalDate dob = date(data.get(DATE_OF_BIRTH), errors);
+        validEmail(data.get(EMAIL), errors);
+        if (batch.counts().emails().get(data.get(EMAIL)) > 1) errors.add("Email trùng trong tệp.");
+        if (users.findFirstByEmailIgnoreCase(data.get(EMAIL)).isPresent()) errors.add("Email đã được sử dụng.");
+        if (!Set.of(STAFF, STUDENT).contains(data.get("role"))) errors.add("Vai trò phải là STAFF hoặc STUDENT.");
+        try { PasswordPolicy.requireValid(data.get(INITIAL_PASSWORD)); }
+        catch (ApiException ex) { errors.add("Mật khẩu ban đầu cần ít nhất 8 ký tự và tối đa 72 byte UTF-8."); }
+        checkPermissionsAndAvatar(data, errors);
+        if (dob != null) matches.addAll(sameIdentity(batch.schoolUsers(), data.get(FULL_NAME), dob));
+        if (!matches.isEmpty()) warnings.add("Trùng họ tên và ngày sinh với tài khoản trong trường; vẫn tạo tài khoản mới khi email khác.");
+        if (batch.counts().identities().get(identity(data.get(FULL_NAME), data.get(DATE_OF_BIRTH))) > 1) warnings.add("Có dòng khác trong tệp cùng họ tên và ngày sinh.");
+        if (batch.userQuotaExceeded() && RoleName.STUDENT.matches(data.get("role"))) errors.add("Số học sinh mới vượt hạn mức của trường.");
+        if (data.get(CLASS_CODE).isBlank() != data.get(SCHOOL_YEAR).isBlank()) errors.add("Nhập cả classCode và schoolYear để xếp lớp hoặc phân công.");
+    }
+
+    private static void checkPermissionsAndAvatar(Map<String, String> data, List<String> errors) {
+        if (RoleName.STAFF.matches(data.get("role"))) {
+            java.util.Optional<List<String>> codes = permissionCodes(data.get(PERMISSIONS));
+            if (codes.isEmpty() || !STAFF_PERMISSIONS.containsAll(codes.get())) errors.add("permissions phải là TEACH, DEPARTMENT_HEAD_PHYSICS hoặc TEACH|DEPARTMENT_HEAD_PHYSICS.");
+        } else if (!data.get(PERMISSIONS).isBlank()) errors.add("permissions chỉ áp dụng cho STAFF.");
+        if (!data.get(AVATAR_URL).isBlank() && (data.get(AVATAR_URL).length() > 2000 || !data.get(AVATAR_URL).matches("https?://[^\\s]+"))) errors.add("Ảnh đại diện cần URL http hoặc https hợp lệ.");
+    }
+
+    /** Accounts of the school with the same name and date of birth. */
+    private static List<SchoolImport.Match> sameIdentity(List<User> schoolUsers, String fullName, LocalDate dob) {
+        List<SchoolImport.Match> matches = new ArrayList<>();
+        for (User existing : schoolUsers) {
+            if (dob.equals(existing.getDateOfBirth()) && identity(fullName, "").equals(identity(existing.getFullName(), "")))
+                matches.add(new SchoolImport.Match(existing.getId(), existing.getEmail(), existing.getFullName(), existing.getDateOfBirth()));
         }
-        int invalid = (int) result.stream().filter(row -> !row.errors().isEmpty()).count();
-        String token = invalid == 0 ? signPreview(schoolId, actor, new SchoolImport.Request(request.kind(), normalized), Instant.now().getEpochSecond()) : null;
-        return new SchoolImport.Preview(request.kind(), columns(request.kind()), List.copyOf(result), result.size() - invalid, invalid, invalid == 0, token);
+        return matches;
+    }
+
+    private void checkClass(Batch batch, Map<String, String> data, List<String> errors) {
+        requiredText(data.get(CLASS_CODE), 100, "Mã lớp", errors);
+        validYear(data.get(SCHOOL_YEAR), errors);
+        if (!Set.of("10", "11", "12").contains(data.get(GRADE_LEVEL))) errors.add("Khối phải là 10, 11 hoặc 12.");
+        if (data.get(SUBJECT).length() > 50) errors.add("Môn học tối đa 50 ký tự.");
+        if (batch.counts().classes().get(classKey(data.get(CLASS_CODE), data.get(SCHOOL_YEAR))) > 1) errors.add("Lớp và năm học trùng trong tệp.");
+        if (classes.existsBySchoolIdAndNameIgnoreCaseAndSchoolYear(batch.schoolId(), data.get(CLASS_CODE), data.get(SCHOOL_YEAR))) errors.add("Lớp đã tồn tại trong năm học này.");
+    }
+
+    /** A row that places a teacher or a student in an existing class of the school. */
+    private void checkPlacement(Batch batch, Map<String, String> data, List<String> errors) {
+        requiredText(data.get(CLASS_CODE), 100, "Mã lớp", errors);
+        validYear(data.get(SCHOOL_YEAR), errors);
+        SchoolClass target = batch.schoolClasses().stream().filter(item -> Boolean.TRUE.equals(item.getIsActive()) && item.getName().equalsIgnoreCase(data.get(CLASS_CODE)) && item.getSchoolYear().equals(data.get(SCHOOL_YEAR))).findFirst().orElse(null);
+        if (target == null) errors.add("Không tìm thấy lớp đang hoạt động trong trường và năm học này.");
+        boolean teacherRow = batch.kind() == SchoolImport.Kind.TEACHER_ASSIGNMENTS
+                || batch.kind() == SchoolImport.Kind.USERS && STAFF.equals(data.get("role"));
+        if (teacherRow) {
+            if (batch.counts().teacherClasses().getOrDefault(classKey(data.get(CLASS_CODE), data.get(SCHOOL_YEAR)), 0L) > 1)
+                errors.add("Mỗi lớp chỉ được có một giáo viên; lớp có nhiều dòng phân công trong tệp.");
+            if (target != null && !assignments.findByClassIdAndIsActiveTrue(target.getId()).isEmpty())
+                errors.add("Lớp đã có giáo viên phụ trách. Hãy gỡ phân công hiện tại trước.");
+        }
+        if (batch.kind() == SchoolImport.Kind.ENROLLMENTS || batch.kind() == SchoolImport.Kind.TEACHER_ASSIGNMENTS)
+            checkPerson(batch, data, target, errors);
+    }
+
+    /** The student to enrol or the teacher to assign: an active account of this school with that role, not placed yet. */
+    private void checkPerson(Batch batch, Map<String, String> data, SchoolClass target, List<String> errors) {
+        boolean student = batch.kind() == SchoolImport.Kind.ENROLLMENTS;
+        String email = data.get(student ? STUDENT_EMAIL : TEACHER_EMAIL);
+        validEmail(email, errors);
+        User person = users.findFirstByEmailIgnoreCase(email).orElse(null);
+        if (person == null || person.getSchool() == null || !batch.schoolId().equals(person.getSchool().getId())
+                || Boolean.FALSE.equals(person.getActive()) || !hasRole(person, student ? RoleName.STUDENT : RoleName.STAFF)) errors.add(student ? "Học sinh không hợp lệ trong trường này." : "Giáo viên không hợp lệ trong trường này.");
+        else if (target != null) checkNotPlaced(person, student, data.get(SCHOOL_YEAR), target, errors);
+        String key = student ? email + "|" + data.get(SCHOOL_YEAR) : email + "|" + data.get(CLASS_CODE).toLowerCase(Locale.ROOT) + "|" + data.get(SCHOOL_YEAR);
+        if (batch.counts().emails().get(key) > 1) errors.add(student ? "Học sinh có nhiều dòng trong cùng năm học." : "Phân công trùng trong tệp.");
+    }
+
+    private void checkNotPlaced(User person, boolean student, String schoolYear, SchoolClass target, List<String> errors) {
+        if (!student && !accountAccess.canTeach(person)) errors.add("Tài khoản chưa có quyền giáo viên nên không thể phân công giảng dạy.");
+        if (student && enrollments.findActiveEnrollment(person.getId(), schoolYear).isPresent()) errors.add("Học sinh đã được xếp lớp trong năm học này. Dùng chức năng chuyển lớp nếu cần.");
+        if (!student && assignments.existsBySchoolClassIdAndTeacherIdAndIsActiveTrue(target.getId(), person.getId())) errors.add("Giáo viên đã được phân công cho lớp này.");
     }
 
     private User requireAccess(UUID schoolId, SchoolImport.Kind kind) {

@@ -10,5 +10,5 @@ export function useTopicName() {
     for (const row of rows) if (row.topic && row.name && !result.has(row.topic)) result.set(row.topic, row.name);
     return result;
   }, [data]);
-  return (code?: string | null) => !code ? "" : names.get(code) ?? code;
+  return (code?: string | null) => code ? names.get(code) ?? code : "";
 }

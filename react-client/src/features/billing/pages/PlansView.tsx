@@ -109,11 +109,10 @@ export function PlansView() {
 
   const grossPaidVnd = analytics?.kpis.grossPaidVnd ?? 0;
   const paidTransactions = analytics?.kpis.paidTransactions ?? 0;
-  const avgValuePerSchool = schoolsUsingPlan > 0 && grossPaidVnd > 0
-    ? grossPaidVnd / schoolsUsingPlan
-    : paidTransactions > 0
-      ? grossPaidVnd / paidTransactions
-      : 0;
+  let avgValuePerSchool: number;
+  if (schoolsUsingPlan > 0 && grossPaidVnd > 0) avgValuePerSchool = grossPaidVnd / schoolsUsingPlan;
+  else if (paidTransactions > 0) avgValuePerSchool = grossPaidVnd / paidTransactions;
+  else avgValuePerSchool = 0;
 
   const planNameMap = new Map(items.map(plan => [plan.code, plan.name]));
   const resolvePlanName = (code: string | null) => {
@@ -123,7 +122,7 @@ export function PlansView() {
 
   // Cumulative trend for revenue sparkline
   const cumulativeTrend = (analytics?.trend ?? []).reduce<number[]>((acc, point) => {
-    const prev = acc.length > 0 ? acc[acc.length - 1] : 0;
+    const prev = acc.at(-1) ?? 0;
     acc.push(prev + (point.revenueVnd ?? 0));
     return acc;
   }, []);
@@ -172,6 +171,101 @@ export function PlansView() {
     }
   };
 
+  const renderInsights = () => (
+    <aside className={styles.insights}>
+      <section className={styles.card}>
+        <div className={styles.panelHead}>
+          <h2>Doanh thu năm nay theo gói</h2>
+          <span>Đã thanh toán</span>
+        </div>
+        <div className={styles.panelBody}>
+          {revenueByPlan.length === 0 ? (
+            <p className={styles.panelEmpty}>Chưa có giao dịch đã thanh toán trong năm {currentYear}.</p>
+          ) : (
+            revenueByPlan.map((row, index) => (
+              <div key={row.code} className={styles.hrow}>
+                <div className={styles.hrowHead}>
+                  <span>{row.label}</span>
+                  <strong>{formatShortMillions(row.value)}</strong>
+                </div>
+                <span className={styles.bar}>
+                  <i
+                    className={`${styles.barFill} ${index === 0 ? styles.barFillPrimary : ""}`}
+                    style={{ width: `${Math.max(4, Math.round((row.value / maxRevenue) * 100))}%` }}
+                  />
+                </span>
+              </div>
+            ))
+          )}
+        </div>
+      </section>
+
+      <section className={styles.card}>
+        <div className={styles.panelHead}>
+          <h2>Số trường đang dùng</h2>
+        </div>
+        <div className={styles.panelBody}>
+          {schoolsByPlan.length === 0 ? (
+            <p className={styles.panelEmpty}>Chưa có trường nào kích hoạt gói.</p>
+          ) : (
+            schoolsByPlan.map((row, index) => (
+              <div key={row.code} className={styles.hrow}>
+                <div className={styles.hrowHead}>
+                  <span>{row.label}</span>
+                  <strong>{row.count.toLocaleString("vi-VN")}</strong>
+                </div>
+                <span className={styles.bar}>
+                  <i
+                    className={`${styles.barFill} ${index === 0 ? styles.barFillPrimary : ""}`}
+                    style={{ width: `${Math.max(6, Math.round((row.count / maxSchoolCount) * 100))}%` }}
+                  />
+                </span>
+              </div>
+            ))
+          )}
+        </div>
+      </section>
+    </aside>
+  );
+
+  const renderStats = () => (
+    <section className={styles.stats} aria-label="Chỉ số gói dịch vụ">
+      <article className={`${styles.stat} ${styles.violet}`}>
+        <span className={styles.statIcon}><CardIcon /></span>
+        <span className={styles.statLabel}>Gói đang bán</span>
+        <strong className={styles.statValue}>{knownPlans ? activePlans.toLocaleString("vi-VN") : "—"}</strong>
+        <span className={styles.statHint}>{knownPlans ? `${hiddenPlans.toLocaleString("vi-VN")} gói ẩn` : "Đang tải…"}</span>
+      </article>
+
+      <article className={`${styles.stat} ${styles.violet}`}>
+        <span className={styles.statIcon}><BuildingIcon /></span>
+        <span className={styles.statLabel}>Trường đang dùng</span>
+        <strong className={styles.statValue}>{knownSchools ? schoolsUsingPlan.toLocaleString("vi-VN") : "—"}</strong>
+        <span className={styles.statHint}>{knownSchools ? `Trên ${totalSchools.toLocaleString("vi-VN")} trường` : "Đang tải…"}</span>
+      </article>
+
+      <article className={`${styles.stat} ${styles.violet}`}>
+        <span className={styles.statIcon}><CardIcon /></span>
+        <span className={styles.statLabel}>Doanh thu năm nay</span>
+        <strong className={styles.statValue}>{knownAnalytics ? formatCompactVnd(grossPaidVnd) : "—"}</strong>
+        <span className={styles.statHint}>{knownAnalytics ? `${paidTransactions.toLocaleString("vi-VN")} giao dịch đã thanh toán` : `Năm ${currentYear}`}</span>
+        {spark && (
+          <svg className={styles.spark} viewBox="0 0 120 30" preserveAspectRatio="none" aria-hidden="true">
+            <path className={styles.sparkArea} d={spark.area} />
+            <path className={styles.sparkLine} d={spark.line} />
+          </svg>
+        )}
+      </article>
+
+      <article className={`${styles.stat} ${styles.indigo}`}>
+        <span className={styles.statIcon}><LearningIcon name="chart" /></span>
+        <span className={styles.statLabel}>Giá trị trung bình</span>
+        <strong className={styles.statValue}>{knownAnalytics && knownSchools ? formatCompactVnd(avgValuePerSchool) : "—"}</strong>
+        <span className={styles.statHint}>Mỗi trường mỗi năm</span>
+      </article>
+    </section>
+  );
+
   return (
     <div className={`admin-content ${styles.page}`}>
       <RefreshButton disabled={plansResource.refreshing || schoolsResource.refreshing || analyticsResource.refreshing} onClick={refreshAll} />
@@ -204,41 +298,7 @@ export function PlansView() {
 
       {error && <ErrorNotice error={error} onRetry={refreshAll} />}
 
-      <section className={styles.stats} aria-label="Chỉ số gói dịch vụ">
-        <article className={`${styles.stat} ${styles.violet}`}>
-          <span className={styles.statIcon}><CardIcon /></span>
-          <span className={styles.statLabel}>Gói đang bán</span>
-          <strong className={styles.statValue}>{knownPlans ? activePlans.toLocaleString("vi-VN") : "—"}</strong>
-          <span className={styles.statHint}>{knownPlans ? `${hiddenPlans.toLocaleString("vi-VN")} gói ẩn` : "Đang tải…"}</span>
-        </article>
-
-        <article className={`${styles.stat} ${styles.violet}`}>
-          <span className={styles.statIcon}><BuildingIcon /></span>
-          <span className={styles.statLabel}>Trường đang dùng</span>
-          <strong className={styles.statValue}>{knownSchools ? schoolsUsingPlan.toLocaleString("vi-VN") : "—"}</strong>
-          <span className={styles.statHint}>{knownSchools ? `Trên ${totalSchools.toLocaleString("vi-VN")} trường` : "Đang tải…"}</span>
-        </article>
-
-        <article className={`${styles.stat} ${styles.violet}`}>
-          <span className={styles.statIcon}><CardIcon /></span>
-          <span className={styles.statLabel}>Doanh thu năm nay</span>
-          <strong className={styles.statValue}>{knownAnalytics ? formatCompactVnd(grossPaidVnd) : "—"}</strong>
-          <span className={styles.statHint}>{knownAnalytics ? `${paidTransactions.toLocaleString("vi-VN")} giao dịch đã thanh toán` : `Năm ${currentYear}`}</span>
-          {spark && (
-            <svg className={styles.spark} viewBox="0 0 120 30" preserveAspectRatio="none" aria-hidden="true">
-              <path className={styles.sparkArea} d={spark.area} />
-              <path className={styles.sparkLine} d={spark.line} />
-            </svg>
-          )}
-        </article>
-
-        <article className={`${styles.stat} ${styles.indigo}`}>
-          <span className={styles.statIcon}><LearningIcon name="chart" /></span>
-          <span className={styles.statLabel}>Giá trị trung bình</span>
-          <strong className={styles.statValue}>{knownAnalytics && knownSchools ? formatCompactVnd(avgValuePerSchool) : "—"}</strong>
-          <span className={styles.statHint}>Mỗi trường mỗi năm</span>
-        </article>
-      </section>
+      {renderStats()}
 
       <Dialog.Root open={form !== null} onOpenChange={open => { if (!open && !busy) { setForm(null); setFormError(""); } }}>
         <Dialog.Content className={modal.dialog} maxWidth="680px" onEscapeKeyDown={event => { if (busy) event.preventDefault(); }} onInteractOutside={event => { if (busy) event.preventDefault(); }}>
@@ -248,7 +308,7 @@ export function PlansView() {
             {formError && <ErrorNotice error={formError} />}
             {form && (
               <form className="admin-form-grid" onSubmit={submit}>
-                <FormField label="Mã gói" htmlFor="managed-plan-code"><TextField.Root id="managed-plan-code" size="3" required maxLength={40} pattern={"[A-Z0-9_\\-]+"} readOnly={editing} value={form.code} onChange={e => setForm({ ...form, code: e.target.value.toUpperCase() })} /></FormField>
+                <FormField label="Mã gói" htmlFor="managed-plan-code"><TextField.Root id="managed-plan-code" size="3" required maxLength={40} pattern={String.raw`[A-Z0-9_\-]+`} readOnly={editing} value={form.code} onChange={e => setForm({ ...form, code: e.target.value.toUpperCase() })} /></FormField>
                 <FormField label="Tên gói" htmlFor="managed-plan-name"><TextField.Root id="managed-plan-name" size="3" required maxLength={255} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></FormField>
                 <FormField label="Mô tả" htmlFor="managed-plan-description"><TextField.Root id="managed-plan-description" size="3" required maxLength={255} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} /></FormField>
                 <FormField label="Giá / năm (VND)" htmlFor="managed-plan-price"><TextField.Root id="managed-plan-price" size="3" type="number" required min="1" step="1" value={form.annualPriceVnd || ""} onChange={e => setForm({ ...form, annualPriceVnd: Number(e.target.value) })} /></FormField>
@@ -330,60 +390,7 @@ export function PlansView() {
           )}
         </section>
 
-        <aside className={styles.insights}>
-          <section className={styles.card}>
-            <div className={styles.panelHead}>
-              <h2>Doanh thu năm nay theo gói</h2>
-              <span>Đã thanh toán</span>
-            </div>
-            <div className={styles.panelBody}>
-              {revenueByPlan.length === 0 ? (
-                <p className={styles.panelEmpty}>Chưa có giao dịch đã thanh toán trong năm {currentYear}.</p>
-              ) : (
-                revenueByPlan.map((row, index) => (
-                  <div key={row.code} className={styles.hrow}>
-                    <div className={styles.hrowHead}>
-                      <span>{row.label}</span>
-                      <strong>{formatShortMillions(row.value)}</strong>
-                    </div>
-                    <span className={styles.bar}>
-                      <i
-                        className={`${styles.barFill} ${index === 0 ? styles.barFillPrimary : ""}`}
-                        style={{ width: `${Math.max(4, Math.round((row.value / maxRevenue) * 100))}%` }}
-                      />
-                    </span>
-                  </div>
-                ))
-              )}
-            </div>
-          </section>
-
-          <section className={styles.card}>
-            <div className={styles.panelHead}>
-              <h2>Số trường đang dùng</h2>
-            </div>
-            <div className={styles.panelBody}>
-              {schoolsByPlan.length === 0 ? (
-                <p className={styles.panelEmpty}>Chưa có trường nào kích hoạt gói.</p>
-              ) : (
-                schoolsByPlan.map((row, index) => (
-                  <div key={row.code} className={styles.hrow}>
-                    <div className={styles.hrowHead}>
-                      <span>{row.label}</span>
-                      <strong>{row.count.toLocaleString("vi-VN")}</strong>
-                    </div>
-                    <span className={styles.bar}>
-                      <i
-                        className={`${styles.barFill} ${index === 0 ? styles.barFillPrimary : ""}`}
-                        style={{ width: `${Math.max(6, Math.round((row.count / maxSchoolCount) * 100))}%` }}
-                      />
-                    </span>
-                  </div>
-                ))
-              )}
-            </div>
-          </section>
-        </aside>
+        {renderInsights()}
       </div>
     </div>
   );

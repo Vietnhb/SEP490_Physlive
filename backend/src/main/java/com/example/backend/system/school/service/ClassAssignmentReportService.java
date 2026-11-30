@@ -26,6 +26,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 public class ClassAssignmentReportService {
+    private static final String KEY_SUBMITTED = "submitted";
+    private static final String KEY_RECIPIENTS = "recipients";
     private final SchoolClassGradeService grades;
     private final CurrentUserService currentUser;
     private final NamedParameterJdbcTemplate jdbc;
@@ -101,15 +103,15 @@ public class ClassAssignmentReportService {
     }
     public Page page(UUID classId, String query, String status, LocalDate from, LocalDate to, int page, int size) {
         Context ctx = prepare(classId, query, status, from, to);
-        Totals totals = jdbc.queryForObject(REPORT_SQL + """
+        Totals totals = Objects.requireNonNull(jdbc.queryForObject(REPORT_SQL + """
             SELECT count(*) AS assignments, coalesce(sum(recipients),0) AS recipients,
               coalesce(sum(submitted),0) AS submitted, coalesce(sum(not_submitted),0) AS not_submitted,
               coalesce(sum(late),0) AS late, coalesce(sum(awaiting_grade),0) AS awaiting_grade,
               coalesce(sum(confirmed),0) AS confirmed, coalesce(sum(missed_deadline),0) AS missed_deadline,
               coalesce(sum(score_count),0) AS score_count, coalesce(sum(score_total),0) AS score_total FROM report
-            """, ctx.parameters(), (rs, index) -> new Totals(rs.getLong("assignments"), rs.getLong("recipients"), rs.getLong("submitted"),
+            """, ctx.parameters(), (rs, index) -> new Totals(rs.getLong("assignments"), rs.getLong(KEY_RECIPIENTS), rs.getLong(KEY_SUBMITTED),
                 rs.getLong("not_submitted"), rs.getLong("late"), rs.getLong("awaiting_grade"), rs.getLong("confirmed"), rs.getLong("missed_deadline"),
-                average(rs.getBigDecimal("score_total"), rs.getLong("score_count")), percent(rs.getLong("submitted"), rs.getLong("recipients"))));
+                average(rs.getBigDecimal("score_total"), rs.getLong("score_count")), percent(rs.getLong(KEY_SUBMITTED), rs.getLong(KEY_RECIPIENTS)))), "report totals");
         size = Math.clamp(size, 1, 50); int pages = Math.max(1, (int) Math.ceil((double) totals.assignments() / size));
         page = Math.clamp(page, 0, pages - 1); ctx.parameters().put("limit", size); ctx.parameters().put("offset", (long) page * size);
         List<Row> rows = totals.assignments() == 0 ? List.of() : jdbc.query(REPORT_SQL + "SELECT * FROM report ORDER BY assigned_at DESC, id DESC LIMIT :limit OFFSET :offset", ctx.parameters(), ROW);
@@ -119,7 +121,7 @@ public class ClassAssignmentReportService {
     static BigDecimal percent(long submitted, long recipients) { return recipients == 0 ? null : BigDecimal.valueOf(submitted * 100).divide(BigDecimal.valueOf(recipients), 1, RoundingMode.HALF_UP); }
     private static Instant instant(ResultSet rs, String name) throws SQLException { Timestamp time = rs.getTimestamp(name); return time == null ? null : time.toInstant(); }
     static final RowMapper<Row> ROW = (rs, index) -> new Row(rs.getObject("id", UUID.class), rs.getString("title"), rs.getString("assigned_by"), rs.getString("status"), instant(rs,"assigned_at"), instant(rs,"due_at"),
-        rs.getLong("recipients"), rs.getLong("submitted"), rs.getLong("not_submitted"), rs.getLong("late"), rs.getLong("awaiting_grade"), rs.getLong("confirmed"), rs.getLong("missed_deadline"), average(rs.getBigDecimal("score_total"), rs.getLong("score_count")));
+        rs.getLong(KEY_RECIPIENTS), rs.getLong(KEY_SUBMITTED), rs.getLong("not_submitted"), rs.getLong("late"), rs.getLong("awaiting_grade"), rs.getLong("confirmed"), rs.getLong("missed_deadline"), average(rs.getBigDecimal("score_total"), rs.getLong("score_count")));
 
     public byte[] csv(UUID classId, String query, String status, LocalDate from, LocalDate to) {
         Context ctx = prepare(classId, query, status, from, to);
@@ -134,7 +136,8 @@ public class ClassAssignmentReportService {
     }
     private static String time(Instant value) { return value == null ? "" : DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm").withZone(ZONE).format(value); }
     static void csvRow(StringBuilder out, Object... values) { out.append(Arrays.stream(values).map(value -> {
-        String text = Objects.toString(value, ""); String leading = text.stripLeading();
+        String text = Objects.toString(value, "");
+        String leading = text.stripLeading();
         if ((!text.isEmpty() && "\t\r\n".indexOf(text.charAt(0)) >= 0) || (!leading.isEmpty() && "=+-@".indexOf(leading.charAt(0)) >= 0)) text = "'" + text;
         return "\"" + text.replace("\"", "\"\"") + "\"";
     }).collect(Collectors.joining(","))).append("\r\n"); }

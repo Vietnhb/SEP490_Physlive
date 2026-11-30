@@ -238,7 +238,7 @@ export function useSimulationWorkspace(libraryState: LibraryWorkspaceState) {
         acceptCurrent ? undefined : correction,
       );
       if (result.stage === "RECOGNITION" || result.stage === "RECOGNITION_FAILED") {
-        setRecognition(result as RecognitionResult);
+        setRecognition(result);
         setCorrection(result.recognizedText || "");
         if (!acceptCurrent) {
           setEditingRecognition(false);
@@ -284,7 +284,7 @@ export function useSimulationWorkspace(libraryState: LibraryWorkspaceState) {
   };
 
   const generate = async (renderDiagnostics?: { code: string; message: string }) => {
-    if (!intent || intent.stage !== "EXPLAIN" || busy) return;
+    if (intent?.stage !== "EXPLAIN" || busy) return;
     setBusy(true);
     setError("");
     if (!renderDiagnostics) {
@@ -350,7 +350,7 @@ export function useSimulationWorkspace(libraryState: LibraryWorkspaceState) {
   useEffect(() => {
     if (!simulation || !locallyAdjusted) return;
     const controller = new AbortController();
-    const timeout = window.setTimeout(() => {
+    const timeout = globalThis.setTimeout(() => {
       void recomputeSimulation(simulation, values, controller.signal).then(result => {
         if (controller.signal.aborted) return;
         if (!result.presentation) throw new Error("Máy chủ chưa trả hợp đồng trình bày cho luồng tạo mô phỏng.");
@@ -367,7 +367,7 @@ export function useSimulationWorkspace(libraryState: LibraryWorkspaceState) {
         setRecomputing(false);
       });
     }, 180);
-    return () => { window.clearTimeout(timeout); controller.abort(); };
+    return () => { globalThis.clearTimeout(timeout); controller.abort(); };
   }, [values, simulation, locallyAdjusted]);
 
   const updateParameter = (parameter: SimulationParameter, numeric: number) => {

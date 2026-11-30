@@ -43,5 +43,5 @@ Uri? apiAddress(String value) {
   final local = {'localhost', '127.0.0.1', '10.0.2.2'}.contains(uri.host);
   if (uri.scheme != 'https' && !(local && uri.scheme == 'http')) return null;
   final path = uri.path.endsWith('/') ? uri.path.substring(0, uri.path.length - 1) : uri.path;
-  return uri.replace(path: path, query: null, fragment: null);
+  return uri.replace(path: path);
 }

@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../../core/session.dart';
-import '../../ui/theme.dart';
-import '../../ui/widgets.dart';
-import '../public/public_screens.dart';
-import 'server_screen.dart';
+import 'package:physlive_mobile/core/session.dart';
+import 'package:physlive_mobile/ui/theme.dart';
+import 'package:physlive_mobile/ui/widgets.dart';
+import 'package:physlive_mobile/features/public/public_screens.dart';
+import 'package:physlive_mobile/features/auth/server_screen.dart';
 
 /// MLogin — Đăng nhập (tương thích cả chế độ độc lập và nhúng trong PublicShell).
 class LoginScreen extends StatefulWidget {
@@ -26,7 +26,9 @@ class _LoginScreenState extends State<LoginScreen> {
   final _form = GlobalKey<FormState>();
   final _email = TextEditingController();
   final _password = TextEditingController();
-  bool _busy = false, _hidden = true, _remember = true;
+  bool _busy = false;
+  bool _hidden = true;
+  bool _remember = true;
   String? _error;
 
   @override
@@ -81,7 +83,6 @@ class _LoginScreenState extends State<LoginScreen> {
           padding: const EdgeInsets.fromLTRB(18, 22, 18, 28),
           children: [
             Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Expanded(
                   child: Column(
