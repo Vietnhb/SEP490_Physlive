@@ -21,7 +21,18 @@ public class CustomerEmailService {
  static final RowMapper<Mail> MAIL=(r,i)->new Mail(r.getObject("id",UUID.class),r.getString("actor_name"),r.getString("recipient"),r.getString("subject"),r.getString("body"),r.getString("reason"),r.getString("status"),r.getString("last_error"),r.getInt("attempts"),instant(r,"created_at"),instant(r,"sent_at"),instant(r,"status_at"),r.getLong("reply_count"),false);
  static final String SELECT="SELECT e.*,(SELECT count(*) FROM school_customer_email_replies r WHERE r.email_id=e.id) AS reply_count FROM school_customer_emails e ";
  static boolean validAddress(String address){
-  return address!=null&&address.length()<=255&&address.matches("[^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]+")&&!address.contains("\r")&&!address.contains("\n")&&!address.toLowerCase(Locale.ROOT).endsWith(".invalid");
+  return address!=null&&address.length()<=255&&wellFormed(address)&&!address.contains("\r")&&!address.contains("\n")&&!address.toLowerCase(Locale.ROOT).endsWith(".invalid");
+ }
+ /** One "@" with something before it, and a dot inside the part after it; no spaces or angle brackets anywhere. */
+ private static boolean wellFormed(String address){
+  int at=address.indexOf('@');
+  if(at<=0||at!=address.lastIndexOf('@'))return false;
+  for(int i=0;i<address.length();i++){
+   char c=address.charAt(i);
+   if(c=='<'||c=='>'||c==' '||c=='\t'||c=='\n'||c==0x0B||c=='\f'||c=='\r')return false;
+  }
+  int dot=address.indexOf('.',at+2);
+  return dot>0&&dot<address.length()-1;
  }
  @Transactional(readOnly=true) public Page list(UUID schoolId,int page,int size){
   contacts.manager();

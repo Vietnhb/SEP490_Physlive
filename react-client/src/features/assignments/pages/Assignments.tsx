@@ -15,6 +15,7 @@ import { TeacherAssignmentHistory } from "../components/TeacherAssignmentHistory
 import "../styles/assignment-flow.css";
 import TeacherComposerForm from "../components/TeacherComposerForm";
 import { measurableSeries, simulationEnd } from "../components/assignmentComposer";
+import { withoutLastWord } from "../../../shared/lib/textEdges";
 
 
 type Props = {
@@ -118,7 +119,7 @@ export default function Assignments({
   useEffect(() => {
     const selected = saved.find((item) => item.id === libraryItemId);
     // library titles are often the whole problem statement: prefill at most the form's 160 characters, on a word boundary
-    if (selected) setTitle(current => current || (selected.title.length <= 160 ? selected.title : selected.title.slice(0, 159).replace(/\s+\S*$/, "") + "…"));
+    if (selected) setTitle(current => current || (selected.title.length <= 160 ? selected.title : withoutLastWord(selected.title.slice(0, 159)) + "…"));
   }, [saved, libraryItemId]);
 
   const selectedLibrary = useMemo(

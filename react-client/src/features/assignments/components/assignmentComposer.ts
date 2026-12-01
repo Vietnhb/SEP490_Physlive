@@ -2,6 +2,7 @@ import type { FormEvent } from "react";
 import type { AssignmentActivityType, LibraryItem, Simulation, StudentOption, TeacherClassOption } from "../../../shared/types/physlive";
 import { prettyUnit, type SceneDescriptor } from "../../simulation/model/sceneModel";
 import type { SolverTimeline } from "../../simulation/model/svgScene";
+import { withoutUnitSuffix } from "../../../shared/lib/textEdges";
 
 export type TeacherAssignmentFormProps = {
   workspaceLayout: boolean;
@@ -99,7 +100,7 @@ export function measurableSeries(simulation: Simulation | null): MeasurableSerie
     const field = scene.fields[key];
     const unit = prettyUnit(field.unit ?? "");
     // labels often end with their unit already ("Vận tốc (m/s)"); the form adds it back once
-    const name = (field.caption || field.label || key).replace(/\s*\([^()]*\)\s*$/, "").trim() || key;
+    const name = withoutUnitSuffix(field.caption || field.label || key).trim() || key;
     return { source: `timeline.${key}`, label: field.object ? `${name} · ${field.object}` : name, unit };
   });
 }
