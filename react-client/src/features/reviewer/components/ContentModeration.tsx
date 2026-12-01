@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import api from "../../../shared/api/client";
 import { apiKey, queryClient } from "../../../shared/api/queryClient";
 import { useSessionStore } from "../../../shared/auth/sessionStore";
@@ -487,6 +487,9 @@ function reasonSubmitLabel(busy: boolean, asking: "REJECTED" | "REMOVED") {
 function ReasonForm({ asking, reason, busy, onReason, onBack, onSubmit }: Readonly<{
   asking: "REJECTED" | "REMOVED"; reason: string; busy: boolean; onReason: (value: string) => void; onBack: () => void; onSubmit: (event: FormEvent) => void;
 }>) {
+  // the form replaces the button that opened it, so focus moves into the reason instead of being lost
+  const field = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { field.current?.focus(); }, []);
   return <form className={s.reasonBox} onSubmit={onSubmit}>
     <span className={s.sectionLabel}>{asking === "REJECTED" ? "Lý do từ chối" : "Lý do gỡ khỏi thư viện"}</span>
     <span className={s.claimText}>Giáo viên sẽ nhận được lý do này. Chọn nhanh hoặc tự viết.</span>
@@ -501,7 +504,7 @@ function ReasonForm({ asking, reason, busy, onReason, onBack, onSubmit }: Readon
       className={s.textarea}
       rows={3}
       required
-      autoFocus
+      ref={field}
       placeholder="Ví dụ: Gia tốc trọng trường đang đặt 98 m/s², cần sửa thành 9,8 m/s²."
       value={reason}
       onChange={event => onReason(event.target.value)}

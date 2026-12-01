@@ -73,6 +73,6 @@ try{
  await page.setViewportSize({width:1600,height:1000});
  mode='empty';await page.getByRole('button',{name:'Làm mới',exact:true}).click();await expect(page.getByText('Không có email phù hợp',{exact:true})).toBeVisible();
  mode='error';await page.getByRole('button',{name:'Làm mới',exact:true}).click();await expect(page.getByRole('alert')).toContainText('Không tải được hộp thư thử nghiệm');
- if(errors.length)throw Error(errors.join('\n'));
+ if(errors.length)throw new Error(errors.join('\n'));
  console.log('PASS inbox: list, persisted read, new reply toast and deep link, quote collapse, filters, pagination, mobile overflow, empty/error. Screenshots: '+outDir);
 }finally{await browser.close();await server.httpServer.close();}

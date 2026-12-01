@@ -115,6 +115,12 @@ export default function DepartmentClassPage() {
 
 type DialogProps = { portal: HTMLElement; schoolId: string; classroom: SchoolClassDetail; onClose: () => void; onDone: (message: string) => void };
 
+/** Radix focuses the first control of a dialog (its close button); the field marked data-initial-focus is what the dialog is for. */
+function focusInitialField(event: Event) {
+  const field = (event.currentTarget as HTMLElement).querySelector<HTMLElement>("[data-initial-focus]");
+  if (field) { event.preventDefault(); field.focus(); }
+}
+
 /** The canvas dialog frame: title, a scrolling body, and the actions along the bottom. */
 function Frame({ portal, title, description, busy, error, width = 520, onClose, onSubmit, submit, danger, disabled, children }: Readonly<{
   portal: HTMLElement; title: string; description: string; busy: boolean; error: string; width?: number; onClose: () => void;
@@ -122,7 +128,7 @@ function Frame({ portal, title, description, busy, error, width = 520, onClose, 
   const send = (event: FormEvent) => { event.preventDefault(); if (!busy && !disabled) onSubmit(); };
   return <Dialog.Root open onOpenChange={open => { if (!open && !busy) onClose(); }}>
     <Dialog.Portal container={portal}><Dialog.Overlay className="scrim is-fixed" />
-      <Dialog.Content className="dialog is-fixed" style={{ width: `min(${width}px, calc(100% - 32px))` }}>
+      <Dialog.Content className="dialog is-fixed" style={{ width: `min(${width}px, calc(100% - 32px))` }} onOpenAutoFocus={focusInitialField}>
         <form onSubmit={send} style={{ display: "flex", flexDirection: "column", minHeight: 0 }}>
           <div className="card-h"><div style={{ minWidth: 0 }}><Dialog.Title className="h2">{title}</Dialog.Title><Dialog.Description className="muted" style={{ margin: "2px 0 0", fontSize: 13 }}>{description}</Dialog.Description></div>
             <Dialog.Close className="btn btn-sm btn-ghost" aria-label="Đóng" disabled={busy}>{icon("x")}</Dialog.Close></div>
@@ -147,7 +153,7 @@ function useRun(onDone: (message: string) => void) {
 }
 
 function PickSearch({ value, onChange, label }: Readonly<{ value: string; onChange: (value: string) => void; label: string }>) {
-  return <label className="search" style={{ width: "100%" }}><span className="sr">{label}</span>{icon("search")}<input className="input" type="search" autoFocus placeholder="Tìm theo tên hoặc email…" value={value} onChange={event => onChange(event.target.value)} /></label>;
+  return <label className="search" style={{ width: "100%" }}><span className="sr">{label}</span>{icon("search")}<input className="input" type="search" data-initial-focus placeholder="Tìm theo tên hoặc email…" value={value} onChange={event => onChange(event.target.value)} /></label>;
 }
 
 function TeacherDialog({ portal, schoolId, classroom, users, onClose, onDone }: Readonly<DialogProps & { users: User[] }>) {
@@ -209,7 +215,7 @@ function TransferDialog({ portal, schoolId, classroom, student, classes, onClose
     description={`${student.fullName} · đang học ${classroom.name}`}
     onSubmit={() => { if (picked) void run(async () => { await transferClassStudent(schoolId, picked.id, student.id); return `Đã chuyển ${student.fullName} sang lớp ${picked.name}. Điểm và bài nộp ở lớp cũ được giữ nguyên.`; }); }}>
     <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13, fontWeight: 500 }}>Lớp mới (cùng năm học {classroom.schoolYear})
-      <select className="input" value={target} autoFocus onChange={event => setTarget(event.target.value)}><option value="">Chọn lớp…</option>{targets.map(item => <option key={item.id} value={item.id}>{item.name} · Khối {item.gradeLevel}</option>)}</select></label>
+      <select className="input" value={target} data-initial-focus onChange={event => setTarget(event.target.value)}><option value="">Chọn lớp…</option>{targets.map(item => <option key={item.id} value={item.id}>{item.name} · Khối {item.gradeLevel}</option>)}</select></label>
     {!targets.length && <p className="muted" style={{ margin: 0, fontSize: 13 }}>Không có lớp nào khác đang hoạt động trong năm học này.</p>}
     <p className="muted" style={{ margin: 0, fontSize: 13 }}>Học sinh vẫn hoàn thành các bài cũ và nhận thêm những bài còn mở của lớp mới.</p>
   </Frame>;

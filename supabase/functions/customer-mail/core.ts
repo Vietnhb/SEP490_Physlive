@@ -1,7 +1,59 @@
 type Env = { bridgeSecret: string; resendKey?: string; brevoKey?: string; from: string; replyDomain: string };
 type SendInput = { action: "send"; id: string; to: string; subject: string; text: string; replyToken: string };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const mailbox = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
+/** True for whitespace, "@", "<" and ">": the characters an address part may not contain. */
+const notInAddress = (c: string) => c === "@" || c === "<" || c === ">" || c.trim() === "";
+
+/** local@domain.tld without whitespace or angle brackets, checked in one pass instead of a backtracking pattern. */
+function isMailbox(text: string) {
+  const at = text.indexOf("@");
+  if (at <= 0 || at !== text.lastIndexOf("@")) return false;
+  for (let i = 0; i < text.length; i++) if (i !== at && notInAddress(text.charAt(i))) return false;
+  const dot = text.indexOf(".", at + 2);
+  return dot > 0 && dot < text.length - 1;
+}
+
+/** Line feed, carriage return, line and paragraph separators: the characters "." in a pattern never matches. */
+const LINE_BREAKS = new Set([0x0a, 0x0d, 0x2028, 0x2029]);
+const breaksLine = (text: string) => Array.from(text).some(c => LINE_BREAKS.has(c.charCodeAt(0)));
+
+/** "Name <local@domain.tld>" split into the name before the last "<" and the address inside the brackets. */
+function angleAddress(text: string): [string, string] | null {
+  if (!text.endsWith(">")) return null;
+  const open = text.lastIndexOf("<");
+  if (open < 0) return null;
+  const name = text.slice(0, open);
+  const email = text.slice(open + 1, -1);
+  if (breaksLine(name) || !isMailbox(email)) return null;
+  return [name, email];
+}
+
+/** ASCII letters, digits and "_": the characters a word boundary separates from. */
+const isWordChar = (c: string) => (c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || (c >= "0" && c <= "9") || c === "_";
+
+/** Removes every <tag ...>...</tag> block, ignoring ASCII case, in a single left-to-right scan. */
+function withoutElement(html: string, tag: string) {
+  const lower = Array.from(html, c => (c >= "A" && c <= "Z" ? c.toLowerCase() : c)).join("");
+  const open = "<" + tag;
+  const close = "</" + tag + ">";
+  let out = "";
+  let from = 0;
+  let at = lower.indexOf(open);
+  while (at >= 0) {
+    if (isWordChar(lower.charAt(at + open.length))) {
+      at = lower.indexOf(open, at + 1);
+      continue;
+    }
+    const end = lower.indexOf(">", at + open.length);
+    if (end < 0) break;
+    const stop = lower.indexOf(close, end + 1);
+    if (stop < 0) break;
+    out += html.slice(from, at);
+    from = stop + close.length;
+    at = lower.indexOf(open, from);
+  }
+  return out + html.slice(from);
+}
 const answer = (status: number, message: string) => Response.json({ message }, { status });
 
 async function sameSecret(actual: string, expected: string) {
@@ -19,7 +71,7 @@ async function sameSecret(actual: string, expected: string) {
 
 async function limitedJson(response: Response) {
   const reader = response.body?.getReader();
-  if (!reader) throw Error("empty");
+  if (!reader) throw new Error("empty");
   let size = 0;
   const parts: Uint8Array[] = [];
   try {
@@ -27,7 +79,7 @@ async function limitedJson(response: Response) {
       const { value, done } = await reader.read();
       if (done) break;
       size += value.length;
-      if (size > 1048576) throw Error("too_large");
+      if (size > 1048576) throw new Error("too_large");
       parts.push(value);
     }
   } finally {
@@ -44,13 +96,13 @@ async function limitedJson(response: Response) {
 
 function parseSender(from: string): { name?: string; email: string } | null {
   const trimmed = from.trim();
-  const angle = trimmed.match(/^(.*)<([^<>\s@]+@[^<>\s@]+\.[^<>\s@]+)>$/);
+  const angle = angleAddress(trimmed);
   if (angle) {
-    const name = angle[1].trim().replace(/^["']|["']$/g, "");
-    const email = angle[2].trim();
+    const name = angle[0].trim().replace(/^["']|["']$/g, "");
+    const email = angle[1].trim();
     return name ? { name, email } : { email };
   }
-  if (mailbox.test(trimmed)) return { email: trimmed };
+  if (isMailbox(trimmed)) return { email: trimmed };
   return null;
 }
 
@@ -65,9 +117,7 @@ async function messageUuid(rawId: string): Promise<string> {
 
 // Plain-text fallback only. HTML is never sent to the browser for execution/rendering.
 export function plainText(html: string) {
-  return html
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
+  return withoutElement(withoutElement(html, "script"), "style")
     .replace(/<br\s*\/?\s*>/gi, "\n")
     .replace(/<\/(p|div|li|tr)>/gi, "\n")
     .replace(/<[^>]*>/g, "")
@@ -105,7 +155,7 @@ export async function handle(request: Request, env: Env, fetcher: typeof fetch =
         !uuid.test(value.replyToken) ||
         typeof value.to !== "string" ||
         value.to.length > 255 ||
-        !mailbox.test(value.to) ||
+        !isMailbox(value.to) ||
         /[\r\n]/.test(value.to) ||
         value.to.endsWith(".invalid") ||
         typeof value.subject !== "string" ||

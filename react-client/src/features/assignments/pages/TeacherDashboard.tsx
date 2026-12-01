@@ -56,7 +56,7 @@ export default function TeacherDashboard() {
     let alive = true;
     const today = new Date(now); today.setHours(0, 0, 0, 0);
     const start = today.getTime() - (DAYS - 1) * DAY;
-    Promise.all(recentIds.split(",").map(id => assignmentSubmissions(id).catch(() => [] as AssignmentSubmission[]))).then(lists => {
+    void Promise.all(recentIds.split(",").map(id => assignmentSubmissions(id).catch(() => [] as AssignmentSubmission[]))).then(lists => {
       const counts = Array.from({ length: DAYS }, () => 0);
       for (const item of lists.flat()) {
         const at = Date.parse(item.completedAt ?? "");

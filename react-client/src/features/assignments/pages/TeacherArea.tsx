@@ -79,6 +79,11 @@ export default function TeacherAreaLayout({ children, mini = false }: Readonly<{
     setAccount(isMini ? { left: rect.right + 8, bottom: window.innerHeight - rect.bottom } : { left: rect.left, bottom: window.innerHeight - rect.top + 6 });
   };
   const go = (to: string) => { setAccount(null); navigate(to); };
+  // an ARIA menu moves focus to its first item when it opens
+  const accountOpen = account !== null;
+  useEffect(() => {
+    if (accountOpen) accountMenuRef.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+  }, [accountOpen]);
   useEffect(() => {
     if (!settings) return;
     const away = (event: MouseEvent) => { if (!settingsRef.current?.contains(event.target as Node)) setSettings(false); };
@@ -155,7 +160,7 @@ export default function TeacherAreaLayout({ children, mini = false }: Readonly<{
           <span><b className="clamp-1">{user?.fullName}</b><small className="clamp-1">{user?.email}</small></span>
         </div>
         <hr />
-        <button type="button" role="menuitem" autoFocus onClick={() => go("/profile")}><StudioIcon name="user" />Hồ sơ cá nhân</button>
+        <button type="button" role="menuitem" onClick={() => go("/profile")}><StudioIcon name="user" />Hồ sơ cá nhân</button>
         {teaches ? <button type="button" role="menuitem" onClick={() => go("/lab/complaints")}><StudioIcon name="message" />Khiếu nại đã gửi</button>
           : <button type="button" role="menuitem" onClick={() => go("/support")}><StudioIcon name="message" />Hỗ trợ</button>}
         <hr />
