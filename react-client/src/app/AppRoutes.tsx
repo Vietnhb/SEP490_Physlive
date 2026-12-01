@@ -22,7 +22,6 @@ const AdminCurriculum = lazy(() => import("../features/curriculum/pages/Curricul
 const AdminValidation = lazy(() => import("../features/management/pages/ValidationView").then(module => ({ default: module.ValidationView })));
 const AdminPayments = lazy(() => import("../features/billing/pages/AdminPayments"));
 const Home = lazy(() => import("../features/public/pages/Home"));
-const Library = lazy(() => import("../features/library/pages/Library"));
 const CommunityLibrary = lazy(() => import("../features/library/pages/CommunityLibrary"));
 const Login = lazy(() => import("../features/auth/pages/Login"));
 const ForcedPasswordChange = lazy(() => import("../features/auth/pages/ForcedPasswordChange"));
@@ -116,10 +115,12 @@ export default function AppRoutes({ authReady }: Readonly<{ authReady: boolean }
   const headsDepartment = isDepartmentHead(user) && Boolean(user?.schoolId);
   if (redirect) return <Navigate to={redirect} replace />;
 
-  const renderRole = () => {
-    if (user?.role === ROLE_NAMES.MANAGER) return <Navigate to="/manager" replace />;
-    if (user?.role === ROLE_NAMES.STAFF && canTeach(user)) return <Navigate to="/lab/library" replace />;
-    return <Library />;
+  // Only teachers own a library; a student's counterpart is the work assigned to them. Other roles create no
+  // simulations, so the path takes them to their own home.
+  const libraryPath = () => {
+    if (user?.role === ROLE_NAMES.STAFF && canTeach(user)) return "/lab/library";
+    if (isStudentRole(user?.role)) return "/student/assignments";
+    return userHome(user);
   };
   const pickElement = () => {
     if (authReady) {
@@ -172,7 +173,7 @@ export default function AppRoutes({ authReady }: Readonly<{ authReady: boolean }
             <Route path="*" element={<NotFoundPage home="/lab" />} />
           </Route>
           {/* Teachers use the library inside their management area, next to submissions and complaints. */}
-          <Route path="/library" element={<RequireAccess ready={authReady} roles={APPLICATION_ROLES}>{renderRole()}</RequireAccess>} />
+          <Route path="/library" element={<RequireAccess ready={authReady} roles={APPLICATION_ROLES}><Navigate to={libraryPath()} replace /></RequireAccess>} />
           <Route path="/community" element={authReady ? <CommunityLibrary /> : <RouteLoading />} />
           <Route path="/assignments" element={assignmentsElement} />
           <Route path="/school" element={roleElement([ROLE_NAMES.SCHOOL], user?.schoolId ? <SchoolLayout /> : <Navigate to="/" replace />)}>
