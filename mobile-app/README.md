@@ -30,7 +30,7 @@ flutter pub get
 flutter run
 ```
 
-A debug build talks to the backend on the developer's machine through the emulator (`http://10.0.2.2:8080/api`). The address can be changed from the sign-in screen. A release build gets its address at build time:
+A debug build talks to the backend on the developer's machine through the emulator (`http://10.0.2.2:8080/api`). The address is set in code only (there is no server picker in the app). A release build gets its address at build time:
 
 ```sh
 flutter build apk --release --dart-define=PHYSLIVE_API_URL=https://your-physlive-deployment.example/api

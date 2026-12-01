@@ -8,7 +8,6 @@ import 'package:physlive_mobile/core/session.dart';
 import 'package:physlive_mobile/ui/theme.dart';
 import 'package:physlive_mobile/ui/widgets.dart';
 import 'package:physlive_mobile/features/auth/login_screen.dart';
-import 'package:physlive_mobile/features/auth/server_screen.dart';
 import 'package:physlive_mobile/features/library/simulation_screen.dart';
 
 /// Public 3-tab shell shown before sign-in: Khám phá, Cộng đồng, Đăng nhập.
@@ -81,7 +80,6 @@ class PublicTopBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final session = SessionScope.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Material(
       color: p.surface,
@@ -143,15 +141,6 @@ class PublicTopBar extends StatelessWidget implements PreferredSizeWidget {
                   color: p.muted,
                   size: 21,
                 ),
-              ),
-              IconButton(
-                tooltip: 'Máy chủ API (${session.config.apiUrl.host})',
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => ServerScreen(current: session.config.apiUrl),
-                  ),
-                ),
-                icon: Icon(Icons.dns_outlined, color: p.muted, size: 21),
               ),
             ],
           ),

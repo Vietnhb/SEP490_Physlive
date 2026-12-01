@@ -4,7 +4,6 @@ import 'package:physlive_mobile/core/session.dart';
 import 'package:physlive_mobile/ui/theme.dart';
 import 'package:physlive_mobile/ui/widgets.dart';
 import 'package:physlive_mobile/features/public/public_screens.dart';
-import 'package:physlive_mobile/features/auth/server_screen.dart';
 
 /// MLogin — Đăng nhập (tương thích cả chế độ độc lập và nhúng trong PublicShell).
 class LoginScreen extends StatefulWidget {
@@ -249,22 +248,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     onPressed: _busy ? null : widget.onOpenPlans,
                     child: const Text('Đăng ký cho trường'),
                   ),
-                TextButton.icon(
-                  onPressed: _busy
-                      ? null
-                      : () => Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => ServerScreen(
-                                current: session.config.apiUrl,
-                              ),
-                            ),
-                          ),
-                  icon: Icon(Icons.dns_outlined, size: 17, color: p.muted),
-                  label: Text(
-                    session.config.apiUrl.host,
-                    style: TextStyle(color: p.muted, fontSize: 13),
-                  ),
-                ),
               ],
             ),
           ],

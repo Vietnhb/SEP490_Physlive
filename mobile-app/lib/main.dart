@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:physlive_mobile/core/config.dart';
 import 'package:physlive_mobile/core/session.dart';
 import 'package:physlive_mobile/features/account/account_screens.dart';
-import 'package:physlive_mobile/features/auth/server_screen.dart';
 import 'package:physlive_mobile/features/home/home_shell.dart';
 import 'package:physlive_mobile/features/public/public_screens.dart';
 import 'package:physlive_mobile/features/school/school_billing_and_reports_screen.dart';
@@ -15,7 +14,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
   await appTheme.load();
-  runApp(PhysLiveApp(config: await AppConfig.load()));
+  runApp(PhysLiveApp(config: AppConfig.load()));
 }
 
 class PhysLiveApp extends StatefulWidget {
@@ -76,15 +75,32 @@ class _PhysLiveAppState extends State<PhysLiveApp> {
         darkTheme: buildTheme(Brightness.dark),
         themeMode: mode,
         locale: const Locale('vi'),
-        builder: (context, child) => AppRestartScope(restart: _open, child: child!),
         home: session == null
-            ? ServerScreen(firstRun: true, onSaved: _open)
+            ? const _MissingServer()
             : const _Gate(),
       ),
     );
     // above the navigator, so every screen pushed later reaches the session too
     return session == null ? app : SessionScope(session: session, child: app);
   }
+}
+
+/// Shown only by a release build made without PHYSLIVE_API_URL: the address is set in code, not in the app.
+class _MissingServer extends StatelessWidget {
+  const _MissingServer();
+
+  @override
+  Widget build(BuildContext context) => const Scaffold(
+        body: Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Text(
+              'Bản cài đặt này chưa được cấu hình máy chủ. Vui lòng cài bản PhysLive chính thức.',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
+      );
 }
 
 /// Picks the screen for the session's state: restoring, signed out, a forced
