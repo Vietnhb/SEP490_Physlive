@@ -52,6 +52,31 @@ public class AccountAccessService {
         return user != null && hasRole(user, RoleName.STAFF) && !user.hasPermission(PermissionCode.TEACH);
     }
 
+    /** The permissions the account still holds for its role, or the role's defaults when it holds none. */
+    private static Set<PermissionCode> keptOrDefault(User user, RoleName role, List<PermissionCode> allowed) {
+        Set<PermissionCode> target = EnumSet.noneOf(PermissionCode.class);
+        allowed.stream().filter(user::hasPermission).forEach(target::add);
+        if (target.isEmpty()) target.addAll(PermissionCode.defaultsFor(role));
+        return target;
+    }
+
+    /** The requested permissions, each one of the role's own; at least one is required. */
+    private static Set<PermissionCode> requestedFor(RoleName role, Collection<String> requested) {
+        Set<PermissionCode> target = EnumSet.noneOf(PermissionCode.class);
+        for (String value : requested) {
+            PermissionCode code = PermissionCode.from(value)
+                    .orElseThrow(() -> ApiException.badRequest("Quyền không hợp lệ: " + value));
+            if (code.role() != role)
+                throw ApiException.badRequest("Quyền " + code.name() + " chỉ áp dụng cho tài khoản " + code.role().name() + ".");
+            target.add(code);
+        }
+        if (target.isEmpty())
+            throw ApiException.badRequest(role == RoleName.STAFF
+                    ? "STAFF cần ít nhất một quyền: giáo viên hoặc tổ trưởng bộ môn."
+                    : "REVIEWER cần ít nhất một quyền chỉnh sửa hoặc kiểm duyệt.");
+        return target;
+    }
+
     /**
      * Replace the account's permissions with the requested set.
      * A null request keeps the permissions that are still valid for the role, or grants the role defaults.
@@ -67,23 +92,7 @@ public class AccountAccessService {
             user.getPermissions().clear();
             return;
         }
-        Set<PermissionCode> target = EnumSet.noneOf(PermissionCode.class);
-        if (requested == null) {
-            allowed.stream().filter(user::hasPermission).forEach(target::add);
-            if (target.isEmpty()) target.addAll(PermissionCode.defaultsFor(role));
-        } else {
-            for (String value : requested) {
-                PermissionCode code = PermissionCode.from(value)
-                        .orElseThrow(() -> ApiException.badRequest("Quyền không hợp lệ: " + value));
-                if (code.role() != role)
-                    throw ApiException.badRequest("Quyền " + code.name() + " chỉ áp dụng cho tài khoản " + code.role().name() + ".");
-                target.add(code);
-            }
-            if (target.isEmpty())
-                throw ApiException.badRequest(role == RoleName.STAFF
-                        ? "STAFF cần ít nhất một quyền: giáo viên hoặc tổ trưởng bộ môn."
-                        : "REVIEWER cần ít nhất một quyền chỉnh sửa hoặc kiểm duyệt.");
-        }
+        Set<PermissionCode> target = requested == null ? keptOrDefault(user, role, allowed) : requestedFor(role, requested);
         user.getPermissions().removeIf(grant -> PermissionCode.from(grant.code()).filter(target::contains).isEmpty());
         List<String> missing = target.stream().filter(code -> !user.hasPermission(code)).map(Enum::name).toList();
         if (missing.isEmpty()) return;

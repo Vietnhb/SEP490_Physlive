@@ -31,7 +31,7 @@ export const PERMISSION_HINTS: Record<PermissionCode, string> = {
 };
 
 /** Catalog order matches the database. */
-export const ROLE_PERMISSIONS: Record<string, readonly PermissionCode[]> = {
+const ROLE_PERMISSIONS: Record<string, readonly PermissionCode[]> = {
   STAFF: ['TEACH', 'DEPARTMENT_HEAD_PHYSICS'],
   REVIEWER: ['CONTENT_EDIT', 'CONTENT_REVIEW'],
 };

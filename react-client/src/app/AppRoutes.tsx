@@ -1,6 +1,7 @@
 import { lazy, Suspense, type ReactElement } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useSessionStore } from "../shared/auth/sessionStore";
+import type { User } from "../shared/auth/types";
 import { isStudentRole, ROLE_NAMES, LEARNING_MANAGER_ROLES, CONTENT_REVIEW_ROLES, APPLICATION_ROLES } from "../shared/auth/roles";
 import { canTeach, isAccountSuspended, isDepartmentHead, userHome } from "../shared/auth/permissions";
 import RequireAccess from "./RequireAccess";
@@ -21,7 +22,6 @@ const AdminCurriculum = lazy(() => import("../features/curriculum/pages/Curricul
 const AdminValidation = lazy(() => import("../features/management/pages/ValidationView").then(module => ({ default: module.ValidationView })));
 const AdminPayments = lazy(() => import("../features/billing/pages/AdminPayments"));
 const Home = lazy(() => import("../features/public/pages/Home"));
-const Library = lazy(() => import("../features/library/pages/Library"));
 const CommunityLibrary = lazy(() => import("../features/library/pages/CommunityLibrary"));
 const Login = lazy(() => import("../features/auth/pages/Login"));
 const ForcedPasswordChange = lazy(() => import("../features/auth/pages/ForcedPasswordChange"));
@@ -74,15 +74,31 @@ function RouteLoading() {
 }
 
 
-export default function AppRoutes({ authReady }: { authReady: boolean }) {
-  const { pathname, search } = useLocation();
-  const user = useSessionStore(state => state.user);
-  const managerBillingOnly = authReady
-    && user?.role === ROLE_NAMES.SCHOOL
+/** A school whose plan is unpaid may only pay, ask for support, or see the payment result. */
+function billingOnly(user: User | null, pathname: string) {
+  return user?.role === ROLE_NAMES.SCHOOL
     && user.billingRequired === true
     && pathname !== "/school/billing"
     && pathname !== "/support"
     && pathname !== "/signup/payment-result";
+}
+
+/** Where a signed-in account has to go before it may open this path, or null when it may stay. */
+function forcedPath(user: User | null, pathname: string, search: string): string | null {
+  const suspended = isAccountSuspended(user);
+  if (suspended && pathname !== "/support") return "/support";
+  if (!suspended && user?.mustChangePassword && pathname !== "/change-password") return "/change-password";
+  if (!user?.mustChangePassword && pathname === "/change-password" && user) return userHome(user);
+  const inAdmin = pathname === "/admin" || pathname.startsWith("/admin/");
+  if (user?.role === ROLE_NAMES.MANAGER && inAdmin) return `${pathname.replace(/^\/admin/, '/manager')}${search}`;
+  if (user?.role === ROLE_NAMES.ADMIN && !inAdmin && !["/", "/profile", "/support", "/change-password"].includes(pathname)) return "/admin";
+  if (billingOnly(user, pathname) && !user?.mustChangePassword) return "/school/billing";
+  return null;
+}
+
+export default function AppRoutes({ authReady }: Readonly<{ authReady: boolean }>) {
+  const { pathname, search } = useLocation();
+  const user = useSessionStore(state => state.user);
   // A STAFF account that is only a department head has no teaching workspace.
   const teachingElement = (element: ReactElement) =>
     user?.role === ROLE_NAMES.STAFF && !canTeach(user) ? <Navigate to={userHome(user)} replace /> : element;
@@ -95,32 +111,34 @@ export default function AppRoutes({ authReady }: { authReady: boolean }) {
     roleElement([ROLE_NAMES.STAFF, ROLE_NAMES.STUDENT],
       isStudentRole(user?.role) ? <Navigate to="/student/assignments" replace /> : teachingElement(<Navigate to={`/assignments/workspace${search}`} replace />));
 
-  const suspended = isAccountSuspended(user);
-  if (authReady && suspended && pathname !== "/support") return <Navigate to="/support" replace />;
-  if (authReady && !suspended && user?.mustChangePassword && pathname !== "/change-password") {
-    return <Navigate to="/change-password" replace />;
-  }
-  if (authReady && !user?.mustChangePassword && pathname === "/change-password" && user) {
-    return <Navigate to={userHome(user)} replace />;
-  }
-  if (authReady && user?.role === ROLE_NAMES.MANAGER && (pathname === "/admin" || pathname.startsWith("/admin/"))) {
-    return <Navigate to={`${pathname.replace(/^\/admin/, '/manager')}${search}`} replace />;
-  }
-  if (authReady && user?.role === ROLE_NAMES.ADMIN
-      && pathname !== "/" && pathname !== "/admin" && !pathname.startsWith("/admin/") && pathname !== "/profile" && pathname !== "/support" && pathname !== "/change-password") {
-    return <Navigate to="/admin" replace />;
-  }
-  if (managerBillingOnly && !user?.mustChangePassword) return <Navigate to="/school/billing" replace />;
+  const redirect = authReady ? forcedPath(user, pathname, search) : null;
+  const headsDepartment = isDepartmentHead(user) && Boolean(user?.schoolId);
+  if (redirect) return <Navigate to={redirect} replace />;
 
+  // Only teachers own a library; a student's counterpart is the work assigned to them. Other roles create no
+  // simulations, so the path takes them to their own home.
+  const libraryPath = () => {
+    if (user?.role === ROLE_NAMES.STAFF && canTeach(user)) return "/lab/library";
+    if (isStudentRole(user?.role)) return "/student/assignments";
+    return userHome(user);
+  };
+  const pickElement = () => {
+    if (authReady) {
+      if (user) return <Navigate to={userHome(user)} replace />;
+      if (inAndroidApp()) return <Navigate to="/login" replace />;
+      return <Home />;
+    }
+    return <RouteLoading />;
+  };
   return <Suspense fallback={<RouteLoading />}>
         <AccountSuspendedBanner />
         <Routes>
           {/* Home is the guest landing page; signed-in accounts go to their own area. */}
           {/* the marketing page is for visitors of the website; the app opens on sign-in */}
-          <Route path="/" element={!authReady ? <RouteLoading /> : user ? <Navigate to={userHome(user)} replace /> : inAndroidApp() ? <Navigate to="/login" replace /> : <Home />} />
+          <Route path="/" element={pickElement()} />
           <Route path="/change-password" element={<RequireAccess ready={authReady}><ForcedPasswordChange /></RequireAccess>} />
           <Route path="/department" element={roleElement([ROLE_NAMES.STAFF],
-            !isDepartmentHead(user) || !user?.schoolId ? <Navigate to="/assignments" replace /> : <TeacherArea />)}>
+            headsDepartment ? <TeacherArea /> : <Navigate to="/assignments" replace />)}>
             <Route index element={canTeach(user) ? <Navigate to="/lab/department" replace /> : <TeacherDepartment />} />
             <Route path="classes/:classId" element={canTeach(user) ? <Navigate to="/lab/department" replace /> : <DepartmentClassPage />} />
           </Route>
@@ -150,12 +168,12 @@ export default function AppRoutes({ authReady }: { authReady: boolean }) {
             <Route path="complaints" element={<TeacherThemed><TeacherComplaints /></TeacherThemed>} />
             <Route path="library" element={<TeacherLibrary />} />
             <Route path="community" element={<TeacherThemed><TeacherCommunity /></TeacherThemed>} />
-            <Route path="department" element={isDepartmentHead(user) && user?.schoolId ? <TeacherDepartment /> : <Navigate to="/lab" replace />} />
-            <Route path="department/classes/:classId" element={isDepartmentHead(user) && user?.schoolId ? <DepartmentClassPage /> : <Navigate to="/lab" replace />} />
+            <Route path="department" element={headsDepartment ? <TeacherDepartment /> : <Navigate to="/lab" replace />} />
+            <Route path="department/classes/:classId" element={headsDepartment ? <DepartmentClassPage /> : <Navigate to="/lab" replace />} />
             <Route path="*" element={<NotFoundPage home="/lab" />} />
           </Route>
           {/* Teachers use the library inside their management area, next to submissions and complaints. */}
-          <Route path="/library" element={<RequireAccess ready={authReady} roles={APPLICATION_ROLES}>{user?.role === ROLE_NAMES.MANAGER ? <Navigate to="/manager" replace /> : user?.role === ROLE_NAMES.STAFF && canTeach(user) ? <Navigate to="/lab/library" replace /> : <Library />}</RequireAccess>} />
+          <Route path="/library" element={<RequireAccess ready={authReady} roles={APPLICATION_ROLES}><Navigate to={libraryPath()} replace /></RequireAccess>} />
           <Route path="/community" element={authReady ? <CommunityLibrary /> : <RouteLoading />} />
           <Route path="/assignments" element={assignmentsElement} />
           <Route path="/school" element={roleElement([ROLE_NAMES.SCHOOL], user?.schoolId ? <SchoolLayout /> : <Navigate to="/" replace />)}>
@@ -215,7 +233,7 @@ export default function AppRoutes({ authReady }: { authReady: boolean }) {
           <Route path="/login" element={<Login />} />
           <Route path="/signup" element={<Signup />} />
           <Route path="/signup/payment-result" element={<SchoolPaymentResult />} />
-          <Route path="*" element={!authReady ? <RouteLoading /> : <NotFoundPage home={user ? userHome(user) : "/"} />} />
+          <Route path="*" element={authReady ? <NotFoundPage home={userHome(user)} /> : <RouteLoading />} />
         </Routes>
 
   </Suspense>;

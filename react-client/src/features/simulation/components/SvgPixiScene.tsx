@@ -1,6 +1,6 @@
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import pixiBundle from "../../../../node_modules/pixi.js/dist/webworker.min.js?raw";
+import pixiBundle from "../../../../node_modules/pixi.js/dist/webworker.min.js?raw"; // NOSONAR: pixi.js does not export its prebuilt worker bundle, which the sandbox must inline as text
 import Icon from "../../../shared/ui/LearningIcon";
 import { sampleTimeline, type SolverTimeline, type PixiVisualProgram } from "../model/svgScene";
 import { describeScene, formatNumber, formatTime, sentenceCase, seriesColor,
@@ -14,6 +14,15 @@ import type { TeacherPresentation } from "../model/teacherPresentation";
 const RUNTIME = "const sampleTimeline = (" + sampleTimeline.toString() + ");\n" + PIXI_WORKER;
 const SPEEDS = [0.25, 0.5, 1, 2];
 const formatRate = (value: number) => formatNumber(value >= 100 ? value : Math.round(value * 10) / 10, 3);
+
+const authoredRate = (rate?: number) => (rate !== undefined && Number.isFinite(rate) && rate > 0 ? rate : 1);
+
+/** Says how far playback is from real time, once it is more than half again faster or slower. */
+function rateNoteOf(effectiveRate: number) {
+  if (effectiveRate > 1.5) return "Nhanh hơn thời gian thực " + formatRate(effectiveRate) + " lần";
+  if (effectiveRate < 1 / 1.5) return "Chậm hơn thời gian thực " + formatRate(1 / effectiveRate) + " lần";
+  return "";
+}
 
 export default function SvgPixiScene({ program, timeline, parameters, parameterInfo, verificationStatus, models, fieldMeta, observables, onRenderError, toolbarActions, cover = false, coverPlaying = false, onCoverFailed, readoutsTarget, presentation }: Readonly<{
   program: PixiVisualProgram; timeline: SolverTimeline; parameters: Record<string, number>; verificationStatus: string;
@@ -47,10 +56,9 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
   const [playing, setPlaying] = useState(!cover);
   const [speed, setSpeed] = useState(1);
   // The author chooses the time scale; the transport never infers a replay speed from physical quantities.
-  const rate = Number.isFinite(program.playbackRate) && program.playbackRate! > 0 ? program.playbackRate! : 1;
+  const rate = authoredRate(program.playbackRate);
   const effectiveRate = rate * speed;
-  const rateNote = effectiveRate > 1.5 ? "Nhanh hơn thời gian thực " + formatRate(effectiveRate) + " lần"
-    : effectiveRate < 1 / 1.5 ? "Chậm hơn thời gian thực " + formatRate(1 / effectiveRate) + " lần" : "";
+  const rateNote = rateNoteOf(effectiveRate);
   const [loop, setLoop] = useState(cover);
   const iframe = useRef<HTMLIFrameElement>(null);
   const scene = useMemo(() => presentation ? presentation.scene : describeScene(timeline, models ?? [], fieldMeta ?? {}, observables ?? [], parameterInfo ?? []),
@@ -67,13 +75,13 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
     timeoutMs: Number(import.meta.env.VITE_SIMULATION_RUNTIME_TIMEOUT_MS || 15000),
   }), []);
   const html = useMemo(() => {
-    const script = PIXI_BRIDGE.replaceAll(/<\/script/gi, "<\\/script");
+    const script = PIXI_BRIDGE.replaceAll(/<\/script/gi, String.raw`<\/script`);
     return '<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'nonce-'
       + nonce + '\' \'unsafe-eval\'; worker-src blob:; img-src blob: data:; style-src \'unsafe-inline\'; connect-src \'none\'; font-src \'none\';">'
       + '<style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}canvas{display:block;width:100%;height:100%;touch-action:none}</style>'
       + '</head><body><canvas></canvas><script nonce="' + nonce + '">' + script + '</script></body></html>';
   }, [nonce]);
-  const send = useCallback((message: Record<string, unknown>) => iframe.current?.contentWindow?.postMessage(
+  const send = useCallback((message: Record<string, unknown>) => iframe.current?.contentWindow?.postMessage( // NOSONAR: the sandboxed frame has an opaque origin, so no origin can be named; it only receives scene data
     { channel: "pixi-host", ...message }, "*"), []);
 
   // A new timeline is a new run: the scene starts it over from t = 0 in place, without reloading the sandbox.
@@ -137,12 +145,19 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
     <div className="sim-stage" data-ready={ready}>
       {!error && <iframe key={code} ref={iframe} className="sim-stage__frame" title={program.description || "Mô phỏng vật lý"}
         sandbox="allow-scripts" referrerPolicy="no-referrer" tabIndex={-1} srcDoc={html} onLoad={start} />}
-      {!error && !ready && <div className="sim-stage__loading" role="status"><span className="sim-spinner" /></div>}
+      {!error && !ready && <div className="sim-stage__loading" aria-live="polite" aria-atomic="true"><span className="sim-spinner" /></div>}
     </div>
   </div>;
 
+  const playLabel = playing ? "Tạm dừng" : "Phát";
   const readouts = !error && timeline.frames.length > 0
     ? <SceneReadouts scene={scene} values={presentation ? backendSample?.values ?? {} : sampleTimeline(timeline, time)} theme={theme} exact={Boolean(presentation)} /> : null;
+  const renderReadoutsTarget = () => {
+    if (readoutsTarget === undefined) return readouts;
+    if (readoutsTarget) return createPortal(
+      <div className="sim-player" data-theme={theme === "DARK" ? "dark" : "light"}>{readouts}</div>, readoutsTarget);
+    return null;
+  };
   return <div className="sim-player" data-theme={theme === "DARK" ? "dark" : "light"}>
     <div className="sim-player__toolbar">
       <span className={"sim-status sim-status--" + verification.tone} title={verification.sentence}>
@@ -155,13 +170,12 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
         title={program.description || "Mô phỏng vật lý"} sandbox="allow-scripts" referrerPolicy="no-referrer"
         srcDoc={html} onLoad={start} />}
       {error && <p role="alert" className="simulation-error">{error}</p>}
-      {!error && !ready && <div className="sim-stage__loading" role="status"><span className="sim-spinner" /> Đang dựng cảnh…</div>}
+      {!error && !ready && <div className="sim-stage__loading" aria-live="polite" aria-atomic="true"><span className="sim-spinner" /> Đang dựng cảnh…</div>}
     </div>
-    {readoutsTarget === undefined ? readouts : readoutsTarget ? createPortal(
-      <div className="sim-player" data-theme={theme === "DARK" ? "dark" : "light"}>{readouts}</div>, readoutsTarget) : null}
+    {renderReadoutsTarget()}
     <div className="sim-transport">
       <button type="button" className="sim-icon-button sim-icon-button--primary" onClick={togglePlay}
-        aria-label={playing ? "Tạm dừng" : "Phát"} title={playing ? "Tạm dừng" : "Phát"}>
+        aria-label={playLabel} title={playLabel}>
         <Icon name={playing ? "pause" : "play"} /></button>
       <button type="button" className="sim-icon-button" onClick={restart} aria-label="Phát lại từ đầu" title="Phát lại từ đầu">
         <Icon name="reset" /></button>
@@ -185,9 +199,9 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
 }
 
 /** The signed plan selects focused numeric readings; no scene artwork is interpreted here. */
-function SceneReadouts({ scene, values, theme, exact = false }: {
+function SceneReadouts({ scene, values, theme, exact = false }: Readonly<{
   scene: SceneDescriptor; values: Record<string, number>; theme: "LIGHT" | "DARK"; exact?: boolean;
-}) {
+}>) {
   if (!scene.participants.length) return null;
   const focus = scene.observables.map(key => ({ key, label: scene.fields[key].caption ?? scene.fields[key].label }));
   const reading = (key: string) => {

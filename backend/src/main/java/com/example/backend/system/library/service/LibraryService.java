@@ -185,15 +185,7 @@ public class LibraryService {
         LibraryItem item = libraryRepository.findById(id)
                 .filter(value -> value.isActive() && value.getOwner().getId().equals(user.getId()))
                 .orElseThrow(() -> ApiException.notFound(LIBRARY_ITEM_NOT_FOUND));
-        if (visibility != Visibility.PERSONAL) {
-            Simulation simulation = item.getSimulation();
-            if (simulation == null || simulation.getOwner() == null || !user.getId().equals(simulation.getOwner().getId()))
-                throw ApiException.forbidden("Chỉ chia sẻ được mô phỏng do chính bạn tạo, không chia sẻ được bản sao lấy từ người khác.");
-            if (simulation.getStatus() != SimulationStatus.READY || !java.util.Set.of("PASSED", "FLAGGED").contains(item.getSpecification().getValidationStatus()))
-                throw ApiException.conflict("Chỉ chia sẻ được mô phỏng đã kiểm định.");
-            if (visibility == Visibility.SHARED && (user.getInstitutionId() == null || user.getInstitutionId().isBlank()))
-                throw ApiException.badRequest("Chia sẻ cấp trường cần tài khoản thuộc một trường.");
-        }
+        if (visibility != Visibility.PERSONAL) requireShareable(item, user, visibility);
         if (item.getVisibility() == visibility && item.getModerationStatus() != LibraryModerationStatus.REJECTED)
             return toResponse(item);
         item.setVisibility(visibility);
@@ -204,6 +196,17 @@ public class LibraryService {
         item.setModeratedBy(null);
         return toResponse(libraryRepository.save(item));
     }
+    /** Only the author's own validated simulation is shared, and school sharing needs an account of a school. */
+    private static void requireShareable(LibraryItem item, User user, Visibility visibility) {
+        Simulation simulation = item.getSimulation();
+        if (simulation == null || simulation.getOwner() == null || !user.getId().equals(simulation.getOwner().getId()))
+            throw ApiException.forbidden("Chỉ chia sẻ được mô phỏng do chính bạn tạo, không chia sẻ được bản sao lấy từ người khác.");
+        if (simulation.getStatus() != SimulationStatus.READY || !java.util.Set.of("PASSED", "FLAGGED").contains(item.getSpecification().getValidationStatus()))
+            throw ApiException.conflict("Chỉ chia sẻ được mô phỏng đã kiểm định.");
+        if (visibility == Visibility.SHARED && (user.getInstitutionId() == null || user.getInstitutionId().isBlank()))
+            throw ApiException.badRequest("Chia sẻ cấp trường cần tài khoản thuộc một trường.");
+    }
+
     private LibraryItemResponse toResponse(LibraryItem item) {
         return new LibraryItemResponse(item.getId(), item.getSimulation() == null ? null : item.getSimulation().getId(),
                 item.getFolder() == null ? null : item.getFolder().getId(),

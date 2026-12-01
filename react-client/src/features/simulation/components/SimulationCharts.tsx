@@ -17,8 +17,8 @@ function buildGroups(scene: SceneDescriptor, timeline: SolverTimeline, theme: Th
   const pointsOf = (meta: FieldMeta) => {
     const points: Array<[number, number]> = [], frames = timeline.frames;
     for (let i = 0; i < frames.length; i += every) points.push([frames[i].t, frames[i].values[meta.key]]);
-    const lastFrame = frames[frames.length - 1];
-    if (lastFrame && points[points.length - 1]?.[0] !== lastFrame.t) points.push([lastFrame.t, lastFrame.values[meta.key]]);
+    const lastFrame = frames.at(-1);
+    if (lastFrame && points.at(-1)?.[0] !== lastFrame.t) points.push([lastFrame.t, lastFrame.values[meta.key]]);
     return points;
   };
   const watched = scene.observables.length > 0;
@@ -68,7 +68,7 @@ function Chart({ group, duration, time, onSeek, values }: Readonly<{ group: Grou
     for (const series of group.series) for (const [, v] of series.points) if (Number.isFinite(v)) { min = Math.min(min, v); max = Math.max(max, v); }
     /* flat or tiny-valued series (10⁻²⁹ kg, 10⁻¹⁹ C): pad relative to the data, not by ±1 */
     const magnitude = Math.max(Math.abs(min), Math.abs(max));
-    if (!(max - min > magnitude * 1e-9)) { const d = magnitude > 0 ? magnitude * 0.5 : 1; max += d; min -= d; }
+    if (max - min <= magnitude * 1e-9) { const d = magnitude > 0 ? magnitude * 0.5 : 1; max += d; min -= d; }
     const pad = (max - min) * 0.08;
     min -= min < 0 ? pad : 0; max += pad;
     const yStep = niceStep(max - min, 5), xStep = niceStep(duration, Math.max(3, Math.round(plotW / 90)));
@@ -88,7 +88,7 @@ function Chart({ group, duration, time, onSeek, values }: Readonly<{ group: Grou
   };
   const cursorX = layout.x(Math.min(time, duration));
   return <div ref={ref} className="sim-chart">
-    <svg width={width} height={height} role="img" aria-label={group.title}
+    <svg width={width} height={height} role="img" /* NOSONAR: inline chart drawn from data, an <img> cannot hold it */ aria-label={group.title}
       onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); seekFrom(event); }}
       onPointerMove={event => { if (event.buttons) seekFrom(event); }}>
       {layout.yTicks.map(v => <g key={"y" + v}>
@@ -123,7 +123,8 @@ function interpolate(points: Array<[number, number]>, t: number) {
     const [t0, v0] = points[i - 1], [t1, v1] = points[i];
     return t1 === t0 ? v1 : v0 + (v1 - v0) * (t - t0) / (t1 - t0);
   }
-  return points[points.length - 1][1];
+  const [[, last]] = points.slice(-1);
+  return last;
 }
 
 export default function SimulationCharts({ scene, timeline, time, theme, onSeek, backendSample }: Readonly<{

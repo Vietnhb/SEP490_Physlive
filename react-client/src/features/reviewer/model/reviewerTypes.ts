@@ -13,12 +13,3 @@ export type Version = {
   approvedByName?: string | null;
   approvedAt?: string | null;
 };
-
-export type ModuleRelease = {
-  id: string;
-  topic: string;
-  moduleName: string;
-  schemaId: string;
-  schemaVersion: string;
-  lifecycleStatus: "DRAFT" | "APPROVED" | "RETIRED";
-};

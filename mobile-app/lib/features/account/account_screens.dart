@@ -1,16 +1,17 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../core/format.dart';
-import '../../core/models.dart';
-import '../../core/session.dart';
-import '../../ui/theme.dart';
-import '../../ui/widgets.dart';
-import '../manager/manager_modules_screen.dart';
-import '../student/student_assignment_screen.dart';
+import 'package:physlive_mobile/core/format.dart';
+import 'package:physlive_mobile/core/models.dart';
+import 'package:physlive_mobile/core/session.dart';
+import 'package:physlive_mobile/ui/theme.dart';
+import 'package:physlive_mobile/ui/widgets.dart';
+import 'package:physlive_mobile/features/manager/manager_modules_screen.dart';
+import 'package:physlive_mobile/features/student/student_assignment_screen.dart';
 
 /// Trigger background notification sync from anywhere (e.g. HomeShell on login or after reading an email).
 Future<void> syncNotifications(Session session) async {
@@ -160,7 +161,7 @@ class _AccountScreenState extends State<AccountScreen> {
       _syncedNotifs = true;
       final session = SessionScope.read(context);
       if (session.user != null) {
-        _NotifStore.fetchAll(session);
+        unawaited(_NotifStore.fetchAll(session));
       }
     }
   }
@@ -343,8 +344,7 @@ class _AccountScreenState extends State<AccountScreen> {
 /// Public top bar reused across roles (PhysLive logo, subtitle, live unread bell badge, profile icon).
 class RoleTopBar extends StatelessWidget implements PreferredSizeWidget {
   const RoleTopBar({
-    super.key,
-    required this.subtitle,
+    required this.subtitle, super.key,
     this.showBack = false,
     this.showNotifications = true,
     this.showProfile = true,
@@ -360,8 +360,7 @@ class RoleTopBar extends StatelessWidget implements PreferredSizeWidget {
   Size get preferredSize => const Size.fromHeight(62);
 
   @override
-  Widget build(BuildContext context) {
-    return _AccountTopBar(
+  Widget build(BuildContext context) => _AccountTopBar(
       subtitle: subtitle,
       showBack: showBack,
       extraAction: extraAction,
@@ -376,7 +375,6 @@ class RoleTopBar extends StatelessWidget implements PreferredSizeWidget {
               )
           : null,
     );
-  }
 }
 
 class _AccountTopBar extends StatelessWidget implements PreferredSizeWidget {
@@ -513,7 +511,8 @@ class _MenuTile extends StatelessWidget {
     required this.onTap,
   });
   final IconData icon;
-  final String title, subtitle;
+  final String title;
+  final String subtitle;
   final VoidCallback onTap;
 
   @override
@@ -775,7 +774,9 @@ class _NotifItem {
     required this.unread,
     this.onTap,
   });
-  final String id, title, subtitle;
+  final String id;
+  final String title;
+  final String subtitle;
   final IconData icon;
   final bool unread;
   final void Function(BuildContext)? onTap;
@@ -1073,7 +1074,7 @@ class _MySupportScreenState extends State<MySupportScreen> {
   }
 
   void _openFilterSheet() {
-    showModalBottomSheet<void>(
+    unawaited(showModalBottomSheet<void>(
       context: context,
       builder: (ctx) => Padding(
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
@@ -1106,7 +1107,7 @@ class _MySupportScreenState extends State<MySupportScreen> {
           ],
         ),
       ),
-    );
+    ));
   }
 
   @override
@@ -1279,7 +1280,7 @@ class _SupportCard extends StatelessWidget {
 
 /// MMySupportDetail — Chi tiết yêu cầu hỗ trợ & phản hồi.
 class MySupportDetailScreen extends StatelessWidget {
-  const MySupportDetailScreen({super.key, required this.item});
+  const MySupportDetailScreen({required this.item, super.key});
   final Json item;
 
   @override

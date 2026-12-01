@@ -4,6 +4,7 @@ import axios from "axios";
 import { LOGIN_TIMEOUT_SECONDS, login } from "../api/authApi";
 import { getRememberedEmail, setRememberedEmail, setToken } from "../../../shared/lib/token";
 import { useSessionStore } from "../../../shared/auth/sessionStore";
+import type { User } from "../../../shared/auth/types";
 import LearningIcon from "../../../shared/ui/LearningIcon";
 import { isAccountSuspended, userHome } from "../../../shared/auth/permissions";
 import TrajectoryFigure from "../components/TrajectoryFigure";
@@ -16,6 +17,16 @@ import "../styles/account.css";
 
 const AURORA_DARK: [string, string, string] = ["#1d4ed8", "#22d3ee", "#8b5cf6"];
 const AURORA_LIGHT: [string, string, string] = ["#3b82f6", "#06b6d4", "#8b5cf6"];
+
+/** A new password comes first, unless the account is suspended (then only its home, the support page, is open). */
+const landingPath = (user: User) => (!isAccountSuspended(user) && user.mustChangePassword ? "/change-password" : userHome(user));
+
+function loginErrorMessage(err: unknown) {
+  if (axios.isCancel(err)) return "Đã hủy đăng nhập. Bạn có thể thử lại.";
+  if (axios.isAxiosError(err) && (err.code === "ECONNABORTED" || err.code === "ETIMEDOUT")) return `Máy chủ chưa phản hồi sau ${LOGIN_TIMEOUT_SECONDS} giây. Vui lòng thử đăng nhập lại.`;
+  if (axios.isAxiosError<{ message?: string }>(err) && err.response) return err.response.data?.message ?? (err.response.status === 401 ? "Email hoặc mật khẩu không đúng." : "Không thể đăng nhập.");
+  return "Không thể kết nối tới máy chủ.";
+}
 
 export default function Login() {
   const navigate = useNavigate();
@@ -38,8 +49,8 @@ export default function Login() {
   }, []);
   useEffect(() => {
     if (!loading) return;
-    const timer = window.setTimeout(() => setSlow(true), 5000);
-    return () => window.clearTimeout(timer);
+    const timer = globalThis.setTimeout(() => setSlow(true), 5000);
+    return () => globalThis.clearTimeout(timer);
   }, [loading]);
 
   const handleLogin = async (event: FormEvent) => {
@@ -54,14 +65,11 @@ export default function Login() {
       setToken(response.token, remember);
       setRememberedEmail(remember ? email.trim() : null);
       setUser(response.user);
-      navigate(!isAccountSuspended(response.user) && response.user.mustChangePassword ? "/change-password" : userHome(response.user), { replace: true });
+      navigate(landingPath(response.user), { replace: true });
     }
     catch (err: unknown) {
       if (requestRef.current !== controller) return;
-      if (axios.isCancel(err)) setError("Đã hủy đăng nhập. Bạn có thể thử lại.");
-      else if (axios.isAxiosError(err) && (err.code === "ECONNABORTED" || err.code === "ETIMEDOUT")) setError(`Máy chủ chưa phản hồi sau ${LOGIN_TIMEOUT_SECONDS} giây. Vui lòng thử đăng nhập lại.`);
-      else if (axios.isAxiosError<{ message?: string }>(err) && err.response) setError(err.response.data?.message ?? (err.response.status === 401 ? "Email hoặc mật khẩu không đúng." : "Không thể đăng nhập."));
-      else setError("Không thể kết nối tới máy chủ.");
+      setError(loginErrorMessage(err));
     } finally {
       if (requestRef.current === controller) { requestRef.current = null; setLoading(false); setSlow(false); }
     }
@@ -99,7 +107,7 @@ export default function Login() {
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z" /><circle cx="12" cy="12" r="2.8" />{showPassword && <path d="m4 4 16 16" />}</svg>
             </button>
           </span>
-          {capsLock && <span className="account-caps" role="status">Caps Lock đang bật</span>}
+          {capsLock && <span className="account-caps" aria-live="polite" aria-atomic="true">Caps Lock đang bật</span>}
         </label>
         <label className="account-remember" htmlFor="login-remember">
           <input id="login-remember" type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} disabled={loading} />
@@ -109,7 +117,7 @@ export default function Login() {
         <button type="submit" className="account-submit" disabled={loading} aria-busy={loading}>
           {loading ? <><span className="account-spinner" aria-hidden="true" />Đang đăng nhập…</> : <>Đăng nhập<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg></>}
         </button>
-        {loading && <div className="account-login-progress"><span role="status">{slow ? "Máy chủ đang phản hồi chậm. Bạn có thể chờ thêm hoặc hủy để thử lại." : "Đang kiểm tra tài khoản…"}</span><button type="button" onClick={() => requestRef.current?.abort()}>Hủy đăng nhập</button></div>}
+        {loading && <div className="account-login-progress"><span aria-live="polite" aria-atomic="true">{slow ? "Máy chủ đang phản hồi chậm. Bạn có thể chờ thêm hoặc hủy để thử lại." : "Đang kiểm tra tài khoản…"}</span><button type="button" onClick={() => requestRef.current?.abort()}>Hủy đăng nhập</button></div>}
       </form>
       <p className="account-hint">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5.5M12 7.8v.2" /></svg>

@@ -14,6 +14,15 @@ const icon = (name: string) => <svg className="icon" aria-hidden="true"><use hre
 const time = (value?: string | null) => value ? new Date(value).toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
 type Selected = { student: GradeStudent; assignment: GradeAssignment; cell: GradeCell };
 
+/** One student's result for one assignment; opens the grading dialog when pressed. */
+function GradeCellButton({ student, assignment, onOpen }: Readonly<{ student: GradeStudent; assignment: GradeAssignment; onOpen: (selected: Selected) => void }>) {
+  const cell = student.cells.find(item => item.assignmentId === assignment.id);
+  if (!cell || cell.state === "NOT_ASSIGNED") return <td className="gb-cell"><span className="gb-na">Không được giao</span></td>;
+  return <td className="gb-cell"><button type="button" className="gb-btn" data-state={cell.state} aria-haspopup="dialog"
+    aria-label={`${student.fullName} - ${assignment.title}: ${cell.score == null ? STATES[cell.state] : cell.score + "/" + cell.maxScore}`} onClick={() => onOpen({ student, assignment, cell })}>
+    {cell.score == null ? null : <b>{cell.score}<span className="muted">/{cell.maxScore}</span></b>}<span className={"badge " + (TONES[cell.state] ?? "")}>{STATES[cell.state] ?? cell.state}</span></button></td>;
+}
+
 /** The class gradebook of the teacher area: students down, assignments across, each result opens its detail. */
 export default function TeacherGradebook({ classId, onReviewSubmission }: Readonly<{ classId: string; onReviewSubmission?: (assignmentId: string, studentId: number) => void }>) {
   const [query, setQuery] = useState("");
@@ -64,48 +73,47 @@ export default function TeacherGradebook({ classId, onReviewSubmission }: Readon
   const studentPage = book?.studentPage ?? 0, studentPages = book?.studentPages ?? 1, shownSize = book?.studentSize ?? pageSize, totalStudents = book?.totalStudents ?? 0;
   const columnPage = book?.assignmentPage ?? 0, columnPages = book?.assignmentPages ?? 1, totalAssignments = book?.totalAssignments ?? 0, columnSize = book?.assignmentSize ?? 1;
 
+  const pickBook = () => {
+    if (book) {
+      if (assignments.length) return <div className="table-scroll" aria-busy={busy}><table className="table gradebook">
+        <thead><tr><th scope="col" className="gb-student"><span className="gb-corner"><span>Học sinh</span>
+          {/* the assignments shown as columns page sideways here, beside them; the pager below only pages students */}
+          {columnPages > 1 && <fieldset className="gb-colnav" data-ui="group" aria-label="Chuyển nhóm bài tập">
+            <small className="muted" aria-live="polite">Bài {columnPage * columnSize + 1}–{Math.min((columnPage + 1) * columnSize, totalAssignments)} / {totalAssignments}</small>
+            <button type="button" className="btn btn-sm btn-ghost btn-icon" aria-label="Các bài trước" title="Các bài trước" disabled={busy || columnPage === 0} onClick={() => { setAssignmentPage(columnPage - 1); setSelected(null); }}>{icon("back")}</button>
+            <button type="button" className="btn btn-sm btn-ghost btn-icon" aria-label="Các bài tiếp theo" title="Các bài tiếp theo" disabled={busy || columnPage + 1 >= columnPages} onClick={() => { setAssignmentPage(columnPage + 1); setSelected(null); }}>{icon("chevron")}</button>
+          </fieldset>}</span></th>
+          {assignments.map(item => <th key={item.id} scope="col" className="gb-col" title={item.title}><span className="gb-col-head"><span className="clamp-2">{item.title}</span><small className="muted">Tối đa {item.maxScore}{item.dueAt ? " · hạn " + new Date(item.dueAt).toLocaleDateString("vi-VN") : ""}</small></span></th>)}</tr></thead>
+        <tbody>{students.map(student => <tr key={student.id}>
+          <th scope="row" className="gb-student"><span className="row-sub"><span style={{ display: "flex", gap: 6, alignItems: "center" }}><span className="clamp-1" title={student.fullName}>{student.fullName}</span>{!student.current && <span className="badge">Đã rời lớp</span>}</span><small className="clamp-1">{student.email}</small></span></th>
+          {assignments.map(assignment => <GradeCellButton key={assignment.id} student={student} assignment={assignment} onOpen={setSelected} />)}
+        </tr>)}{students.length === 0 && <tr><td colSpan={assignments.length + 1} className="muted">Không có học sinh phù hợp.</td></tr>}</tbody>
+      </table></div>;
+      return <p className="muted" style={{ padding: 20, margin: 0 }}>{filtered ? "Không có bài tập phù hợp. Thử đổi tên bài hoặc khoảng ngày giao." : "Lớp chưa có bài tập nào."}</p>;
+    }
+    return <StudioTableSkeleton headers={["Học sinh", "Bài tập", "Bài tập", "Bài tập"]} label="Đang tải bảng điểm…" />;
+  };
   return <div ref={node => { panel.current = node; setHost(node); }} style={{ display: "flex", flexDirection: "column" }}>
     <PageActions><button type="button" className="btn btn-sm btn-ghost" disabled={busy || invalidDates} onClick={() => void resource.refresh()}>{icon("refresh")}Làm mới</button></PageActions>
-    <div className="toolbar" role="group" aria-label="Lọc bảng điểm" style={{ flexWrap: "wrap" }}>
+    <fieldset className="toolbar" data-ui="group" aria-label="Lọc bảng điểm" style={{ flexWrap: "wrap" }}>
       <label className="search"><span className="sr">Tìm học sinh</span>{icon("search")}<input className="input" type="search" placeholder="Tìm học sinh…" value={query} onChange={event => { setQuery(event.target.value); setPage(0); setSelected(null); }} /></label>
       <label className="search"><span className="sr">Tìm bài tập</span>{icon("file")}<input className="input" type="search" placeholder="Tìm bài tập…" value={title} onChange={event => { setTitle(event.target.value); setAssignmentId("ALL"); resetPages(); }} /></label>
       <select className="input" style={{ width: 170 }} aria-label="Thành viên lớp" value={membership} onChange={event => { setMembership(event.target.value); setPage(0); setSelected(null); }}>
         <option value="CURRENT">Đang học trong lớp</option><option value="FORMER">Đã rời lớp</option><option value="ALL">Tất cả học sinh</option></select>
       <select className="input" style={{ width: 200 }} aria-label="Xem riêng một bài" value={assignmentId} onChange={event => { setAssignmentId(event.target.value); resetPages(); }}>
         <option value="ALL">Tất cả bài phù hợp</option>{assignments.map(item => <option key={item.id} value={item.id}>{item.title.length > 48 ? item.title.slice(0, 48) + "…" : item.title}</option>)}</select>
-    </div>
-    <div className="toolbar gb-dates" role="group" aria-label="Khoảng ngày giao" style={{ borderTop: 0, paddingTop: 0, flexWrap: "wrap" }}>
+    </fieldset>
+    <fieldset className="toolbar gb-dates" data-ui="group" aria-label="Khoảng ngày giao" style={{ borderTop: 0, paddingTop: 0, flexWrap: "wrap" }}>
       <span className="muted" style={{ fontSize: 13 }}>Ngày giao</span>
       <span className="date-range"><input className="input" type="date" aria-label="Ngày giao từ" value={from} max={to || undefined} onChange={event => { setFrom(event.target.value); setAssignmentId("ALL"); resetPages(); }} /><span className="muted">–</span>
         <input className="input" type="date" aria-label="Ngày giao đến" value={to} min={from || undefined} onChange={event => { setTo(event.target.value); setAssignmentId("ALL"); resetPages(); }} /></span>
-      <div className="seg" role="group" aria-label="Chọn nhanh tháng"><button type="button" aria-pressed={false} onClick={() => month(0)}>Tháng này</button><button type="button" aria-pressed={false} onClick={() => month(-1)}>Tháng trước</button></div>
+      <fieldset className="seg" data-ui="group" aria-label="Chọn nhanh tháng"><button type="button" aria-pressed={false} onClick={() => month(0)}>Tháng này</button><button type="button" aria-pressed={false} onClick={() => month(-1)}>Tháng trước</button></fieldset>
       {filtered && <button type="button" className="btn btn-sm btn-ghost" onClick={clear}>{icon("x")}Xóa bộ lọc</button>}
-    </div>
+    </fieldset>
     {invalidDates && <p className="badge b-danger" role="alert" style={{ margin: "12px 16px 0", alignSelf: "flex-start" }}>Từ ngày phải trước hoặc bằng đến ngày.</p>}
     {resource.error && <p className="badge b-danger" role="alert" style={{ margin: "12px 16px 0", alignSelf: "flex-start" }}>{resource.error}</p>}
     {assignmentId !== "ALL" && <p className="muted" style={{ margin: "12px 16px 0", fontSize: 13 }}>Chỉ hiện học sinh được giao bài đã chọn, theo bộ lọc thành viên lớp.</p>}
-    {!invalidDates && (!book ? <StudioTableSkeleton headers={["Học sinh", "Bài tập", "Bài tập", "Bài tập"]} label="Đang tải bảng điểm…" />
-      : !assignments.length ? <p className="muted" style={{ padding: 20, margin: 0 }}>{filtered ? "Không có bài tập phù hợp. Thử đổi tên bài hoặc khoảng ngày giao." : "Lớp chưa có bài tập nào."}</p>
-      : <div className="table-scroll" aria-busy={busy}><table className="table gradebook">
-        <thead><tr><th scope="col" className="gb-student"><span className="gb-corner"><span>Học sinh</span>
-          {/* the assignments shown as columns page sideways here, beside them; the pager below only pages students */}
-          {columnPages > 1 && <span className="gb-colnav" role="group" aria-label="Chuyển nhóm bài tập">
-            <small className="muted" aria-live="polite">Bài {columnPage * columnSize + 1}–{Math.min((columnPage + 1) * columnSize, totalAssignments)} / {totalAssignments}</small>
-            <button type="button" className="btn btn-sm btn-ghost btn-icon" aria-label="Các bài trước" title="Các bài trước" disabled={busy || columnPage === 0} onClick={() => { setAssignmentPage(columnPage - 1); setSelected(null); }}>{icon("back")}</button>
-            <button type="button" className="btn btn-sm btn-ghost btn-icon" aria-label="Các bài tiếp theo" title="Các bài tiếp theo" disabled={busy || columnPage + 1 >= columnPages} onClick={() => { setAssignmentPage(columnPage + 1); setSelected(null); }}>{icon("chevron")}</button>
-          </span>}</span></th>
-          {assignments.map(item => <th key={item.id} scope="col" className="gb-col" title={item.title}><span className="gb-col-head"><span className="clamp-2">{item.title}</span><small className="muted">Tối đa {item.maxScore}{item.dueAt ? " · hạn " + new Date(item.dueAt).toLocaleDateString("vi-VN") : ""}</small></span></th>)}</tr></thead>
-        <tbody>{students.map(student => <tr key={student.id}>
-          <th scope="row" className="gb-student"><span className="row-sub"><span style={{ display: "flex", gap: 6, alignItems: "center" }}><span className="clamp-1" title={student.fullName}>{student.fullName}</span>{!student.current && <span className="badge">Đã rời lớp</span>}</span><small className="clamp-1">{student.email}</small></span></th>
-          {assignments.map(assignment => {
-            const cell = student.cells.find(item => item.assignmentId === assignment.id);
-            if (!cell || cell.state === "NOT_ASSIGNED") return <td key={assignment.id} className="gb-cell"><span className="gb-na">Không được giao</span></td>;
-            return <td key={assignment.id} className="gb-cell"><button type="button" className="gb-btn" data-state={cell.state} aria-haspopup="dialog"
-              aria-label={`${student.fullName} - ${assignment.title}: ${cell.score != null ? cell.score + "/" + cell.maxScore : STATES[cell.state]}`} onClick={() => setSelected({ student, assignment, cell })}>
-              {cell.score != null ? <b>{cell.score}<span className="muted">/{cell.maxScore}</span></b> : null}<span className={"badge " + (TONES[cell.state] ?? "")}>{STATES[cell.state] ?? cell.state}</span></button></td>;
-          })}
-        </tr>)}{students.length === 0 && <tr><td colSpan={assignments.length + 1} className="muted">Không có học sinh phù hợp.</td></tr>}</tbody>
-      </table></div>)}
+    {!invalidDates && (pickBook())}
     {book && !invalidDates && <div className="pager" style={{ flexWrap: "wrap", gap: 12 }}>
       <span aria-live="polite">Học sinh {totalStudents ? studentPage * shownSize + 1 : 0}–{Math.min((studentPage + 1) * shownSize, totalStudents)} / {totalStudents}<span className="muted"> · bấm một ô để xem chi tiết</span></span>
       <span className="actions" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -120,7 +128,7 @@ export default function TeacherGradebook({ classId, onReviewSubmission }: Readon
             <Dialog.Close className="btn btn-sm btn-ghost" aria-label="Đóng chi tiết kết quả">{icon("x")}</Dialog.Close></div>
           {selected && <div className="card-b dialog-scroll">
             <dl className="grade-meta">
-              <div><dt>Điểm</dt><dd><b>{selected.cell.score != null ? `${selected.cell.score} / ${selected.cell.maxScore}` : "—"}</b></dd></div>
+              <div><dt>Điểm</dt><dd><b>{selected.cell.score == null ? "—" : `${selected.cell.score} / ${selected.cell.maxScore}`}</b></dd></div>
               <div><dt>Trạng thái</dt><dd><span className={"badge " + (TONES[selected.cell.state] ?? "")}>{STATES[selected.cell.state] ?? selected.cell.state}</span></dd></div>
               <div><dt>Người giao bài</dt><dd>{selected.assignment.assignedBy || "—"}</dd></div>
               <div><dt>Người chấm</dt><dd>{selected.cell.gradedBy || (selected.cell.state === "AI_GRADED" ? "Hệ thống" : "—")}</dd></div>

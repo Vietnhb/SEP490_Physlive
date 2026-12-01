@@ -4,7 +4,7 @@ import { useCallback, useRef, useState } from "react";
 import axios from "axios";
 import api from "../api/client";
 
-export function message(error: unknown) {
+function message(error: unknown) {
   if (axios.isAxiosError<{ message?: string }>(error)) return error.response?.data?.message || "Không thể kết nối máy chủ. Vui lòng thử lại.";
   if (error instanceof Error) return error.message;
   return "Thao tác chưa hoàn tất.";
@@ -21,8 +21,10 @@ export function useResource<T>(url: string, enabled = true, refreshInterval?: nu
   const refresh = useCallback(() => refetch(), [refetch]);
   const setData = useCallback((value: T | ((previous: T) => T)) => {
     if (scopeId !== sessionScope()) return;
-    queryClient.setQueryData<T>(["api", scopeId, url], previous =>
-      typeof value === "function" ? previous === undefined ? undefined : (value as (previous: T) => T)(previous) : value);
+    queryClient.setQueryData<T>(["api", scopeId, url], previous => {
+      if (typeof value !== "function") return value;
+      return previous === undefined ? undefined : (value as (previous: T) => T)(previous);
+    });
   }, [url, scopeId]);
   return { data: accessDenied ? undefined : result.data, setData, error: result.error ? message(result.error) : undefined,
     loading: result.isPending, refreshing: result.isFetching, refresh };

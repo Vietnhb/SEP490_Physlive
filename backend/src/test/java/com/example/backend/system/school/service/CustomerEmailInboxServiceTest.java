@@ -16,9 +16,9 @@ class CustomerEmailInboxServiceTest {
  final CustomerEmailInboxService service=new CustomerEmailInboxService(contacts,jdbc,changes);
  CustomerEmailInboxServiceTest(){var actor=new User();actor.setId(7);when(contacts.manager()).thenReturn(actor);}
  @Test void rejectsUnknownFiltersAndReversedDates(){
-  assertThrows(ApiException.class,()->service.list("","INVALID","",null,null,null,0,10));
-  assertThrows(ApiException.class,()->service.list("","ALL","INVALID",null,null,null,0,10));
-  assertThrows(ApiException.class,()->service.list("","ALL","",null,LocalDate.of(2026,12,1),LocalDate.of(2026,1,1),0,10));verifyNoInteractions(jdbc);
+  assertThrows(ApiException.class,()->service.list(new CustomerEmailInboxService.MailFilter("","INVALID","",null,null,null),0,10));
+  assertThrows(ApiException.class,()->service.list(new CustomerEmailInboxService.MailFilter("","ALL","INVALID",null,null,null),0,10));
+  assertThrows(ApiException.class,()->service.list(new CustomerEmailInboxService.MailFilter("","ALL","",null,LocalDate.of(2026,12,1),LocalDate.of(2026,1,1)),0,10));verifyNoInteractions(jdbc);
  }
  @Test void permissionIsCheckedBeforeReadingAnyMail(){when(contacts.manager()).thenThrow(ApiException.forbidden("Denied"));assertThrows(ApiException.class,()->service.notifications());verifyNoInteractions(jdbc);}
  @Test void readIsRestrictedToOriginalSenderOrSystemMailAndOnlyDisplayedReplyIds(){

@@ -9,6 +9,21 @@ import styles from "./ResourceDiscussion.module.css";
 
 const dateFormatter = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" });
 
+/** Fresh first-page data, keeping the older pages a reader already scrolled into (their comments after the fresh ones). */
+function keepLoadedPages(current: LibraryDiscussion | null, data: LibraryDiscussion): LibraryDiscussion {
+  if (!current || current.page <= 0) return data;
+  const older = current.comments.filter(comment => !data.comments.some(fresh => fresh.id === comment.id));
+  return { ...data, page: current.page, hasMore: current.hasMore, comments: [...data.comments, ...older] };
+}
+
+/** The discussion after one of its comments is deleted; older pages are reloaded, so there is no "more" to fetch. */
+function withoutComment(current: LibraryDiscussion | null, commentId: string) {
+  return current && {
+    ...current, commentCount: Math.max(0, current.commentCount - 1),
+    comments: current.comments.filter(comment => comment.id !== commentId), hasMore: false,
+  };
+}
+
 export function ResourceDiscussion({ resourceId }: Readonly<{ resourceId: string }>) {
   const user = useSessionStore(state => state.user);
   const [discussion, setDiscussion] = useState<LibraryDiscussion | null>(null);
@@ -30,7 +45,7 @@ export function ResourceDiscussion({ resourceId }: Readonly<{ resourceId: string
   }, [resourceId]);
   // comments and reactions from other people arrive while the discussion is open; a comment being written is kept
   useApiRefresh([`/api/library/${resourceId}/discussion`], () => libraryDiscussion(resourceId, 0)
-    .then(data => setDiscussion(current => current && current.page > 0 ? { ...data, page: current.page, hasMore: current.hasMore, comments: [...data.comments, ...current.comments.filter(comment => !data.comments.some(fresh => fresh.id === comment.id))] } : data))
+    .then(data => setDiscussion(current => keepLoadedPages(current, data)))
     .catch(() => undefined));
 
   async function perform(kind: string, action: (signal: AbortSignal) => Promise<void>, message: string) {
@@ -83,10 +98,7 @@ export function ResourceDiscussion({ resourceId }: Readonly<{ resourceId: string
     void perform(commentId, async signal => {
       await deleteLibraryComment(resourceId, commentId, signal);
       if (signal.aborted) return;
-      setDiscussion(current => current && {
-        ...current, commentCount: Math.max(0, current.commentCount - 1),
-        comments: current.comments.filter(comment => comment.id !== commentId), hasMore: false,
-      });
+      setDiscussion(current => withoutComment(current, commentId));
       // Reload the first page because deleting a row changes offset pagination.
       const next = await libraryDiscussion(resourceId, 0, signal);
       if (!signal.aborted) setDiscussion(next);

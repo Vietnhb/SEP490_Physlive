@@ -11,6 +11,11 @@ const money = (value: number) =>
 
 const count = (value: number) => value.toLocaleString("vi-VN");
 
+function selectLabel(selected: boolean, disabled?: boolean) {
+  if (selected) return "Đã chọn gói";
+  return disabled ? "Không chọn được" : "Chọn gói này";
+}
+
 type PlanCardProps = {
   plan: LicensePlan;
   name: string;
@@ -27,7 +32,7 @@ export default function PlanCard({
   disabled = false,
   current = false,
   onSelect,
-}: PlanCardProps) {
+}: Readonly<PlanCardProps>) {
   const reduced = useReducedMotion();
   return (
     <motion.label
@@ -81,7 +86,7 @@ export default function PlanCard({
         </li>
       </ul>
       <span className={s.select}>
-        {selected ? "Đã chọn gói" : disabled ? "Không chọn được" : "Chọn gói này"}
+        {selectLabel(selected, disabled)}
       </span>
     </motion.label>
   );

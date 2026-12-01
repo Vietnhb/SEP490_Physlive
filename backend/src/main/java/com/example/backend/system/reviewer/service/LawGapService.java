@@ -25,8 +25,10 @@ import org.springframework.transaction.annotation.Transactional;
 /** The reviewers' list of what the law catalogues are missing, fed by the simulations teachers create. */
 @Service
 public class LawGapService implements LawGapSink {
+    private static final String STATUS_DISMISSED = "DISMISSED";
+    private static final String STATUS_RESOLVED = "RESOLVED";
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(LawGapService.class);
-    private static final Set<String> STATUSES = Set.of("OPEN", "RESOLVED", "DISMISSED");
+    private static final Set<String> STATUSES = Set.of("OPEN", STATUS_RESOLVED, STATUS_DISMISSED);
     private final LawGapRepository gaps;
     private final LawGapAuditRepository audits;
     private final UserRepository users;
@@ -56,30 +58,9 @@ public class LawGapService implements LawGapSink {
             spec.path("model").path("quantities").forEach(quantity -> quantities.put(quantity.path("id").asText(), quantity));
             Map<String, LawGap> found = new LinkedHashMap<>();
             Seen seen = new Seen(schemaId, topic, description);
-            for (JsonNode id : validation.path("uncheckedQuantities")) {
-                JsonNode quantity = quantities.get(id.asText());
-                if (quantity == null) continue;
-                String role = quantity.path("role").asText("other");
-                String unit = quantity.path("unit").asText("");
-                boolean named = !role.equals("other");
-                // a named role is one gap wherever it is met; a quantity no role fitted is told apart by topic and unit
-                String key = named ? "UNCHECKED|" + role + "|" + unit : "NO_ROLE|" + schemaId + "|" + unit;
-                found.computeIfAbsent(key, ignored -> draft(key, named ? "UNCHECKED" : "NO_ROLE", seen, named ? role : null, unit,
-                        quantity.path("label").asText(id.asText()), formula(quantity)));
-            }
-            for (JsonNode law : validation.path("ambiguousLaws")) {
-                String key = "AMBIGUOUS|" + law.path("law").asText();
-                found.computeIfAbsent(key, ignored -> draft(key, "AMBIGUOUS", seen, null, null, law.path("title").asText(law.path("law").asText()),
-                        "Các đại lượng cùng khớp: " + law.path("quantities")));
-            }
-            // a law that still refuses the model after the repair loop: the model was wrong, or the law is too narrow
-            if ("FLAGGED".equals(validation.path("status").asText()))
-                for (JsonNode check : validation.path("lawChecks")) {
-                    if (!"FAILED".equals(check.path("status").asText())) continue;
-                    String key = "VIOLATION|" + check.path("law").asText();
-                    found.computeIfAbsent(key, ignored -> draft(key, "VIOLATION", seen, null, null,
-                            check.path("title").asText(check.path("law").asText()), check.path("message").asText("")));
-                }
+            collectUnchecked(found, validation, quantities, seen);
+            collectAmbiguous(found, validation, seen);
+            collectViolations(found, validation, seen);
             for (LawGap gap : found.values()) {
                 upsertGap(gap);
             }
@@ -89,6 +70,40 @@ public class LawGapService implements LawGapSink {
             log.warn("LAW_GAP_NOT_RECORDED {}", failure.getMessage());
             return 0;
         }
+    }
+
+    private static void collectUnchecked(Map<String, LawGap> found, JsonNode validation, Map<String, JsonNode> quantities, Seen seen) {
+        String schemaId = seen.schemaId();
+        for (JsonNode id : validation.path("uncheckedQuantities")) {
+            JsonNode quantity = quantities.get(id.asText());
+            if (quantity == null) continue;
+            String role = quantity.path("role").asText("other");
+            String unit = quantity.path("unit").asText("");
+            boolean named = !role.equals("other");
+            // a named role is one gap wherever it is met; a quantity no role fitted is told apart by topic and unit
+            String key = named ? "UNCHECKED|" + role + "|" + unit : "NO_ROLE|" + schemaId + "|" + unit;
+            found.computeIfAbsent(key, ignored -> draft(key, named ? "UNCHECKED" : "NO_ROLE", seen, named ? role : null, unit,
+                    quantity.path("label").asText(id.asText()), formula(quantity)));
+        }
+    }
+
+    private static void collectAmbiguous(Map<String, LawGap> found, JsonNode validation, Seen seen) {
+        for (JsonNode law : validation.path("ambiguousLaws")) {
+            String key = "AMBIGUOUS|" + law.path("law").asText();
+            found.computeIfAbsent(key, ignored -> draft(key, "AMBIGUOUS", seen, null, null, law.path("title").asText(law.path("law").asText()),
+                    "Các đại lượng cùng khớp: " + law.path("quantities")));
+        }
+    }
+
+    private static void collectViolations(Map<String, LawGap> found, JsonNode validation, Seen seen) {
+        // a law that still refuses the model after the repair loop: the model was wrong, or the law is too narrow
+        if ("FLAGGED".equals(validation.path("status").asText()))
+            for (JsonNode check : validation.path("lawChecks")) {
+                if (!"FAILED".equals(check.path("status").asText())) continue;
+                String key = "VIOLATION|" + check.path("law").asText();
+                found.computeIfAbsent(key, ignored -> draft(key, "VIOLATION", seen, null, null,
+                        check.path("title").asText(check.path("law").asText()), check.path("message").asText("")));
+            }
     }
 
     private void upsertGap(LawGap gap) {
@@ -111,7 +126,7 @@ public class LawGapService implements LawGapSink {
         known.setExampleFormula(gap.getExampleFormula());
         // DISMISSED means the reviewer explicitly decided this does not need a law — keep it dismissed and only track occurrences.
         // RESOLVED means a law was supposedly added; if it still recurs, reopen it with context so reviewers know the fix didn't hold.
-        if ("RESOLVED".equals(known.getStatus())) {
+        if (STATUS_RESOLVED.equals(known.getStatus())) {
             known.setStatus("OPEN");
             known.setDecidedBy(null);
             known.setDecidedAt(null);
@@ -123,7 +138,7 @@ public class LawGapService implements LawGapSink {
                 known.setNote(existingNote + " — " + reopenTag);
             }
             LawGap saved = gaps.save(known);
-            recordAudit(saved, null, "AUTO_REOPEN", "RESOLVED", "OPEN", reopenTag);
+            recordAudit(saved, null, "AUTO_REOPEN", STATUS_RESOLVED, "OPEN", reopenTag);
             return;
         }
         gaps.save(known);
@@ -152,6 +167,10 @@ public class LawGapService implements LawGapSink {
 
     @Transactional(readOnly = true)
     public List<LawGap> list(String status) {
+        return findByStatus(status);
+    }
+
+    private List<LawGap> findByStatus(String status) {
         return gaps.findTop300ByStatusOrderByOccurrencesDescUpdatedAtDesc(STATUSES.contains(status) ? status : "OPEN");
     }
 
@@ -171,8 +190,8 @@ public class LawGapService implements LawGapSink {
                         .count();
         Map<String, Long> result = new LinkedHashMap<>();
         result.put("OPEN", openVisible);
-        result.put("RESOLVED", gaps.countByStatus("RESOLVED"));
-        result.put("DISMISSED", gaps.countByStatus("DISMISSED"));
+        result.put(STATUS_RESOLVED, gaps.countByStatus(STATUS_RESOLVED));
+        result.put(STATUS_DISMISSED, gaps.countByStatus(STATUS_DISMISSED));
         return result;
     }
 
@@ -180,7 +199,7 @@ public class LawGapService implements LawGapSink {
     public List<LawGapContracts.Item> listItems(String status) {
         User actor = currentUser == null ? null : currentUser.currentUserOrNull();
         Long actorId = actor == null ? null : actor.getId().longValue();
-        List<LawGap> rows = list(status);
+        List<LawGap> rows = findByStatus(status);
         if ("OPEN".equals(status) && actorId != null) {
             rows = rows.stream()
                     .filter(gap -> gap.getAssignedToId() == null || gap.getAssignedToId().equals(actorId))
@@ -197,20 +216,24 @@ public class LawGapService implements LawGapSink {
 
     @Transactional
     public LawGapContracts.Item claimItem(UUID id, boolean release, boolean force) {
-        LawGap saved = claim(id, release, force);
+        LawGap saved = applyClaim(id, release);
         String name = saved.getAssignedToId() == null ? null : resolveUserName(saved.getAssignedToId());
         return LawGapContracts.Item.from(saved, name);
     }
 
     @Transactional
     public LawGapContracts.Item decideItem(UUID id, String status, String note) {
-        LawGap saved = decide(id, status, note);
+        LawGap saved = applyDecision(id, status, note);
         String name = saved.getAssignedToId() == null ? null : resolveUserName(saved.getAssignedToId());
         return LawGapContracts.Item.from(saved, name);
     }
 
     @Transactional
     public LawGap claim(UUID id, boolean release, boolean force) {
+        return applyClaim(id, release);
+    }
+
+    private LawGap applyClaim(UUID id, boolean release) {
         LawGap gap = gaps.findById(id).orElseThrow(() -> ApiException.notFound("Không tìm thấy mục cần xử lý"));
         if (!"OPEN".equals(gap.getStatus())) {
             throw ApiException.conflict("Chỉ có thể nhận xử lý các mục đang mở.");
@@ -228,7 +251,8 @@ public class LawGapService implements LawGapSink {
             return saved;
         }
         if (gap.getAssignedToId() != null && actorId != null && !gap.getAssignedToId().equals(actorId)) {
-            throw ApiException.conflict("Mục này đã được " + resolveUserName(gap.getAssignedToId()) + " nhận xử lý. Không thể xử lý chung.");
+            throw ApiException.conflict("Mục này đã được " + resolveUserName(gap.getAssignedToId())
+                    + " nhận xử lý. Vui lòng tải lại trang để cập nhật trạng thái mới nhất.");
         }
         gap.setAssignedToId(actorId);
         gap.setAssignedAt(Instant.now());
@@ -239,6 +263,10 @@ public class LawGapService implements LawGapSink {
 
     @Transactional
     public LawGap decide(UUID id, String status, String note) {
+        return applyDecision(id, status, note);
+    }
+
+    private LawGap applyDecision(UUID id, String status, String note) {
         if (!STATUSES.contains(status)) throw ApiException.badRequest("Trạng thái không hợp lệ");
         LawGap gap = gaps.findById(id).orElseThrow(() -> ApiException.notFound("Không tìm thấy mục cần xử lý"));
         String fromStatus = gap.getStatus();
@@ -246,7 +274,8 @@ public class LawGapService implements LawGapSink {
         Long actorId = actor == null ? null : actor.getId().longValue();
         if ("OPEN".equals(fromStatus) && !"OPEN".equals(status) && gap.getAssignedToId() != null && actorId != null
                 && !gap.getAssignedToId().equals(actorId)) {
-            throw ApiException.conflict("Mục này đã được " + resolveUserName(gap.getAssignedToId()) + " nhận xử lý. Không thể xử lý chung.");
+            throw ApiException.conflict("Mục này đã được " + resolveUserName(gap.getAssignedToId())
+                    + " nhận xử lý. Vui lòng tải lại trang để cập nhật trạng thái mới nhất.");
         }
         gap.setStatus(status);
         String cleanNote = note == null || note.isBlank() ? null : note.strip();
@@ -261,8 +290,7 @@ public class LawGapService implements LawGapSink {
             gap.setDecidedAt(Instant.now());
         }
         LawGap saved = gaps.save(gap);
-        String action = "RESOLVED".equals(status) ? "RESOLVE" : "DISMISSED".equals(status) ? "DISMISS" : "REOPEN";
-        recordAudit(saved, actor, action, fromStatus, status, cleanNote);
+        recordAudit(saved, actor, auditAction(status), fromStatus, status, cleanNote);
         return saved;
     }
 
@@ -309,6 +337,11 @@ public class LawGapService implements LawGapSink {
     private String resolveUserName(Long userId) {
         if (users == null || userId == null) return "người kiểm duyệt khác";
         return users.findById(userId.intValue()).map(User::getFullName).orElse("người kiểm duyệt khác");
+    }
+
+    private static String auditAction(String status) {
+        if (STATUS_RESOLVED.equals(status)) return "RESOLVE";
+        return STATUS_DISMISSED.equals(status) ? "DISMISS" : "REOPEN";
     }
 
     private void recordAudit(LawGap gap, User actor, String action, String fromStatus, String toStatus, String note) {

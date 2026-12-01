@@ -1,4 +1,5 @@
 import { useResource } from "../../../shared/hooks/operationsData";
+import { setFilled, unlessAll } from "../../../shared/lib/searchParams";
 import type { DataPage } from "../../../shared/api/page";
 import { useRef, useState } from "react";
 import { Button as ThemeButton, Select, Table } from "@radix-ui/themes";
@@ -61,9 +62,7 @@ export function ValidationView() {
 
   const invalidDates = Boolean(from && to && from > to);
   const params = new URLSearchParams({ page: String(page - 1), size: String(pageSize), status });
-  if (topic !== "ALL") params.set("topic", topic);
-  if (from) params.set("from", from);
-  if (to) params.set("to", to);
+  setFilled(params, { topic: unlessAll(topic), from, to });
 
   const metricsResource = useResource<ValidationMetrics>("/admin/metrics/validation");
   const topicsResource = useResource<string[]>("/admin/validation-runs/topics");
@@ -74,7 +73,7 @@ export function ValidationView() {
   const total = resource.data?.totalElements ?? 0;
   const knownTable = resource.data !== undefined;
   const loading = !invalidDates && resource.loading && !knownTable;
-  const activeFilterCount = (topic !== "ALL" ? 1 : 0) + (status !== "ALL" ? 1 : 0) + (from ? 1 : 0) + (to ? 1 : 0);
+  const activeFilterCount = [topic !== "ALL", status !== "ALL", Boolean(from), Boolean(to)].filter(Boolean).length;
   const filtered = activeFilterCount > 0;
   const error = invalidDates ? "Ngày bắt đầu phải trước hoặc bằng ngày kết thúc." : resource.error;
 
@@ -126,6 +125,154 @@ export function ValidationView() {
     : top3Failed;
   const maxFailedTopic = Math.max(1, ...failedBreakdown.map(row => row.count));
 
+  const renderKnownMetrics = () => {
+    if (knownMetrics) {
+      if (totalRuns > 0) return `${passRate.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`;
+      return "—";
+    }
+    return "—";
+  };
+  const renderInsights = () => (
+    <aside className={styles.insights}>
+      <section className={styles.card}>
+        <div className={styles.panelHead}>
+          <h2>Lỗi theo chủ đề</h2>
+          <span>{knownMetrics ? `${failedRuns.toLocaleString("vi-VN")} lượt không đạt` : "—"}</span>
+        </div>
+        <div className={styles.panelBody}>
+          {failedBreakdown.length === 0 ? (
+            <p className={styles.panelEmpty}>Chưa ghi nhận lượt kiểm định không đạt.</p>
+          ) : (
+            failedBreakdown.map((row, index) => (
+              <div key={row.label} className={styles.hrow}>
+                <div className={styles.hrowHead}>
+                  <span>{row.label}</span>
+                  <strong>{row.count.toLocaleString("vi-VN")}</strong>
+                </div>
+                <span className={styles.bar}>
+                  <i
+                    className={`${styles.barFill} ${index === 0 ? styles.barFillPrimary : ""}`}
+                    style={{ width: `${Math.max(6, Math.round((row.count / maxFailedTopic) * 100))}%` }}
+                  />
+                </span>
+              </div>
+            ))
+          )}
+        </div>
+      </section>
+    </aside>
+  );
+
+  const renderToolbar = () => (
+    <div className={styles.toolbar} aria-label="Bộ lọc kiểm định">
+      <ThemeButton
+        type="button"
+        size="2"
+        variant={showFilters || filtered ? "soft" : "surface"}
+        color={showFilters || filtered ? "teal" : "gray"}
+        aria-expanded={showFilters}
+        onClick={() => setShowFilters(v => !v)}
+      >
+        <FilterIcon />
+        Bộ lọc
+        {activeFilterCount > 0 && <span className={styles.filterBadge}>{activeFilterCount}</span>}
+      </ThemeButton>
+      <p className={styles.resultCount} aria-live="polite">
+        {total.toLocaleString("vi-VN")} lần chạy{filtered ? " phù hợp bộ lọc" : ""}
+      </p>
+    </div>
+  );
+
+  const renderStats = () => (
+    <section className={styles.stats} aria-label="Chỉ số kiểm định">
+      <article className={`${styles.stat} ${styles.mint}`}>
+        <span className={styles.statIcon}><LearningIcon name="atom" /></span>
+        <span className={styles.statLabel}>Lượt chạy</span>
+        <strong className={styles.statValue}>{knownMetrics ? totalRuns.toLocaleString("vi-VN") : "—"}</strong>
+        <span className={styles.statHint}>Tổng lượt kiểm định đã ghi nhận</span>
+        <svg className={styles.spark} viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true">
+          <path className={styles.sparkArea} d="M0 29 C24 24 48 19 72 15 C96 10 112 6 120 5 L120 32 L0 32 Z" />
+          <path className={styles.sparkLine} d="M0 29 C24 24 48 19 72 15 C96 10 112 6 120 5" />
+        </svg>
+      </article>
+
+      <article className={`${styles.stat} ${styles.green}`}>
+        <span className={styles.statIcon}><LearningIcon name="check" /></span>
+        <span className={styles.statLabel}>Tỉ lệ đạt</span>
+        <strong className={styles.statValue}>
+          {renderKnownMetrics()}
+        </strong>
+        <span className={styles.statHint}>
+          {knownMetrics ? `${(totalRuns - failedRuns).toLocaleString("vi-VN")} lượt đạt chuẩn` : "Đang tải…"}
+        </span>
+      </article>
+
+      <article className={`${styles.stat} ${styles.red}`}>
+        <span className={styles.statIcon}><AlertCircleIcon /></span>
+        <span className={styles.statLabel}>Không đạt</span>
+        <strong className={styles.statValue}>{knownMetrics ? failedRuns.toLocaleString("vi-VN") : "—"}</strong>
+        <span className={styles.statHint}>
+          {sortedFailedTopics.length > 0
+            ? `Tập trung ở ${sortedFailedTopics.length} chủ đề`
+            : "Không có lỗi ghi nhận"}
+        </span>
+      </article>
+
+      <article className={`${styles.stat} ${styles.red}`}>
+        <span className={styles.statIcon}><AlertCircleIcon /></span>
+        <span className={styles.statLabel}>Chủ đề có lỗi tuần này</span>
+        <strong className={styles.statValue}>
+          {failedSampleResource.data === undefined ? "—" : weekFailedTopicNames.length.toLocaleString("vi-VN")}
+        </strong>
+        <span className={styles.statHint}>
+          {weekFailedTopicNames.length > 0
+            ? weekFailedTopicNames.slice(0, 2).join(", ")
+            : "Không có lỗi trong 7 ngày qua"}
+        </span>
+      </article>
+    </section>
+  );
+
+  const renderRunsTable = () => (
+    <Table.Root ref={tableRef} size="2" variant="ghost" className={`${styles.tableWrap} ${tableScroll.viewport}`}>
+      <Table.Header>
+        <Table.Row>
+          <Table.ColumnHeaderCell>Thời gian</Table.ColumnHeaderCell>
+          <Table.ColumnHeaderCell>Chủ đề</Table.ColumnHeaderCell>
+          <Table.ColumnHeaderCell>Phiên bản chủ đề</Table.ColumnHeaderCell>
+          <Table.ColumnHeaderCell>Trạng thái</Table.ColumnHeaderCell>
+          <Table.ColumnHeaderCell>Lỗi</Table.ColumnHeaderCell>
+        </Table.Row>
+      </Table.Header>
+      <Table.Body>
+        {items.length === 0 ? (
+          <Table.Row>
+            <Table.Cell colSpan={5} className={styles.emptyCell}>
+              {filtered ? "Không có lần kiểm định phù hợp bộ lọc." : "Chưa có lần kiểm định."}
+            </Table.Cell>
+          </Table.Row>
+        ) : (
+          items.map(item => (
+            <Table.Row key={item.id}>
+              <Table.Cell className={styles.timeCell}>{new Date(item.createdAt).toLocaleString("vi-VN")}</Table.Cell>
+              <Table.Cell className={styles.topicCell}>{topicName(item.topic) || "—"}</Table.Cell>
+              <Table.Cell className={styles.mono}>{item.schemaVersion ? `Bản ${item.schemaVersion}` : "—"}</Table.Cell>
+              <Table.Cell>
+                <span className={`${styles.statusBadge} ${item.passed ? styles.statusPass : styles.statusFail}`}>
+                  <StatusIcon passed={item.passed} />
+                  {item.passed ? "Đạt" : "Không đạt"}
+                </span>
+              </Table.Cell>
+              <Table.Cell className={`${styles.errorCell} ${item.errorMessage ? styles.errorCellFail : ""}`}>
+                {item.errorMessage || "—"}
+              </Table.Cell>
+            </Table.Row>
+          ))
+        )}
+      </Table.Body>
+    </Table.Root>
+  );
+
   return (
     <div className={`admin-content ${styles.page}`}>
       <RefreshButton onClick={() => void load()} disabled={resource.refreshing || metricsResource.refreshing} />
@@ -142,80 +289,14 @@ export function ValidationView() {
 
       {error && <ErrorNotice error={error} onRetry={invalidDates ? undefined : () => void load()} />}
 
-      <section className={styles.stats} aria-label="Chỉ số kiểm định">
-        <article className={`${styles.stat} ${styles.mint}`}>
-          <span className={styles.statIcon}><LearningIcon name="atom" /></span>
-          <span className={styles.statLabel}>Lượt chạy</span>
-          <strong className={styles.statValue}>{knownMetrics ? totalRuns.toLocaleString("vi-VN") : "—"}</strong>
-          <span className={styles.statHint}>Tổng lượt kiểm định đã ghi nhận</span>
-          <svg className={styles.spark} viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true">
-            <path className={styles.sparkArea} d="M0 29 C24 24 48 19 72 15 C96 10 112 6 120 5 L120 32 L0 32 Z" />
-            <path className={styles.sparkLine} d="M0 29 C24 24 48 19 72 15 C96 10 112 6 120 5" />
-          </svg>
-        </article>
-
-        <article className={`${styles.stat} ${styles.green}`}>
-          <span className={styles.statIcon}><LearningIcon name="check" /></span>
-          <span className={styles.statLabel}>Tỉ lệ đạt</span>
-          <strong className={styles.statValue}>
-            {knownMetrics
-              ? totalRuns > 0
-                ? `${passRate.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`
-                : "—"
-              : "—"}
-          </strong>
-          <span className={styles.statHint}>
-            {knownMetrics ? `${(totalRuns - failedRuns).toLocaleString("vi-VN")} lượt đạt chuẩn` : "Đang tải…"}
-          </span>
-        </article>
-
-        <article className={`${styles.stat} ${styles.red}`}>
-          <span className={styles.statIcon}><AlertCircleIcon /></span>
-          <span className={styles.statLabel}>Không đạt</span>
-          <strong className={styles.statValue}>{knownMetrics ? failedRuns.toLocaleString("vi-VN") : "—"}</strong>
-          <span className={styles.statHint}>
-            {sortedFailedTopics.length > 0
-              ? `Tập trung ở ${sortedFailedTopics.length} chủ đề`
-              : "Không có lỗi ghi nhận"}
-          </span>
-        </article>
-
-        <article className={`${styles.stat} ${styles.red}`}>
-          <span className={styles.statIcon}><AlertCircleIcon /></span>
-          <span className={styles.statLabel}>Chủ đề có lỗi tuần này</span>
-          <strong className={styles.statValue}>
-            {failedSampleResource.data !== undefined ? weekFailedTopicNames.length.toLocaleString("vi-VN") : "—"}
-          </strong>
-          <span className={styles.statHint}>
-            {weekFailedTopicNames.length > 0
-              ? weekFailedTopicNames.slice(0, 2).join(", ")
-              : "Không có lỗi trong 7 ngày qua"}
-          </span>
-        </article>
-      </section>
+      {renderStats()}
 
       <div className={styles.split}>
         <section className={styles.card} aria-label="Lịch sử kiểm định">
-          <div className={styles.toolbar} aria-label="Bộ lọc kiểm định">
-            <ThemeButton
-              type="button"
-              size="2"
-              variant={showFilters || filtered ? "soft" : "surface"}
-              color={showFilters || filtered ? "teal" : "gray"}
-              aria-expanded={showFilters}
-              onClick={() => setShowFilters(v => !v)}
-            >
-              <FilterIcon />
-              Bộ lọc
-              {activeFilterCount > 0 && <span className={styles.filterBadge}>{activeFilterCount}</span>}
-            </ThemeButton>
-            <p className={styles.resultCount} aria-live="polite">
-              {total.toLocaleString("vi-VN")} lần chạy{filtered ? " phù hợp bộ lọc" : ""}
-            </p>
-          </div>
+          {renderToolbar()}
 
           {showFilters && (
-            <div className={styles.filterDrawer} role="group" aria-label="Bộ lọc chi tiết kiểm định">
+            <fieldset className={styles.filterDrawer} data-ui="group" aria-label="Bộ lọc chi tiết kiểm định">
               <label className={styles.filterField}>
                 Chủ đề
                 <Select.Root size="2" value={topic} onValueChange={value => { setTopic(value); resetPage(); }}>
@@ -242,19 +323,17 @@ export function ValidationView() {
               </label>
 
               <label className={styles.filterField}>
-                Từ ngày
-                <input className={styles.dateInput} type="date" aria-label="Kiểm định từ ngày" value={from} max={to || undefined} onChange={event => { setFrom(event.target.value); resetPage(); }} />
+                Từ ngày<input className={styles.dateInput} type="date" aria-label="Kiểm định từ ngày" value={from} max={to || undefined} onChange={event => { setFrom(event.target.value); resetPage(); }} />
               </label>
 
               <label className={styles.filterField}>
-                Đến ngày
-                <input className={styles.dateInput} type="date" aria-label="Kiểm định đến ngày" value={to} min={from || undefined} onChange={event => { setTo(event.target.value); resetPage(); }} />
+                Đến ngày<input className={styles.dateInput} type="date" aria-label="Kiểm định đến ngày" value={to} min={from || undefined} onChange={event => { setTo(event.target.value); resetPage(); }} />
               </label>
 
               <ThemeButton type="button" size="2" variant="outline" color="gray" disabled={!filtered} onClick={() => { setTopic("ALL"); setStatus("ALL"); setFrom(""); setTo(""); resetPage(); }}>
                 Xóa bộ lọc
               </ThemeButton>
-            </div>
+            </fieldset>
           )}
 
           {topicsResource.error && (
@@ -268,43 +347,7 @@ export function ValidationView() {
             <Loading text="Đang tải các lần kiểm định…" headers={["Thời gian", "Chủ đề", "Phiên bản chủ đề", "Trạng thái", "Lỗi"]} />
           ) : (
             <>
-              <Table.Root ref={tableRef} size="2" variant="ghost" className={`${styles.tableWrap} ${tableScroll.viewport}`}>
-                <Table.Header>
-                  <Table.Row>
-                    <Table.ColumnHeaderCell>Thời gian</Table.ColumnHeaderCell>
-                    <Table.ColumnHeaderCell>Chủ đề</Table.ColumnHeaderCell>
-                    <Table.ColumnHeaderCell>Phiên bản chủ đề</Table.ColumnHeaderCell>
-                    <Table.ColumnHeaderCell>Trạng thái</Table.ColumnHeaderCell>
-                    <Table.ColumnHeaderCell>Lỗi</Table.ColumnHeaderCell>
-                  </Table.Row>
-                </Table.Header>
-                <Table.Body>
-                  {items.length === 0 ? (
-                    <Table.Row>
-                      <Table.Cell colSpan={5} className={styles.emptyCell}>
-                        {filtered ? "Không có lần kiểm định phù hợp bộ lọc." : "Chưa có lần kiểm định."}
-                      </Table.Cell>
-                    </Table.Row>
-                  ) : (
-                    items.map(item => (
-                      <Table.Row key={item.id}>
-                        <Table.Cell className={styles.timeCell}>{new Date(item.createdAt).toLocaleString("vi-VN")}</Table.Cell>
-                        <Table.Cell className={styles.topicCell}>{topicName(item.topic) || "—"}</Table.Cell>
-                        <Table.Cell className={styles.mono}>{item.schemaVersion ? `Bản ${item.schemaVersion}` : "—"}</Table.Cell>
-                        <Table.Cell>
-                          <span className={`${styles.statusBadge} ${item.passed ? styles.statusPass : styles.statusFail}`}>
-                            <StatusIcon passed={item.passed} />
-                            {item.passed ? "Đạt" : "Không đạt"}
-                          </span>
-                        </Table.Cell>
-                        <Table.Cell className={`${styles.errorCell} ${item.errorMessage ? styles.errorCellFail : ""}`}>
-                          {item.errorMessage || "—"}
-                        </Table.Cell>
-                      </Table.Row>
-                    ))
-                  )}
-                </Table.Body>
-              </Table.Root>
+              {renderRunsTable()}
 
               <div className={styles.pager}>
                 <span aria-live="polite">
@@ -329,34 +372,7 @@ export function ValidationView() {
           )}
         </section>
 
-        <aside className={styles.insights}>
-          <section className={styles.card}>
-            <div className={styles.panelHead}>
-              <h2>Lỗi theo chủ đề</h2>
-              <span>{knownMetrics ? `${failedRuns.toLocaleString("vi-VN")} lượt không đạt` : "—"}</span>
-            </div>
-            <div className={styles.panelBody}>
-              {failedBreakdown.length === 0 ? (
-                <p className={styles.panelEmpty}>Chưa ghi nhận lượt kiểm định không đạt.</p>
-              ) : (
-                failedBreakdown.map((row, index) => (
-                  <div key={row.label} className={styles.hrow}>
-                    <div className={styles.hrowHead}>
-                      <span>{row.label}</span>
-                      <strong>{row.count.toLocaleString("vi-VN")}</strong>
-                    </div>
-                    <span className={styles.bar}>
-                      <i
-                        className={`${styles.barFill} ${index === 0 ? styles.barFillPrimary : ""}`}
-                        style={{ width: `${Math.max(6, Math.round((row.count / maxFailedTopic) * 100))}%` }}
-                      />
-                    </span>
-                  </div>
-                ))
-              )}
-            </div>
-          </section>
-        </aside>
+        {renderInsights()}
       </div>
     </div>
   );

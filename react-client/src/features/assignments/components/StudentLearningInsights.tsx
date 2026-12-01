@@ -19,17 +19,22 @@ export function StudentLearningResults({ assignments, loading, error, onSelect }
   const points = recent.map((item, i) => ({ item, x: recent.length === 1 ? 250 : 40 + i * 420 / (recent.length - 1), y: 200 - Math.max(0, Math.min(10, item.score! / (item.maxScore ?? 10) * 10)) * 17 }));
   const path = points.map((point, i) => (i ? "L" : "M") + point.x + " " + point.y).join(" ");
   const percent = assignments.length ? submitted / assignments.length * 100 : 0;
-  return <section className={s.panel} aria-label="Kết quả học tập">
-    <header className={s.heading}><h2>Kết quả học tập</h2><span>{average == null ? "Chưa có điểm chính thức" : "Trung bình " + number(average) + " / 10"}</span></header>
-    {loading ? <p role="status" className={s.empty}>Đang tải kết quả…</p> : error ? <p role="alert" className={s.empty}>Chưa tải được dữ liệu học tập.</p> : <>
+  const renderLoading = () => {
+    if (loading) return <p aria-live="polite" aria-atomic="true" className={s.empty}>Đang tải kết quả…</p>;
+    if (error) return <p role="alert" className={s.empty}>Chưa tải được dữ liệu học tập.</p>;
+    return <>
       <div className={s.progress}><div className={s.ring} style={{ background: "conic-gradient(var(--teal-9) " + percent + "%, var(--gray-3) 0)" }} role="img" aria-label={submitted + " trên " + assignments.length + " bài đã nộp"}><div><strong>{submitted}/{assignments.length}</strong><small>đã nộp</small></div></div><ul><li><i /><span>Đã nộp</span><strong>{submitted}</strong></li><li><i /><span>Đã chấm chính thức</span><strong>{graded.length}</strong></li></ul></div>
-      {points.length ? <><p className={s.description}>Điểm 5 bài đã chấm gần nhất · thang 10 · cũ đến mới</p><svg className={s.chart} viewBox="0 0 500 235" role="img" aria-label={recent.map(item => item.title + ": " + number(item.score! / (item.maxScore ?? 10) * 10) + "/10").join("; ")}>
+      {points.length ? <><p className={s.description}>Điểm 5 bài đã chấm gần nhất · thang 10 · cũ đến mới</p><svg className={s.chart} viewBox="0 0 500 235" role="img" /* NOSONAR: inline chart drawn from data, an <img> cannot hold it */ aria-label={recent.map(item => item.title + ": " + number(item.score! / (item.maxScore ?? 10) * 10) + "/10").join("; ")}>
         <defs><linearGradient id={id} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--teal-9)" stopOpacity=".24" /><stop offset="100%" stopColor="var(--teal-9)" stopOpacity=".02" /></linearGradient></defs>
         {[0,5,10].map(value => <g key={value}><line x1="40" x2="460" y1={200-value*17} y2={200-value*17} stroke="var(--gray-5)" strokeDasharray="3 4" /><text x="25" y={204-value*17} textAnchor="end">{value}</text></g>)}
         {points.length > 1 && <><path d={path + " L460 200 L40 200 Z"} fill={"url(#" + id + ")"} /><path d={path} fill="none" stroke="var(--teal-9)" strokeWidth="2.5" /></>}
         {points.map((point,i) => <g key={point.item.id}><circle cx={point.x} cy={point.y} r="5" fill="var(--teal-9)" stroke="var(--color-panel-solid)" strokeWidth="2"><title>{point.item.title + ": " + number(point.item.score! / (point.item.maxScore ?? 10) * 10) + "/10"}</title></circle><text x={point.x} y={point.y - 12} textAnchor="middle">{number(point.item.score! / (point.item.maxScore ?? 10) * 10)}</text><text x={point.x} y="223" textAnchor="middle">Bài {i+1}</text></g>)}
       </svg><div className={s.scoreLegend}>{recent.map((item,i) => <Button key={item.id} variant="ghost" size="1" title={item.title} onClick={() => onSelect(item)}>{i+1}. {item.title}</Button>)}</div></> : <p className={s.empty}>Điểm sẽ xuất hiện sau khi giáo viên xác nhận chấm bài.</p>}
-    </>}
+    </>;
+  };
+  return <section className={s.panel} aria-label="Kết quả học tập">
+    <header className={s.heading}><h2>Kết quả học tập</h2><span>{average == null ? "Chưa có điểm chính thức" : "Trung bình " + number(average) + " / 10"}</span></header>
+    {renderLoading()}
   </section>;
 }
 

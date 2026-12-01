@@ -44,6 +44,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class AssignmentService {
+    private static final String ACTIVITY_PARAMETER_INVESTIGATION = "PARAMETER_INVESTIGATION";
+    private static final String KEY_PROMPT = "prompt";
+    private static final String KEY_SERIES_SOURCE = "seriesSource";
+    private static final String KEY_SAMPLE_TIME = "sampleTime";
+    private static final String SUBMISSION_NOT_FOUND = "Không tìm thấy bài nộp";
     private static final String NOT_ASSIGNED_TO_STUDENT = "Bài tập chưa được giao cho học sinh này";
     private static final String MEASUREMENT = "MEASUREMENT";
     private static final String EXPECTED_VALUE = "expectedValue";
@@ -65,7 +70,7 @@ public class AssignmentService {
     private static String activityType(JsonNode questions) {
         String value = questions == null ? "" : questions.path("activityType").asText("");
         return switch (value) {
-            case MEASUREMENT, "PARAMETER_INVESTIGATION", "FREE_EXPLORATION" -> value;
+            case MEASUREMENT, ACTIVITY_PARAMETER_INVESTIGATION, "FREE_EXPLORATION" -> value;
             default -> "PREDICT_OBSERVE_EXPLAIN";
         };
     }
@@ -84,25 +89,37 @@ public class AssignmentService {
             case "values" -> simulation.values();
             default -> null;
         };
-        java.util.List<Double> values = group == null ? null : group.get(path[1]);
-        java.util.List<Double> times = simulation.time();
-        if ("timeline".equals(path[0])) {
-            // Scenes built by the new pipeline keep their series only in the stored solver timeline.
-            JsonNode frames = simulation.rawResult() == null ? null : simulation.rawResult().path("simulationSpec").path("solverTimeline").path("frames");
-            times = new java.util.ArrayList<>();
-            values = new java.util.ArrayList<>();
-            if (frames != null && frames.isArray()) for (JsonNode frame : frames) {
-                JsonNode value = frame.path("values").path(path[1]);
-                if (!frame.path("t").isNumber() || !value.isNumber()) continue;
-                times.add(frame.path("t").asDouble());
-                values.add(value.asDouble());
-            }
-        }
+        java.util.List<Double> grouped = group == null ? null : group.get(path[1]);
+        Series series = "timeline".equals(path[0]) ? timelineSeries(simulation, path[1]) : new Series(simulation.time(), grouped);
+        java.util.List<Double> times = series.times();
+        java.util.List<Double> values = series.values();
         if (values == null || values.isEmpty() || times == null || times.size() != values.size()
                 || sampleTime < times.getFirst() - 1e-3 || sampleTime > times.getLast() + 1e-3)
             throw ApiException.badRequest("Không có dữ liệu đo tại thời điểm đã chọn");
         // the form rounds to the millisecond, so an end of 7.4999… is asked for as 7.5
-        sampleTime = Math.max(times.getFirst(), Math.min(times.getLast(), sampleTime));
+        return interpolate(times, values, Math.max(times.getFirst(), Math.min(times.getLast(), sampleTime)));
+    }
+
+    private record Series(java.util.List<Double> times, java.util.List<Double> values) { }
+
+    /** Scenes built by the new pipeline keep their series only in the stored solver timeline. */
+    private static Series timelineSeries(SimulationResponse simulation, String key) {
+        JsonNode frames = simulation.rawResult() == null ? null : simulation.rawResult().path("simulationSpec").path("solverTimeline").path("frames");
+        java.util.List<Double> times = new java.util.ArrayList<>();
+        java.util.List<Double> values = new java.util.ArrayList<>();
+        if (frames == null || !frames.isArray()) return new Series(times, values);
+        for (JsonNode frame : frames) {
+            JsonNode value = frame.path("values").path(key);
+            if (frame.path("t").isNumber() && value.isNumber()) {
+                times.add(frame.path("t").asDouble());
+                values.add(value.asDouble());
+            }
+        }
+        return new Series(times, values);
+    }
+
+    /** The value at the sample time, linear between the two samples around it (the time is within the series). */
+    private static double interpolate(java.util.List<Double> times, java.util.List<Double> values, double sampleTime) {
         if (sampleTime <= times.getFirst()) return values.getFirst();
         for (int i = 1; i < times.size(); i++) {
             if (times.get(i) >= sampleTime) {
@@ -120,9 +137,8 @@ public class AssignmentService {
     public AssignmentResponse create(CreateAssignmentRequest request) {
         User teacher = currentUserService.requireCurrentUser();
         if (teacher.getSchool() != null) lockSchool(teacher.getSchool().getId());
-        if (request.questions() == null || !request.questions().path("prompt").isTextual()
-                || request.questions().path("prompt").asText().isBlank())
-            throw ApiException.badRequest("Vui lòng nhập câu hỏi bài tập");
+        if (request.questions() == null) throw ApiException.badRequest("Vui lòng nhập câu hỏi bài tập");
+        requirePrompt(request.questions());
         if (request.dueAt() != null && !request.dueAt().isAfter(Instant.now()))
             throw ApiException.badRequest("Hạn nộp phải sau thời điểm hiện tại");
         if (request.maxScore() != null && request.maxScore().signum() <= 0)
@@ -130,36 +146,10 @@ public class AssignmentService {
         if (RoleName.STAFF.matches(teacher.getRole() == null ? null : teacher.getRole().getName())
                 && request.classId() == null)
             throw ApiException.badRequest("Vui lòng chọn lớp trước khi giao bài");
-        String activityType = activityType(request.questions());
-        LibraryItem libraryItem = libraryItemRepository.findByIdAndOwnerIdAndActiveTrue(request.libraryItemId(), teacher.getId())
-                .orElseThrow(() -> ApiException.notFound("Không tìm thấy mục trong thư viện cá nhân"));
+        LibraryItem libraryItem = ownAssignableItem(request.libraryItemId(), teacher);
         Specification specification = libraryItem.getSpecification();
-        if (libraryItem.getSimulation() == null || libraryItem.getSimulation().getStatus() != SimulationStatus.READY
-                || !java.util.Set.of("PASSED", "FLAGGED").contains(specification.getValidationStatus()))
-            throw ApiException.conflict("Chỉ có thể giao mô phỏng đã lưu và đã kiểm định");
-        for (Integer studentId : request.studentIds()) {
-            User student = userRepository.findById(studentId)
-                    .orElseThrow(() -> ApiException.badRequest("Không tìm thấy học sinh: " + studentId));
-            String role = student.getRole() == null ? "" : student.getRole().getName();
-            if (!RoleName.STUDENT.matches(role)) {
-                throw ApiException.badRequest("Tất cả người được giao bài phải có vai trò học sinh");
-            }
-            validateTeacherClassAccess(teacher, student);
-        }
-        SchoolClass targetClass = null;
-        if (request.classId() != null) {
-            if (classTeacherAssignments == null || classEnrollments == null
-                    || (!RoleName.MANAGER.matches(teacher.getRole() == null ? null : teacher.getRole().getName())
-                    && !classTeacherAssignments.existsBySchoolClassIdAndTeacherIdAndIsActiveTrue(request.classId(), teacher.getId())))
-                throw ApiException.forbidden("Giáo viên chưa được phân công vào lớp đã chọn");
-            targetClass = classTeacherAssignments.findByClassIdAndIsActiveTrue(request.classId()).stream()
-                    .map(item -> item.getSchoolClass()).findFirst()
-                    .orElseThrow(() -> ApiException.badRequest("Lớp đã chọn không còn hoạt động"));
-            Set<Integer> classStudentIds = classEnrollments.findActiveStudentsByClassId(request.classId()).stream()
-                    .map(item -> item.getStudent().getId()).collect(java.util.stream.Collectors.toSet());
-            if (!classStudentIds.containsAll(request.studentIds()))
-                throw ApiException.badRequest("Tất cả học sinh được chọn phải thuộc lớp đã chọn");
-        }
+        for (Integer studentId : request.studentIds()) requireStudentOf(teacher, studentId);
+        SchoolClass targetClass = request.classId() == null ? null : targetClass(teacher, request.classId(), request.studentIds());
         Assignment assignment = new Assignment();
         assignment.setLibraryItem(libraryItem);
         assignment.setSpecification(specification);
@@ -170,12 +160,95 @@ public class AssignmentService {
         assignment.setTitle(request.title().trim());
         assignment.setDescription(request.description());
         assignment.setQuestions(request.questions());
-        // Teachers grade every submission themselves; a measurement keeps the simulation's value only as their reference.
-        JsonNode gradingCriteria = request.gradingCriteria();
+        assignment.setGradingCriteria(gradingCriteriaFor(request.questions(), request.gradingCriteria(), libraryItem, assignedRunId));
+        assignment.setMaxScore(request.maxScore() == null || request.maxScore().signum() <= 0 ? BigDecimal.TEN : request.maxScore());
+        assignment.setAutoGrade(false);
+        assignment.setAssignedStudentIds(request.studentIds());
+        assignment.setDueAt(request.dueAt());
+        assignment.setAllowLateSubmission(!Boolean.FALSE.equals(request.allowLateSubmission()));
+        assignment.setAssignedAt(Instant.now());
+        return toResponse(assignmentRepository.save(assignment));
+    }
+
+    @Transactional
+    public AssignmentResponse update(UUID id, com.example.backend.system.assignment.dto.AssignmentContracts.UpdateAssignmentRequest request) {
+        User teacher = currentUserService.requireCurrentUser();
+        Assignment assignment = assignmentRepository.findById(id)
+                .orElseThrow(() -> ApiException.notFound(ASSIGNMENT_NOT_FOUND));
+        if (!canManageAssignment(teacher, assignment)) {
+            throw ApiException.forbidden("Bạn không có quyền chỉnh sửa bài tập này");
+        }
+        lockAssignmentSchool(assignment);
+
+        boolean hasActivity = submissionRepository.existsByAssignmentId(id);
+        boolean dueChanged = !java.util.Objects.equals(request.dueAt(), assignment.getDueAt());
+        if (dueChanged && request.dueAt() != null && !request.dueAt().isAfter(Instant.now())) {
+            throw ApiException.badRequest("Hạn nộp phải sau thời điểm hiện tại");
+        }
+
+        if (hasActivity) applyLockedChanges(teacher, assignment, request);
+        else applyFullChanges(teacher, assignment, request);
+
+        // Các trường an toàn cho phép sửa ở cả 2 trạng thái
+        assignment.setDescription(request.description());
+        assignment.setDueAt(request.dueAt());
+        if (request.allowLateSubmission() != null) {
+            assignment.setAllowLateSubmission(request.allowLateSubmission());
+        }
+        return toResponse(assignmentRepository.save(assignment));
+    }
+
+    private static void requirePrompt(JsonNode questions) {
+        if (!questions.path(KEY_PROMPT).isTextual() || questions.path(KEY_PROMPT).asText().isBlank())
+            throw ApiException.badRequest("Vui lòng nhập câu hỏi bài tập");
+    }
+
+    /** One of the teacher's own library items whose simulation is saved and has passed (or been flagged by) validation. */
+    private LibraryItem ownAssignableItem(UUID libraryItemId, User teacher) {
+        LibraryItem libraryItem = libraryItemRepository.findByIdAndOwnerIdAndActiveTrue(libraryItemId, teacher.getId())
+                .orElseThrow(() -> ApiException.notFound("Không tìm thấy mục trong thư viện cá nhân"));
+        if (libraryItem.getSimulation() == null || libraryItem.getSimulation().getStatus() != SimulationStatus.READY
+                || !java.util.Set.of("PASSED", "FLAGGED").contains(libraryItem.getSpecification().getValidationStatus()))
+            throw ApiException.conflict("Chỉ có thể giao mô phỏng đã lưu và đã kiểm định");
+        return libraryItem;
+    }
+
+    private void requireStudentOf(User teacher, Integer studentId) {
+        User student = userRepository.findById(studentId)
+                .orElseThrow(() -> ApiException.badRequest("Không tìm thấy học sinh: " + studentId));
+        String role = student.getRole() == null ? "" : student.getRole().getName();
+        if (!RoleName.STUDENT.matches(role)) {
+            throw ApiException.badRequest("Tất cả người được giao bài phải có vai trò học sinh");
+        }
+        validateTeacherClassAccess(teacher, student);
+    }
+
+    /** The chosen class: the teacher (or a manager) must teach it, and every chosen student must be enrolled in it. */
+    private SchoolClass targetClass(User teacher, UUID classId, Set<Integer> studentIds) {
+        if (classTeacherAssignments == null || classEnrollments == null
+                || (!RoleName.MANAGER.matches(teacher.getRole() == null ? null : teacher.getRole().getName())
+                && !classTeacherAssignments.existsBySchoolClassIdAndTeacherIdAndIsActiveTrue(classId, teacher.getId())))
+            throw ApiException.forbidden("Giáo viên chưa được phân công vào lớp đã chọn");
+        SchoolClass targetClass = classTeacherAssignments.findByClassIdAndIsActiveTrue(classId).stream()
+                .map(item -> item.getSchoolClass()).findFirst()
+                .orElseThrow(() -> ApiException.badRequest("Lớp đã chọn không còn hoạt động"));
+        Set<Integer> classStudentIds = classEnrollments.findActiveStudentsByClassId(classId).stream()
+                .map(item -> item.getStudent().getId()).collect(java.util.stream.Collectors.toSet());
+        if (!classStudentIds.containsAll(studentIds))
+            throw ApiException.badRequest("Tất cả học sinh được chọn phải thuộc lớp đã chọn");
+        return targetClass;
+    }
+
+    /**
+     * Teachers grade every submission themselves; a measurement keeps the simulation's value only as their reference,
+     * and a parameter investigation needs a parameter the simulation lets students adjust.
+     */
+    private JsonNode gradingCriteriaFor(JsonNode questions, JsonNode requested, LibraryItem libraryItem, UUID assignedRunId) {
+        String activityType = activityType(questions);
         if (MEASUREMENT.equals(activityType)) {
-            JsonNode measurement = request.questions().path("measurement");
-            String source = measurement.path("seriesSource").asText("");
-            double sampleTime = measurement.path("sampleTime").asDouble(Double.NaN);
+            JsonNode measurement = questions.path("measurement");
+            String source = measurement.path(KEY_SERIES_SOURCE).asText("");
+            double sampleTime = measurement.path(KEY_SAMPLE_TIME).asDouble(Double.NaN);
             double tolerance = measurement.path(TOLERANCE).asDouble(Double.NaN);
             if (source.isBlank() || !Double.isFinite(sampleTime) || !Double.isFinite(tolerance) || tolerance < 0)
                 throw ApiException.badRequest("Bài tập đo lường cần có chuỗi dữ liệu, thời điểm đo và sai số cho phép không âm");
@@ -184,25 +257,105 @@ public class AssignmentService {
             ObjectNode derived = JsonNodeFactory.instance.objectNode();
             derived.put(EXPECTED_VALUE, expected);
             derived.put(TOLERANCE, tolerance);
-            derived.put("seriesSource", source);
-            derived.put("sampleTime", sampleTime);
+            derived.put(KEY_SERIES_SOURCE, source);
+            derived.put(KEY_SAMPLE_TIME, sampleTime);
             derived.put("unit", measurement.path("unit").asText(""));
-            gradingCriteria = derived;
-        } else if ("PARAMETER_INVESTIGATION".equals(activityType)) {
-            String parameterKey = request.questions().path("investigation").path("parameterKey").asText("");
+            return derived;
+        }
+        if (ACTIVITY_PARAMETER_INVESTIGATION.equals(activityType)) {
+            String parameterKey = questions.path("investigation").path("parameterKey").asText("");
             SimulationResponse snapshot = simulationService.replay(libraryItem.getSimulation(), assignedRunId);
             if (parameterKey.isBlank() || snapshot.adjustableParams() == null || !snapshot.adjustableParams().containsKey(parameterKey))
                 throw ApiException.badRequest("Không thể điều chỉnh tham số khảo sát trong mô phỏng này");
-            gradingCriteria = null;
+            return null;
         }
-        assignment.setGradingCriteria(gradingCriteria);
-        assignment.setMaxScore(request.maxScore() == null || request.maxScore().signum() <= 0 ? BigDecimal.TEN : request.maxScore());
-        assignment.setAutoGrade(false);
-        assignment.setAssignedStudentIds(request.studentIds());
-        assignment.setDueAt(request.dueAt());
-        assignment.setAllowLateSubmission(!Boolean.FALSE.equals(request.allowLateSubmission()));
-        assignment.setAssignedAt(Instant.now());
-        return toResponse(assignmentRepository.save(assignment));
+        return requested;
+    }
+
+    /** Students have started: the task, simulation, activity and scale stay; students can only be added. */
+    private void applyLockedChanges(User teacher, Assignment assignment, com.example.backend.system.assignment.dto.AssignmentContracts.UpdateAssignmentRequest request) {
+        UUID currentLibId = assignment.getLibraryItem() == null ? null : assignment.getLibraryItem().getId();
+        if (request.libraryItemId() != null && !request.libraryItemId().equals(currentLibId)) {
+            throw ApiException.conflict("Đã có học sinh bắt đầu làm bài, không thể đổi mô phỏng. Hãy tạo bản sao để giao đề mới.");
+        }
+        if (request.title() != null && !request.title().trim().equals(assignment.getTitle())) {
+            throw ApiException.conflict("Đã có học sinh bắt đầu làm bài, không thể đổi tiêu đề. Hãy tạo bản sao để giao đề mới.");
+        }
+        if (request.questions() != null && !request.questions().equals(assignment.getQuestions())) {
+            throw ApiException.conflict("Đã có học sinh bắt đầu làm bài, không thể sửa đề bài hoặc hình thức hoạt động. Hãy tạo bản sao để giao đề mới.");
+        }
+        if (request.maxScore() != null && assignment.getMaxScore() != null
+                && request.maxScore().compareTo(assignment.getMaxScore()) != 0) {
+            throw ApiException.conflict("Đã có học sinh bắt đầu làm bài, không thể đổi thang điểm.");
+        }
+        if (request.studentIds() != null) addStudents(teacher, assignment, request.studentIds());
+    }
+
+    private void addStudents(User teacher, Assignment assignment, Set<Integer> requested) {
+        Set<Integer> currentIds = assignment.getAssignedStudentIds() == null ? Set.of() : assignment.getAssignedStudentIds();
+        if (!requested.containsAll(currentIds)) {
+            throw ApiException.conflict("Đã có học sinh bắt đầu làm bài, chỉ có thể thêm học sinh mới.");
+        }
+        Set<Integer> added = new java.util.HashSet<>(requested);
+        added.removeAll(currentIds);
+        if (!added.isEmpty()) {
+            validateAssignedStudents(teacher, assignment.getSchoolClass(), added);
+            Set<Integer> merged = new java.util.HashSet<>(currentIds);
+            merged.addAll(added);
+            assignment.setAssignedStudentIds(merged);
+        }
+    }
+
+    /** No student has started yet: every part of the assignment may change. */
+    private void applyFullChanges(User teacher, Assignment assignment, com.example.backend.system.assignment.dto.AssignmentContracts.UpdateAssignmentRequest request) {
+        if (request.title() != null) {
+            if (request.title().isBlank()) throw ApiException.badRequest("Vui lòng nhập tiêu đề bài tập");
+            assignment.setTitle(request.title().trim());
+        }
+        if (request.maxScore() != null) {
+            if (request.maxScore().signum() <= 0) throw ApiException.badRequest("Điểm tối đa phải lớn hơn 0");
+            assignment.setMaxScore(request.maxScore());
+        }
+        LibraryItem libraryItem = assignment.getLibraryItem();
+        if (request.libraryItemId() != null
+                && (libraryItem == null || !request.libraryItemId().equals(libraryItem.getId()))) {
+            libraryItem = ownAssignableItem(request.libraryItemId(), teacher);
+            assignment.setLibraryItem(libraryItem);
+            assignment.setSpecification(libraryItem.getSpecification());
+            assignment.setAssignedSimulationRunId(simulationService == null ? null : simulationService.latestRunId(libraryItem.getSimulation()));
+        }
+        if (request.questions() != null) {
+            requirePrompt(request.questions());
+            JsonNode gradingCriteria = gradingCriteriaFor(request.questions(), request.gradingCriteria(), libraryItem, assignment.getAssignedSimulationRunId());
+            assignment.setQuestions(request.questions());
+            assignment.setGradingCriteria(gradingCriteria);
+        }
+        if (request.studentIds() != null) {
+            if (request.studentIds().isEmpty()) {
+                throw ApiException.badRequest("Chọn ít nhất một học sinh nhận bài");
+            }
+            validateAssignedStudents(teacher, assignment.getSchoolClass(), request.studentIds());
+            assignment.setAssignedStudentIds(new java.util.HashSet<>(request.studentIds()));
+        }
+    }
+
+    private void validateAssignedStudents(User teacher, SchoolClass targetClass, Set<Integer> studentIds) {
+        for (Integer studentId : studentIds) {
+            User student = userRepository.findById(studentId)
+                    .orElseThrow(() -> ApiException.badRequest("Không tìm thấy học sinh: " + studentId));
+            String role = student.getRole() == null ? "" : student.getRole().getName();
+            if (!RoleName.STUDENT.matches(role)) {
+                throw ApiException.badRequest("Tất cả người được giao bài phải có vai trò học sinh");
+            }
+            validateTeacherClassAccess(teacher, student);
+        }
+        if (targetClass != null) {
+            Set<Integer> classStudentIds = classEnrollments.findActiveStudentsByClassId(targetClass.getId()).stream()
+                    .map(item -> item.getStudent().getId()).collect(java.util.stream.Collectors.toSet());
+            if (!classStudentIds.containsAll(studentIds)) {
+                throw ApiException.badRequest("Tất cả học sinh được chọn phải thuộc lớp đã chọn");
+            }
+        }
     }
 
     private void validateTeacherClassAccess(User teacher, User student) {
@@ -224,7 +377,7 @@ public class AssignmentService {
     /** Hand-in and grading counts for every assignment the teacher can see, read with one query for the dashboard. */
     @Transactional(readOnly = true)
     public List<com.example.backend.system.assignment.dto.AssignmentContracts.AssignmentProgress> progressForTeacher() {
-        List<AssignmentResponse> visible = forTeacher();
+        List<AssignmentResponse> visible = teacherAssignments();
         if (visible.isEmpty()) return List.of();
         java.util.Map<UUID, List<AssignmentSubmission>> byAssignment = submissionRepository
                 .findByAssignmentIdIn(visible.stream().map(AssignmentResponse::id).toList()).stream()
@@ -243,6 +396,10 @@ public class AssignmentService {
 
     @Transactional(readOnly = true)
     public List<AssignmentResponse> forTeacher() {
+        return teacherAssignments();
+    }
+
+    private List<AssignmentResponse> teacherAssignments() {
         User teacher = currentUserService.requireCurrentUser();
         if (!isTeachingStaff(teacher) && (teacher.getRole() == null || !RoleName.MANAGER.matches(teacher.getRole().getName())))
             throw ApiException.forbidden("Tài khoản không có quyền giảng dạy.");
@@ -364,7 +521,7 @@ public class AssignmentService {
             throw ApiException.badRequest("Bài tập đã đóng, không nhận thêm bài làm.");
         AssignmentDeadlinePolicy.requireBeforeDeadline(assignment);
         JsonNode prediction = request.predictions();
-        if (prediction == null || !prediction.path(ANSWER_TEXT).isTextual()
+        if (prediction == null || !prediction.path(ANSWER_TEXT).isTextual() // NOSONAR: @NotNull is only enforced on validated requests; other callers reach here too
                 || prediction.path(ANSWER_TEXT).asText().isBlank())
             throw ApiException.badRequest("Vui lòng nhập dự đoán");
         if (submission != null && !submission.isRetryAllowed())
@@ -405,18 +562,7 @@ public class AssignmentService {
             throw ApiException.conflict("Bài tập đã được nộp");
         if (!(submission.getPredictions() instanceof ObjectNode prediction))
             throw ApiException.badRequest("Nội dung dự đoán không hợp lệ");
-        // The prediction made before the simulation opened is the record of a predict-observe-explain
-        // activity; completing the work must never replace it with the conclusion.
-        boolean keepsPrediction = requiresPrediction(assignment) && prediction.path(ANSWER_TEXT).isTextual()
-                && !prediction.path(ANSWER_TEXT).asText().isBlank();
-        if (!keepsPrediction) {
-            String answer = request.answerText() == null || request.answerText().isBlank()
-                    ? request.conclusion().trim() : request.answerText().trim();
-            prediction.put(ANSWER_TEXT, answer);
-        }
-        prediction.put("conclusion", request.conclusion().trim());
-        if (request.estimatedValue() != null && Double.isFinite(request.estimatedValue()))
-            prediction.put(ESTIMATED_VALUE, request.estimatedValue());
+        recordAnswer(prediction, request, requiresPrediction(assignment));
         if (MEASUREMENT.equals(activityType(assignment.getQuestions())) && !finiteNumber(prediction.path(ESTIMATED_VALUE)))
             throw ApiException.badRequest("Vui lòng nhập kết quả đo dạng số cho bài tập này");
         submission.setCompletedAt(Instant.now());
@@ -426,6 +572,23 @@ public class AssignmentService {
         return toSubmission(submission);
     }
 
+    /**
+     * The prediction made before the simulation opened is the record of a predict-observe-explain
+     * activity; completing the work must never replace it with the conclusion.
+     */
+    private static void recordAnswer(ObjectNode prediction, CompleteAssignmentRequest request, boolean predictionFirst) {
+        boolean keepsPrediction = predictionFirst && prediction.path(ANSWER_TEXT).isTextual()
+                && !prediction.path(ANSWER_TEXT).asText().isBlank();
+        if (!keepsPrediction) {
+            String answer = request.answerText() == null || request.answerText().isBlank()
+                    ? request.conclusion().trim() : request.answerText().trim();
+            prediction.put(ANSWER_TEXT, answer);
+        }
+        prediction.put("conclusion", request.conclusion().trim());
+        if (request.estimatedValue() != null && Double.isFinite(request.estimatedValue()))
+            prediction.put(ESTIMATED_VALUE, request.estimatedValue());
+    }
+
     private static boolean finiteNumber(JsonNode value) {
         return value.isNumber() && Double.isFinite(value.asDouble());
     }
@@ -433,11 +596,16 @@ public class AssignmentService {
     @Transactional
     public AssignmentSubmissionResponse grade(java.util.UUID assignmentId, java.util.UUID submissionId,
                                                BigDecimal score, String feedback, boolean confirm) {
-        return grade(assignmentId, submissionId, score, feedback, confirm, null);
+        return applyGrade(assignmentId, submissionId, score, feedback, confirm, null);
     }
 
     @Transactional
     public AssignmentSubmissionResponse grade(java.util.UUID assignmentId, java.util.UUID submissionId,
+                                               BigDecimal score, String feedback, boolean confirm, String reason) {
+        return applyGrade(assignmentId, submissionId, score, feedback, confirm, reason);
+    }
+
+    private AssignmentSubmissionResponse applyGrade(java.util.UUID assignmentId, java.util.UUID submissionId,
                                                BigDecimal score, String feedback, boolean confirm, String reason) {
         User teacher = currentUserService.requireCurrentUser();
         Assignment assignment = assignmentRepository.findById(assignmentId)
@@ -447,7 +615,7 @@ public class AssignmentService {
             throw ApiException.forbidden("Bạn không có quyền chấm bài này. Sau bàn giao, giáo viên đang phụ trách lớp sẽ tiếp nhận.");
         AssignmentSubmission submission = submissionRepository.findByIdForUpdate(submissionId)
                 .filter(item -> item.getAssignment().getId().equals(assignmentId))
-                .orElseThrow(() -> ApiException.notFound("Không tìm thấy bài nộp"));
+                .orElseThrow(() -> ApiException.notFound(SUBMISSION_NOT_FOUND));
         if (submission.getCompletedAt() == null)
             throw ApiException.badRequest("Học sinh chưa nộp bài tập này");
         BigDecimal assignmentMaxScore = assignment.getMaxScore();
@@ -469,11 +637,15 @@ public class AssignmentService {
 
     @Transactional
     public AssignmentSubmissionResponse reopen(java.util.UUID assignmentId, java.util.UUID submissionId) {
-        return reopen(assignmentId, submissionId, null);
+        return applyReopen(assignmentId, submissionId, null);
     }
 
     @Transactional
     public AssignmentSubmissionResponse reopen(java.util.UUID assignmentId, java.util.UUID submissionId, String reason) {
+        return applyReopen(assignmentId, submissionId, reason);
+    }
+
+    private AssignmentSubmissionResponse applyReopen(java.util.UUID assignmentId, java.util.UUID submissionId, String reason) {
         User teacher = currentUserService.requireCurrentUser();
         Assignment assignment = assignmentRepository.findById(assignmentId)
                 .orElseThrow(() -> ApiException.notFound(ASSIGNMENT_NOT_FOUND));
@@ -482,7 +654,7 @@ public class AssignmentService {
             throw ApiException.forbidden("Bạn không có quyền trả bài làm lại. Sau bàn giao, giáo viên đang phụ trách lớp sẽ tiếp nhận.");
         AssignmentSubmission submission = submissionRepository.findByIdForUpdate(submissionId)
                 .filter(item -> item.getAssignment().getId().equals(assignmentId))
-                .orElseThrow(() -> ApiException.notFound("Không tìm thấy bài nộp"));
+                .orElseThrow(() -> ApiException.notFound(SUBMISSION_NOT_FOUND));
         if (assignment.getStatus() != AssignmentStatus.ACTIVE)
             throw ApiException.badRequest("Bài tập đã đóng. Hãy mở lại bài tập trước khi trả bài cho học sinh.");
         if (submission.getCompletedAt() == null)
@@ -572,10 +744,28 @@ public class AssignmentService {
         return toResponse(item, current, ownSubmission, canManageAssignment(current, item));
     }
 
+    /** A missed deadline shows as zero with the policy's feedback, whatever was saved before. */
+    private static BigDecimal shownScore(AssignmentSubmission own, boolean missed) {
+        if (missed) return BigDecimal.ZERO;
+        return own == null ? null : own.getScore();
+    }
+
+    private static String shownFeedback(AssignmentSubmission own, boolean missed) {
+        if (missed) return AssignmentDeadlinePolicy.FEEDBACK;
+        return own == null ? null : own.getFeedback();
+    }
+
+    private static GradingStatus shownGradingStatus(AssignmentSubmission own, boolean missed) {
+        if (missed) return GradingStatus.MISSED_DEADLINE;
+        return own == null ? null : own.getGradingStatus();
+    }
+
     /** {@code ownSubmission} is the viewer's own submission when the viewer is a student, otherwise null. */
     private AssignmentResponse toResponse(Assignment item, User current, AssignmentSubmission ownSubmission, boolean canManage) {
         boolean missed = AssignmentDeadlinePolicy.missed(item, ownSubmission, Instant.now());
         boolean predictionSubmitted = ownSubmission != null && ownSubmission.getGradingStatus() != GradingStatus.MISSED_DEADLINE;
+        boolean isStudent = current.getRole() != null && RoleName.STUDENT.matches(current.getRole().getName());
+        boolean hasStudentActivity = !isStudent && submissionRepository.existsByAssignmentId(item.getId());
         return new AssignmentResponse(item.getId(), item.getLibraryItem() == null ? null : item.getLibraryItem().getId(),
                 item.getLibraryItem() == null ? null : item.getLibraryItem().getTitle(),
                 item.getSchoolClass() == null ? null : item.getSchoolClass().getId(),
@@ -586,12 +776,11 @@ public class AssignmentService {
                 item.getStatus(), item.getAssignedAt(), item.getDueAt(),
                 predictionSubmitted, ownSubmission != null && ownSubmission.getCompletedAt() != null,
                 ownSubmission == null ? null : ownSubmission.getCompletedAt(),
-                current.getRole() != null && RoleName.STUDENT.matches(current.getRole().getName())
-                        ? null : item.getGradingCriteria(), item.getMaxScore(), false,
-                missed ? BigDecimal.ZERO : ownSubmission == null ? null : ownSubmission.getScore(), missed ? AssignmentDeadlinePolicy.FEEDBACK : ownSubmission == null ? null : ownSubmission.getFeedback(),
-                missed ? GradingStatus.MISSED_DEADLINE : ownSubmission == null ? null : ownSubmission.getGradingStatus(), !missed && ownSubmission != null && ownSubmission.isRetryAllowed(),
+                isStudent ? null : item.getGradingCriteria(), item.getMaxScore(), false,
+                shownScore(ownSubmission, missed), shownFeedback(ownSubmission, missed),
+                shownGradingStatus(ownSubmission, missed), !missed && ownSubmission != null && ownSubmission.isRetryAllowed(),
                 ownSubmission == null ? null : ownSubmission.getPredictions(), canManage,
-                item.getTeacher().getId(), item.getTeacher().getFullName(), item.isAllowLateSubmission());
+                item.getTeacher().getId(), item.getTeacher().getFullName(), item.isAllowLateSubmission(), hasStudentActivity);
     }
 
     @Transactional(readOnly = true)
@@ -606,7 +795,7 @@ public class AssignmentService {
         if (actor.isSuspendedReadOnly() || (!schoolReader && !canReadAssignment(actor, assignment)))
             throw ApiException.forbidden("Bạn không có quyền xem lịch sử điểm của bài này.");
         submissionRepository.findById(submissionId).filter(item -> item.getAssignment().getId().equals(assignmentId))
-                .orElseThrow(() -> ApiException.notFound("Không tìm thấy bài nộp"));
+                .orElseThrow(() -> ApiException.notFound(SUBMISSION_NOT_FOUND));
         var request = com.example.backend.common.dto.PageResponse.request(page, size,
                 org.springframework.data.domain.Sort.by("createdAt").descending().and(org.springframework.data.domain.Sort.by("id").descending()));
         return com.example.backend.common.dto.PageResponse.from(gradeChanges.findBySubmissionId(submissionId, request).map(item ->

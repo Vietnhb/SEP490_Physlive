@@ -1,15 +1,16 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../core/api.dart';
-import '../../core/format.dart';
-import '../../core/models.dart';
-import '../../core/session.dart';
-import '../../ui/theme.dart';
-import '../../ui/widgets.dart';
-import '../account/account_screens.dart';
-import '../simulation/export.dart';
-import 'school_overview_screen.dart';
+import 'package:physlive_mobile/core/api.dart';
+import 'package:physlive_mobile/core/format.dart';
+import 'package:physlive_mobile/core/models.dart';
+import 'package:physlive_mobile/core/session.dart';
+import 'package:physlive_mobile/ui/theme.dart';
+import 'package:physlive_mobile/ui/widgets.dart';
+import 'package:physlive_mobile/features/account/account_screens.dart';
+import 'package:physlive_mobile/features/simulation/export.dart';
+import 'package:physlive_mobile/features/school/school_overview_screen.dart';
 
 /// MSchoolBilling & MSchoolTransaction — Mua & gia hạn gói, báo giá, lịch sử thanh toán.
 class SchoolBillingScreen extends StatefulWidget {
@@ -47,7 +48,7 @@ class _SchoolBillingScreenState extends State<SchoolBillingScreen> with WidgetsB
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && _awaitingPayment) {
       _awaitingPayment = false;
-      _refreshAccount();
+      unawaited(_refreshAccount());
     }
   }
 
@@ -128,7 +129,7 @@ class _SchoolBillingScreenState extends State<SchoolBillingScreen> with WidgetsB
   void _showTransaction(Json tx) {
     final p = context.palette;
     final status = (asString(tx['status']) ?? '').toUpperCase();
-    showModalBottomSheet(
+    unawaited(showModalBottomSheet(
       context: context,
       showDragHandle: true,
       builder: (ctx) => SafeArea(
@@ -163,7 +164,7 @@ class _SchoolBillingScreenState extends State<SchoolBillingScreen> with WidgetsB
           ),
         ),
       ),
-    );
+    ));
   }
 
   @override
@@ -216,7 +217,7 @@ class _SchoolBillingScreenState extends State<SchoolBillingScreen> with WidgetsB
                       ),
                     ),
                     const SizedBox(width: 10),
-                    SizedBox(width: 68, height: 54, child: ArtImage(Art.billing)),
+                    const SizedBox(width: 68, height: 54, child: ArtImage(Art.billing)),
                   ],
                 ),
                 const SizedBox(height: 14),
@@ -860,7 +861,7 @@ class _SchoolAppealsScreenState extends State<SchoolAppealsScreen> {
     final api = SessionScope.api(context);
     final appealId = asString(item['id']) ?? '';
     final status = (asString(item['status']) ?? 'PENDING').toUpperCase();
-    List<Json> evidence = const [];
+    var evidence = const <Json>[];
     try {
       evidence = asJsonList(await api.get('/appeals/$appealId/evidence'));
     } catch (_) {}
@@ -1539,7 +1540,8 @@ class _MiniAppealStat extends StatelessWidget {
     required this.selected,
     required this.onTap,
   });
-  final String label, value;
+  final String label;
+  final String value;
   final Tint tint;
   final bool selected;
   final VoidCallback onTap;
@@ -1572,11 +1574,11 @@ class _MiniAppealStat extends StatelessWidget {
 
 class _InfoRow extends StatelessWidget {
   const _InfoRow(this.label, this.value);
-  final String label, value;
+  final String label;
+  final String value;
 
   @override
-  Widget build(BuildContext context) {
-    return Padding(
+  Widget build(BuildContext context) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         children: [
@@ -1585,7 +1587,6 @@ class _InfoRow extends StatelessWidget {
         ],
       ),
     );
-  }
 }
 
 String _dmy(DateTime? d) {

@@ -28,8 +28,8 @@ public class UserResponse {
     private String suspensionScope;
 
     public static UserResponse from(User user, boolean billingRequired) {
-        String status = user.getAccountStatus() != null ? user.getAccountStatus()
-                : (Boolean.TRUE.equals(user.getActive()) ? "ACTIVE" : "SUSPENDED_READ_ONLY");
+        String status = user.getAccountStatus();
+        if (status == null) status = Boolean.TRUE.equals(user.getActive()) ? "ACTIVE" : "SUSPENDED_READ_ONLY";
         return new UserResponse(user.getId(), user.getEmail(), user.getFullName(),
                 user.getRole() == null ? "UNKNOWN" : user.getRole().getName(),
                 user.getDateOfBirth(), user.getAvatarUrl(),

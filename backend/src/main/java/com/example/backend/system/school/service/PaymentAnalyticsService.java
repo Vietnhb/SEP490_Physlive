@@ -39,11 +39,15 @@ public class PaymentAnalyticsService {
 
     @Transactional(readOnly = true)
     public PaymentAnalytics analytics(String period, Integer year, Integer month, Integer quarter, String timezone) {
-        return analytics(period, year, month, quarter, timezone, null);
+        return computeAnalytics(period, year, month, quarter, timezone, null);
     }
 
     @Transactional(readOnly = true)
     public PaymentAnalytics analytics(String period, Integer year, Integer month, Integer quarter, String timezone, String date) {
+        return computeAnalytics(period, year, month, quarter, timezone, date);
+    }
+
+    private PaymentAnalytics computeAnalytics(String period, Integer year, Integer month, Integer quarter, String timezone, String date) {
         PeriodRange range = resolvePeriod(period, year, month, quarter, timezone, date);
         List<PaymentAnalyticsRow> rows = payments.findAnalyticsRows(range.from(), range.to());
 
@@ -59,15 +63,8 @@ public class PaymentAnalyticsService {
             String status = normalizeStatus(row.getStatus());
             switch (status) {
                 case PAID -> {
-                    long amount = row.getAmountVnd() == null ? 0L : row.getAmountVnd();
-                    grossPaidVnd = Math.addExact(grossPaidVnd, amount);
+                    grossPaidVnd = Math.addExact(grossPaidVnd, countPaid(row, range, trend, packages));
                     paidTransactions++;
-                    Instant revenueAt = row.getPaidAt() == null ? row.getCreatedAt() : row.getPaidAt();
-                    if (revenueAt != null) {
-                        MutableRevenue bucket = trend.get(bucketKey(revenueAt, range));
-                        if (bucket != null) bucket.add(amount);
-                    }
-                    packages.computeIfAbsent(row.getPlanCode() == null ? "Không xác định" : row.getPlanCode(), ignored -> new MutableRevenue()).add(amount);
                 }
                 case PENDING -> pendingTransactions++;
                 case REVIEW -> reviewTransactions++;
@@ -94,6 +91,16 @@ public class PaymentAnalyticsService {
                 range.zone().getId(), range.from(), range.to(), kpis, points, packageRevenue, statuses);
     }
 
+    /** Adds a paid row to its trend bucket (by payment time, else creation time) and to its plan; returns its amount. */
+    private static long countPaid(PaymentAnalyticsRow row, PeriodRange range, Map<String, MutableRevenue> trend, Map<String, MutableRevenue> packages) {
+        long amount = row.getAmountVnd() == null ? 0L : row.getAmountVnd();
+        Instant revenueAt = row.getPaidAt() == null ? row.getCreatedAt() : row.getPaidAt();
+        MutableRevenue bucket = revenueAt == null ? null : trend.get(bucketKey(revenueAt, range));
+        if (bucket != null) bucket.add(amount);
+        packages.computeIfAbsent(row.getPlanCode() == null ? "Không xác định" : row.getPlanCode(), ignored -> new MutableRevenue()).add(amount);
+        return amount;
+    }
+
     public PeriodRange resolvePeriod(String rawPeriod, Integer requestedYear, Integer requestedMonth,
                                      Integer requestedQuarter, String timezone) {
         return resolvePeriod(rawPeriod, requestedYear, requestedMonth, requestedQuarter, timezone, null);
@@ -101,44 +108,31 @@ public class PaymentAnalyticsService {
 
     public PeriodRange resolvePeriod(String rawPeriod, Integer requestedYear, Integer requestedMonth,
                                      Integer requestedQuarter, String timezone, String date) {
-        ZoneId zone;
-        try {
-            zone = ZoneId.of(timezone == null || timezone.isBlank() ? "Asia/Ho_Chi_Minh" : timezone);
-        } catch (DateTimeException exception) {
-            throw ApiException.badRequest("Múi giờ không hợp lệ.");
-        }
+        ZoneId zone = zoneOf(timezone);
         ZonedDateTime now = ZonedDateTime.now(zone);
         String period = rawPeriod == null ? "YEAR" : rawPeriod.trim().toUpperCase(Locale.ROOT);
-        int year = requestedYear == null ? now.getYear() : requestedYear;
-        if (year < 2000 || year > 2100) throw ApiException.badRequest("Năm phải nằm trong khoảng 2000–2100.");
+        int requested = requestedYear == null ? now.getYear() : requestedYear;
+        requireYear(requested);
 
-        LocalDate start;
-        Integer month = null;
-        Integer quarter = null;
-        switch (period) {
-            case "DAY" -> {
-                try {
-                    start = LocalDate.parse(date == null ? "" : date);
-                } catch (DateTimeException exception) {
-                    throw ApiException.badRequest("Chọn ngày hợp lệ theo định dạng yyyy-MM-dd.");
-                }
-                year = start.getYear();
-                if (year < 2000 || year > 2100) throw ApiException.badRequest("Năm phải nằm trong khoảng 2000–2100.");
-                month = start.getMonthValue();
-            }
+        Start first = switch (period) {
+            case "DAY" -> dayStart(date);
             case MONTH -> {
-                month = requestedMonth == null ? now.getMonthValue() : requestedMonth;
+                int month = requestedMonth == null ? now.getMonthValue() : requestedMonth;
                 if (month < 1 || month > 12) throw ApiException.badRequest("Tháng phải nằm trong khoảng 1–12.");
-                start = LocalDate.of(year, month, 1);
+                yield new Start(LocalDate.of(requested, month, 1), requested, month, null);
             }
             case QUARTER -> {
-                quarter = requestedQuarter == null ? ((now.getMonthValue() - 1) / 3) + 1 : requestedQuarter;
+                int quarter = requestedQuarter == null ? ((now.getMonthValue() - 1) / 3) + 1 : requestedQuarter;
                 if (quarter < 1 || quarter > 4) throw ApiException.badRequest("Quý phải nằm trong khoảng 1–4.");
-                start = LocalDate.of(year, (quarter - 1) * 3 + 1, 1);
+                yield new Start(LocalDate.of(requested, (quarter - 1) * 3 + 1, 1), requested, null, quarter);
             }
-            case "YEAR" -> start = LocalDate.of(year, 1, 1);
+            case "YEAR" -> new Start(LocalDate.of(requested, 1, 1), requested, null, null);
             default -> throw ApiException.badRequest("Kỳ thống kê chỉ hỗ trợ DAY, MONTH, QUARTER hoặc YEAR.");
-        }
+        };
+        LocalDate start = first.date();
+        int year = first.year();
+        Integer month = first.month();
+        Integer quarter = first.quarter();
 
         LocalDate end = switch (period) {
             case "DAY" -> start.plusDays(1);
@@ -148,6 +142,33 @@ public class PaymentAnalyticsService {
         };
         return new PeriodRange(period, year, month, quarter, zone,
                 start.atStartOfDay(zone).toInstant(), end.atStartOfDay(zone).toInstant());
+    }
+
+    /** The first day of the period, with the year, month and quarter it reports. */
+    private record Start(LocalDate date, int year, Integer month, Integer quarter) { }
+
+    private static ZoneId zoneOf(String timezone) {
+        try {
+            return ZoneId.of(timezone == null || timezone.isBlank() ? "Asia/Ho_Chi_Minh" : timezone);
+        } catch (DateTimeException exception) {
+            throw ApiException.badRequest("Múi giờ không hợp lệ.");
+        }
+    }
+
+    private static void requireYear(int year) {
+        if (year < 2000 || year > 2100) throw ApiException.badRequest("Năm phải nằm trong khoảng 2000–2100.");
+    }
+
+    /** A day period names its own year and month; the requested year does not apply. */
+    private static Start dayStart(String date) {
+        LocalDate start;
+        try {
+            start = LocalDate.parse(date == null ? "" : date);
+        } catch (DateTimeException exception) {
+            throw ApiException.badRequest("Chọn ngày hợp lệ theo định dạng yyyy-MM-dd.");
+        }
+        requireYear(start.getYear());
+        return new Start(start, start.getYear(), start.getMonthValue(), null);
     }
 
     private static Map<String, MutableRevenue> emptyTrend(PeriodRange range) {

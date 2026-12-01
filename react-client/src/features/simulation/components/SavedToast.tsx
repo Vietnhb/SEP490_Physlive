@@ -10,13 +10,13 @@ const LIFETIME = 5000;
 export default function SavedToast({ message, onClose }: Readonly<{ message: string; onClose: () => void }>) {
   useEffect(() => {
     if (!message) return;
-    const timer = window.setTimeout(onClose, LIFETIME);
-    return () => window.clearTimeout(timer);
+    const timer = globalThis.setTimeout(onClose, LIFETIME);
+    return () => globalThis.clearTimeout(timer);
   }, [message, onClose]);
   if (!message) return null;
   // "Đã lưu: <title>" reads as a heading and the simulation it is about
   const [heading, detail] = message.startsWith("Đã lưu: ") ? ["Đã lưu vào thư viện", message.slice("Đã lưu: ".length)] : [message, ""];
-  return createPortal(<div className="saved-toast" role="status" aria-live="polite">
+  return createPortal(<div className="saved-toast" aria-atomic="true" aria-live="polite">
     <span className="saved-toast__icon" aria-hidden="true">✓</span>
     <span className="saved-toast__text"><b>{heading}</b>{detail && <small title={detail}>{detail}</small>}</span>
     <button type="button" className="saved-toast__close" aria-label="Đóng thông báo" onClick={onClose}>×</button>

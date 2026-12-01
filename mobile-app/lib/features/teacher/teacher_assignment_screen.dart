@@ -1,15 +1,18 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../core/format.dart';
-import '../../core/models.dart';
-import '../../core/session.dart';
-import '../../ui/theme.dart';
-import '../../ui/widgets.dart';
+import 'package:physlive_mobile/core/format.dart';
+import 'package:physlive_mobile/core/models.dart';
+import 'package:physlive_mobile/core/session.dart';
+import 'package:physlive_mobile/ui/theme.dart';
+import 'package:physlive_mobile/ui/widgets.dart';
+import 'package:physlive_mobile/features/account/account_screens.dart';
+import 'package:physlive_mobile/features/teacher/teacher_composer_and_lab_screen.dart';
 
 /// An assignment the teacher gave: who handed in, the work, and grading.
 class TeacherAssignmentScreen extends StatefulWidget {
-  const TeacherAssignmentScreen({super.key, required this.assignment});
+  const TeacherAssignmentScreen({required this.assignment, super.key});
   final Assignment assignment;
 
   @override
@@ -20,10 +23,14 @@ class _TeacherAssignmentScreenState extends State<TeacherAssignmentScreen> {
   late Assignment _a = widget.assignment;
   int _reload = 0;
   bool _toggling = false;
+  bool _hasSubmissions = false;
 
   Future<List<Submission>> _load() async {
     final items =
         asJsonList(await SessionScope.api(context).get('/assignments/${_a.id}/submissions')).map(Submission.new).toList();
+    if (mounted && _hasSubmissions != items.isNotEmpty) {
+      setState(() => _hasSubmissions = items.isNotEmpty);
+    }
     // work waiting for a grade first, then the newest
     int rank(Submission s) => s.completed && s.gradingStatus != 'TEACHER_CONFIRMED' && !s.retryAllowed ? 0 : 1;
     items.sort((a, b) {
@@ -58,6 +65,33 @@ class _TeacherAssignmentScreenState extends State<TeacherAssignmentScreen> {
     }
   }
 
+  Future<void> _openEdit() async {
+    final updated = await Navigator.of(context).push<Assignment>(
+      MaterialPageRoute(
+        builder: (_) => _EditAssignmentScreen(
+          assignment: _a,
+          initialLocked: _a.hasStudentActivity || _hasSubmissions,
+          onDuplicate: _openDuplicate,
+        ),
+      ),
+    );
+    if (updated != null && mounted) {
+      setState(() {
+        _a = updated;
+        _reload++;
+      });
+    }
+  }
+
+  Future<void> _openDuplicate() async {
+    final created = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => TeacherComposerScreen(duplicateFrom: _a)),
+    );
+    if (created == true && mounted) {
+      showMessage(context, 'Đã tạo bài tập mới từ bản sao.');
+    }
+  }
+
   Future<void> _grade(Submission submission) async {
     final changed = await showModalBottomSheet<bool>(
       context: context,
@@ -77,13 +111,24 @@ class _TeacherAssignmentScreenState extends State<TeacherAssignmentScreen> {
       appBar: AppBar(
         title: Text(a.title, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
-          PopupMenuButton<String>(
-            enabled: !_toggling,
-            onSelected: (_) => _toggleOpen(),
-            itemBuilder: (_) => [
-              PopupMenuItem(value: 'toggle', child: Text(a.closed ? 'Mở lại bài' : 'Đóng bài')),
-            ],
-          ),
+          if (a.canManage)
+            PopupMenuButton<String>(
+              enabled: !_toggling,
+              onSelected: (value) {
+                if (value == 'edit') {
+                  unawaited(_openEdit());
+                } else if (value == 'duplicate') {
+                  unawaited(_openDuplicate());
+                } else if (value == 'toggle') {
+                  unawaited(_toggleOpen());
+                }
+              },
+              itemBuilder: (_) => [
+                const PopupMenuItem(value: 'edit', child: Text('Sửa bài tập')),
+                const PopupMenuItem(value: 'duplicate', child: Text('Tạo bản sao để sửa đề')),
+                PopupMenuItem(value: 'toggle', child: Text(a.closed ? 'Mở lại bài' : 'Đóng bài')),
+              ],
+            ),
         ],
       ),
       body: Loader<List<Submission>>(
@@ -97,12 +142,39 @@ class _TeacherAssignmentScreenState extends State<TeacherAssignmentScreen> {
             child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
               Wrap(spacing: 6, runSpacing: 6, children: [
                 if (a.className != null) Pill(a.className!, tone: Tone.accent),
-                a.closed ? const Pill('Đã đóng') : const Pill('Đang mở', tone: Tone.success),
+                if (a.closed) const Pill('Đã đóng') else const Pill('Đang mở', tone: Tone.success),
                 if (a.dueAt != null) Pill('Hạn ${formatDateTime(a.dueAt)}'),
+                if (a.dueAt != null)
+                  Pill(
+                    a.allowLateSubmission ? 'Nhận bài trễ' : 'Không nhận bài trễ',
+                    tone: a.allowLateSubmission ? Tone.neutral : Tone.warning,
+                  ),
               ]),
               if (a.prompt.isNotEmpty) ...[
                 const SizedBox(height: 10),
                 Text(a.prompt, style: TextStyle(color: p.muted, height: 1.4)),
+              ],
+              if (a.canManage) ...[
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _openEdit,
+                        icon: const Icon(Icons.edit_outlined, size: 17),
+                        label: const Text('Sửa bài'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _openDuplicate,
+                        icon: const Icon(Icons.copy_all_outlined, size: 17),
+                        label: const Text('Tạo bản sao'),
+                      ),
+                    ),
+                  ],
+                ),
               ],
               const SizedBox(height: 14),
               Row(children: [
@@ -138,7 +210,8 @@ class _TeacherAssignmentScreenState extends State<TeacherAssignmentScreen> {
 
 class _Stat extends StatelessWidget {
   const _Stat({required this.label, required this.value, this.highlight = false});
-  final String label, value;
+  final String label;
+  final String value;
   final bool highlight;
 
   @override
@@ -178,17 +251,34 @@ class _SubmissionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final s = submission;
-    final Pill status;
-    if (s.retryAllowed) {
-      status = const Pill('Đã trả lại', tone: Tone.warning);
+    final max = formatScore(s.maxScore);
+    final String? scoreText;
+    final String label;
+    final Tone tone;
+    if (s.retryAllowed || s.gradingStatus == 'RETURNED') {
+      scoreText = null;
+      label = 'Trả làm lại';
+      tone = Tone.danger;
+    } else if (s.gradingStatus == 'MISSED_DEADLINE') {
+      scoreText = '0/$max';
+      label = 'Quá hạn';
+      tone = Tone.danger;
     } else if (!s.completed) {
-      status = const Pill('Đang làm');
+      scoreText = null;
+      label = 'Đang làm';
+      tone = Tone.accent;
     } else if (s.gradingStatus == 'TEACHER_CONFIRMED') {
-      status = Pill('${formatScore(s.score ?? 0)}/${formatScore(s.maxScore)}', tone: Tone.success);
+      scoreText = '${formatScore(s.score ?? 0)}/$max';
+      label = 'Đã xác nhận';
+      tone = Tone.success;
     } else if (s.gradingStatus == 'AI_GRADED' && s.score != null) {
-      status = Pill('Tạm: ${formatScore(s.score!)} · chờ xác nhận', tone: Tone.accent);
+      scoreText = '${formatScore(s.score!)}/$max';
+      label = 'Điểm tạm tính';
+      tone = Tone.warning;
     } else {
-      status = const Pill('Chờ chấm', tone: Tone.warning);
+      scoreText = null;
+      label = 'Chưa chấm';
+      tone = Tone.warning;
     }
     return ListTile(
       onTap: s.completed ? onTap : null,
@@ -203,7 +293,17 @@ class _SubmissionTile extends StatelessWidget {
         s.completed ? 'Nộp ${formatDateTime(s.completedAt)}' : 'Đã gửi dự đoán ${formatDateTime(s.submittedAt)}',
         style: TextStyle(color: p.muted, fontSize: 12),
       ),
-      trailing: status,
+      trailing: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          if (scoreText != null) ...[
+            Text(scoreText, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: p.ink)),
+            const SizedBox(height: 3),
+          ],
+          Pill(label, tone: tone),
+        ],
+      ),
     );
   }
 }
@@ -319,7 +419,7 @@ class _GradeSheetState extends State<_GradeSheet> {
             controller: _score,
             enabled: !_busy,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+            inputFormatters: [FilteringTextInputFormatter.allow(RegExp('[0-9.,]'))],
             decoration: InputDecoration(labelText: 'Điểm', suffixText: '/ ${formatScore(s.maxScore)}'),
           ),
           const SizedBox(height: 12),
@@ -343,6 +443,377 @@ class _GradeSheetState extends State<_GradeSheet> {
           if (!s.retryAllowed)
             OutlinedButton(onPressed: _busy ? null : _sendBack, child: const Text('Trả bài để làm lại')),
         ]),
+      ),
+    );
+  }
+}
+
+/// Sửa bài tập theo chuẩn LMS 2 trạng thái (PUT /assignments/{id}).
+class _EditAssignmentScreen extends StatefulWidget {
+  const _EditAssignmentScreen({
+    required this.assignment,
+    required this.initialLocked,
+    required this.onDuplicate,
+  });
+  final Assignment assignment;
+  final bool initialLocked;
+  final VoidCallback onDuplicate;
+
+  @override
+  State<_EditAssignmentScreen> createState() => _EditAssignmentScreenState();
+}
+
+class _EditAssignmentScreenState extends State<_EditAssignmentScreen> {
+  late final _title = TextEditingController(text: widget.assignment.title);
+  late final _prompt = TextEditingController(text: widget.assignment.prompt);
+  late final _note = TextEditingController(text: widget.assignment.description ?? '');
+  late final _maxScore = TextEditingController(text: formatScore(widget.assignment.maxScore));
+  late DateTime? _dueAt = widget.assignment.dueAt;
+  late bool _allowLate = widget.assignment.allowLateSubmission;
+  late bool _locked = widget.initialLocked;
+  late String? _libraryItemId = widget.assignment.libraryItemId;
+  late final Set<int> _selectedIds = widget.assignment.studentIds.toSet();
+  late final Set<int> _originalIds = widget.assignment.studentIds.toSet();
+  List<Json> _classStudents = const [];
+  List<LibraryItem> _simulations = const [];
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadLiveState());
+  }
+
+  Future<void> _loadLiveState() async {
+    final api = SessionScope.api(context);
+    final cid = widget.assignment.classId;
+    try {
+      final results = await Future.wait([
+        api.get('/assignments/${widget.assignment.id}/submissions').then<Object?>((v) => v, onError: (_) => null),
+        api.get('/library/mine').then<Object?>((v) => v, onError: (_) => null),
+        if (cid != null && cid.isNotEmpty)
+          api.get('/assignments/mine/teacher/classes').then<Object?>((v) => v, onError: (_) => null),
+      ]);
+      if (!mounted) return;
+      final subs = asJsonList(results[0]);
+      final hasActivity = widget.initialLocked || subs.isNotEmpty;
+      final sims = asJsonList(results[1])
+          .map(LibraryItem.new)
+          .where((s) => s.id.isNotEmpty)
+          .toList();
+      if (_libraryItemId != null && _libraryItemId!.isNotEmpty && !sims.any((s) => s.id == _libraryItemId)) {
+        sims.insert(
+          0,
+          LibraryItem({
+            'id': _libraryItemId,
+            'title': widget.assignment.libraryItemTitle ?? 'Mô phỏng hiện tại',
+          }),
+        );
+      }
+      var classStudents = _classStudents;
+      if (results.length > 2 && results[2] != null) {
+        final classes = asJsonList(results[2]).map(TeacherClass.new).toList();
+        final match = classes.where((c) => c.id == cid).firstOrNull;
+        if (match != null) classStudents = match.students;
+      }
+      setState(() {
+        _locked = hasActivity;
+        _simulations = sims;
+        _classStudents = classStudents;
+      });
+    } catch (_) {}
+  }
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _prompt.dispose();
+    _note.dispose();
+    _maxScore.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickDueDate() async {
+    final now = DateTime.now();
+    final initial = (_dueAt != null && _dueAt!.isAfter(now)) ? _dueAt! : now.add(const Duration(days: 3));
+    final date = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: now,
+      lastDate: now.add(const Duration(days: 365)),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(_dueAt ?? DateTime(date.year, date.month, date.day, 23, 59)),
+    );
+    if (!mounted) return;
+    setState(() {
+      _dueAt = DateTime(date.year, date.month, date.day, time?.hour ?? 23, time?.minute ?? 59);
+    });
+  }
+
+  Future<void> _save() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final a = widget.assignment;
+      if (!_locked) {
+        if (_title.text.trim().isEmpty) {
+          setState(() {
+            _busy = false;
+            _error = 'Vui lòng nhập tiêu đề bài tập.';
+          });
+          return;
+        }
+        if (_prompt.text.trim().isEmpty) {
+          setState(() {
+            _busy = false;
+            _error = 'Vui lòng nhập yêu cầu cho học sinh.';
+          });
+          return;
+        }
+      }
+      if (_selectedIds.isEmpty) {
+        setState(() {
+          _busy = false;
+          _error = 'Chọn ít nhất một học sinh nhận bài.';
+        });
+        return;
+      }
+
+      final existingQ = a.json['questions'] is Map ? Map<String, dynamic>.from(asJson(a.json['questions'])) : <String, dynamic>{};
+      final payload = _locked
+          ? <String, dynamic>{
+              'description': _note.text.trim().isEmpty ? null : _note.text.trim(),
+              'dueAt': _dueAt?.toUtc().toIso8601String(),
+              'allowLateSubmission': _allowLate,
+              'studentIds': _selectedIds.toList(),
+            }
+          : <String, dynamic>{
+              if (_libraryItemId != null && _libraryItemId!.isNotEmpty) 'libraryItemId': _libraryItemId,
+              'title': _title.text.trim(),
+              'description': _note.text.trim().isEmpty ? null : _note.text.trim(),
+              'questions': {
+                ...existingQ,
+                'prompt': _prompt.text.trim(),
+              },
+              'maxScore': double.tryParse(_maxScore.text.trim()) ?? a.maxScore,
+              'dueAt': _dueAt?.toUtc().toIso8601String(),
+              'allowLateSubmission': _allowLate,
+              'studentIds': _selectedIds.toList(),
+            };
+
+      final data = asJson(await SessionScope.api(context).put('/assignments/${a.id}', payload));
+      if (!mounted) return;
+      showMessage(context, 'Đã cập nhật bài tập.');
+      Navigator.of(context).pop(Assignment({...a.json, ...data}));
+    } catch (e) {
+      if (mounted) setState(() => _error = errorText(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Scaffold(
+      appBar: const RoleTopBar(subtitle: 'Giảng dạy', showBack: true),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Sửa bài tập',
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontSize: 22, fontWeight: FontWeight.w800, color: p.brand),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: _busy
+                    ? null
+                    : () {
+                        Navigator.of(context).pop();
+                        widget.onDuplicate();
+                      },
+                icon: const Icon(Icons.copy_all_outlined, size: 17),
+                label: const Text('Tạo bản sao'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: _locked ? p.amber.bg : p.green.bg,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(_locked ? Icons.lock_outline_rounded : Icons.check_circle_outline_rounded,
+                    color: _locked ? p.amber.fg : p.green.fg, size: 20),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    _locked
+                        ? 'Đã có học sinh bắt đầu/nộp bài: đề bài, mô phỏng và thang điểm đã được khóa. Bạn vẫn có thể gia hạn hạn nộp, đổi quyền nộp trễ, bổ sung lời dặn hoặc thêm học sinh mới.'
+                        : 'Chưa có học sinh nào bắt đầu làm bài: bạn có thể chỉnh sửa toàn bộ nội dung bài tập.',
+                    style: TextStyle(color: _locked ? p.amber.fg : p.green.fg, fontSize: 12.5, height: 1.4, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_simulations.isNotEmpty) ...[
+                    DropdownButtonFormField<String>(
+                      initialValue: _simulations.any((s) => s.id == _libraryItemId) ? _libraryItemId : _simulations.first.id,
+                      isExpanded: true,
+                      borderRadius: BorderRadius.circular(14),
+                      dropdownColor: p.surface,
+                      elevation: 4,
+                      menuMaxHeight: 300,
+                      decoration: const InputDecoration(labelText: 'Mô phỏng dùng cho bài'),
+                      items: [
+                        for (final sim in _simulations)
+                          DropdownMenuItem(
+                            value: sim.id,
+                            child: Text(sim.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          ),
+                      ],
+                      onChanged: (_busy || _locked) ? null : (v) => setState(() => _libraryItemId = v),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  TextField(
+                    controller: _title,
+                    enabled: !_busy && !_locked,
+                    decoration: const InputDecoration(labelText: 'Tiêu đề bài tập'),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _prompt,
+                    enabled: !_busy && !_locked,
+                    minLines: 2,
+                    maxLines: 5,
+                    decoration: const InputDecoration(labelText: 'Yêu cầu / câu hỏi cho học sinh'),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _maxScore,
+                    enabled: !_busy && !_locked,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(labelText: 'Thang điểm'),
+                  ),
+                  const SizedBox(height: 12),
+                  InkWell(
+                    onTap: _busy ? null : _pickDueDate,
+                    borderRadius: BorderRadius.circular(12),
+                    child: InputDecorator(
+                      decoration: InputDecoration(
+                        labelText: 'Hạn nộp',
+                        suffixIcon: _dueAt != null
+                            ? IconButton(
+                                icon: const Icon(Icons.clear_rounded, size: 18),
+                                onPressed: _busy ? null : () => setState(() => _dueAt = null),
+                              )
+                            : const Icon(Icons.calendar_today_outlined, size: 18),
+                      ),
+                      child: Text(
+                        _dueAt == null ? 'Không giới hạn (chạm để chọn)' : formatDateTime(_dueAt),
+                        style: TextStyle(color: _dueAt == null ? p.muted : p.ink),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Cho phép nộp trễ', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                    subtitle: Text(
+                      'Nếu tắt, bài chưa nộp khi quá hạn được ghi nhận 0 điểm.',
+                      style: TextStyle(color: p.muted, fontSize: 12),
+                    ),
+                    value: _allowLate,
+                    onChanged: _busy ? null : (v) => setState(() => _allowLate = v),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _note,
+                    enabled: !_busy,
+                    minLines: 2,
+                    maxLines: 4,
+                    decoration: const InputDecoration(labelText: 'Lời dặn thêm'),
+                  ),
+                  if (_classStudents.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    Text(
+                      'Học sinh nhận bài (${_selectedIds.length}/${_classStudents.length})${_locked ? ' · chỉ thêm mới' : ''}',
+                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: p.ink),
+                    ),
+                    const SizedBox(height: 6),
+                    Container(
+                      constraints: const BoxConstraints(maxHeight: 200),
+                      decoration: BoxDecoration(
+                        border: Border.all(color: p.line),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: ListView(
+                        shrinkWrap: true,
+                        children: [
+                          for (final s in _classStudents)
+                            () {
+                              final sid = asInt(s['id']);
+                              if (sid == null) return const SizedBox.shrink();
+                              final studentLocked = _locked && _originalIds.contains(sid);
+                              return CheckboxListTile(
+                                dense: true,
+                                value: _selectedIds.contains(sid),
+                                title: Text(asString(s['fullName']) ?? 'Học sinh'),
+                                onChanged: (_busy || studentLocked)
+                                    ? null
+                                    : (checked) {
+                                        setState(() {
+                                          if (checked == true) {
+                                            _selectedIds.add(sid);
+                                          } else {
+                                            _selectedIds.remove(sid);
+                                          }
+                                        });
+                                      },
+                              );
+                            }(),
+                        ],
+                      ),
+                    ),
+                  ],
+                  if (_error != null) ...[
+                    const SizedBox(height: 10),
+                    Text(_error!, style: TextStyle(color: p.danger, fontSize: 13)),
+                  ],
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    onPressed: _busy ? null : _save,
+                    child: _busy
+                        ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.4))
+                        : const Text('Lưu thay đổi'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

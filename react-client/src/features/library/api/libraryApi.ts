@@ -10,13 +10,7 @@ import type { LibraryFolder, LibraryItem } from "../../../shared/types/physlive"
 export const shareLibraryItem = (id: string, visibility: LibraryItem["visibility"]) =>
   axiosClient.patch<LibraryItem>(`/library/${id}/visibility`, { visibility }).then(r => r.data);
 
-export const library = (topic?: string) => 
-  axiosClient.get<LibraryItem[]>("/library", { params: { topic } }).then(r => r.data);
-
-export const communityLibrary = (topic?: string) =>
-  axiosClient.get<LibraryItem[]>("/library/community", { params: { topic } }).then(r => r.data);
-
-export type LibraryComment = {
+type LibraryComment = {
   id: string;
   authorId: number;
   authorName: string;

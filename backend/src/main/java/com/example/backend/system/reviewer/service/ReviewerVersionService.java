@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class ReviewerVersionService {
+    private static final String KEY_ROLES = "roles";
     private final SchemaService schemaService;
     private final SchemaDefinitionService schemaDefinitions;
     private final SchemaVersionRepository schemaVersions;
@@ -78,6 +79,38 @@ public class ReviewerVersionService {
     /** Dry-run a topic draft: validate schema/laws and check coverage against OPEN law gaps for this topic. */
     @Transactional(readOnly = true)
     public DryRunResult dryRun(SchemaContracts.Request request) {
+        List<String> errors = validationErrors(request);
+        JsonNode cat = request.definition() == null ? null : request.definition().path("lawCatalogue");
+        Catalogue draft = draftCatalogue(cat);
+
+        // Compare against currently APPROVED version (if any) so AMBIGUOUS/VIOLATION gaps are only marked covered
+        // when the offending law was actually refined (or removed/replaced), not merely left untouched.
+        String targetSchema = request.schemaId() == null ? "" : request.schemaId().trim().toLowerCase(Locale.ROOT);
+        String targetTopic = request.topic() == null ? "" : request.topic().trim().toLowerCase(Locale.ROOT);
+        Catalogue approved = approvedCatalogue(targetSchema);
+
+        List<LawGap> openForTopic = lawGaps.findTop300ByStatusOrderByOccurrencesDescUpdatedAtDesc("OPEN").stream()
+                .filter(gap -> (gap.getSchemaId() != null && gap.getSchemaId().trim().equalsIgnoreCase(targetSchema))
+                        || (gap.getTopic() != null && gap.getTopic().trim().equalsIgnoreCase(targetTopic)))
+                .toList();
+
+        List<DryRunGapMatch> matches = new ArrayList<>();
+        int coveredCount = 0;
+        for (LawGap gap : openForTopic) {
+            boolean covered = isCovered(gap, draft, approved);
+            if (covered) coveredCount++;
+            matches.add(new DryRunGapMatch(gap.getId(), gap.getKind(),
+                    "UNCHECKED".equals(gap.getKind()) && gap.getRole() != null ? gap.getRole() : gap.getLabel(),
+                    gap.getOccurrences(), covered));
+        }
+
+        return new DryRunResult(errors.isEmpty(), errors, openForTopic.size(), coveredCount, matches);
+    }
+
+    /** A catalogue's roles (by key), the roles its laws use, and its laws by id; all keys trimmed and lower-cased. */
+    private record Catalogue(Map<String, JsonNode> roles, Set<String> referencedRoles, Map<String, JsonNode> lawsById) { }
+
+    private List<String> validationErrors(SchemaContracts.Request request) {
         List<String> errors = new ArrayList<>();
         try {
             schemaDefinitions.validateTopicPackForAuthoring(request.definition(), request.schemaId());
@@ -85,11 +118,13 @@ public class ReviewerVersionService {
         } catch (ApiException | IllegalArgumentException ex) {
             errors.add(ex.getMessage());
         }
+        return errors;
+    }
 
-        JsonNode cat = request.definition() == null ? null : request.definition().path("lawCatalogue");
+    private static Catalogue draftCatalogue(JsonNode cat) {
         Map<String, JsonNode> definedRoles = new HashMap<>();
-        if (cat != null && cat.path("roles").isObject()) {
-            cat.path("roles").fields().forEachRemaining(entry ->
+        if (cat != null && cat.path(KEY_ROLES).isObject()) {
+            cat.path(KEY_ROLES).fields().forEachRemaining(entry ->
                     definedRoles.put(entry.getKey().trim().toLowerCase(Locale.ROOT), entry.getValue()));
         }
         Set<String> referencedRoles = new HashSet<>();
@@ -101,66 +136,56 @@ public class ReviewerVersionService {
                 collectRoles(law, referencedRoles);
             });
         }
+        return new Catalogue(definedRoles, referencedRoles, draftLawsById);
+    }
 
-        // Compare against currently APPROVED version (if any) so AMBIGUOUS/VIOLATION gaps are only marked covered
-        // when the offending law was actually refined (or removed/replaced), not merely left untouched.
-        String targetSchema = request.schemaId() == null ? "" : request.schemaId().trim().toLowerCase(Locale.ROOT);
-        String targetTopic = request.topic() == null ? "" : request.topic().trim().toLowerCase(Locale.ROOT);
+    /** The approved version's role keys and laws (only those are read from it); empty without an approved version. */
+    private Catalogue approvedCatalogue(String targetSchema) {
         Map<String, JsonNode> approvedLawsById = new HashMap<>();
-        Set<String> approvedRoleKeys = new HashSet<>();
+        Map<String, JsonNode> approvedRoles = new HashMap<>();
         if (!targetSchema.isBlank()) {
             schemaVersions.findTopBySchemaIdIgnoreCaseAndLifecycleStatusOrderByCreatedAtDesc(targetSchema, LifecycleStatus.APPROVED)
                     .map(SchemaVersion::getDefinition)
                     .map(def -> def.path("lawCatalogue"))
-                    .ifPresent(approvedCat -> {
-                        if (approvedCat.path("roles").isObject()) {
-                            approvedCat.path("roles").fieldNames().forEachRemaining(n -> approvedRoleKeys.add(n.trim().toLowerCase(Locale.ROOT)));
-                        }
-                        if (approvedCat.path("laws").isArray()) {
-                            approvedCat.path("laws").forEach(law -> {
-                                String lawId = law.path("id").asText("").trim().toLowerCase(Locale.ROOT);
-                                if (!lawId.isBlank()) approvedLawsById.put(lawId, law);
-                            });
-                        }
-                    });
+                    .ifPresent(approvedCat -> readApproved(approvedCat, approvedRoles, approvedLawsById));
         }
+        return new Catalogue(approvedRoles, Set.of(), approvedLawsById);
+    }
 
-        List<LawGap> openForTopic = lawGaps.findTop300ByStatusOrderByOccurrencesDescUpdatedAtDesc("OPEN").stream()
-                .filter(gap -> (gap.getSchemaId() != null && gap.getSchemaId().trim().equalsIgnoreCase(targetSchema))
-                        || (gap.getTopic() != null && gap.getTopic().trim().equalsIgnoreCase(targetTopic)))
-                .toList();
-
-        List<DryRunGapMatch> matches = new ArrayList<>();
-        int coveredCount = 0;
-        for (LawGap gap : openForTopic) {
-            boolean covered = false;
-            if ("UNCHECKED".equals(gap.getKind()) && gap.getRole() != null) {
-                covered = referencedRoles.contains(gap.getRole().trim().toLowerCase(Locale.ROOT));
-            } else if ("NO_ROLE".equals(gap.getKind())) {
-                covered = matchesNewOrUnitRole(gap, definedRoles, approvedRoleKeys, referencedRoles);
-            } else if ("AMBIGUOUS".equals(gap.getKind()) || "VIOLATION".equals(gap.getKind())) {
-                String gapLawId = extractLawId(gap);
-                if (!gapLawId.isBlank()) {
-                    JsonNode draftLaw = draftLawsById.get(gapLawId);
-                    JsonNode approvedLaw = approvedLawsById.get(gapLawId);
-                    if (draftLaw != null) {
-                        if (approvedLaw != null) {
-                            // Law must actually differ from the approved version that triggered the gap.
-                            covered = !draftLaw.equals(approvedLaw);
-                        } else if ("AMBIGUOUS".equals(gap.getKind())) {
-                            // No approved baseline: require explicit disambiguation clause (where/scope).
-                            covered = hasDisambiguationClause(draftLaw);
-                        }
-                    }
-                }
-            }
-            if (covered) coveredCount++;
-            matches.add(new DryRunGapMatch(gap.getId(), gap.getKind(),
-                    "UNCHECKED".equals(gap.getKind()) && gap.getRole() != null ? gap.getRole() : gap.getLabel(),
-                    gap.getOccurrences(), covered));
+    private static void readApproved(JsonNode approvedCat, Map<String, JsonNode> roles, Map<String, JsonNode> lawsById) {
+        if (approvedCat.path(KEY_ROLES).isObject()) {
+            approvedCat.path(KEY_ROLES).fieldNames().forEachRemaining(n -> roles.put(n.trim().toLowerCase(Locale.ROOT), approvedCat.path(KEY_ROLES).path(n)));
         }
+        if (approvedCat.path("laws").isArray()) {
+            approvedCat.path("laws").forEach(law -> {
+                String lawId = law.path("id").asText("").trim().toLowerCase(Locale.ROOT);
+                if (!lawId.isBlank()) lawsById.put(lawId, law);
+            });
+        }
+    }
 
-        return new DryRunResult(errors.isEmpty(), errors, openForTopic.size(), coveredCount, matches);
+    /** Whether the draft answers the gap: a role now used, a new role for the quantity, or the offending law refined. */
+    private static boolean isCovered(LawGap gap, Catalogue draft, Catalogue approved) {
+        if ("UNCHECKED".equals(gap.getKind()) && gap.getRole() != null) {
+            return draft.referencedRoles().contains(gap.getRole().trim().toLowerCase(Locale.ROOT));
+        }
+        if ("NO_ROLE".equals(gap.getKind())) {
+            return matchesNewOrUnitRole(gap, draft.roles(), approved.roles().keySet(), draft.referencedRoles());
+        }
+        if ("AMBIGUOUS".equals(gap.getKind()) || "VIOLATION".equals(gap.getKind())) return lawRefined(gap, draft, approved);
+        return false;
+    }
+
+    private static boolean lawRefined(LawGap gap, Catalogue draft, Catalogue approved) {
+        String gapLawId = extractLawId(gap);
+        if (gapLawId.isBlank()) return false;
+        JsonNode draftLaw = draft.lawsById().get(gapLawId);
+        JsonNode approvedLaw = approved.lawsById().get(gapLawId);
+        if (draftLaw == null) return false;
+        // Law must actually differ from the approved version that triggered the gap.
+        if (approvedLaw != null) return !draftLaw.equals(approvedLaw);
+        // No approved baseline: require explicit disambiguation clause (where/scope).
+        return "AMBIGUOUS".equals(gap.getKind()) && hasDisambiguationClause(draftLaw);
     }
 
     private static String extractLawId(LawGap gap) {
@@ -188,16 +213,11 @@ public class ReviewerVersionService {
 
     private static boolean containsKey(JsonNode node, String k1, String k2) {
         if (node == null || node.isNull()) return false;
-        if (node.isObject()) {
-            if (node.hasNonNull(k1) || node.hasNonNull(k2)) return true;
-            var it = node.elements();
-            while (it.hasNext()) {
-                if (containsKey(it.next(), k1, k2)) return true;
-            }
-        } else if (node.isArray()) {
-            for (JsonNode item : node) {
-                if (containsKey(item, k1, k2)) return true;
-            }
+        if (node.isObject() && (node.hasNonNull(k1) || node.hasNonNull(k2))) return true;
+        if (!node.isObject() && !node.isArray()) return false;
+        // an object's values and an array's items alike
+        for (JsonNode child : node) {
+            if (containsKey(child, k1, k2)) return true;
         }
         return false;
     }

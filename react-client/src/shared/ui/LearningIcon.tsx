@@ -94,6 +94,11 @@ const paths: Record<IconName, string> = {
   chevronDown: "m6 9 6 6 6-6",
 };
 
+function strokeWidthOf(name: IconName) {
+  if (name === "settings") return 1.5;
+  return ["edit", "ban", "trash"].includes(name) ? 2 : 1.7;
+}
+
 export default function LearningIcon({ name }: Readonly<{ name: IconName }>) {
   return (
     <svg
@@ -101,7 +106,7 @@ export default function LearningIcon({ name }: Readonly<{ name: IconName }>) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={name === "settings" ? 1.5 : ["edit", "ban", "trash"].includes(name) ? 2 : 1.7}
+      strokeWidth={strokeWidthOf(name)}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"

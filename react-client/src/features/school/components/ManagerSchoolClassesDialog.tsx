@@ -40,6 +40,28 @@ export default function ManagerSchoolClassesDialog({ school, onClose }: Readonly
   const openClass = (item: SchoolClassSummary) => setSelected(item);
   const retryList = roster.refresh, retryDetail = overview.refresh;
 
+  const renderLoading = () => {
+    if (loading) return <TableLoadingSkeleton headers={headers} />;
+    if (error) return <div role="alert" className={s.error}><p>{error}</p><Button variant="soft" onClick={retryList}>Thử lại</Button></div>;
+    return <>
+            <Table.Root className={`${tableScroll.viewport} ${s.table}`} size="2" variant="surface"><Table.Header><Table.Row>{headers.map(header => <Table.ColumnHeaderCell key={header}>{header}</Table.ColumnHeaderCell>)}</Table.Row></Table.Header><Table.Body>
+              {items.map(item => <Table.Row key={item.id}><Table.Cell>{item.name}</Table.Cell><Table.Cell>{item.gradeLevel}</Table.Cell><Table.Cell>{item.schoolYear}</Table.Cell><Table.Cell>{item.teacherCount}</Table.Cell><Table.Cell>{item.studentCount}</Table.Cell><Table.Cell><Badge color={item.active ? "green" : "gray"}>{item.active ? "Hoạt động" : "Đã tắt"}</Badge></Table.Cell><Table.Cell><Button size="1" variant="soft" onClick={() => openClass(item)} aria-label={`Xem lớp ${item.name}`}>Xem</Button></Table.Cell></Table.Row>)}
+              {total === 0 && <Table.Row><Table.Cell colSpan={headers.length} className={s.empty}>{years.length === 0 ? "Trường chưa có lớp học." : "Không tìm thấy lớp phù hợp với bộ lọc."}</Table.Cell></Table.Row>}
+            </Table.Body></Table.Root>
+            <Flex justify="between" align="center" gap="3" wrap="wrap" mt="4" className={s.pagination}><span aria-live="polite">{total ? `Hiển thị ${start + 1}–${Math.min(start + PAGE_SIZE, total)} / ${total} lớp` : "0 lớp"}</span><Flex align="center" gap="3"><Button size="1" variant="soft" disabled={currentPage <= 1} onClick={() => setPage(value => value - 1)}>Trước</Button><span>Trang {currentPage}/{pages}</span><Button size="1" variant="soft" disabled={currentPage >= pages} onClick={() => setPage(value => value + 1)}>Sau</Button></Flex></Flex>
+          </>;
+  };
+  const renderDetailLoading = () => {
+    if (detailLoading) return <CardLoadingSkeleton cards={2} label="Đang tải chi tiết lớp học…" />;
+    if (detailError) return <div role="alert" className={s.error}><p>{detailError}</p><Button variant="soft" onClick={retryDetail}>Thử lại</Button></div>;
+    return detail && <>
+            <Flex justify="between" align="center" gap="3" wrap="wrap" mb="4"><h3 className={s.className}>{detail.name}</h3><Badge color={detail.active ? "green" : "gray"}>{detail.active ? "Hoạt động" : "Đã tắt"}</Badge></Flex>
+            <dl className={s.facts}><div><dt>Khối</dt><dd>{detail.gradeLevel}</dd></div><div><dt>Năm học</dt><dd>{detail.schoolYear}</dd></div><div><dt>Môn học</dt><dd>{detail.subject || "Chưa cập nhật"}</dd></div><div><dt>Học sinh đang xếp lớp</dt><dd>{detail.studentCount.toLocaleString("vi-VN")} học sinh</dd></div></dl>
+            <section aria-labelledby="manager-class-teachers"><h3 id="manager-class-teachers" className={s.sectionTitle}>Giáo viên phụ trách <Badge color="gray">{detail.teachers.length}</Badge></h3>
+              {detail.teachers.length === 0 ? <p className={s.empty}>Chưa có giáo viên đang được phân công.</p> : <ul className={s.teachers}>{detail.teachers.map(teacher => <li key={teacher.id}><span className={s.avatar} aria-hidden="true">{teacher.fullName.trim().charAt(0).toLocaleUpperCase("vi") || "G"}</span><div><strong>{teacher.fullName}</strong><span>{teacher.email}</span></div></li>)}</ul>}
+            </section>
+          </>;
+  };
   return <Dialog.Root open={!!school} onOpenChange={open => { if (!open) onClose(); }}>
     <Dialog.Content maxWidth="1100px" className={modal.dialog} style={{ width: "min(1100px, calc(100vw - 32px))" }}>
       <header className={s.header}>
@@ -48,13 +70,7 @@ export default function ManagerSchoolClassesDialog({ school, onClose }: Readonly
       <div className={modal.body}>
         {selected ? <>
           <Button variant="ghost" mb="4" onClick={() => setSelected(null)}><ArrowLeftIcon />Quay lại danh sách lớp</Button>
-          {detailLoading ? <CardLoadingSkeleton cards={2} label="Đang tải chi tiết lớp học…" /> : detailError ? <div role="alert" className={s.error}><p>{detailError}</p><Button variant="soft" onClick={retryDetail}>Thử lại</Button></div> : detail && <>
-            <Flex justify="between" align="center" gap="3" wrap="wrap" mb="4"><h3 className={s.className}>{detail.name}</h3><Badge color={detail.active ? "green" : "gray"}>{detail.active ? "Hoạt động" : "Đã tắt"}</Badge></Flex>
-            <dl className={s.facts}><div><dt>Khối</dt><dd>{detail.gradeLevel}</dd></div><div><dt>Năm học</dt><dd>{detail.schoolYear}</dd></div><div><dt>Môn học</dt><dd>{detail.subject || "Chưa cập nhật"}</dd></div><div><dt>Học sinh đang xếp lớp</dt><dd>{detail.studentCount.toLocaleString("vi-VN")} học sinh</dd></div></dl>
-            <section aria-labelledby="manager-class-teachers"><h3 id="manager-class-teachers" className={s.sectionTitle}>Giáo viên phụ trách <Badge color="gray">{detail.teachers.length}</Badge></h3>
-              {detail.teachers.length === 0 ? <p className={s.empty}>Chưa có giáo viên đang được phân công.</p> : <ul className={s.teachers}>{detail.teachers.map(teacher => <li key={teacher.id}><span className={s.avatar} aria-hidden="true">{teacher.fullName.trim().charAt(0).toLocaleUpperCase("vi") || "G"}</span><div><strong>{teacher.fullName}</strong><span>{teacher.email}</span></div></li>)}</ul>}
-            </section>
-          </>}
+          {renderDetailLoading()}
         </> : <>
           <Flex justify="between" align="center" gap="3" wrap="wrap" mb="4"><span className={s.caption}>{loading ? "Đang tải danh sách lớp…" : `${roster.data?.totalClasses ?? 0} lớp · ${roster.data?.activeClasses ?? 0} đang hoạt động`}</span><RefreshButton inline onClick={retryList} disabled={loading} /></Flex>
           <div className={s.filters}>
@@ -63,13 +79,7 @@ export default function ManagerSchoolClassesDialog({ school, onClose }: Readonly
             <Select.Root value={year} onValueChange={value => { setYear(value); setPage(1); }}><Select.Trigger aria-label="Năm học" /><Select.Content position="popper"><Select.Item value="ALL">Tất cả năm học</Select.Item>{years.map(value => <Select.Item key={value} value={value}>{value}</Select.Item>)}</Select.Content></Select.Root>
             <Select.Root value={status} onValueChange={value => { setStatus(value); setPage(1); }}><Select.Trigger aria-label="Trạng thái lớp" /><Select.Content position="popper"><Select.Item value="ALL">Tất cả trạng thái</Select.Item><Select.Item value="ACTIVE">Hoạt động</Select.Item><Select.Item value="INACTIVE">Đã tắt</Select.Item></Select.Content></Select.Root>
           </div>
-          {loading ? <TableLoadingSkeleton headers={headers} /> : error ? <div role="alert" className={s.error}><p>{error}</p><Button variant="soft" onClick={retryList}>Thử lại</Button></div> : <>
-            <Table.Root className={`${tableScroll.viewport} ${s.table}`} size="2" variant="surface"><Table.Header><Table.Row>{headers.map(header => <Table.ColumnHeaderCell key={header}>{header}</Table.ColumnHeaderCell>)}</Table.Row></Table.Header><Table.Body>
-              {items.map(item => <Table.Row key={item.id}><Table.Cell>{item.name}</Table.Cell><Table.Cell>{item.gradeLevel}</Table.Cell><Table.Cell>{item.schoolYear}</Table.Cell><Table.Cell>{item.teacherCount}</Table.Cell><Table.Cell>{item.studentCount}</Table.Cell><Table.Cell><Badge color={item.active ? "green" : "gray"}>{item.active ? "Hoạt động" : "Đã tắt"}</Badge></Table.Cell><Table.Cell><Button size="1" variant="soft" onClick={() => openClass(item)} aria-label={`Xem lớp ${item.name}`}>Xem</Button></Table.Cell></Table.Row>)}
-              {total === 0 && <Table.Row><Table.Cell colSpan={headers.length} className={s.empty}>{years.length === 0 ? "Trường chưa có lớp học." : "Không tìm thấy lớp phù hợp với bộ lọc."}</Table.Cell></Table.Row>}
-            </Table.Body></Table.Root>
-            <Flex justify="between" align="center" gap="3" wrap="wrap" mt="4" className={s.pagination}><span aria-live="polite">{total ? `Hiển thị ${start + 1}–${Math.min(start + PAGE_SIZE, total)} / ${total} lớp` : "0 lớp"}</span><Flex align="center" gap="3"><Button size="1" variant="soft" disabled={currentPage <= 1} onClick={() => setPage(value => value - 1)}>Trước</Button><span>Trang {currentPage}/{pages}</span><Button size="1" variant="soft" disabled={currentPage >= pages} onClick={() => setPage(value => value + 1)}>Sau</Button></Flex></Flex>
-          </>}
+          {renderLoading()}
         </>}
       </div>
       <footer className={s.footer}><Dialog.Close><Button variant="soft" color="gray">Đóng</Button></Dialog.Close></footer>

@@ -30,7 +30,14 @@ const suggestedTitle = (description: string) => {
   return `${(space > TITLE_LENGTH / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
 };
 
-export default function SaveSimulationPanel({ simulation, parameters, folders, onFolder, onSaved, onClose, onBusyChange }: Props) {
+type CurriculumLevel = Curriculum["topics"][number]["modules"][number]["levels"][number];
+
+/** A level's lessons as choices, each labelled with its module and level. */
+const levelLessons = (moduleName: string, level: CurriculumLevel) => level.lessons.map(lesson => ({
+  id: lesson.id, label: `${moduleName} / ${level.name} / ${lesson.name}`, name: lesson.name, path: `${moduleName} · ${level.name}`,
+}));
+
+export default function SaveSimulationPanel({ simulation, parameters, folders, onFolder, onSaved, onClose, onBusyChange }: Readonly<Props>) {
   const [title, setTitle] = useState(() => suggestedTitle(simulation.description));
   const [folderId, setFolderId] = useState(folders[0]?.id ?? "");
   const [folderName, setFolderName] = useState("");
@@ -43,7 +50,7 @@ export default function SaveSimulationPanel({ simulation, parameters, folders, o
   useEffect(() => {
     let cancelled = false;
     const controller = new AbortController();
-    const timeout = window.setTimeout(() => {
+    const timeout = globalThis.setTimeout(() => {
       controller.abort();
       if (!cancelled) {
         setLoading(false);
@@ -57,15 +64,13 @@ export default function SaveSimulationPanel({ simulation, parameters, folders, o
           ? cause.response?.data?.message ?? "Chưa tải được danh sách bài học. Vui lòng thử lại."
           : "Chưa tải được danh sách bài học. Vui lòng thử lại.");
       })
-      .finally(() => window.clearTimeout(timeout))
+      .finally(() => globalThis.clearTimeout(timeout))
       .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; window.clearTimeout(timeout); controller.abort(); };
+    return () => { cancelled = true; globalThis.clearTimeout(timeout); controller.abort(); };
   }, [reload, simulation.schemaId, simulation.schemaVersion]);
   const topic = catalog?.topics.map(item => topicLabel(item.name)).join(", ") ?? "";
   const topics = catalog?.topics.filter(item => item.enabled) ?? [];
-  const lessons = topics.flatMap(t => t.modules.flatMap(m => m.levels.flatMap(l => l.lessons.map(lesson => ({
-    id: lesson.id, label: `${m.name} / ${l.name} / ${lesson.name}`, name: lesson.name, path: `${m.name} · ${l.name}`,
-  })))));
+  const lessons = topics.flatMap(t => t.modules.flatMap(m => m.levels.flatMap(l => levelLessons(m.name, l))));
   // never make the teacher hunt for a lesson: preselect the one whose name shares most words with the description
   const suggestedLesson = (() => {
     if (!lessons.length) return "";
@@ -83,11 +88,10 @@ export default function SaveSimulationPanel({ simulation, parameters, folders, o
   })();
   if (!lessonId && suggestedLesson) setLessonId(suggestedLesson);
   const status = simulation.validation?.status ?? "";
-  const warning = status === "FLAGGED"
-    ? { tone: "warn", text: "Một số kết quả chưa khớp định luật. Bạn vẫn lưu và dùng được; mô phỏng sẽ mang nhãn “Cần kiểm tra lại” để bạn xem lại sau." }
-    : status === "VERIFIED_PARTLY" || status === "ILLUSTRATIVE" || status === "VISUAL_ONLY_UNVERIFIED"
-      ? { tone: "info", text: "Một vài đại lượng chưa có định luật đối chiếu. Mô phỏng vẫn lưu bình thường và mang nhãn tương ứng." }
-      : null;
+  let warning: { tone: string; text: string; } | null;
+  if (status === "FLAGGED") warning = { tone: "warn", text: "Một số kết quả chưa khớp định luật. Bạn vẫn lưu và dùng được; mô phỏng sẽ mang nhãn “Cần kiểm tra lại” để bạn xem lại sau." };
+  else if (status === "VERIFIED_PARTLY" || status === "ILLUSTRATIVE" || status === "VISUAL_ONLY_UNVERIFIED") warning = { tone: "info", text: "Một vài đại lượng chưa có định luật đối chiếu. Mô phỏng vẫn lưu bình thường và mang nhãn tương ứng." };
+  else warning = null;
   const save = async (event: FormEvent) => {
     event.preventDefault();
     if (busy) return;
@@ -115,7 +119,7 @@ export default function SaveSimulationPanel({ simulation, parameters, folders, o
       <h3>Lưu mô phỏng</h3>
       <p>Cảnh minh họa và các thông số hiện tại được lưu vào thư viện của bạn để mở lại hoặc giao bài.</p>
     </header>
-    {warning && <p className={`save-note save-note-${warning.tone}`} role="status">{warning.text}</p>}
+    {warning && <p className={`save-note save-note-${warning.tone}`} aria-live="polite" aria-atomic="true">{warning.text}</p>}
     <fieldset className="save-fields" disabled={busy}>
       <label className="save-field"><span>Tên bài</span><input required maxLength={160} value={title} onChange={e => setTitle(e.target.value)} /></label>
       <label className="save-field"><span>Thư mục</span><select value={folderId} onChange={e => setFolderId(e.target.value)}>
@@ -125,14 +129,14 @@ export default function SaveSimulationPanel({ simulation, parameters, folders, o
       {!folderId && <label className="save-field"><span>Tên thư mục mới</span><input required maxLength={120} value={folderName} placeholder="Ví dụ: Điện xoay chiều" onChange={e => setFolderName(e.target.value)} /></label>}
       <fieldset className="simulation-lesson-picker" disabled={loading}>
         <legend>Bài học {topic && <small>· {topic}</small>}</legend>
-        {loading ? <p className="save-muted" role="status">Đang tải bài học…</p> : <div className="simulation-lesson-options" role="radiogroup">
-          {lessons.map(lesson => <label key={lesson.id} className="simulation-lesson-option">
+        {loading ? <p className="save-muted" aria-live="polite" aria-atomic="true">Đang tải bài học…</p> : <div className="simulation-lesson-options" role="radiogroup">
+          {lessons.map(lesson => <label key={lesson.id} /* NOSONAR: the label's text is the lesson name rendered inside it */ className="simulation-lesson-option">
             <input type="radio" name="simulation-lesson" required value={lesson.id}
               checked={lessonId === lesson.id} onChange={() => setLessonId(lesson.id)} />
             <span><b>{lesson.name}</b><small>{lesson.path}</small></span>
           </label>)}
         </div>}
-        {!loading && catalog && !lessons.length && <p className="save-muted" role="status">Chưa có bài học đang hoạt động cho chủ đề này.</p>}
+        {!loading && catalog && !lessons.length && <p className="save-muted" aria-live="polite" aria-atomic="true">Chưa có bài học đang hoạt động cho chủ đề này.</p>}
         {!loading && (!catalog || !lessons.length) && <button type="button" className="save-link" onClick={() => { setLoading(true); setCatalog(null); setLessonId(""); setError(""); setReload(n => n + 1); }}>Tải lại bài học</button>}
       </fieldset>
       {error && <p className="save-note save-note-error" role="alert">{error}</p>}

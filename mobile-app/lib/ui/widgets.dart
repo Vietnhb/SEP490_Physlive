@@ -1,11 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
-import '../core/api.dart';
-import 'theme.dart';
+import 'package:physlive_mobile/core/api.dart';
+import 'package:physlive_mobile/ui/theme.dart';
 
 enum Tone { neutral, accent, success, warning, danger, info }
 
@@ -44,10 +43,12 @@ abstract final class Art {
       'mạch',
       'ohm',
       'từ trường',
-    ]))
+    ])) {
       return circuit;
-    if (has(['oscill', 'pendul', 'wave', 'con lắc', 'dao động', 'sóng']))
+    }
+    if (has(['oscill', 'pendul', 'wave', 'con lắc', 'dao động', 'sóng'])) {
       return pendulum;
+    }
     if (has([
       'spring',
       'elastic',
@@ -56,8 +57,9 @@ abstract final class Art {
       'dynamic',
       'force',
       'lực',
-    ]))
+    ])) {
       return spring;
+    }
     if (has([
       'kinemat',
       'project',
@@ -88,7 +90,8 @@ class ArtImage extends StatelessWidget {
     this.fit = BoxFit.contain,
   });
   final String path;
-  final double? width, height;
+  final double? width;
+  final double? height;
   final BoxFit fit;
 
   // invert, then turn the hue half way round: lightness flips, colours keep their hue
@@ -187,8 +190,7 @@ class Pill extends StatelessWidget {
 /// The canvas header for a tab's first screen: a large title, a line under it and the illustration on the right.
 class HeroBar extends StatelessWidget implements PreferredSizeWidget {
   const HeroBar({
-    super.key,
-    required this.title,
+    required this.title, super.key,
     this.subtitle,
     this.art = Art.orbit,
     this.actions = const [],
@@ -279,9 +281,7 @@ class HeroBar extends StatelessWidget implements PreferredSizeWidget {
 /// A search box that reports what is typed after a short pause.
 class SearchBox extends StatefulWidget {
   const SearchBox({
-    super.key,
-    required this.hint,
-    required this.onChanged,
+    required this.hint, required this.onChanged, super.key,
     this.initial = '',
   });
   final String hint;
@@ -371,10 +371,7 @@ class _SearchBoxState extends State<SearchBox> with WidgetsBindingObserver {
 /// One choice out of a few, as a row of chips that scrolls sideways; each may carry a count.
 class ChoiceRow<T> extends StatelessWidget {
   const ChoiceRow({
-    super.key,
-    required this.options,
-    required this.selected,
-    required this.onSelected,
+    required this.options, required this.selected, required this.onSelected, super.key,
   });
   final List<(T value, String label, int? count)> options;
   final T selected;
@@ -420,15 +417,12 @@ class ChoiceRow<T> extends StatelessWidget {
 /// A number with its label on a bright tint, for the top of an overview.
 class StatTile extends StatelessWidget {
   const StatTile({
-    super.key,
-    required this.label,
-    required this.value,
-    required this.icon,
-    required this.tint,
+    required this.label, required this.value, required this.icon, required this.tint, super.key,
     this.detail,
     this.onTap,
   });
-  final String label, value;
+  final String label;
+  final String value;
   final String? detail;
   final IconData icon;
   final Tint tint;
@@ -507,7 +501,8 @@ class StatTile extends StatelessWidget {
 /// Two widgets side by side with a gap, for pairs of stat tiles.
 class Pair extends StatelessWidget {
   const Pair(this.left, this.right, {super.key});
-  final Widget left, right;
+  final Widget left;
+  final Widget right;
 
   @override
   Widget build(BuildContext context) => IntrinsicHeight(
@@ -525,8 +520,7 @@ class Pair extends StatelessWidget {
 /// A person's initials (or photo) on a colour picked from their role or name.
 class Avatar extends StatelessWidget {
   const Avatar({
-    super.key,
-    required this.name,
+    required this.name, super.key,
     this.url,
     this.size = 40,
     this.tint,
@@ -574,7 +568,7 @@ class Avatar extends StatelessWidget {
         final comma = src.indexOf(',');
         if (comma > 0) {
           try {
-            final Uint8List bytes = base64Decode(src.substring(comma + 1));
+            final bytes = base64Decode(src.substring(comma + 1));
             child = Image.memory(
               bytes,
               width: size,
@@ -634,9 +628,7 @@ String roleName(String role) => switch (role) {
 /// A titled block of a detail screen.
 class Section extends StatelessWidget {
   const Section({
-    super.key,
-    required this.title,
-    required this.child,
+    required this.title, required this.child, super.key,
     this.trailing,
     this.icon,
   });
@@ -689,12 +681,11 @@ class Section extends StatelessWidget {
 /// A label and a value on one line, inside a section.
 class InfoRow extends StatelessWidget {
   const InfoRow({
-    super.key,
-    required this.label,
-    required this.value,
+    required this.label, required this.value, super.key,
     this.strong = true,
   });
-  final String label, value;
+  final String label;
+  final String value;
   final bool strong;
 
   @override
@@ -728,8 +719,7 @@ class InfoRow extends StatelessWidget {
 /// A tappable card with a leading picture, a title, a line under it and anything on the right.
 class ListCard extends StatelessWidget {
   const ListCard({
-    super.key,
-    required this.title,
+    required this.title, super.key,
     this.subtitle,
     this.leading,
     this.trailing,
@@ -738,7 +728,9 @@ class ListCard extends StatelessWidget {
   });
   final String title;
   final String? subtitle;
-  final Widget? leading, trailing, footer;
+  final Widget? leading;
+  final Widget? trailing;
+  final Widget? footer;
   final VoidCallback? onTap;
 
   @override
@@ -802,9 +794,7 @@ class ListCard extends StatelessWidget {
 /// A small icon and text, for the meta line at the bottom of a card.
 class MetaLine extends StatelessWidget {
   const MetaLine({
-    super.key,
-    required this.icon,
-    required this.text,
+    required this.icon, required this.text, super.key,
     this.color,
     this.trailing,
   });
@@ -837,9 +827,8 @@ class MetaLine extends StatelessWidget {
 /// Shown where a list is empty or a screen has nothing yet: a canvas illustration, a title and a line.
 class EmptyState extends StatelessWidget {
   const EmptyState({
-    super.key,
+    required this.title, super.key,
     this.icon,
-    required this.title,
     this.message,
     this.action,
     this.art,
@@ -897,7 +886,8 @@ class EmptyState extends StatelessWidget {
 class Skeleton extends StatefulWidget {
   const Skeleton({super.key, this.width, this.height = 14, this.radius = 8});
   final double? width;
-  final double height, radius;
+  final double height;
+  final double radius;
 
   @override
   State<Skeleton> createState() => _SkeletonState();
@@ -960,7 +950,7 @@ class SkeletonList extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Skeleton(width: 190, height: 14),
+                Skeleton(width: 190),
                 SizedBox(height: 8),
                 Skeleton(width: 120, height: 11),
                 SizedBox(height: 12),
@@ -992,9 +982,7 @@ class SkeletonList extends StatelessWidget {
 /// Pulling down reloads; [reloadKey] changes force a reload from the parent.
 class Loader<T> extends StatefulWidget {
   const Loader({
-    super.key,
-    required this.load,
-    required this.builder,
+    required this.load, required this.builder, super.key,
     this.reloadKey,
     this.skeleton,
   });
@@ -1021,13 +1009,13 @@ class _LoaderState<T> extends State<Loader<T>> {
   @override
   void initState() {
     super.initState();
-    _reload();
+    unawaited(_reload());
   }
 
   @override
   void didUpdateWidget(covariant Loader<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.reloadKey != widget.reloadKey) _reload();
+    if (oldWidget.reloadKey != widget.reloadKey) unawaited(_reload());
   }
 
   Future<void> _reload() async {
@@ -1200,8 +1188,9 @@ String compactVnd(num? value) {
   final v = value.abs();
   String trim(double x) {
     var t = x.toStringAsFixed(x >= 100 ? 0 : (x >= 10 ? 1 : 2));
-    if (t.contains('.'))
+    if (t.contains('.')) {
       t = t.replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), '');
+    }
     return t.replaceAll('.', ',');
   }
 

@@ -115,260 +115,152 @@ function StatusBadge({ status }: Readonly<{ status: SupportStatus }>) {
   );
 }
 
-export function ComplaintsDesk({ canEdit = false }: Readonly<{ canEdit?: boolean }>) {
-  const me = useSessionStore(state => state.user);
-  const [filter, setFilter] = useState<Filter>("todo");
-  const [quickFilter, setQuickFilter] = useState<QuickFilter>("ALL");
-  const [showFilters, setShowFilters] = useState(false);
-  const [confirmTakeover, setConfirmTakeover] = useState(false);
-  const [query, setQuery] = useState("");
-  const [debouncedQuery, setDebouncedQuery] = useState("");
-  const [status, setStatus] = useState("ALL");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [page, setPage] = useState(1);
-  const [size, setSize] = useState(10);
-  const [selectedId, setSelectedId] = useState("");
-  const [detailState, setDetailState] = useState<{ id: string; item?: SimulationComplaint; loading: boolean }>({ id: "", loading: false });
-  const [loadedMeta, setLoadedMeta] = useState<{ id: string; schemaId?: string; topic?: string }>({ id: "" });
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [actionMode, setActionMode] = useState<ActionMode>("reply");
-  const [escalateNote, setEscalateNote] = useState("");
-  const [busy, setBusy] = useState(false);
-  const lock = useRef(false);
-  const opener = useRef<HTMLButtonElement | null>(null);
-  const actionSectionRef = useRef<HTMLDivElement | null>(null);
-  const [notice, setNotice] = useState("");
-  const [dialogNotice, setDialogNotice] = useState("");
-  const [actionError, setActionError] = useState("");
+/** Who handles the complaint: the responder once it is resolved, otherwise you, a colleague or nobody yet. */
+function HandlerTag({ item, mine, other }: Readonly<{ item: SimulationComplaint; mine: boolean; other: boolean }>) {
+  if (item.status === "RESOLVED") return <span className={`${styles.tagPill} ${styles.tagNone}`}>{item.responderName || item.assignedToName || "Đã hoàn tất"}</span>;
+  if (mine) return <span className={`${styles.tagPill} ${styles.tagMe}`}>Bạn đang nhận xử lý</span>;
+  if (other) return <span className={`${styles.tagPill} ${styles.tagOther}`}>{item.assignedToName} đang xử lý</span>;
+  return <span className={`${styles.tagPill} ${styles.tagNone}`}>Chưa ai nhận</span>;
+}
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => { setDebouncedQuery(query.trim()); setPage(1); }, 250);
-    return () => window.clearTimeout(timer);
-  }, [query]);
+function rowAction(item: SimulationComplaint, mine: boolean, other: boolean) {
+  if (item.status === "RESOLVED" || other) return "Xem";
+  return mine ? "Xử lý" : "Nhận xử lý";
+}
 
-  const invalidDateFormat = !isValidDateInput(from) || !isValidDateInput(to);
-  const invalidDates = invalidDateFormat || Boolean(from && to && from > to);
+function lawGapLabel(status?: string | null) {
+  if (status === "RESOLVED") return "Biên soạn định luật: Đã bổ sung ✓";
+  if (status === "DISMISSED") return "Biên soạn định luật: Không cần bổ sung";
+  return "Biên soạn định luật: Đang rà soát";
+}
 
-  const pageUrl = useMemo(() => {
-    const params = new URLSearchParams({
-      group: filter.toUpperCase(),
-      page: String(Math.max(0, page - 1)),
-      size: String(size),
-    });
-    if (status !== "ALL") params.set("status", status);
-    if (debouncedQuery) params.set("q", debouncedQuery);
-    if (quickFilter === "MINE") params.set("assignedToMe", "true");
-    else if (quickFilter === "UNASSIGNED") params.set("unassignedOnly", "true");
-    else if (quickFilter === "OVERDUE" && filter !== "done") params.set("slaHours", "24");
-    if (from && isValidDateInput(from)) params.set("from", from);
-    if (to && isValidDateInput(to)) params.set("to", to);
-    return `/support/complaints/review/page?${params.toString()}`;
-  }, [filter, page, size, status, debouncedQuery, quickFilter, from, to]);
+type SceneMeta = { schemaId?: string; topic?: string };
 
-  const countsResource = useResource<ComplaintCounts>("/support/complaints/counts", true);
-  const resource = useResource<ComplaintPage>(pageUrl, !invalidDates);
-  const sampleResource = useResource<ComplaintPage>("/support/complaints/review/page?group=ALL&page=0&size=50", true);
+/** Schema and topic of the complaint: from the saved snapshot first, otherwise what the attached simulation reported. */
+function sceneMetaOf(snapshotScene: GeneratedSimulationResult | null, loadedMeta: SceneMeta & { id: string }, selectedId?: string): SceneMeta {
+  if (snapshotScene) {
+    const { schemaId, topic } = snapshotScene.simulationSpec;
+    return { schemaId: typeof schemaId === "string" ? schemaId : undefined, topic: typeof topic === "string" ? topic : undefined };
+  }
+  return loadedMeta.id === selectedId ? loadedMeta : {};
+}
 
-  const rows = useMemo(() => (invalidDates ? [] : resource.data?.items ?? []), [invalidDates, resource.data?.items]);
-  const totalElements = invalidDates ? 0 : (resource.data?.totalElements ?? rows.length);
-  const pages = Math.max(1, invalidDates ? 1 : (resource.data?.totalPages ?? 1));
-  const current = Math.min(page, pages);
-  const start = (current - 1) * size;
+/** The simulation the sender attached: a saved one, an unsaved snapshot, the snapshot still loading, or nothing. */
+function AttachedSimulation({ selected, snapshotScene, loading, onMeta }: Readonly<{
+  selected: SimulationComplaint; snapshotScene: GeneratedSimulationResult | null; loading: boolean; onMeta: (meta: SceneMeta) => void;
+}>) {
+  if (selected.simulationId) {
+    return (
+      <section className={styles.preview}>
+        <h3 className={styles.subheading}>Xem lại mô phỏng người gửi đính kèm</h3>
+        <SimulationPreviewPane
+          simulationId={selected.simulationId}
+          onMeta={onMeta}
+          errorText="Không mở được mô phỏng đính kèm. Có thể mô phỏng đã bị người gửi xóa hoặc dữ liệu bị lỗi."
+        />
+      </section>
+    );
+  }
+  if (snapshotScene) {
+    return (
+      <section className={styles.preview}>
+        <h3 className={styles.subheading}>Xem lại bản chụp mô phỏng chưa lưu</h3>
+        <div className="reviewer-preview"><SavedScene scene={snapshotScene} /></div>
+      </section>
+    );
+  }
+  if (loading && selected.hasSimulationSnapshot) {
+    return (
+      <section className={styles.preview}>
+        <Flex align="center" gap="2" py="3"><Spinner /><span>Đang tải bản chụp mô phỏng đính kèm…</span></Flex>
+      </section>
+    );
+  }
+  return <p className={styles.context}>Người gửi chưa lưu hoặc không đính kèm mô phỏng cho khiếu nại này.</p>;
+}
 
-  useEffect(() => {
-    if (!selectedId) {
-      setDetailState({ id: "", loading: false });
-      return;
-    }
-    let active = true;
-    setDetailState(prev => ({ id: selectedId, item: prev.id === selectedId ? prev.item : undefined, loading: true }));
-    complaintForReview(selectedId)
-      .then(full => { if (active) setDetailState({ id: selectedId, item: full, loading: false }); })
-      .catch(() => { if (active) setDetailState(prev => ({ ...prev, id: selectedId, loading: false })); });
-    return () => { active = false; };
-  }, [selectedId]);
+/** One complaint in the inbox table. */
+function ComplaintRow({ item, myId, onOpen }: Readonly<{ item: SimulationComplaint; myId?: number; onOpen: (item: SimulationComplaint, trigger: HTMLButtonElement) => void }>) {
+  const mine = Boolean(item.assignedToId && myId && Number(item.assignedToId) === Number(myId));
+  const other = Boolean(item.assignedToId && !mine);
+  const hasSim = Boolean(item.simulationId || item.hasSimulationSnapshot || hasSavedScene(item.simulationSnapshot));
+  const excerpt = contentOf(item.content).detail.trim();
+  const lawDone = item.lawGapStatus === "RESOLVED";
+  return (
+    <tr>
+      <td>
+        <span className={styles.senderName}>{item.senderName}</span>
+        <span className={styles.mutedSmall}>{item.senderEmail}</span>
+      </td>
+      <td>
+        <span className={styles.complaintTitle}>
+          <span>{item.subject}</span>
+          <span className={styles.codeMono}>{code(item.id)}</span>
+        </span>
+        {excerpt && <span className={styles.excerpt} title={excerpt}>{excerpt}</span>}
+        {(hasSim || item.lawGapId) && (
+          <div className={styles.chips}>
+            {hasSim && <span className={`${styles.tagPill} ${styles.tagNone}`}>Có bản chụp mô phỏng</span>}
+            {item.lawGapId && (
+              <span className={`${styles.tagPill} ${lawDone ? styles.tagLawDone : styles.tagLaw}`}>
+                {lawDone ? "Biên soạn định luật: Đã bổ sung" : "Biên soạn định luật: Đang rà soát"}
+              </span>
+            )}
+          </div>
+        )}
+      </td>
+      <td>
+        <StatusBadge status={item.status} />
+      </td>
+      <td>
+        <HandlerTag item={item} mine={mine} other={other} />
+      </td>
+      <td className={styles.dateCell}>
+        <time dateTime={item.createdAt} title={formatDateTime(item.createdAt)}>{formatDateShort(item.createdAt)}</time>
+      </td>
+      <td className={styles.actionsCell}>
+        <button
+          type="button"
+          className={item.status !== "RESOLVED" && mine ? styles.primaryBtn : styles.surfaceBtn}
+          aria-haspopup="dialog"
+          onClick={event => onOpen(item, event.currentTarget)}
+        >
+          {rowAction(item, mine, other)}
+        </button>
+      </td>
+    </tr>
+  );
+}
 
-  const rowSelected = rows.find(item => item.id === selectedId);
-  const selected = (detailState.id === selectedId && detailState.item) ? detailState.item : rowSelected;
-  const selectedContent = selected ? contentOf(selected.content) : null;
-  const snapshotScene = selected && hasSavedScene(selected.simulationSnapshot) ? selected.simulationSnapshot as GeneratedSimulationResult : null;
-  const activeMeta: { schemaId?: string; topic?: string } = snapshotScene
-    ? {
-        schemaId: typeof snapshotScene.simulationSpec.schemaId === "string" ? snapshotScene.simulationSpec.schemaId : undefined,
-        topic: typeof snapshotScene.simulationSpec.topic === "string" ? snapshotScene.simulationSpec.topic : undefined,
-      }
-    : loadedMeta.id === selected?.id ? loadedMeta : {};
-  const topicUrl = canEdit ? topicUrlOf(activeMeta) : "";
-  const onPreviewMeta = useCallback((meta: { schemaId?: string; topic?: string }) => {
-    setLoadedMeta(prev => ({ id: selectedId, schemaId: meta.schemaId ?? prev.schemaId, topic: meta.topic ?? prev.topic }));
-  }, [selectedId]);
+/** Take the complaint, or hand it back when you already hold it. */
+function ClaimButton({ mine, busy, onToggle }: Readonly<{ mine: boolean; busy: boolean; onToggle: () => void }>) {
+  return (
+    <Button size="2" variant="soft" color={mine ? "gray" : "indigo"} loading={busy} disabled={busy} onClick={onToggle}>
+      {mine ? "Bỏ nhận xử lý" : "Nhận xử lý"}
+    </Button>
+  );
+}
 
-  const counts = countsResource.data;
+/** Why the date filter cannot be applied, if it cannot. */
+function DateRangeAlert({ badFormat, invalid }: Readonly<{ badFormat: boolean; invalid: boolean }>) {
+  if (badFormat) return <p role="alert" className={styles.error} style={{ margin: "12px 16px" }}>Ngày lọc không hợp lệ (năm phải từ 2000 đến 2099).</p>;
+  if (invalid) return <p role="alert" className={styles.error} style={{ margin: "12px 16px" }}>Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.</p>;
+  return null;
+}
+
+type ComplaintCategory = { key: string; label: string; count: number; pct: number };
+
+/** KPI cards plus the backlog-age and error-type breakdowns above the complaint table. */
+function ComplaintOverview({ counts, allCount, avgHours, simBugCount, categories }: Readonly<{
+  counts?: ComplaintCounts; allCount: number; avgHours: number | null; simBugCount: number; categories: ComplaintCategory[];
+}>) {
   const todoCount = counts ? counts.open + counts.read : undefined;
   const doneCount = counts?.resolved;
-  const allCount = counts?.total ?? 0;
   const under24h = counts?.under24h ?? 0;
   const from24To48h = counts?.from24To48h ?? 0;
   const over48h = counts?.over48h ?? 0;
-
-  // Insights from sample complaints
-  const sampleItems = useMemo(() => sampleResource.data?.items ?? rows, [sampleResource.data?.items, rows]);
-  const avgHours = useMemo(() => {
-    const durations = sampleItems
-      .filter(item => item.status === "RESOLVED" && item.respondedAt && item.createdAt)
-      .map(item => (Date.parse(item.respondedAt!) - Date.parse(item.createdAt)) / 3_600_000)
-      .filter(hours => Number.isFinite(hours) && hours >= 0);
-    if (!durations.length) return null;
-    return durations.reduce((sum, h) => sum + h, 0) / durations.length;
-  }, [sampleItems]);
-
-  const simBugCount = useMemo(() => {
-    const withSim = sampleItems.filter(item => item.simulationId || item.hasSimulationSnapshot).length;
-    return withSim || allCount;
-  }, [sampleItems, allCount]);
-
-  const categories = useMemo(() => {
-    const map = { calc: 0, mismatch: 0, visual: 0, other: 0 };
-    sampleItems.forEach(item => {
-      map[classifyComplaint(item.subject, item.content)] += 1;
-    });
-    const list = [
-      { key: "calc", label: "Kết quả tính toán sai", count: map.calc },
-      { key: "mismatch", label: "Mô phỏng lệch đề bài", count: map.mismatch },
-      { key: "visual", label: "Hình minh họa / hiển thị", count: map.visual },
-      ...(map.other > 0 ? [{ key: "other", label: "Báo lỗi khác", count: map.other }] : []),
-    ].sort((a, b) => b.count - a.count);
-    const max = Math.max(1, ...list.map(i => i.count));
-    return list.map(item => ({ ...item, pct: Math.round((item.count / max) * 100) }));
-  }, [sampleItems]);
-
-  const hasFilters = Boolean(query || status !== "ALL" || from || to || quickFilter !== "ALL");
-  const clear = () => { setQuery(""); setStatus("ALL"); setFrom(""); setTo(""); setQuickFilter("ALL"); setPage(1); };
-  const refreshAll = () => Promise.all([countsResource.refresh(), resource.refresh(), sampleResource.refresh()]);
-  const refreshing = resource.refreshing || countsResource.refreshing || busy;
-
-  const syncUpdatedItem = (updated: SimulationComplaint) => {
-    setDetailState(prev => prev.id === updated.id ? { id: updated.id, item: updated, loading: false } : prev);
-    resource.setData(previous => previous ? {
-      ...previous,
-      items: previous.items.map(item => item.id === updated.id ? { ...updated, simulationSnapshot: null } : item),
-    } : previous);
-  };
-
-  const switchActionMode = (next: ActionMode) => {
-    setActionMode(next);
-    setActionError("");
-    window.requestAnimationFrame(() => {
-      actionSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    });
-  };
-
-  const toggleClaim = async (release: boolean, force = false) => {
-    if (!selected || lock.current) return;
-    lock.current = true; setBusy(true); setActionError(""); setNotice(""); setDialogNotice("");
-    try {
-      const updated = await claimComplaint(selected.id, release, force);
-      syncUpdatedItem(updated);
-      void queryClient.invalidateQueries({ queryKey: apiKey("/support/complaints/counts") });
-      setConfirmTakeover(false);
-      const message = release ? "Đã bỏ nhận xử lý khiếu nại." : force ? "Đã tiếp nhận lại khiếu nại này." : "Đã nhận xử lý khiếu nại này.";
-      setDialogNotice(message);
-    } catch (error) { setActionError(apiMessage(error, "Không cập nhật được trạng thái nhận xử lý.")); }
-    finally { lock.current = false; setBusy(false); }
-  };
-
-  const escalateToLawGap = async () => {
-    if (!selected || lock.current) return;
-    lock.current = true; setBusy(true); setActionError(""); setNotice(""); setDialogNotice("");
-    try {
-      const updated = await escalateComplaintToLawGap(selected.id, {
-        schemaId: activeMeta.schemaId,
-        topic: activeMeta.topic,
-        note: escalateNote.trim() || undefined,
-      });
-      syncUpdatedItem(updated);
-      void queryClient.invalidateQueries({ queryKey: apiKey("/support/complaints/counts") });
-      void queryClient.invalidateQueries({ queryKey: apiKey("/reviewer/law-gaps/counts") });
-      void queryClient.invalidateQueries({ queryKey: apiKey("/reviewer/law-gaps?status=OPEN") });
-      setActionMode("reply");
-      setEscalateNote("");
-      const message = "Đã chuyển khiếu nại sang mục Định luật cần rà soát để bộ phận biên soạn xử lý.";
-      setDialogNotice(message);
-    } catch (error) { setActionError(apiMessage(error, "Chưa chuyển được sang rà soát định luật. Vui lòng thử lại.")); }
-    finally { lock.current = false; setBusy(false); }
-  };
-
-  const act = async (nextStatus: SupportStatus) => {
-    if (!selected || lock.current) return;
-    const response = (drafts[selected.id] ?? "").trim();
-    if (!response && (nextStatus !== "RESOLVED" || !selected.adminResponse?.trim())) {
-      setActionError("Hãy nhập phản hồi hoặc kết quả xử lý trước khi lưu.");
-      return;
-    }
-    lock.current = true; setBusy(true); setActionError(""); setNotice(""); setDialogNotice("");
-    try {
-      const updated = await resolveComplaint(selected.id, nextStatus, response || undefined, selected.status, selected.respondedAt);
-      syncUpdatedItem(updated);
-      void queryClient.invalidateQueries({ queryKey: apiKey("/support/complaints/counts") });
-      void resource.refresh();
-      setDrafts(previous => ({ ...previous, [updated.id]: "" }));
-      const message = nextStatus === "RESOLVED" ? "Đã giải quyết khiếu nại và gửi kết quả cho giáo viên." : "Đã gửi phản hồi. Khiếu nại tiếp tục được xem xét.";
-      if (nextStatus === "RESOLVED") { setNotice(message); setDialogNotice(""); setSelectedId(""); }
-      else setDialogNotice(message);
-    } catch (error) { setActionError(apiMessage(error, "Chưa lưu được phản hồi. Vui lòng thử lại.")); }
-    finally { lock.current = false; setBusy(false); }
-  };
-
-  const claimedByMe = Boolean(selected?.assignedToId && me?.id && Number(selected.assignedToId) === Number(me.id));
-  const claimedByOther = Boolean(selected?.assignedToId && !claimedByMe);
-  const canEscalate = Boolean(selected && selected.status !== "RESOLVED" && !selected.lawGapId);
-  const effectiveMode: ActionMode = canEscalate ? actionMode : "reply";
-  const templates = useMemo(() => (canEdit ? COMPLAINT_TEMPLATES.filter(t => t.id !== "referred") : COMPLAINT_TEMPLATES), [canEdit]);
-
-  const openModal = (item: SimulationComplaint, trigger: HTMLButtonElement) => {
-    opener.current = trigger;
-    setSelectedId(item.id);
-    setActionMode("reply");
-    setEscalateNote("");
-    setDialogNotice("");
-    setActionError("");
-  };
-
   return (
-    <div className={styles.desk}>
-      {/* Page Header */}
-      <header className={styles.heading}>
-        <div className={styles.headingCopy}>
-          <h1 className={styles.title}>Khiếu nại mô phỏng</h1>
-          <p className={styles.sub}>Kiểm tra báo lỗi, phản hồi giáo viên và theo dõi kết quả xử lý.</p>
-        </div>
-        <div className={styles.headingRight}>
-          <div className={styles.seg} role="group" aria-label="Nhóm khiếu nại">
-            <button
-              type="button"
-              className={styles.segItem}
-              aria-pressed={filter === "todo"}
-              onClick={() => { setFilter("todo"); setStatus("ALL"); setQuickFilter("ALL"); setPage(1); }}
-            >
-              Cần xử lý
-            </button>
-            <button
-              type="button"
-              className={styles.segItem}
-              aria-pressed={filter === "done"}
-              onClick={() => { setFilter("done"); setStatus("ALL"); setQuickFilter("ALL"); setPage(1); }}
-            >
-              Đã giải quyết
-            </button>
-          </div>
-          <ComplaintsArt />
-        </div>
-      </header>
-
-      {resource.error && !invalidDates && <p role="alert" className={styles.error}>{resource.error}</p>}
-      {notice && !selected && <p role="status" className={styles.success}>{notice}</p>}
-
+    <>
       {/* 4 Tinted KPI Cards */}
       <section className={styles.stats} aria-label="Chỉ số khiếu nại">
         <article className={`${styles.stat} ${styles.statLav}`}>
@@ -378,7 +270,7 @@ export function ComplaintsDesk({ canEdit = false }: Readonly<{ canEdit?: boolean
             </svg>
           </span>
           <span className={styles.statLabel}>Cần xử lý</span>
-          <strong className={styles.statVal}>{todoCount !== undefined ? number(todoCount) : "—"}</strong>
+          <strong className={styles.statVal}>{todoCount === undefined ? "—" : number(todoCount)}</strong>
           <span className={styles.statHint}>
             {counts?.oldestOpenCreatedAt ? `Cũ nhất ${timeAgo(counts.oldestOpenCreatedAt)}` : "Không có khiếu nại tồn đọng"}
           </span>
@@ -391,7 +283,7 @@ export function ComplaintsDesk({ canEdit = false }: Readonly<{ canEdit?: boolean
             </svg>
           </span>
           <span className={styles.statLabel}>Đã giải quyết</span>
-          <strong className={styles.statVal}>{doneCount !== undefined ? number(doneCount) : "—"}</strong>
+          <strong className={styles.statVal}>{doneCount === undefined ? "—" : number(doneCount)}</strong>
           <span className={styles.statHint}>Trên tổng {number(allCount)} khiếu nại</span>
         </article>
 
@@ -402,10 +294,10 @@ export function ComplaintsDesk({ canEdit = false }: Readonly<{ canEdit?: boolean
             </svg>
           </span>
           <span className={styles.statLabel}>Xử lý trung bình</span>
-          <strong className={styles.statVal} title={avgHours !== null ? `Khoảng ${Math.round(avgHours)} giờ` : undefined}>
-            {avgHours !== null ? formatAvgDuration(avgHours) : "—"}
+          <strong className={styles.statVal} title={avgHours === null ? undefined : `Khoảng ${Math.round(avgHours)} giờ`}>
+            {avgHours === null ? "—" : formatAvgDuration(avgHours)}
           </strong>
-          <span className={styles.statHint}>{avgHours !== null ? "Từ lúc gửi đến khi phản hồi" : "Chưa có dữ liệu phản hồi"}</span>
+          <span className={styles.statHint}>{avgHours === null ? "Chưa có dữ liệu phản hồi" : "Từ lúc gửi đến khi phản hồi"}</span>
           <svg className={styles.spark} viewBox="0 0 120 28" preserveAspectRatio="none" aria-hidden="true">
             <defs>
               <linearGradient id="compSparkGrad" x1="0" y1="0" x2="0" y2="1">
@@ -486,11 +378,453 @@ export function ComplaintsDesk({ canEdit = false }: Readonly<{ canEdit?: boolean
           </div>
         </section>
       </div>
+    </>
+  );
+}
+
+export function ComplaintsDesk({ canEdit = false }: Readonly<{ canEdit?: boolean }>) {
+  const me = useSessionStore(state => state.user);
+  const [filter, setFilter] = useState<Filter>("todo");
+  const [quickFilter, setQuickFilter] = useState<QuickFilter>("ALL");
+  const [showFilters, setShowFilters] = useState(false);
+  const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [status, setStatus] = useState("ALL");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [page, setPage] = useState(1);
+  const [size, setSize] = useState(10);
+  const [selectedId, setSelectedId] = useState("");
+  const [detailState, setDetailState] = useState<{ id: string; item?: SimulationComplaint; loading: boolean }>({ id: "", loading: false });
+  const [loadedMeta, setLoadedMeta] = useState<{ id: string; schemaId?: string; topic?: string }>({ id: "" });
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [actionMode, setActionMode] = useState<ActionMode>("reply");
+  const [escalateNote, setEscalateNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const lock = useRef(false);
+  const opener = useRef<HTMLButtonElement | null>(null);
+  const actionSectionRef = useRef<HTMLDivElement | null>(null);
+  const [notice, setNotice] = useState("");
+  const [dialogNotice, setDialogNotice] = useState("");
+  const [actionError, setActionError] = useState("");
+
+  useEffect(() => {
+    const timer = globalThis.setTimeout(() => { setDebouncedQuery(query.trim()); setPage(1); }, 250);
+    return () => globalThis.clearTimeout(timer);
+  }, [query]);
+
+  const invalidDateFormat = !isValidDateInput(from) || !isValidDateInput(to);
+  const invalidDates = invalidDateFormat || Boolean(from && to && from > to);
+
+  const pageUrl = useMemo(() => {
+    const params = new URLSearchParams({
+      group: filter.toUpperCase(),
+      page: String(Math.max(0, page - 1)),
+      size: String(size),
+    });
+    if (status !== "ALL") params.set("status", status);
+    if (debouncedQuery) params.set("q", debouncedQuery);
+    if (quickFilter === "MINE") params.set("assignedToMe", "true");
+    else if (quickFilter === "UNASSIGNED") params.set("unassignedOnly", "true");
+    else if (quickFilter === "OVERDUE" && filter !== "done") params.set("slaHours", "24");
+    if (from && isValidDateInput(from)) params.set("from", from);
+    if (to && isValidDateInput(to)) params.set("to", to);
+    return `/support/complaints/review/page?${params.toString()}`;
+  }, [filter, page, size, status, debouncedQuery, quickFilter, from, to]);
+
+  const countsResource = useResource<ComplaintCounts>("/support/complaints/counts", true);
+  const resource = useResource<ComplaintPage>(pageUrl, !invalidDates);
+  const sampleResource = useResource<ComplaintPage>("/support/complaints/review/page?group=ALL&page=0&size=50", true);
+
+  // an invalid date range shows an empty list rather than the last page loaded
+  const pageData = invalidDates ? undefined : resource.data;
+  const rows = useMemo(() => pageData?.items ?? [], [pageData?.items]);
+  const totalElements = pageData?.totalElements ?? rows.length;
+  const pages = Math.max(1, pageData?.totalPages ?? 1);
+  const current = Math.min(page, pages);
+  const start = (current - 1) * size;
+
+  useEffect(() => {
+    if (!selectedId) {
+      setDetailState({ id: "", loading: false });
+      return;
+    }
+    let active = true;
+    setDetailState(prev => ({ id: selectedId, item: prev.id === selectedId ? prev.item : undefined, loading: true }));
+    complaintForReview(selectedId)
+      .then(full => { if (active) setDetailState({ id: selectedId, item: full, loading: false }); })
+      .catch(() => { if (active) setDetailState(prev => ({ ...prev, id: selectedId, loading: false })); });
+    return () => { active = false; };
+  }, [selectedId]);
+
+  const rowSelected = rows.find(item => item.id === selectedId);
+  const selected = (detailState.id === selectedId && detailState.item) ? detailState.item : rowSelected;
+  const selectedContent = selected ? contentOf(selected.content) : null;
+  const snapshotScene = selected && hasSavedScene(selected.simulationSnapshot) ? selected.simulationSnapshot : null;
+  const activeMeta = sceneMetaOf(snapshotScene, loadedMeta, selected?.id);
+  const topicUrl = canEdit ? topicUrlOf(activeMeta) : "";
+  const onPreviewMeta = useCallback((meta: { schemaId?: string; topic?: string }) => {
+    setLoadedMeta(prev => ({ id: selectedId, schemaId: meta.schemaId ?? prev.schemaId, topic: meta.topic ?? prev.topic }));
+  }, [selectedId]);
+
+  const counts = countsResource.data;
+  const allCount = counts?.total ?? 0;
+
+  // Insights from sample complaints
+  const sampleItems = useMemo(() => sampleResource.data?.items ?? rows, [sampleResource.data?.items, rows]);
+  const avgHours = useMemo(() => {
+    const durations = sampleItems
+      .filter(item => item.status === "RESOLVED" && item.respondedAt && item.createdAt)
+      .map(item => (Date.parse(item.respondedAt!) - Date.parse(item.createdAt)) / 3_600_000)
+      .filter(hours => Number.isFinite(hours) && hours >= 0);
+    if (!durations.length) return null;
+    return durations.reduce((sum, h) => sum + h, 0) / durations.length;
+  }, [sampleItems]);
+
+  const simBugCount = useMemo(() => {
+    const withSim = sampleItems.filter(item => item.simulationId || item.hasSimulationSnapshot).length;
+    return withSim || allCount;
+  }, [sampleItems, allCount]);
+
+  const categories = useMemo(() => {
+    const map = { calc: 0, mismatch: 0, visual: 0, other: 0 };
+    sampleItems.forEach(item => {
+      map[classifyComplaint(item.subject, item.content)] += 1;
+    });
+    const list = [
+      { key: "calc", label: "Kết quả tính toán sai", count: map.calc },
+      { key: "mismatch", label: "Mô phỏng lệch đề bài", count: map.mismatch },
+      { key: "visual", label: "Hình minh họa / hiển thị", count: map.visual },
+      ...(map.other > 0 ? [{ key: "other", label: "Báo lỗi khác", count: map.other }] : []),
+    ].sort((a, b) => b.count - a.count);
+    const max = Math.max(1, ...list.map(i => i.count));
+    return list.map(item => ({ ...item, pct: Math.round((item.count / max) * 100) }));
+  }, [sampleItems]);
+
+  const hasFilters = Boolean(query || status !== "ALL" || from || to || quickFilter !== "ALL");
+  const clear = () => { setQuery(""); setStatus("ALL"); setFrom(""); setTo(""); setQuickFilter("ALL"); setPage(1); };
+  const refreshAll = () => Promise.all([countsResource.refresh(), resource.refresh(), sampleResource.refresh()]);
+  const refreshing = resource.refreshing || countsResource.refreshing || busy;
+
+  const syncUpdatedItem = (updated: SimulationComplaint) => {
+    setDetailState(prev => prev.id === updated.id ? { id: updated.id, item: updated, loading: false } : prev);
+    resource.setData(previous => previous ? {
+      ...previous,
+      items: previous.items.map(item => item.id === updated.id ? { ...updated, simulationSnapshot: null } : item),
+    } : previous);
+  };
+
+  const switchActionMode = (next: ActionMode) => {
+    setActionMode(next);
+    setActionError("");
+    globalThis.requestAnimationFrame(() => {
+      actionSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+  };
+
+  const toggleClaim = async (release: boolean) => {
+    if (!selected || lock.current) return;
+    lock.current = true; setBusy(true); setActionError(""); setNotice(""); setDialogNotice("");
+    try {
+      const updated = await claimComplaint(selected.id, release, false);
+      syncUpdatedItem(updated);
+      void queryClient.invalidateQueries({ queryKey: apiKey("/support/complaints/counts") });
+      const message = release ? "Đã bỏ nhận xử lý khiếu nại." : "Đã nhận xử lý khiếu nại này.";
+      setDialogNotice(message);
+    } catch (error) {
+      setActionError(apiMessage(error, "Không cập nhật được trạng thái nhận xử lý."));
+      void refreshAll();
+      void complaintForReview(selected.id).then(syncUpdatedItem).catch(() => {});
+    }
+    finally { lock.current = false; setBusy(false); }
+  };
+
+  const escalateToLawGap = async () => {
+    if (!selected || lock.current) return;
+    lock.current = true; setBusy(true); setActionError(""); setNotice(""); setDialogNotice("");
+    try {
+      const updated = await escalateComplaintToLawGap(selected.id, {
+        schemaId: activeMeta.schemaId,
+        topic: activeMeta.topic,
+        note: escalateNote.trim() || undefined,
+      });
+      syncUpdatedItem(updated);
+      void queryClient.invalidateQueries({ queryKey: apiKey("/support/complaints/counts") });
+      void queryClient.invalidateQueries({ queryKey: apiKey("/reviewer/law-gaps/counts") });
+      void queryClient.invalidateQueries({ queryKey: apiKey("/reviewer/law-gaps?status=OPEN") });
+      setActionMode("reply");
+      setEscalateNote("");
+      const message = "Đã chuyển khiếu nại sang mục Định luật cần rà soát để bộ phận biên soạn xử lý.";
+      setDialogNotice(message);
+    } catch (error) {
+      setActionError(apiMessage(error, "Chưa chuyển được sang rà soát định luật. Vui lòng thử lại."));
+      void refreshAll();
+      void complaintForReview(selected.id).then(syncUpdatedItem).catch(() => {});
+    }
+    finally { lock.current = false; setBusy(false); }
+  };
+
+  const act = async (nextStatus: SupportStatus) => {
+    if (!selected || lock.current) return;
+    const response = (drafts[selected.id] ?? "").trim();
+    if (!response && (nextStatus !== "RESOLVED" || !selected.adminResponse?.trim())) {
+      setActionError("Hãy nhập phản hồi hoặc kết quả xử lý trước khi lưu.");
+      return;
+    }
+    lock.current = true; setBusy(true); setActionError(""); setNotice(""); setDialogNotice("");
+    try {
+      const updated = await resolveComplaint(selected.id, nextStatus, response || undefined, selected.status, selected.respondedAt);
+      syncUpdatedItem(updated);
+      void queryClient.invalidateQueries({ queryKey: apiKey("/support/complaints/counts") });
+      void resource.refresh();
+      setDrafts(previous => ({ ...previous, [updated.id]: "" }));
+      const message = nextStatus === "RESOLVED" ? "Đã giải quyết khiếu nại và gửi kết quả cho giáo viên." : "Đã gửi phản hồi. Khiếu nại tiếp tục được xem xét.";
+      if (nextStatus === "RESOLVED") { setNotice(message); setDialogNotice(""); setSelectedId(""); }
+      else setDialogNotice(message);
+    } catch (error) {
+      setActionError(apiMessage(error, "Chưa lưu được phản hồi. Vui lòng thử lại."));
+      void refreshAll();
+      void complaintForReview(selected.id).then(syncUpdatedItem).catch(() => {});
+    }
+    finally { lock.current = false; setBusy(false); }
+  };
+
+  const claimedByMe = Boolean(selected?.assignedToId && me?.id && Number(selected.assignedToId) === Number(me.id));
+  const claimedByOther = Boolean(selected?.assignedToId && !claimedByMe);
+  const canEscalate = Boolean(selected && selected.status !== "RESOLVED" && !selected.lawGapId);
+  const effectiveMode: ActionMode = canEscalate ? actionMode : "reply";
+  const templates = useMemo(() => (canEdit ? COMPLAINT_TEMPLATES.filter(t => t.id !== "referred") : COMPLAINT_TEMPLATES), [canEdit]);
+
+  const openModal = (item: SimulationComplaint, trigger: HTMLButtonElement) => {
+    opener.current = trigger;
+    setSelectedId(item.id);
+    setActionMode("reply");
+    setEscalateNote("");
+    setDialogNotice("");
+    setActionError("");
+  };
+
+  const renderActionSection = (selected: SimulationComplaint) => (
+    <div ref={actionSectionRef} className={styles.actionSection}>
+      <div className={styles.actionSectionHead}>
+        <h3 className={styles.subheading} style={{ margin: 0 }}>Xử lý khiếu nại</h3>
+        {canEscalate && (
+          <SegmentedControl.Root size="1" value={effectiveMode} onValueChange={value => switchActionMode(value as ActionMode)} aria-label="Chế độ xử lý khiếu nại">
+            <SegmentedControl.Item value="reply">Phản hồi giáo viên</SegmentedControl.Item>
+            <SegmentedControl.Item value="escalate">Chuyển rà soát định luật</SegmentedControl.Item>
+          </SegmentedControl.Root>
+        )}
+      </div>
+      {claimedByOther && (
+        <div className="reviewer-note" aria-live="polite" aria-atomic="true">
+          Khiếu nại này đã được <strong>{selected.assignedToName}</strong> nhận xử lý. Bạn chỉ có thể xem nội dung.
+        </div>
+      )}
+      {effectiveMode === "reply" ? (
+        <div className={styles.reply}>
+          <Flex justify="between" align="center" gap="2" wrap="wrap">
+            <label htmlFor="reviewer-complaint-response">Nội dung phản hồi / kết quả kiểm tra</label>
+            <Select.Root
+              size="1"
+              value=""
+              disabled={busy || claimedByOther}
+              onValueChange={id => {
+                const tpl = templates.find(t => t.id === id);
+                if (tpl) {
+                  setDrafts(previous => ({ ...previous, [selected.id]: tpl.text }));
+                  setActionError("");
+                }
+              }}
+            >
+              <Select.Trigger placeholder="Chèn mẫu phản hồi nhanh…" />
+              <Select.Content>
+                {templates.map(tpl => <Select.Item key={tpl.id} value={tpl.id}>{tpl.label}</Select.Item>)}
+              </Select.Content>
+            </Select.Root>
+          </Flex>
+          <TextArea
+            id="reviewer-complaint-response"
+            rows={4}
+            maxLength={4000}
+            value={drafts[selected.id] ?? ""}
+            disabled={busy || claimedByOther}
+            onChange={event => {
+              setDrafts(previous => ({ ...previous, [selected.id]: event.target.value }));
+              setActionError("");
+            }}
+            placeholder="Nhập kết quả kiểm tra, cách khắc phục hoặc thông tin cần bổ sung…"
+          />
+          <small>Bấm “Gửi phản hồi” để giữ trạng thái đang xem xét, hoặc “Hoàn tất xử lý” khi đã xong.</small>
+        </div>
+      ) : (
+        <div className={styles.reply}>
+          <p className={styles.escalateHint}>
+            Hệ thống sẽ tạo 1 mục mới trong <strong>Định luật cần rà soát</strong> gắn với khiếu nại <strong>{code(selected.id)}</strong> để đội biên soạn dữ liệu chuẩn xử lý, đồng thời thông báo trạng thái đang xem xét cho giáo viên.
+          </p>
+          <label htmlFor="reviewer-escalate-note">Ghi chú chuyên môn cho đội biên soạn (không bắt buộc)</label>
+          <TextArea
+            id="reviewer-escalate-note"
+            rows={3}
+            maxLength={2000}
+            value={escalateNote}
+            disabled={busy || claimedByOther}
+            onChange={event => { setEscalateNote(event.target.value); setActionError(""); }}
+            placeholder="Ví dụ: Công thức tầm xa thiếu trường hợp ném từ độ cao h, cần bổ sung định luật cho chủ đề Động học…"
+          />
+        </div>
+      )}
+      {actionError && <p role="alert" className={styles.error} style={{ margin: 0 }}>{actionError}</p>}
+    </div>
+  );
+
+  const renderTable = () => {
+    if (resource.loading) return <TableLoadingSkeleton headers={["Người gửi", "Khiếu nại", "Trạng thái", "Người xử lý", "Ngày gửi", ""]} />;
+    return (
+      <div className={styles.scroll}>
+        <table className={styles.table}>
+          <thead>
+            <tr>
+              <th>Người gửi</th>
+              <th>Khiếu nại</th>
+              <th>Trạng thái</th>
+              <th>Người xử lý</th>
+              <th>Ngày gửi</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(item => <ComplaintRow key={item.id} item={item} myId={me?.id} onOpen={openModal} />)}
+          </tbody>
+        </table>
+        {!rows.length && <p className={styles.empty}>Không có khiếu nại phù hợp với bộ lọc.</p>}
+      </div>
+    );
+  };
+
+  const renderBody = (selected: SimulationComplaint, selectedContent: ReturnType<typeof contentOf>) => (
+    <>
+      {dialogNotice && <p aria-live="polite" aria-atomic="true" className={styles.success}>{dialogNotice}</p>}
+      {actionError && <p role="alert" className={styles.error}>{actionError}</p>}
+
+      <h2 className={styles.subject}>{selected.subject}</h2>
+      <Flex gap="2" align="center" wrap="wrap">
+        <StatusBadge status={selected.status} />
+        <SlaBadge createdAt={selected.createdAt} active={selected.status !== "RESOLVED"} />
+        {selected.assignedToName && selected.status !== "RESOLVED" && (
+          <Badge color={claimedByMe ? "indigo" : "amber"} variant="soft">
+            {claimedByMe ? "Bạn đang nhận xử lý" : `Đang xử lý: ${selected.assignedToName}`}
+          </Badge>
+        )}
+        {selected.lawGapId && (
+          <Badge color={selected.lawGapStatus === "RESOLVED" ? "green" : "purple"} variant="soft">
+            {lawGapLabel(selected.lawGapStatus)}
+          </Badge>
+        )}
+        {selected.lawGapId && canEdit && (
+          <Button asChild size="1" variant="ghost" color="purple">
+            <Link to="/reviewer/gaps">Xem mục rà soát →</Link>
+          </Button>
+        )}
+        {topicUrl && (
+          <Button asChild size="1" variant="ghost">
+            <Link to={topicUrl}>Mở chủ đề vật lý →</Link>
+          </Button>
+        )}
+      </Flex>
+
+      <dl className={styles.meta}>
+        <div>
+          <dt>Người gửi</dt>
+          <dd>{selected.senderName}<small>{selected.senderEmail}</small></dd>
+        </div>
+        <div>
+          <dt>Ngày gửi</dt>
+          <dd>{formatDateTime(selected.createdAt)}</dd>
+        </div>
+      </dl>
+
+      <h3 className={styles.subheading}>Nội dung báo lỗi</h3>
+      <p className={styles.body}>{selectedContent.detail.trim()}</p>
+
+      <AttachedSimulation selected={selected} snapshotScene={snapshotScene} loading={detailState.loading} onMeta={onPreviewMeta} />
+
+      {selectedContent.context && (
+        <details className={styles.context}>
+          <summary>Đề bài và thông số mô phỏng</summary>
+          <p className={styles.body}>{selectedContent.context.trim()}</p>
+        </details>
+      )}
+
+      {selected.adminResponse && (
+        <section className={styles.response}>
+          <h3 className={styles.subheading} style={{ marginTop: 0 }}>
+            Phản hồi đã gửi{selected.responderName ? " · " + selected.responderName : ""}
+          </h3>
+          {selected.respondedAt && <small>{formatDateTime(selected.respondedAt)}</small>}
+          <p className={styles.body}>{selected.adminResponse}</p>
+        </section>
+      )}
+
+      {selected.status !== "RESOLVED" && renderActionSection(selected)}
+    </>
+  );
+
+  const renderFooter = (selected: SimulationComplaint) => (
+    <Flex justify="end" align="center" gap="3" wrap="wrap" className={styles.dialogFooter}>
+      {effectiveMode === "escalate" ? (
+        <>
+          <Button type="button" variant="soft" color="gray" disabled={busy} onClick={() => switchActionMode("reply")}>Quay lại phản hồi</Button>
+          <Button type="button" color="purple" loading={busy} disabled={busy || claimedByOther} onClick={() => void escalateToLawGap()}>Xác nhận chuyển</Button>
+        </>
+      ) : (
+        <>
+          <Button variant="outline" disabled={busy || claimedByOther || !(drafts[selected.id] ?? "").trim()} onClick={() => void act("READ")}>Gửi phản hồi</Button>
+          <Button loading={busy} disabled={busy || claimedByOther} onClick={() => void act("RESOLVED")}>Hoàn tất xử lý</Button>
+        </>
+      )}
+    </Flex>
+  );
+
+  return (
+    <div className={styles.desk}>
+      {/* Page Header */}
+      <header className={styles.heading}>
+        <div className={styles.headingCopy}>
+          <h1 className={styles.title}>Khiếu nại mô phỏng</h1>
+          <p className={styles.sub}>Kiểm tra báo lỗi, phản hồi giáo viên và theo dõi kết quả xử lý.</p>
+        </div>
+        <div className={styles.headingRight}>
+          <fieldset className={styles.seg} data-ui="group" aria-label="Nhóm khiếu nại">
+            <button
+              type="button"
+              className={styles.segItem}
+              aria-pressed={filter === "todo"}
+              onClick={() => { setFilter("todo"); setStatus("ALL"); setQuickFilter("ALL"); setPage(1); }}
+            >
+              Cần xử lý
+            </button>
+            <button
+              type="button"
+              className={styles.segItem}
+              aria-pressed={filter === "done"}
+              onClick={() => { setFilter("done"); setStatus("ALL"); setQuickFilter("ALL"); setPage(1); }}
+            >
+              Đã giải quyết
+            </button>
+          </fieldset>
+          <ComplaintsArt />
+        </div>
+      </header>
+
+      {resource.error && !invalidDates && <p role="alert" className={styles.error}>{resource.error}</p>}
+      {notice && !selected && <p aria-live="polite" aria-atomic="true" className={styles.success}>{notice}</p>}
+
+      <ComplaintOverview counts={counts} allCount={allCount} avgHours={avgHours} simBugCount={simBugCount} categories={categories} />
 
       {/* Main Complaints Table Card */}
       <section className={styles.card} aria-label="Danh sách khiếu nại">
         <div className={styles.toolbar}>
-          <div className={styles.seg} role="group" aria-label="Lọc nhanh khiếu nại">
+          <fieldset className={styles.seg} data-ui="group" aria-label="Lọc nhanh khiếu nại">
             <button type="button" className={styles.segItem} aria-pressed={quickFilter === "ALL"} onClick={() => { setQuickFilter("ALL"); setPage(1); }}>
               Tất cả
             </button>
@@ -507,7 +841,7 @@ export function ComplaintsDesk({ canEdit = false }: Readonly<{ canEdit?: boolean
                 </button>
               </>
             )}
-          </div>
+          </fieldset>
 
           <div className={styles.searchWrap}>
             <svg className={styles.searchIcon} width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -552,8 +886,7 @@ export function ComplaintsDesk({ canEdit = false }: Readonly<{ canEdit?: boolean
         {showFilters && (
           <div className={styles.filterDrawer}>
             <label className={styles.filterField}>
-              Trạng thái
-              <select
+              Trạng thái<select
                 className={styles.filterInput}
                 value={status}
                 onChange={event => { setStatus(event.target.value); setPage(1); }}
@@ -567,8 +900,7 @@ export function ComplaintsDesk({ canEdit = false }: Readonly<{ canEdit?: boolean
               </select>
             </label>
             <label className={styles.filterField}>
-              Từ ngày
-              <input
+              Từ ngày<input
                 type="date"
                 className={styles.filterInput}
                 min="2020-01-01"
@@ -578,8 +910,7 @@ export function ComplaintsDesk({ canEdit = false }: Readonly<{ canEdit?: boolean
               />
             </label>
             <label className={styles.filterField}>
-              Đến ngày
-              <input
+              Đến ngày<input
                 type="date"
                 className={styles.filterInput}
                 min="2020-01-01"
@@ -594,89 +925,9 @@ export function ComplaintsDesk({ canEdit = false }: Readonly<{ canEdit?: boolean
           </div>
         )}
 
-        {invalidDateFormat && <p role="alert" className={styles.error} style={{ margin: "12px 16px" }}>Ngày lọc không hợp lệ (năm phải từ 2000 đến 2099).</p>}
-        {!invalidDateFormat && invalidDates && <p role="alert" className={styles.error} style={{ margin: "12px 16px" }}>Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.</p>}
+        <DateRangeAlert badFormat={invalidDateFormat} invalid={invalidDates} />
 
-        {resource.loading ? (
-          <TableLoadingSkeleton headers={["Người gửi", "Khiếu nại", "Trạng thái", "Người xử lý", "Ngày gửi", ""]} />
-        ) : (
-          <div className={styles.scroll}>
-            <table className={styles.table}>
-              <thead>
-                <tr>
-                  <th>Người gửi</th>
-                  <th>Khiếu nại</th>
-                  <th>Trạng thái</th>
-                  <th>Người xử lý</th>
-                  <th>Ngày gửi</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map(item => {
-                  const rowClaimedByMe = Boolean(item.assignedToId && me?.id && Number(item.assignedToId) === Number(me.id));
-                  const rowClaimedByOther = Boolean(item.assignedToId && !rowClaimedByMe);
-                  const hasSim = Boolean(item.simulationId || item.hasSimulationSnapshot || hasSavedScene(item.simulationSnapshot));
-                  const excerpt = contentOf(item.content).detail.trim();
-
-                  return (
-                    <tr key={item.id}>
-                      <td>
-                        <span className={styles.senderName}>{item.senderName}</span>
-                        <span className={styles.mutedSmall}>{item.senderEmail}</span>
-                      </td>
-                      <td>
-                        <span className={styles.complaintTitle}>
-                          <span>{item.subject}</span>
-                          <span className={styles.codeMono}>{code(item.id)}</span>
-                        </span>
-                        {excerpt && <span className={styles.excerpt} title={excerpt}>{excerpt}</span>}
-                        {(hasSim || item.lawGapId) && (
-                          <div className={styles.chips}>
-                            {hasSim && <span className={`${styles.tagPill} ${styles.tagNone}`}>Có bản chụp mô phỏng</span>}
-                            {item.lawGapId && (
-                              <span className={`${styles.tagPill} ${item.lawGapStatus === "RESOLVED" ? styles.tagLawDone : styles.tagLaw}`}>
-                                {item.lawGapStatus === "RESOLVED" ? "Biên soạn định luật: Đã bổ sung" : "Biên soạn định luật: Đang rà soát"}
-                              </span>
-                            )}
-                          </div>
-                        )}
-                      </td>
-                      <td>
-                        <StatusBadge status={item.status} />
-                      </td>
-                      <td>
-                        {item.status === "RESOLVED" ? (
-                          <span className={`${styles.tagPill} ${styles.tagNone}`}>{item.responderName || item.assignedToName || "Đã hoàn tất"}</span>
-                        ) : rowClaimedByMe ? (
-                          <span className={`${styles.tagPill} ${styles.tagMe}`}>Bạn đang nhận xử lý</span>
-                        ) : rowClaimedByOther ? (
-                          <span className={`${styles.tagPill} ${styles.tagOther}`}>{item.assignedToName} đang xử lý</span>
-                        ) : (
-                          <span className={`${styles.tagPill} ${styles.tagNone}`}>Chưa ai nhận</span>
-                        )}
-                      </td>
-                      <td className={styles.dateCell}>
-                        <time dateTime={item.createdAt} title={formatDateTime(item.createdAt)}>{formatDateShort(item.createdAt)}</time>
-                      </td>
-                      <td className={styles.actionsCell}>
-                        <button
-                          type="button"
-                          className={item.status !== "RESOLVED" && rowClaimedByMe ? styles.primaryBtn : styles.surfaceBtn}
-                          aria-haspopup="dialog"
-                          onClick={event => openModal(item, event.currentTarget)}
-                        >
-                          {item.status === "RESOLVED" ? "Xem" : rowClaimedByMe ? "Xử lý" : rowClaimedByOther ? "Xem" : "Nhận xử lý"}
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-            {!rows.length && <p className={styles.empty}>Không có khiếu nại phù hợp với bộ lọc.</p>}
-          </div>
-        )}
+        {renderTable()}
 
         <footer className={styles.pager}>
           <span aria-live="polite">
@@ -709,7 +960,6 @@ export function ComplaintsDesk({ canEdit = false }: Readonly<{ canEdit?: boolean
         onOpenChange={open => {
           if (!open && !busy) {
             setSelectedId("");
-            setConfirmTakeover(false);
             setActionMode("reply");
             setEscalateNote("");
             setDialogNotice("");
@@ -735,17 +985,7 @@ export function ComplaintsDesk({ canEdit = false }: Readonly<{ canEdit?: boolean
               <Dialog.Description>{selected && code(selected.id)}</Dialog.Description>
             </div>
             <Flex gap="2" align="center">
-              {selected && selected.status !== "RESOLVED" && (
-                claimedByOther ? (
-                  <Button size="2" variant="soft" color="amber" disabled={busy} onClick={() => setConfirmTakeover(true)}>
-                    Tiếp nhận lại
-                  </Button>
-                ) : (
-                  <Button size="2" variant="soft" color={claimedByMe ? "gray" : "indigo"} loading={busy} disabled={busy} onClick={() => void toggleClaim(claimedByMe)}>
-                    {claimedByMe ? "Bỏ nhận xử lý" : "Nhận xử lý"}
-                  </Button>
-                )
-              )}
+              {selected && selected.status !== "RESOLVED" && !claimedByOther && <ClaimButton mine={claimedByMe} busy={busy} onToggle={() => void toggleClaim(claimedByMe)} />}
               <Dialog.Close>
                 <Button variant="soft" color="gray" disabled={busy} aria-label="Đóng chi tiết khiếu nại">Đóng</Button>
               </Dialog.Close>
@@ -753,194 +993,10 @@ export function ComplaintsDesk({ canEdit = false }: Readonly<{ canEdit?: boolean
           </header>
 
           <div className={modal.body}>
-            {selected && selectedContent && (
-              <>
-                {dialogNotice && <p role="status" className={styles.success}>{dialogNotice}</p>}
-                {actionError && <p role="alert" className={styles.error}>{actionError}</p>}
-                {confirmTakeover && claimedByOther && (
-                  <div className="reviewer-note" role="alert" style={{ marginBottom: 14 }}>
-                    <strong>Khiếu nại đang được {selected.assignedToName} nhận xử lý.</strong> Bạn có chắc muốn tiếp nhận lại không?
-                    <Flex gap="2" mt="2">
-                      <Button size="1" color="amber" disabled={busy} onClick={() => void toggleClaim(false, true)}>Xác nhận tiếp nhận</Button>
-                      <Button size="1" variant="soft" color="gray" disabled={busy} onClick={() => setConfirmTakeover(false)}>Hủy</Button>
-                    </Flex>
-                  </div>
-                )}
-
-                <h2 className={styles.subject}>{selected.subject}</h2>
-                <Flex gap="2" align="center" wrap="wrap">
-                  <StatusBadge status={selected.status} />
-                  <SlaBadge createdAt={selected.createdAt} active={selected.status !== "RESOLVED"} />
-                  {selected.assignedToName && selected.status !== "RESOLVED" && (
-                    <Badge color={claimedByMe ? "indigo" : "amber"} variant="soft">
-                      {claimedByMe ? "Bạn đang nhận xử lý" : `Đang xử lý: ${selected.assignedToName}`}
-                    </Badge>
-                  )}
-                  {selected.lawGapId && (
-                    <Badge color={selected.lawGapStatus === "RESOLVED" ? "green" : "purple"} variant="soft">
-                      {selected.lawGapStatus === "RESOLVED"
-                        ? "Biên soạn định luật: Đã bổ sung ✓"
-                        : selected.lawGapStatus === "DISMISSED"
-                          ? "Biên soạn định luật: Không cần bổ sung"
-                          : "Biên soạn định luật: Đang rà soát"}
-                    </Badge>
-                  )}
-                  {selected.lawGapId && canEdit && (
-                    <Button asChild size="1" variant="ghost" color="purple">
-                      <Link to="/reviewer/gaps">Xem mục rà soát →</Link>
-                    </Button>
-                  )}
-                  {topicUrl && (
-                    <Button asChild size="1" variant="ghost">
-                      <Link to={topicUrl}>Mở chủ đề vật lý →</Link>
-                    </Button>
-                  )}
-                </Flex>
-
-                <dl className={styles.meta}>
-                  <div>
-                    <dt>Người gửi</dt>
-                    <dd>{selected.senderName}<small>{selected.senderEmail}</small></dd>
-                  </div>
-                  <div>
-                    <dt>Ngày gửi</dt>
-                    <dd>{formatDateTime(selected.createdAt)}</dd>
-                  </div>
-                </dl>
-
-                <h3 className={styles.subheading}>Nội dung báo lỗi</h3>
-                <p className={styles.body}>{selectedContent.detail.trim()}</p>
-
-                {selected.simulationId ? (
-                  <section className={styles.preview}>
-                    <h3 className={styles.subheading}>Xem lại mô phỏng người gửi đính kèm</h3>
-                    <SimulationPreviewPane
-                      simulationId={selected.simulationId}
-                      onMeta={onPreviewMeta}
-                      errorText="Không mở được mô phỏng đính kèm. Có thể mô phỏng đã bị người gửi xóa hoặc dữ liệu bị lỗi."
-                    />
-                  </section>
-                ) : snapshotScene ? (
-                  <section className={styles.preview}>
-                    <h3 className={styles.subheading}>Xem lại bản chụp mô phỏng chưa lưu</h3>
-                    <div className="reviewer-preview"><SavedScene scene={snapshotScene} /></div>
-                  </section>
-                ) : detailState.loading && selected.hasSimulationSnapshot ? (
-                  <section className={styles.preview}>
-                    <Flex align="center" gap="2" py="3"><Spinner /><span>Đang tải bản chụp mô phỏng đính kèm…</span></Flex>
-                  </section>
-                ) : (
-                  <p className={styles.context}>Người gửi chưa lưu hoặc không đính kèm mô phỏng cho khiếu nại này.</p>
-                )}
-
-                {selectedContent.context && (
-                  <details className={styles.context}>
-                    <summary>Đề bài và thông số mô phỏng</summary>
-                    <p className={styles.body}>{selectedContent.context.trim()}</p>
-                  </details>
-                )}
-
-                {selected.adminResponse && (
-                  <section className={styles.response}>
-                    <h3 className={styles.subheading} style={{ marginTop: 0 }}>
-                      Phản hồi đã gửi{selected.responderName ? " · " + selected.responderName : ""}
-                    </h3>
-                    {selected.respondedAt && <small>{formatDateTime(selected.respondedAt)}</small>}
-                    <p className={styles.body}>{selected.adminResponse}</p>
-                  </section>
-                )}
-
-                {selected.status !== "RESOLVED" && (
-                  <div ref={actionSectionRef} className={styles.actionSection}>
-                    <div className={styles.actionSectionHead}>
-                      <h3 className={styles.subheading} style={{ margin: 0 }}>Xử lý khiếu nại</h3>
-                      {canEscalate && (
-                        <SegmentedControl.Root size="1" value={effectiveMode} onValueChange={value => switchActionMode(value as ActionMode)} aria-label="Chế độ xử lý khiếu nại">
-                          <SegmentedControl.Item value="reply">Phản hồi giáo viên</SegmentedControl.Item>
-                          <SegmentedControl.Item value="escalate">Chuyển rà soát định luật</SegmentedControl.Item>
-                        </SegmentedControl.Root>
-                      )}
-                    </div>
-                    {claimedByOther && (
-                      <div className="reviewer-note" role="status">
-                        Khiếu nại đang được <strong>{selected.assignedToName}</strong> nhận xử lý. Hãy bấm <strong>Tiếp nhận lại</strong> ở góc trên nếu bạn cần trực tiếp xử lý.
-                      </div>
-                    )}
-                    {effectiveMode === "reply" ? (
-                      <div className={styles.reply}>
-                        <Flex justify="between" align="center" gap="2" wrap="wrap">
-                          <label htmlFor="reviewer-complaint-response">Nội dung phản hồi / kết quả kiểm tra</label>
-                          <Select.Root
-                            size="1"
-                            value=""
-                            disabled={busy || claimedByOther}
-                            onValueChange={id => {
-                              const tpl = templates.find(t => t.id === id);
-                              if (tpl) {
-                                setDrafts(previous => ({ ...previous, [selected.id]: tpl.text }));
-                                setActionError("");
-                              }
-                            }}
-                          >
-                            <Select.Trigger placeholder="Chèn mẫu phản hồi nhanh…" />
-                            <Select.Content>
-                              {templates.map(tpl => <Select.Item key={tpl.id} value={tpl.id}>{tpl.label}</Select.Item>)}
-                            </Select.Content>
-                          </Select.Root>
-                        </Flex>
-                        <TextArea
-                          id="reviewer-complaint-response"
-                          rows={4}
-                          maxLength={4000}
-                          value={drafts[selected.id] ?? ""}
-                          disabled={busy || claimedByOther}
-                          onChange={event => {
-                            setDrafts(previous => ({ ...previous, [selected.id]: event.target.value }));
-                            setActionError("");
-                          }}
-                          placeholder="Nhập kết quả kiểm tra, cách khắc phục hoặc thông tin cần bổ sung…"
-                        />
-                        <small>Bấm “Gửi phản hồi” để giữ trạng thái đang xem xét, hoặc “Hoàn tất xử lý” khi đã xong.</small>
-                      </div>
-                    ) : (
-                      <div className={styles.reply}>
-                        <p className={styles.escalateHint}>
-                          Hệ thống sẽ tạo 1 mục mới trong <strong>Định luật cần rà soát</strong> gắn với khiếu nại <strong>{code(selected.id)}</strong> để đội biên soạn dữ liệu chuẩn xử lý, đồng thời thông báo trạng thái đang xem xét cho giáo viên.
-                        </p>
-                        <label htmlFor="reviewer-escalate-note">Ghi chú chuyên môn cho đội biên soạn (không bắt buộc)</label>
-                        <TextArea
-                          id="reviewer-escalate-note"
-                          rows={3}
-                          maxLength={2000}
-                          value={escalateNote}
-                          disabled={busy || claimedByOther}
-                          onChange={event => { setEscalateNote(event.target.value); setActionError(""); }}
-                          placeholder="Ví dụ: Công thức tầm xa thiếu trường hợp ném từ độ cao h, cần bổ sung định luật cho chủ đề Động học…"
-                        />
-                      </div>
-                    )}
-                    {actionError && <p role="alert" className={styles.error} style={{ margin: 0 }}>{actionError}</p>}
-                  </div>
-                )}
-              </>
-            )}
+            {selected && selectedContent && renderBody(selected, selectedContent)}
           </div>
 
-          {selected && selected.status !== "RESOLVED" && (
-            <Flex justify="end" align="center" gap="3" wrap="wrap" className={styles.dialogFooter}>
-              {effectiveMode === "escalate" ? (
-                <>
-                  <Button type="button" variant="soft" color="gray" disabled={busy} onClick={() => switchActionMode("reply")}>Quay lại phản hồi</Button>
-                  <Button type="button" color="purple" loading={busy} disabled={busy || claimedByOther} onClick={() => void escalateToLawGap()}>Xác nhận chuyển</Button>
-                </>
-              ) : (
-                <>
-                  <Button variant="outline" disabled={busy || claimedByOther || !(drafts[selected.id] ?? "").trim()} onClick={() => void act("READ")}>Gửi phản hồi</Button>
-                  <Button loading={busy} disabled={busy || claimedByOther} onClick={() => void act("RESOLVED")}>Hoàn tất xử lý</Button>
-                </>
-              )}
-            </Flex>
-          )}
+          {selected && selected.status !== "RESOLVED" && renderFooter(selected)}
         </Dialog.Content>
       </Dialog.Root>
     </div>

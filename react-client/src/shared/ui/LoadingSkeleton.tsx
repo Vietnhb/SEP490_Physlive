@@ -5,10 +5,16 @@ import styles from "./LoadingSkeleton.module.css";
 type LoadingProps = Readonly<{ label?: string }>;
 
 function LoadingStatus({ label = "Đang tải dữ liệu…", children }: LoadingProps & Readonly<{ children: React.ReactNode }>) {
-  return <div className={styles.status} role="status" aria-live="polite" aria-busy="true">
+  return <div className={styles.status} aria-atomic="true" aria-live="polite" aria-busy="true">
     <span className={styles.srOnly}>{label}</span>
     <div aria-hidden="true">{children}</div>
   </div>;
+}
+
+/** The first column holds names, the last one actions; the rest are short values. */
+function cellWidth(column: number, columns: number) {
+  if (column === 0) return "120px";
+  return column === columns - 1 ? "64px" : "82px";
 }
 
 export function TableLoadingSkeleton({
@@ -22,7 +28,7 @@ export function TableLoadingSkeleton({
         <Table.Header><Table.Row>{headers.map(header => <Table.ColumnHeaderCell key={header}>{header}</Table.ColumnHeaderCell>)}</Table.Row></Table.Header>
         <Table.Body>{Array.from({ length: rows }, (_, row) => <Table.Row key={row}>
           {headers.map((header, column) => <Table.Cell key={header}>
-            <Skeleton className={styles.cellSkeleton} width={column === 0 ? "120px" : column === headers.length - 1 ? "64px" : "82px"} height="18px" />
+            <Skeleton className={styles.cellSkeleton} width={cellWidth(column, headers.length)} height="18px" />
           </Table.Cell>)}
         </Table.Row>)}</Table.Body>
       </Table.Root>

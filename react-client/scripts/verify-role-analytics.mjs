@@ -51,13 +51,13 @@ else if(p==='/api/curriculum')data={topics:[],lessons:[]};
 if(hideOperationDetails && p==='/api/admin/analytics') delete data.operationBreakdown;
 return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(data)});});
 const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:5197'+url);if(url==='/manager'||url==='/admin'||url==='/school'||url==='/reviewer'||url==='/teacher'||url==='/student'){await expect(page.locator('[data-analytics=dashboard]')).toBeVisible({timeout:20000});await expect(page.locator('[data-dashboard-heading] h1,[data-dashboard-heading] p')).toHaveCount(0);}else if(url==='/lab/reports')await expect(page.getByRole('region',{name:'Danh sách kết quả bài tập'})).toBeVisible({timeout:20000});else if(url==='/manager/payments')await expect(page.getByRole('heading',{name:'Xu hướng doanh thu',exact:true})).toBeVisible({timeout:20000});else await expect(page.getByRole('heading',{name:title,exact:true})).toBeVisible({timeout:20000});await expect(page.locator('[data-kpi]').first()).toBeVisible();
-const refreshButtons=page.locator('[data-page-refresh]');if(url!=='/student'){await expect(refreshButtons).toHaveCount(1);if(!await refreshButtons.evaluateAll(nodes=>nodes.every(node=>node.closest('[data-page-actions-target]'))))throw Error('Refresh outside topbar '+url);const box=await refreshButtons.first().boundingBox();if(!box||box.y>90)throw Error('Refresh below header '+url);}
+const refreshButtons=page.locator('[data-page-refresh]');if(url!=='/student'){await expect(refreshButtons).toHaveCount(1);if(!await refreshButtons.evaluateAll(nodes=>nodes.every(node=>node.closest('[data-page-actions-target]'))))throw new Error('Refresh outside topbar '+url);const box=await refreshButtons.first().boundingBox();if(!box||box.y>90)throw new Error('Refresh below header '+url);}
 if(url==='/admin'){
   await page.locator('.admin-platform-details > summary').click();
   const heights=await page.locator('.admin-activity-summary > span').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().height));
-  if(Math.max(...heights)-Math.min(...heights)>1)throw Error('Admin summary cards have uneven heights');
+  if(Math.max(...heights)-Math.min(...heights)>1)throw new Error('Admin summary cards have uneven heights');
   const heading=page.locator('[class*=operationCardHeading]');const value=page.locator('.admin-activity-summary > span').nth(1).locator(':scope > strong');
-  if((await heading.boundingBox()).y >= (await value.boundingBox()).y)throw Error('Detail action should stay above metric value');
+  if((await heading.boundingBox()).y >= (await value.boundingBox()).y)throw new Error('Detail action should stay above metric value');
   await page.getByRole('button',{name:'Xem chi tiết',exact:true}).click();
   const dialog=page.getByRole('dialog');await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('heading',{name:'Chi tiết thao tác tuần này'})).toBeVisible();
@@ -83,7 +83,7 @@ if(url==='/admin'){
 }
 if(url==='/student'){
   await expect(page.locator('[data-kpi] dd')).toHaveText(['3','2','1','7']);
-  const surface=await page.locator('[data-student-design=study]').boundingBox();if(!surface||surface.x>310||surface.x+surface.width<1560)throw Error('Student dashboard should use full School-style content width');
+  const surface=await page.locator('[data-student-design=study]').boundingBox();if(!surface||surface.x>310||surface.x+surface.width<1560)throw new Error('Student dashboard should use full School-style content width');
   await expect(page.getByRole('heading',{name:'Kết quả & phản hồi',exact:true})).toBeVisible();
   const todo=page.getByRole('region',{name:'Cần làm tiếp'});await expect(todo.locator('li')).toHaveCount(3);await expect(todo.locator('li').first()).toContainText('Bài cần bổ sung');
   await expect(page.getByText('Nhận xét: Lập luận đúng, cần ghi rõ đơn vị đo.',{exact:true})).toBeVisible();
@@ -120,8 +120,8 @@ if(url==='/manager'){await page.getByRole('link',{name:'Người dùng',exact:tr
 if(url==='/teacher'){await page.getByRole('link',{name:'Bài tập',exact:true}).click();await expect(page.getByRole('heading',{name:'Lớp phụ trách',exact:true})).toBeVisible();await expect(page.locator('[data-page-actions-target] [data-page-refresh]')).toHaveCount(1);await page.getByRole('link',{name:'Tổng quan',exact:true}).first().click();await expect(page.locator('[data-kpi]').first()).toBeVisible();await expect(page.locator('[data-page-refresh]')).toHaveCount(1);}
 if(url==='/student'){await page.getByRole('link',{name:/Bài tập được giao/}).first().click();await expect(page.locator('[data-page-actions-target] [data-page-refresh]')).toHaveCount(1);await page.getByRole('link',{name:'Tổng quan',exact:true}).first().click();await expect(page.locator('[data-kpi]').first()).toBeVisible();await expect(page.locator('[data-page-refresh]')).toHaveCount(0);}
 
-await page.setViewportSize({width:390,height:844});await page.waitForTimeout(250);if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2))throw Error('Mobile overflow '+url);if(url==='/student'){const widths=await page.locator('.student-results__list li > button').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().width));if(widths.some(width=>width<68))throw Error('Student result action clipped');}await page.screenshot({path:path.join(outDir,role+'-'+url.replaceAll('/','_')+'-mobile.png'),fullPage:true});
+await page.setViewportSize({width:390,height:844});await page.waitForTimeout(250);if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2))throw new Error('Mobile overflow '+url);if(url==='/student'){const widths=await page.locator('.student-results__list li > button').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().width));if(widths.some(width=>width<68))throw new Error('Student result action clipped');}await page.screenshot({path:path.join(outDir,role+'-'+url.replaceAll('/','_')+'-mobile.png'),fullPage:true});
 if(url==='/lab/reports'||url==='/student'){await page.emulateMedia({colorScheme:'dark'});}else if(url==='/school/reports'){await page.getByRole('button',{name:/Giao diện:/}).click();await page.getByRole('menuitemradio',{name:'Tối',exact:true}).click();}else await page.evaluate(()=>{localStorage.setItem('physlive-theme','dark');document.documentElement.classList.add('dark');});await page.screenshot({path:path.join(outDir,role+'-'+url.replaceAll('/','_')+'-dark.png'),fullPage:true});
-if(errors.length)throw Error(url+': '+errors.join('; '));results.push({role,url,passed:true});await context.close();}
+if(errors.length)throw new Error(url+': '+errors.join('; '));results.push({role,url,passed:true});await context.close();}
 await writeFile(path.join(outDir,'results.json'),JSON.stringify(results,null,2));console.log('PASS all role dashboards and reports. Screenshots: '+outDir);
 }finally{await browser.close();await new Promise(resolve=>server.httpServer.close(resolve));}

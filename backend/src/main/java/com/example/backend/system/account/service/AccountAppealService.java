@@ -35,11 +35,16 @@ public class AccountAppealService {
 
     @Transactional
     public AppealResponse createAppeal(Authentication authentication, CreateAppealRequest request) {
-        return createAppeal(authentication, request, ignored -> { });
+        return saveAppeal(authentication, request, ignored -> { });
     }
 
     @Transactional
     public AppealResponse createAppeal(Authentication authentication, CreateAppealRequest request,
+            java.util.function.Consumer<AccountAppeal> saveEvidence) {
+        return saveAppeal(authentication, request, saveEvidence);
+    }
+
+    private AppealResponse saveAppeal(Authentication authentication, CreateAppealRequest request,
             java.util.function.Consumer<AccountAppeal> saveEvidence) {
         if (authentication == null) throw ApiException.unauthorized("Vui lòng đăng nhập.");
         User user = userRepository.findByEmail(authentication.getName())

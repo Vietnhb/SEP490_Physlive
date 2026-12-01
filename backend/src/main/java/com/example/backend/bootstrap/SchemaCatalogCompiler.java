@@ -79,15 +79,8 @@ public final class SchemaCatalogCompiler {
     }
 
     public static ArrayNode compile(JsonNode defaults, JsonNode quantities, List<JsonNode> capabilities, List<JsonNode> topics, List<JsonNode> laws) {
-        Map<String, JsonNode> strands = new LinkedHashMap<>();
-        for (JsonNode catalogue : laws)
-            if (strands.put(catalogue.path("id").asText(), catalogue) != null) throw new IllegalStateException("Duplicate law catalogue: " + catalogue.path("id").asText());
-        Map<String, JsonNode> library = new LinkedHashMap<>();
-        for (JsonNode capability : capabilities) {
-            String id = capability.path("capabilityId").asText();
-            if (id.isBlank()) throw new IllegalStateException("Capability without capabilityId in schema library");
-            if (library.put(id, capability) != null) throw new IllegalStateException("Duplicate capability in schema library: " + id);
-        }
+        Map<String, JsonNode> strands = byLawCatalogueId(laws);
+        Map<String, JsonNode> library = byCapabilityId(capabilities);
         List<JsonNode> ordered = new ArrayList<>(topics);
         ordered.sort(Comparator.comparingInt((JsonNode t) -> t.path(GRADE).asInt())
                 .thenComparing(t -> t.path(SOURCE_FIELD).asText(t.path(SCHEMA_ID).asText())));
@@ -103,16 +96,39 @@ public final class SchemaCatalogCompiler {
             entry.put("topic", require(topic, "topic"));
             entry.put("version", require(topic, "version"));
             ObjectNode definition = definition(defaults, quantities, library, topic);
-            List<JsonNode> own = new ArrayList<>();
-            for (JsonNode id : topic.path("lawCatalogues")) {
-                if (!strands.containsKey(id.asText())) throw new IllegalStateException("Topic " + schemaId + " references unknown law catalogue " + id.asText());
-                own.add(strands.get(id.asText()));
-            }
+            List<JsonNode> own = topicLaws(topic, schemaId, strands);
             if (!own.isEmpty())
                 definition.set("lawCatalogue", com.example.backend.system.physics.service.LawChecks.merge(new ObjectMapper(), own));
             entry.set("definition", definition);
         }
         return catalog;
+    }
+
+    private static Map<String, JsonNode> byLawCatalogueId(List<JsonNode> laws) {
+        Map<String, JsonNode> strands = new LinkedHashMap<>();
+        for (JsonNode catalogue : laws)
+            if (strands.put(catalogue.path("id").asText(), catalogue) != null) throw new IllegalStateException("Duplicate law catalogue: " + catalogue.path("id").asText());
+        return strands;
+    }
+
+    private static Map<String, JsonNode> byCapabilityId(List<JsonNode> capabilities) {
+        Map<String, JsonNode> library = new LinkedHashMap<>();
+        for (JsonNode capability : capabilities) {
+            String id = capability.path("capabilityId").asText();
+            if (id.isBlank()) throw new IllegalStateException("Capability without capabilityId in schema library");
+            if (library.put(id, capability) != null) throw new IllegalStateException("Duplicate capability in schema library: " + id);
+        }
+        return library;
+    }
+
+    /** The law catalogues a topic names, each of which must exist. */
+    private static List<JsonNode> topicLaws(JsonNode topic, String schemaId, Map<String, JsonNode> strands) {
+        List<JsonNode> own = new ArrayList<>();
+        for (JsonNode id : topic.path("lawCatalogues")) {
+            if (!strands.containsKey(id.asText())) throw new IllegalStateException("Topic " + schemaId + " references unknown law catalogue " + id.asText());
+            own.add(strands.get(id.asText()));
+        }
+        return own;
     }
 
     private static ObjectNode definition(JsonNode defaults, JsonNode quantities, Map<String, JsonNode> library, JsonNode topic) {

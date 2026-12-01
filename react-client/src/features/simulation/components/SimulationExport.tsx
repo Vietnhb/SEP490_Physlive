@@ -3,10 +3,11 @@ import { DropdownMenu } from "radix-ui";
 import Icon from "../../../shared/ui/LearningIcon";
 import type { SimulationWorkspaceModel } from "../hooks/useSimulationWorkspace";
 import { downloadFile, timelineCsv } from "../engine/exportData";
+import { textOf } from "../../../shared/lib/textOf";
 
 /** A file name from the simulation's description: lower-case ASCII words, never empty. */
 function fileStem(text: unknown) {
-  const words = String(text ?? "").normalize("NFD").replaceAll(/[̀-ͯ]/g, "").replaceAll(/[đĐ]/g, "d")
+  const words = textOf(text).normalize("NFD").replaceAll(/[̀-ͯ]/g, "").replaceAll(/[đĐ]/g, "d")
     .toLowerCase().replaceAll(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean).slice(0, 6);
   return words.length ? "physlive-" + words.join("-") : "physlive";
 }
@@ -28,7 +29,7 @@ export default function SimulationExport({ preview }: Readonly<Pick<SimulationWo
     try {
       const { offlineReplay } = await import("../engine/offlineReplay");
       downloadFile(stem + "-phat-lai.html", offlineReplay(snapshot, timeline, preview.runValues), "text/html;charset=utf-8");
-    } catch (failure) { setError(failure instanceof Error ? failure.message : "Không thể xuất mô phỏng."); }
+    } catch (error_) { setError(error_ instanceof Error ? error_.message : "Không thể xuất mô phỏng."); }
     finally { setBusy(false); }
   };
   const item = "sim-export-menu__item";

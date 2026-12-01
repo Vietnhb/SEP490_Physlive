@@ -8,7 +8,7 @@ export function shareStatus(item: LibraryItem) {
   return "Đã duyệt";
 }
 
-export type ShareBadge = { state: "APPROVED" | "FEATURED" | "PENDING" | "REJECTED"; label: string; title: string };
+type ShareBadge = { state: "APPROVED" | "FEATURED" | "PENDING" | "REJECTED"; label: string; title: string };
 
 /**
  * Who sees a shared item, as one short badge on its library row (the full sentence is the tooltip). An approved

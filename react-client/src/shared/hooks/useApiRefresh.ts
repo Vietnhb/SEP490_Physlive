@@ -11,9 +11,9 @@ export function useApiRefresh(paths: string[], refresh: () => unknown) {
       const path = (event as CustomEvent<DataChange>).detail?.path;
       if (!latest.current.paths.some(read => affectedBy(read, path))) return;
       clearTimeout(timer);
-      timer = setTimeout(() => { void latest.current.refresh(); }, 150);
+      timer = setTimeout(() => latest.current.refresh(), 150);
     };
-    window.addEventListener("physlive:data-change", changed);
-    return () => { clearTimeout(timer); window.removeEventListener("physlive:data-change", changed); };
+    globalThis.addEventListener("physlive:data-change", changed);
+    return () => { clearTimeout(timer); globalThis.removeEventListener("physlive:data-change", changed); };
   }, []);
 }

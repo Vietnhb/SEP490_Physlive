@@ -6,7 +6,7 @@ import type { LibraryItem, Simulation } from "../../../shared/types/physlive";
 import { ReviewerDialog } from "../../reviewer/components/ReviewerDialog";
 import { indexAtTime } from "../../simulation/model/learningModel";
 
-export function ModerationPreview({ item, onClose }: { item: Pick<LibraryItem, "simulationId" | "title">; onClose: () => void }) {
+export function ModerationPreview({ item, onClose }: Readonly<{ item: Pick<LibraryItem, "simulationId" | "title">; onClose: () => void }>) {
   const [simulation, setSimulation] = useState<Simulation | null>(null);
   const [error, setError] = useState("");
   const [time, setTime] = useState(0);
@@ -17,10 +17,15 @@ export function ModerationPreview({ item, onClose }: { item: Pick<LibraryItem, "
       .catch(() => { if (active) setError("Không thể mở bản mô phỏng cần duyệt."); });
     return () => { active = false; };
   }, [item.simulationId]);
-  return <ReviewerDialog title={item.title} onClose={onClose} wide>
-    {error ? <p role="alert">{error}</p> : !simulation ? <p role="status"><Spinner /> Đang mở mô phỏng…</p> : <>
+  const renderError = () => {
+    if (error) return <p role="alert">{error}</p>;
+    if (simulation) return <>
       <div style={{ height: 360, borderRadius: 12, overflow: "hidden" }}><PhysicsScene simulation={simulation} index={indexAtTime(simulation.time, time)} overlays={{ grid: true, trajectory: true, velocity: false, acceleration: false }} time={time} playing={playing} onTimeChange={setTime} onPlaybackEnd={() => setPlaying(false)} /></div>
-      <Flex gap="3" align="center" mt="4"><Button onClick={() => { if (time >= (simulation.time.at(-1) ?? 0)) setTime(simulation.time[0] ?? 0); setPlaying(value => !value); }}>{playing ? "Tạm dừng" : "Chạy mô phỏng"}</Button><Button variant="soft" color="gray" onClick={() => { setPlaying(false); setTime(simulation.time[0] ?? 0); }}>Về đầu</Button><span>{time.toFixed(2)} s</span></Flex>
-    </>}
+      <Flex gap="3" align="center" mt="4"><Button onClick={() => { if (time >= (simulation.time.at(-1) ?? 0)) { setTime(simulation.time[0] ?? 0); } setPlaying(value => !value); }}>{playing ? "Tạm dừng" : "Chạy mô phỏng"}</Button><Button variant="soft" color="gray" onClick={() => { setPlaying(false); setTime(simulation.time[0] ?? 0); }}>Về đầu</Button><span>{time.toFixed(2)} s</span></Flex>
+    </>;
+    return <p aria-live="polite" aria-atomic="true"><Spinner /> Đang mở mô phỏng…</p>;
+  };
+  return <ReviewerDialog title={item.title} onClose={onClose} wide>
+    {renderError()}
   </ReviewerDialog>;
 }

@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
-import '../../core/format.dart';
-import '../../core/models.dart';
-import '../../core/session.dart';
-import '../../ui/theme.dart';
-import '../../ui/widgets.dart';
-import 'teacher_assignment_screen.dart';
-import 'teacher_composer_and_lab_screen.dart';
+import 'package:physlive_mobile/core/format.dart';
+import 'package:physlive_mobile/core/models.dart';
+import 'package:physlive_mobile/core/session.dart';
+import 'package:physlive_mobile/ui/theme.dart';
+import 'package:physlive_mobile/ui/widgets.dart';
+import 'package:physlive_mobile/features/teacher/teacher_assignment_screen.dart';
+import 'package:physlive_mobile/features/teacher/teacher_composer_and_lab_screen.dart';
 
 enum _Filter { open, toGrade, late, closed }
 
@@ -38,8 +38,8 @@ class _TeacherAssignmentsScreenState extends State<TeacherAssignmentsScreen> {
       // the counts are a bonus: the list still shows without them
       api.get('/assignments/mine/teacher/progress').then<Object?>((v) => v, onError: (_) => null),
     ]);
-    final items = asJsonList(results[0]).map(Assignment.new).toList();
-    items.sort((a, b) => (b.assignedAt ?? DateTime(0)).compareTo(a.assignedAt ?? DateTime(0)));
+    final items = asJsonList(results[0]).map(Assignment.new).toList()
+      ..sort((a, b) => (b.assignedAt ?? DateTime(0)).compareTo(a.assignedAt ?? DateTime(0)));
     final progress = <String, _Progress>{
       for (final row in asJsonList(results[1]))
         asString(row['assignmentId']) ?? '': (

@@ -1,18 +1,18 @@
 import 'package:flutter/material.dart';
 
-import '../../core/format.dart';
-import '../../core/models.dart';
-import '../../core/session.dart';
-import '../../ui/theme.dart';
-import '../../ui/widgets.dart';
-import '../account/account_screens.dart';
-import '../library/library_screen.dart';
-import '../school/school_classes_screen.dart';
-import 'teacher_assignment_screen.dart';
-import 'teacher_assignments_screen.dart';
-import 'teacher_classes_screen.dart';
-import 'teacher_composer_and_lab_screen.dart';
-import 'teacher_reports_screen.dart';
+import 'package:physlive_mobile/core/format.dart';
+import 'package:physlive_mobile/core/models.dart';
+import 'package:physlive_mobile/core/session.dart';
+import 'package:physlive_mobile/ui/theme.dart';
+import 'package:physlive_mobile/ui/widgets.dart';
+import 'package:physlive_mobile/features/account/account_screens.dart';
+import 'package:physlive_mobile/features/library/library_screen.dart';
+import 'package:physlive_mobile/features/school/school_classes_screen.dart';
+import 'package:physlive_mobile/features/teacher/teacher_assignment_screen.dart';
+import 'package:physlive_mobile/features/teacher/teacher_assignments_screen.dart';
+import 'package:physlive_mobile/features/teacher/teacher_classes_screen.dart';
+import 'package:physlive_mobile/features/teacher/teacher_composer_and_lab_screen.dart';
+import 'package:physlive_mobile/features/teacher/teacher_reports_screen.dart';
 
 typedef _Progress = ({int recipients, int submitted, int awaiting, int confirmed});
 
@@ -26,9 +26,7 @@ class _OverviewData {
 /// MTeacher — Tổng quan giáo viên (Không gian giảng dạy).
 class TeacherOverviewScreen extends StatefulWidget {
   const TeacherOverviewScreen({
-    super.key,
-    required this.onOpenClasses,
-    required this.onOpenLab,
+    required this.onOpenClasses, required this.onOpenLab, super.key,
   });
   final VoidCallback onOpenClasses;
   final VoidCallback onOpenLab;
@@ -106,7 +104,8 @@ class _TeacherOverviewScreenState extends State<TeacherOverviewScreen> {
           final classStats = <({TeacherClass cls, int assignments, int pct})>[];
           for (final c in data.classes) {
             final clsAssigns = data.assignments.where((a) => a.className == c.name).toList();
-            var rec = 0, sub = 0;
+            var rec = 0;
+            var sub = 0;
             for (final a in clsAssigns) {
               final pr = data.progress[a.id];
               rec += pr?.recipients ?? a.studentCount;
@@ -123,7 +122,6 @@ class _TeacherOverviewScreenState extends State<TeacherOverviewScreen> {
               children: [
                 // Heading matching MTeacher
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Expanded(
                       child: Column(
@@ -149,7 +147,7 @@ class _TeacherOverviewScreenState extends State<TeacherOverviewScreen> {
                       ),
                     ),
                     const SizedBox(width: 10),
-                    SizedBox(width: 72, height: 58, child: ArtImage(Art.classes)),
+                    const SizedBox(width: 72, height: 58, child: ArtImage(Art.classes)),
                   ],
                 ),
                 const SizedBox(height: 16),
@@ -170,9 +168,12 @@ class _TeacherOverviewScreenState extends State<TeacherOverviewScreen> {
                     detail: 'Trong ${data.classes.length} lớp phụ trách',
                     icon: Icons.rate_review_rounded,
                     tint: totalAwaiting > 0 ? p.amber : p.green,
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const TeacherAssignmentsScreen()),
-                    ),
+                    onTap: () async {
+                      await Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const TeacherAssignmentsScreen()),
+                      );
+                      if (mounted) setState(() => _reload++);
+                    },
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -199,7 +200,7 @@ class _TeacherOverviewScreenState extends State<TeacherOverviewScreen> {
                           ),
                         )
                       else ...[
-                        for (final a in needsGrading.take(2)) ...[
+                        for (final a in needsGrading) ...[
                           _PriorityRow(
                             icon: Icons.assignment_turned_in_outlined,
                             title: 'Chấm bài ${a.className ?? a.title}',
@@ -220,9 +221,12 @@ class _TeacherOverviewScreenState extends State<TeacherOverviewScreen> {
                             icon: Icons.schedule_rounded,
                             title: 'Bài sắp đến hạn',
                             subtitle: '${dueSoon.first.title} · ${formatDue(dueSoon.first.dueAt!)}',
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(builder: (_) => TeacherAssignmentScreen(assignment: dueSoon.first)),
-                            ),
+                            onTap: () async {
+                              await Navigator.of(context).push(
+                                MaterialPageRoute(builder: (_) => TeacherAssignmentScreen(assignment: dueSoon.first)),
+                              );
+                              if (mounted) setState(() => _reload++);
+                            },
                           ),
                       ],
                     ],
@@ -288,9 +292,12 @@ class _TeacherOverviewScreenState extends State<TeacherOverviewScreen> {
                             icon: Icons.menu_book_rounded,
                             title: classStats[i].cls.name,
                             subtitle: '${classStats[i].cls.students.length} học sinh · ${classStats[i].assignments} bài đã giao',
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(builder: (_) => TeacherClassScreen(item: classStats[i].cls)),
-                            ),
+                            onTap: () async {
+                              await Navigator.of(context).push(
+                                MaterialPageRoute(builder: (_) => TeacherClassScreen(item: classStats[i].cls)),
+                              );
+                              if (mounted) setState(() => _reload++);
+                            },
                           ),
                         ],
                     ],
@@ -362,7 +369,8 @@ class _PriorityRow extends StatelessWidget {
     this.badgeTone = Tone.neutral,
   });
   final IconData icon;
-  final String title, subtitle;
+  final String title;
+  final String subtitle;
   final VoidCallback onTap;
   final String? badge;
   final Tone badgeTone;
@@ -419,8 +427,7 @@ class _ShortcutTile extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    return Card(
+  Widget build(BuildContext context) => Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -445,12 +452,11 @@ class _ShortcutTile extends StatelessWidget {
         ),
       ),
     );
-  }
 }
 
 /// MTeacherMore — Tab "Thêm" cho Giáo viên.
 class TeacherMoreScreen extends StatelessWidget {
-  const TeacherMoreScreen({super.key, required this.onOpenClasses});
+  const TeacherMoreScreen({required this.onOpenClasses, super.key});
   final VoidCallback onOpenClasses;
 
   @override
@@ -577,7 +583,8 @@ class _MoreTile extends StatelessWidget {
     required this.onTap,
   });
   final IconData icon;
-  final String title, subtitle;
+  final String title;
+  final String subtitle;
   final VoidCallback onTap;
 
   @override

@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 
-import '../../core/api.dart';
-import '../../core/models.dart';
-import '../../core/session.dart';
-import '../../ui/theme.dart';
-import '../../ui/widgets.dart';
-import '../account/account_screens.dart';
-import 'school_billing_and_reports_screen.dart';
-import 'school_classes_screen.dart';
+import 'package:physlive_mobile/core/api.dart';
+import 'package:physlive_mobile/core/models.dart';
+import 'package:physlive_mobile/core/session.dart';
+import 'package:physlive_mobile/ui/theme.dart';
+import 'package:physlive_mobile/ui/widgets.dart';
+import 'package:physlive_mobile/features/account/account_screens.dart';
+import 'package:physlive_mobile/features/school/school_billing_and_reports_screen.dart';
+import 'package:physlive_mobile/features/school/school_classes_screen.dart';
 
 class _SchoolOverviewData {
   _SchoolOverviewData(this.summary, this.planName, this.pendingAppeals, this.classes, this.monthlyTokens);
@@ -83,7 +83,6 @@ class _SchoolOverviewScreenState extends State<SchoolOverviewScreen> {
               children: [
                 // Heading matching MSchool
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Expanded(
                       child: Column(
@@ -107,7 +106,7 @@ class _SchoolOverviewScreenState extends State<SchoolOverviewScreen> {
                       ),
                     ),
                     const SizedBox(width: 10),
-                    SizedBox(width: 70, height: 56, child: ArtImage(Art.school)),
+                    const SizedBox(width: 70, height: 56, child: ArtImage(Art.school)),
                   ],
                 ),
 
@@ -410,7 +409,8 @@ class _NavRow extends StatelessWidget {
     this.badgeTone = Tone.neutral,
   });
   final IconData icon;
-  final String title, subtitle;
+  final String title;
+  final String subtitle;
   final VoidCallback onTap;
   final String? badge;
   final Tone badgeTone;
@@ -456,7 +456,7 @@ class _NavRow extends StatelessWidget {
 
 /// Reusable monthly AI token bar chart matching MSchool / MSchoolReports.
 class SchoolTokenBars extends StatelessWidget {
-  const SchoolTokenBars({super.key, required this.rows, this.showAll = false});
+  const SchoolTokenBars({required this.rows, super.key, this.showAll = false});
   final List<Json> rows;
   final bool showAll;
 

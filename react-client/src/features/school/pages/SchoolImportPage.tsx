@@ -58,7 +58,14 @@ export default function SchoolImportPage() {
       <section className={s.sideCard}><h2>Thứ tự nhập</h2><p>Tài khoản và mã lớp cần có trước khi xếp lớp hoặc phân công.</p>
         <ol className={s.importOrder}>{IMPORT_KINDS.map((item, index) => {
           const completed = recent.find(entry => entry.kind === item);
-          return <li key={item}><button type="button" disabled={busy} onClick={() => changeKind(item)} aria-current={kind === item ? "step" : undefined} className={kind === item ? s.currentOrder : ""}><span className={completed ? s.completedIcon : s.orderIcon}>{completed ? <CheckIcon /> : index + 1}</span><span><strong>{IMPORT_LABELS[item]}</strong><small>{completed ? `Đã nhập ${completed.imported.toLocaleString("vi-VN")} dòng trong phiên` : kind === item ? "Đang chọn" : item === "USERS" ? "Tạo tài khoản giáo viên, học sinh" : item === "CLASSES" ? "Khai báo lớp và năm học" : "Dùng email và mã lớp đã tồn tại"}</small></span></button></li>;
+          const renderCompleted = () => {
+            if (completed) return `Đã nhập ${completed.imported.toLocaleString("vi-VN")} dòng trong phiên`;
+            if (kind === item) return "Đang chọn";
+            if (item === "USERS") return "Tạo tài khoản giáo viên, học sinh";
+            if (item === "CLASSES") return "Khai báo lớp và năm học";
+            return "Dùng email và mã lớp đã tồn tại";
+          };
+          return <li key={item}><button type="button" disabled={busy} onClick={() => changeKind(item)} aria-current={kind === item ? "step" : undefined} className={kind === item ? s.currentOrder : ""}><span className={completed ? s.completedIcon : s.orderIcon}>{completed ? <CheckIcon /> : index + 1}</span><span><strong>{IMPORT_LABELS[item]}</strong><small>{renderCompleted()}</small></span></button></li>;
         })}</ol>
       </section>
     </aside>

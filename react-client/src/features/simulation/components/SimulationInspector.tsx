@@ -42,11 +42,34 @@ export default function SimulationInspector({ experiment, explanation, save, lib
   });
   // while a new simulation is still being described there is nothing to switch between: no tabs, only the examples
   const hasTabs = Boolean(simulation || intent);
-  const inspectorTab = !hasTabs ? "experiment" : navigation.simulation !== simulation && simulation ? "experiment" : navigation.tab;
+  // a newly opened simulation starts on the experiment tab instead of keeping the previous one's tab
+  const newSimulation = navigation.simulation !== simulation && Boolean(simulation);
+  const inspectorTab = hasTabs && !newSimulation ? navigation.tab : "experiment";
   if (navigation.simulation !== simulation) setNavigation({ simulation, tab: inspectorTab });
   const setInspectorTab = (tab: typeof navigation.tab) => setNavigation({ simulation, tab });
   const recentItems = [...library.items].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .filter((item, index, items) => items.findIndex(value => value.simulationId === item.simulationId) === index).slice(0, 5);
+  const renderLoading = () => {
+    if (library.loading) return <p aria-live="polite" aria-atomic="true" className="simulation-muted">Đang tải mô phỏng…</p>;
+    if (library.error) return <div><p role="alert" className="simulation-muted">{library.error}</p>
+                  <button type="button" className="simulation-reset" onClick={library.onRetry}>Thử lại</button></div>;
+    if (recentItems.length) return <div className="simulation-shortcut-list">
+                  {recentItems.map(item => <button key={item.id} type="button" className="simulation-shortcut"
+                    disabled={busy || Boolean(library.openingId)} aria-current={currentSimulationId === item.simulationId ? "true" : undefined}
+                    onClick={() => void library.onOpen(item)}>
+                    <Icon name="play" /><span><strong>{item.title}</strong>
+                      <small>{library.openingId === item.id ? "Đang mở…" : <>{library.topicName?.(item.topic) || "Mở mô phỏng đã lưu"} · <time dateTime={item.createdAt}>{savedAt(item.createdAt)}</time></>}</small></span>
+                  </button>)}
+                </div>;
+    return <p className="simulation-muted">Chưa có mô phỏng đã lưu. Các bài mới sẽ xuất hiện ở đây sau khi lưu.</p>;
+  };
+  const renderSimulation = () => {
+    if (simulation) return "Mô phỏng này không có biến số điều chỉnh.";
+    if (busy || library.openingId) return <InspectorSkeleton />;
+    return <div>
+                      <p>Mô tả một tình huống để xem và điều chỉnh các thông số mô phỏng tại đây.</p>
+                    </div>;
+  };
   return (
     <aside className="learn-inspector" aria-label="Thông số và giải thích">
       {hasTabs && <div className="learn-inspector-nav">
@@ -133,18 +156,12 @@ export default function SimulationInspector({ experiment, explanation, save, lib
               />
             ) : (
               <div className="simulation-empty">
-                {simulation
-                  ? "Mô phỏng này không có biến số điều chỉnh."
-                  : (
-                    busy || library.openingId ? <InspectorSkeleton /> : <div>
-                      <p>Mô tả một tình huống để xem và điều chỉnh các thông số mô phỏng tại đây.</p>
-                    </div>
-                  )}
+                {renderSimulation()}
               </div>
             )}
 
             {/* Trạng thái kiểm chứng */}
-            <div className={`simulation-validation is-${readVerification(validation?.status).tone}`} role="status" aria-live="polite" style={{ marginTop: 20 }}>
+            <div className={`simulation-validation is-${readVerification(validation?.status).tone}`} aria-atomic="true" aria-live="polite" style={{ marginTop: 20 }}>
               <span className="simulation-validation__badge">{readVerification(validation?.status).badge}</span>
               <strong>{readVerification(validation?.status).sentence}</strong>
               {!!validation?.lawChecks?.length && (
@@ -167,7 +184,7 @@ export default function SimulationInspector({ experiment, explanation, save, lib
                   {validation?.verificationScope && <p>Phạm vi: {validation.verificationScope}</p>}
                   {validation?.verificationMethod && <p>Phương pháp: {METHODS[validation.verificationMethod] ?? validation.verificationMethod}</p>}
                   {validation?.absoluteError != null && <p>Sai số số học lớn nhất: {tiny(validation.absoluteError)}{validation.relativeError != null && Math.abs(Number(validation.absoluteError)) >= 1e-9 && <> (tương đối {tiny(validation.relativeError)})</>}</p>}
-                  {validation?.flags?.map((flag, index) => <p key={index}>{flag}</p>)}
+                  {validation?.flags?.map((flag, index) => <p key={index} /* NOSONAR: read-only list rebuilt from the same data on every render and never reordered; its position is its identity */>{flag}</p>)}
                 </details>
               )}
             </div>
@@ -187,17 +204,7 @@ export default function SimulationInspector({ experiment, explanation, save, lib
             {!hasTabs && !busy && !library.openingId && canManageLearningContent && <section className="simulation-shortcuts" aria-labelledby="simulation-recent-heading">
               <h3 id="simulation-recent-heading">Mô phỏng gần đây</h3>
               <p className="simulation-muted">Các mô phỏng bạn đã tạo và lưu gần nhất.</p>
-              {library.loading ? <p role="status" className="simulation-muted">Đang tải mô phỏng…</p>
-                : library.error ? <div><p role="alert" className="simulation-muted">{library.error}</p>
-                  <button type="button" className="simulation-reset" onClick={library.onRetry}>Thử lại</button></div>
-                : recentItems.length ? <div className="simulation-shortcut-list">
-                  {recentItems.map(item => <button key={item.id} type="button" className="simulation-shortcut"
-                    disabled={busy || Boolean(library.openingId)} aria-current={currentSimulationId === item.simulationId ? "true" : undefined}
-                    onClick={() => void library.onOpen(item)}>
-                    <Icon name="play" /><span><strong>{item.title}</strong>
-                      <small>{library.openingId === item.id ? "Đang mở…" : <>{library.topicName?.(item.topic) || "Mở mô phỏng đã lưu"} · <time dateTime={item.createdAt}>{savedAt(item.createdAt)}</time></>}</small></span>
-                  </button>)}
-                </div> : <p className="simulation-muted">Chưa có mô phỏng đã lưu. Các bài mới sẽ xuất hiện ở đây sau khi lưu.</p>}
+              {renderLoading()}
             </section>}
           </div>
         )}
@@ -222,7 +229,7 @@ export default function SimulationInspector({ experiment, explanation, save, lib
                 <strong>Giả định mặc định</strong>
                 <ul>
                   {intent.defaults.map((item, index) => (
-                    <li key={index}>{item}</li>
+                    <li key={index} /* NOSONAR: read-only list rebuilt from the same data on every render and never reordered; its position is its identity */>{item}</li>
                   ))}
                 </ul>
               </div>
@@ -254,7 +261,7 @@ export default function SimulationInspector({ experiment, explanation, save, lib
                 <h4>Thành phần AI nhận diện ({intent.simulationSpec.requiredObjects.length})</h4>
                 <ul>
                   {intent.simulationSpec.requiredObjects.map((object, index) => (
-                    <li key={index}>
+                    <li key={index} /* NOSONAR: read-only list rebuilt from the same data on every render and never reordered; its position is its identity */>
                       <strong>
                         {object.count} × {object.label}
                       </strong>

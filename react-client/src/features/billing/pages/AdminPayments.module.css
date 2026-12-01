@@ -13,10 +13,10 @@
 .kpiIcon { display: grid; width: 31px; height: 31px; place-items: center; border-radius: 8px; }
 .kpiIcon :global(.learn-icon) { width: 16px; height: 16px; }
 .blue { background: #eff6ff; color: #2563eb; }
-.green { background: #ecfdf5; color: #059669; }
-.amber { background: #fffbeb; color: #d97706; }
+.green { background: #ecfdf5; color: #047857; }
+.amber { background: #fffbeb; color: #b45309; }
 .purple { background: #f5f3ff; color: #7c3aed; }
-.red { background: #fef2f2; color: #dc2626; }
+.red { background: #fef2f2; color: #b91c1c; }
 
 .panel { min-width: 0; padding: 21px; border: 1px solid var(--admin-border); border-radius: 14px; background: var(--admin-surface); box-shadow: 0 1px 2px rgb(15 23 42 / 4%); }
 .panelHeading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 20px; }

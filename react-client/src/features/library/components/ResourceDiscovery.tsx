@@ -1,6 +1,6 @@
 import { CommunityArt } from "./CommunityArt";
 import SimulationThumb from "./SimulationThumb";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Avatar, Badge, Button, Dialog, IconButton, SegmentedControl, Select, Spinner, TextField, Theme } from "@radix-ui/themes";
 import { ChevronRightIcon, Cross2Icon, MagnifyingGlassIcon, PauseIcon, PlayIcon, ReaderIcon, ResetIcon, StarFilledIcon } from "@radix-ui/react-icons";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -9,7 +9,7 @@ import SavedScene from "../../simulation/components/SavedScene";
 import { hasSavedScene, type GeneratedSimulationResult } from "../../simulation/api/simulationUnderstandingApi";
 import type { Curriculum, LibraryItem, Simulation } from "../../../shared/types/physlive";
 import { SpotlightCard } from "../../../shared/effects/Motion";
-import { buildCatalog, filterLibrary, indexLessonPaths, type CatalogSelection, type CatalogSubject, type LibraryScope } from "../model/catalogModel";
+import { buildCatalog, filterLibrary, indexLessonPaths, type CatalogGrade, type CatalogSelection, type CatalogSubject, type LibraryScope } from "../model/catalogModel";
 import { ResourceDiscussion } from "./ResourceDiscussion";
 import { CloneToLibrary } from "./CloneToLibrary";
 import styles from "./ResourceDiscovery.module.css";
@@ -43,6 +43,27 @@ function hashOf(value: string) {
 }
 const resourceAccent = (moduleId: string): Accent => (["indigo", "cyan", "amber"] as const)[hashOf(moduleId) % 3];
 
+function LessonLinks({ lessons, base, selectedLessonId, counts, marker, onSelect }: Readonly<{
+  lessons: { id: string; name: string }[]; base: CatalogSelection; selectedLessonId?: string; counts: Map<string, number>; marker: ReactNode; onSelect: (selection: CatalogSelection) => void;
+}>) {
+  return <>{lessons.map(lesson => {
+    const active = selectedLessonId === lesson.id;
+    const lessonCount = counts.get(lesson.id) ?? 0;
+    return <li key={lesson.id}><button type="button" className={`${styles.navRow} ${styles.navLesson}`} data-empty={lessonCount === 0 || undefined} aria-pressed={active} onClick={() => onSelect({ ...base, lessonId: lesson.id })}>
+      {active && marker}<span>{lesson.name}</span>{lessonCount > 0 && <span className={styles.navCount} data-has>{lessonCount}</span>}
+    </button></li>;
+  })}</>;
+}
+
+/** One grade of the student catalogue: the grade itself, then its chapters that have simulations. */
+function StudentGradeNav({ subject, grade, selection, counts, loading, onSelect }: Readonly<{
+  subject: CatalogSubject; grade: CatalogGrade; selection: CatalogSelection; counts: Map<string, number>; loading: boolean; onSelect: (selection: CatalogSelection) => void;
+}>) {
+  const sum = (lessons: {id:string}[]) => lessons.reduce((value,lesson) => value+(counts.get(lesson.id)??0),0);
+  const gradeCount = sum(grade.modules.flatMap(module => module.lessons));
+  return <div><button type="button" aria-pressed={selection.subjectId===subject.id && selection.grade===grade.name && !selection.moduleId} onClick={() => onSelect({subjectId:subject.id,grade:grade.name})}><span>{grade.name}</span><small>{loading ? "—" : gradeCount}</small></button>{grade.modules.filter(module => sum(module.lessons)>0).map(module => <button type="button" className={styles.studentModule} key={module.id} aria-pressed={selection.subjectId===subject.id && selection.grade===grade.name && selection.moduleId===module.id} onClick={() => onSelect({subjectId:subject.id,grade:grade.name,moduleId:module.id})}><span>{module.name}</span><small>{sum(module.lessons)}</small></button>)}</div>;
+}
+
 type CatalogNavProps = { catalog: CatalogSubject[]; selection: CatalogSelection; total: number; counts: Map<string, number>; onSelect: (selection: CatalogSelection) => void };
 
 /** Table of contents: grade tabs, then modules that open to their lessons. One marker slides to the active row. */
@@ -54,6 +75,44 @@ function CatalogNav({ catalog, selection, total, counts, onSelect }: Readonly<Ca
   const [showEmpty, setShowEmpty] = useState<Record<string, boolean>>({});
   const spring = reducedMotion ? { duration: 0 } : { type: "spring" as const, stiffness: 420, damping: 36 };
   const sum = (lessons: { id: string }[]) => lessons.reduce((value, lesson) => value + (counts.get(lesson.id) ?? 0), 0);
+  const selectGrade = (subjectId: string, grade: string) => {
+    setGradeTab(previous => ({ ...previous, [subjectId]: grade }));
+    onSelect({ subjectId, grade });
+  };
+  // clicking the open module's own row folds it; any other click opens the module
+  const toggleModule = (key: string, flip: boolean, expanded: boolean) => setOpen(previous => ({ ...previous, [key]: flip ? !expanded : true }));
+  /** The chapters of the chosen grade; chapters without simulations fold away while some chapter has them. */
+  const renderModules = (subject: CatalogSubject, activeGrade: CatalogGrade) => {
+    const gradeKey = `${subject.id}/${activeGrade.name}`;
+    const filled = activeGrade.modules.filter(module => sum(module.lessons) > 0);
+    const empty = activeGrade.modules.filter(module => sum(module.lessons) === 0);
+    // With nothing shared in this grade yet, list every chapter so the outline is not blank.
+    const folded = filled.length > 0 && empty.length > 0 && !showEmpty[gradeKey]
+      && !empty.some(module => selection.subjectId === subject.id && selection.grade === activeGrade.name && selection.moduleId === module.id);
+    return <>
+  {(folded ? filled : [...filled, ...empty]).map(module => {
+    const key = `${subject.id}/${activeGrade.name}/${module.id}`;
+    const inModule = selection.subjectId === subject.id && selection.grade === activeGrade.name && selection.moduleId === module.id;
+    const expanded = open[key] ?? inModule;
+    const moduleCount = sum(module.lessons);
+    const base = { subjectId: subject.id, grade: activeGrade.name, moduleId: module.id };
+    return <li key={key}>
+      <button type="button" className={styles.navRow} data-empty={moduleCount === 0 || undefined} aria-expanded={expanded} aria-pressed={inModule && !selection.lessonId}
+        onClick={() => { toggleModule(key, inModule && !selection.lessonId, expanded); onSelect(base); }}>
+        {inModule && !selection.lessonId && marker}
+        <ChevronRightIcon className={styles.navChevron} data-open={expanded || undefined} />
+        <span>{module.name}</span>{moduleCount > 0 && <span className={styles.navCount} data-has>{moduleCount}</span>}
+      </button>
+      <AnimatePresence initial={false}>{expanded && <motion.ul className={styles.lessons} initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: reducedMotion ? 0 : 0.2 }}>
+        <LessonLinks lessons={module.lessons} base={base} selectedLessonId={selection.lessonId} counts={counts} marker={marker} onSelect={onSelect} />
+      </motion.ul>}</AnimatePresence>
+    </li>;
+  })}
+  {filled.length > 0 && empty.length > 0 && <li><button type="button" className={styles.navMore} aria-expanded={!folded} onClick={() => setShowEmpty(previous => ({ ...previous, [gradeKey]: folded }))}>
+    {folded ? `Xem thêm ${empty.length} chương chưa có mô phỏng` : "Ẩn các chương chưa có mô phỏng"}
+  </button></li>}
+    </>;
+  };
   const marker = <motion.span layoutId="catalog-marker" className={styles.navMarker} aria-hidden="true" transition={spring} />;
 
   return <nav className={styles.nav} aria-label="Mục lục tài nguyên">
@@ -69,50 +128,14 @@ function CatalogNav({ catalog, selection, total, counts, onSelect }: Readonly<Ca
           {subject.grades.map(grade => {
             const active = grade.name === activeGrade.name;
             return <button key={grade.name} type="button" role="tab" aria-selected={active} className={styles.gradeTab}
-              onClick={() => { setGradeTab(previous => ({ ...previous, [subject.id]: grade.name })); onSelect({ subjectId: subject.id, grade: grade.name }); }}>
+              onClick={() => selectGrade(subject.id, grade.name)}>
               {active && <motion.span layoutId={`catalog-grade-${subject.id}`} className={styles.gradePill} aria-hidden="true" transition={spring} />}
               <span>{grade.name}</span>{sum(grade.modules.flatMap(module => module.lessons)) > 0 && <small>{sum(grade.modules.flatMap(module => module.lessons))}</small>}
             </button>;
           })}
         </div>
         <ul className={styles.modules}>
-          {(() => {
-            const gradeKey = `${subject.id}/${activeGrade.name}`;
-            const filled = activeGrade.modules.filter(module => sum(module.lessons) > 0);
-            const empty = activeGrade.modules.filter(module => sum(module.lessons) === 0);
-            // With nothing shared in this grade yet, list every chapter so the outline is not blank.
-            const folded = filled.length > 0 && empty.length > 0 && !showEmpty[gradeKey]
-              && !empty.some(module => selection.subjectId === subject.id && selection.grade === activeGrade.name && selection.moduleId === module.id);
-            return <>
-          {(folded ? filled : [...filled, ...empty]).map(module => {
-            const key = `${subject.id}/${activeGrade.name}/${module.id}`;
-            const inModule = selection.subjectId === subject.id && selection.grade === activeGrade.name && selection.moduleId === module.id;
-            const expanded = open[key] ?? inModule;
-            const moduleCount = sum(module.lessons);
-            const base = { subjectId: subject.id, grade: activeGrade.name, moduleId: module.id };
-            return <li key={key}>
-              <button type="button" className={styles.navRow} data-empty={moduleCount === 0 || undefined} aria-expanded={expanded} aria-pressed={inModule && !selection.lessonId}
-                onClick={() => { setOpen(previous => ({ ...previous, [key]: inModule && !selection.lessonId ? !expanded : true })); onSelect(base); }}>
-                {inModule && !selection.lessonId && marker}
-                <ChevronRightIcon className={styles.navChevron} data-open={expanded || undefined} />
-                <span>{module.name}</span>{moduleCount > 0 && <span className={styles.navCount} data-has>{moduleCount}</span>}
-              </button>
-              <AnimatePresence initial={false}>{expanded && <motion.ul className={styles.lessons} initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: reducedMotion ? 0 : 0.2 }}>
-                {module.lessons.map(lesson => {
-                  const active = selection.lessonId === lesson.id;
-                  const lessonCount = counts.get(lesson.id) ?? 0;
-                  return <li key={lesson.id}><button type="button" className={`${styles.navRow} ${styles.navLesson}`} data-empty={lessonCount === 0 || undefined} aria-pressed={active} onClick={() => onSelect({ ...base, lessonId: lesson.id })}>
-                    {active && marker}<span>{lesson.name}</span>{lessonCount > 0 && <span className={styles.navCount} data-has>{lessonCount}</span>}
-                  </button></li>;
-                })}
-              </motion.ul>}</AnimatePresence>
-            </li>;
-          })}
-          {filled.length > 0 && empty.length > 0 && <li><button type="button" className={styles.navMore} aria-expanded={!folded} onClick={() => setShowEmpty(previous => ({ ...previous, [gradeKey]: folded }))}>
-            {folded ? `Xem thêm ${empty.length} chương chưa có mô phỏng` : "Ẩn các chương chưa có mô phỏng"}
-          </button></li>}
-            </>;
-          })()}
+          {renderModules(subject, activeGrade)}
         </ul>
       </section>;
     })}
@@ -128,8 +151,7 @@ export function ResourceViewerDialog({ selectedItem, grade, simulation, generate
   const reducedMotion = useReducedMotion();
   const transition = { duration: reducedMotion ? 0 : .18 };
   const savedScene = generated ?? (hasSavedScene(simulation?.result) ? simulation.result : null);
-  return <>
-    <Dialog.Root open={Boolean(selectedItem)} onOpenChange={open => { if (!open) onClose(); }}><Dialog.Content className={styles.resourceDialog} maxWidth="980px" size="3" onCloseAutoFocus={event => { event.preventDefault(); returnFocus.current?.focus(); }}>
+  return <Dialog.Root open={Boolean(selectedItem)} onOpenChange={open => { if (!open) onClose(); }}><Dialog.Content className={styles.resourceDialog} maxWidth="980px" size="3" onCloseAutoFocus={event => { event.preventDefault(); returnFocus.current?.focus(); }}>
       <div className={styles.dialogScroll}>
       <div className={styles.dialogHeading}><div><Badge color="indigo" variant="soft">Vật lý{grade ? ` · ${grade}` : ""}</Badge><Dialog.Title mt="3" mb="2">{selectedItem?.title || "Mô phỏng"}</Dialog.Title><Dialog.Description size="2" color="gray">{selectedItem?.sharedByName || "Giáo viên"}{selectedItem?.schoolName ? ` · ${selectedItem.schoolName}` : ""}</Dialog.Description></div><Dialog.Close><IconButton size="2" variant="soft" color="gray" aria-label="Đóng mô phỏng"><Cross2Icon /></IconButton></Dialog.Close></div>
       {simulationLoading && <div className={styles.playerState}><Spinner size="3" /> Đang mở mô phỏng…</div>}
@@ -141,8 +163,7 @@ export function ResourceViewerDialog({ selectedItem, grade, simulation, generate
       {selectedItem && canClone && <CloneToLibrary key={`clone-${selectedItem.id}`} item={selectedItem} />}
       {selectedItem && <ResourceDiscussion key={selectedItem.id} resourceId={selectedItem.id} />}
       </div>
-    </Dialog.Content></Dialog.Root>
-  </>;
+    </Dialog.Content></Dialog.Root>;
 }
 
 export function ResourceDiscovery({ items, headingLevel = "h1", titleHidden = false, studentDesign = false, curriculum = null, generated = null, loading, selectedItem, simulation, time, simulationLoading, simulationError, frame, playing, vectors, onOpen, onClose, onTogglePlaying, onReset, onFrameChange, onTimeChange, onPlaybackEnd, error = "", onRetry, allowSchoolScope = true, canClone = false }: Readonly<Props>) {
@@ -179,29 +200,16 @@ export function ResourceDiscovery({ items, headingLevel = "h1", titleHidden = fa
   const filtered = Boolean(query.trim() || selection.subjectId || (allowSchoolScope && scope !== "ALL"));
   const resetFilters = () => { setQuery(""); setSelection({}); setScope("ALL"); };
 
-  return <Theme asChild accentColor="indigo" grayColor="slate" radius="large" scaling="100%" hasBackground={false}><motion.section className={styles.discovery + (studentDesign ? " " + styles.studentCommunity : "")} aria-label="Kho cộng đồng" initial={reducedMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={transition}>
-    <header className={titleHidden && !studentDesign ? "sr-only" : styles.pageHeading}><div>{headingLevel === "h1" ? <h1>Kho cộng đồng</h1> : <h2>Kho cộng đồng</h2>}<p>Mô phỏng giáo viên chia sẻ, đã được duyệt. Mở ra là chạy được ngay.</p></div>{studentDesign && <CommunityArt hero />}{!studentDesign && !titleHidden && !loading && !error && <Badge size="2" variant="soft">{scopedItems.length} mô phỏng</Badge>}</header>
-    <div className={`${styles.layout} ${curriculum ? "" : styles.withoutCatalog}`}>
-      {studentDesign && <nav className={styles.studentCatalog} aria-label="Mục lục mô phỏng"><h2>Mục lục</h2><button type="button" aria-pressed={!selection.subjectId} onClick={() => setSelection({})}><span>Tất cả mô phỏng</span><small>{loading ? "—" : scopedItems.length}</small></button>{catalog.map(subject => <div key={subject.id}>{catalog.length > 1 && <h3>{subject.name}</h3>}{subject.grades.map(grade => {
-        const sum = (lessons: {id:string}[]) => lessons.reduce((value,lesson) => value+(counts.get(lesson.id)??0),0);
-        const gradeCount = sum(grade.modules.flatMap(module => module.lessons));
-        return <div key={grade.name}><button type="button" aria-pressed={selection.subjectId===subject.id && selection.grade===grade.name && !selection.moduleId} onClick={() => setSelection({subjectId:subject.id,grade:grade.name})}><span>{grade.name}</span><small>{loading ? "—" : gradeCount}</small></button>{grade.modules.filter(module => sum(module.lessons)>0).map(module => <button type="button" className={styles.studentModule} key={module.id} aria-pressed={selection.subjectId===subject.id && selection.grade===grade.name && selection.moduleId===module.id} onClick={() => setSelection({subjectId:subject.id,grade:grade.name,moduleId:module.id})}><span>{module.name}</span><small>{sum(module.lessons)}</small></button>)}</div>;
-      })}</div>)}{!loading && !catalog.length && <p>Chưa có mục lục chương trình học.</p>}</nav>}
-      <div className={styles.results}>
-        <div className={styles.toolbar}>
-          <TextField.Root className={styles.search} size="3" type="search" aria-label="Tìm tài nguyên" value={query} onChange={event => setQuery(event.target.value)} placeholder="Tìm mô phỏng, bài học, giáo viên…"><TextField.Slot><MagnifyingGlassIcon width="18" height="18" /></TextField.Slot></TextField.Root>
-          <div className={styles.filterRow}>
-          {curriculum && !studentDesign && <details className={styles.catalogFilter}><summary><ReaderIcon />{breadcrumb.length ? breadcrumb.join(" › ") : "Lọc theo khối, chương, bài"}<ChevronRightIcon /></summary><div className={styles.catalog}><CatalogNav catalog={catalog} selection={selection} total={scopedItems.length} counts={counts} onSelect={setSelection} /></div></details>}
-          {allowSchoolScope && (studentDesign ? <Select.Root size="3" value={scope} onValueChange={value => setScope(value as LibraryScope)}><Select.Trigger aria-label="Phạm vi chia sẻ" className={styles.scopeSelect} variant="surface" /><Select.Content position="popper"><Select.Item value="ALL">Tất cả</Select.Item><Select.Item value="PUBLIC">Toàn hệ thống</Select.Item><Select.Item value="SHARED">Trong trường</Select.Item></Select.Content></Select.Root> : <SegmentedControl.Root size="2" value={scope} onValueChange={value => { if (value) setScope(value as LibraryScope); }} aria-label="Phạm vi chia sẻ"><SegmentedControl.Item value="ALL">Tất cả</SegmentedControl.Item><SegmentedControl.Item value="PUBLIC">Toàn hệ thống</SegmentedControl.Item><SegmentedControl.Item value="SHARED">Trong trường</SegmentedControl.Item></SegmentedControl.Root>)}
-          <Select.Root size="3" value={sort} onValueChange={value => setSort(value as typeof sort)}><Select.Trigger aria-label="Sắp xếp tài nguyên" className={styles.sort} variant="surface" /><Select.Content><Select.Item value="latest">Mới nhất</Select.Item><Select.Item value="featured">Nổi bật</Select.Item><Select.Item value="title">Tên A–Z</Select.Item></Select.Content></Select.Root>
-          </div>
-        </div>
-        <div className={styles.resultHead} aria-live="polite">
-          <p>{loading ? "Đang tải…" : <><strong>{visible.length}</strong> mô phỏng{breadcrumb.length > 0 && <> trong <span className={styles.crumbs}>{breadcrumb.join(" › ")}</span></>}</>}</p>
-          {filtered && !loading && <button type="button" className={styles.navReset} onClick={resetFilters}><Cross2Icon /> Xóa bộ lọc</button>}
-        </div>
-        {error && items.length > 0 && <div role="alert"><p>{error}</p>{onRetry && <Button variant="soft" onClick={onRetry}>Thử lại</Button>}</div>}
-        {loading ? <div className={styles.loading} aria-label="Đang tải thư viện"><span /><span /><span /><span /><span /><span /></div> : error && items.length === 0 ? <div className={styles.empty}><h2>Không tải được tài nguyên</h2><p>{error}</p>{onRetry && <Button variant="soft" onClick={onRetry}>Thử lại</Button>}</div> : visible.length === 0 ? <div className={styles.empty}><span className={styles.emptyIcon}><ReaderIcon width="26" height="26" /></span><h2>{filtered ? "Không tìm thấy mô phỏng phù hợp" : "Chưa có mô phỏng nào"}</h2><p>{filtered ? "Thử từ khóa khác hoặc chọn mục khác trong mục lục." : scope === "SHARED" ? "Chưa có mô phỏng được chia sẻ trong trường." : "Mô phỏng do giáo viên chia sẻ và được kiểm duyệt sẽ xuất hiện tại đây."}</p>{filtered && <Button variant="soft" onClick={resetFilters}>Xóa bộ lọc</Button>}</div> : <motion.div layout className={styles.resourceGrid} transition={transition}><AnimatePresence initial={false} mode="popLayout">{visible.map((item, index) => {
+  const renderLoading = () => {
+    if (loading) return <div className={styles.loading} aria-label="Đang tải thư viện"><span /><span /><span /><span /><span /><span /></div>;
+    if (error && items.length === 0) return <div className={styles.empty}><h2>Không tải được tài nguyên</h2><p>{error}</p>{onRetry && <Button variant="soft" onClick={onRetry}>Thử lại</Button>}</div>;
+    const renderFiltered = () => {
+      if (filtered) return "Thử từ khóa khác hoặc chọn mục khác trong mục lục.";
+      if (scope === "SHARED") return "Chưa có mô phỏng được chia sẻ trong trường.";
+      return "Mô phỏng do giáo viên chia sẻ và được kiểm duyệt sẽ xuất hiện tại đây.";
+    };
+    if (visible.length === 0) return <div className={styles.empty}><span className={styles.emptyIcon}><ReaderIcon width="26" height="26" /></span><h2>{filtered ? "Không tìm thấy mô phỏng phù hợp" : "Chưa có mô phỏng nào"}</h2><p>{renderFiltered()}</p>{filtered && <Button variant="soft" onClick={resetFilters}>Xóa bộ lọc</Button>}</div>;
+    return <motion.div layout className={styles.resourceGrid} transition={transition}><AnimatePresence initial={false} mode="popLayout">{visible.map((item, index) => {
           const path = paths.get(item.lessonId);
           const seed = path?.moduleId || item.topic || item.id;
           const accent = resourceAccent(seed);
@@ -220,7 +228,27 @@ export function ResourceDiscovery({ items, headingLevel = "h1", titleHidden = fa
               </div>
             </SpotlightCard>
           </motion.article>;
-        })}</AnimatePresence></motion.div>}
+        })}</AnimatePresence></motion.div>;
+  };
+  return <Theme asChild accentColor="indigo" grayColor="slate" radius="large" scaling="100%" hasBackground={false}><motion.section className={styles.discovery + (studentDesign ? " " + styles.studentCommunity : "")} aria-label="Kho cộng đồng" initial={reducedMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={transition}>
+    <header className={titleHidden && !studentDesign ? "sr-only" : styles.pageHeading}><div>{headingLevel === "h1" ? <h1>Kho cộng đồng</h1> : <h2>Kho cộng đồng</h2>}<p>Mô phỏng giáo viên chia sẻ, đã được duyệt. Mở ra là chạy được ngay.</p></div>{studentDesign && <CommunityArt hero />}{!studentDesign && !titleHidden && !loading && !error && <Badge size="2" variant="soft">{scopedItems.length} mô phỏng</Badge>}</header>
+    <div className={`${styles.layout} ${curriculum ? "" : styles.withoutCatalog}`}>
+      {studentDesign && <nav className={styles.studentCatalog} aria-label="Mục lục mô phỏng"><h2>Mục lục</h2><button type="button" aria-pressed={!selection.subjectId} onClick={() => setSelection({})}><span>Tất cả mô phỏng</span><small>{loading ? "—" : scopedItems.length}</small></button>{catalog.map(subject => <div key={subject.id}>{catalog.length > 1 && <h3>{subject.name}</h3>}{subject.grades.map(grade => <StudentGradeNav key={grade.name} subject={subject} grade={grade} selection={selection} counts={counts} loading={loading} onSelect={setSelection} />)}</div>)}{!loading && !catalog.length && <p>Chưa có mục lục chương trình học.</p>}</nav>}
+      <div className={styles.results}>
+        <div className={styles.toolbar}>
+          <TextField.Root className={styles.search} size="3" type="search" aria-label="Tìm tài nguyên" value={query} onChange={event => setQuery(event.target.value)} placeholder="Tìm mô phỏng, bài học, giáo viên…"><TextField.Slot><MagnifyingGlassIcon width="18" height="18" /></TextField.Slot></TextField.Root>
+          <div className={styles.filterRow}>
+          {curriculum && !studentDesign && <details className={styles.catalogFilter}><summary><ReaderIcon />{breadcrumb.length ? breadcrumb.join(" › ") : "Lọc theo khối, chương, bài"}<ChevronRightIcon /></summary><div className={styles.catalog}><CatalogNav catalog={catalog} selection={selection} total={scopedItems.length} counts={counts} onSelect={setSelection} /></div></details>}
+          {allowSchoolScope && (studentDesign ? <Select.Root size="3" value={scope} onValueChange={value => setScope(value as LibraryScope)}><Select.Trigger aria-label="Phạm vi chia sẻ" className={styles.scopeSelect} variant="surface" /><Select.Content position="popper"><Select.Item value="ALL">Tất cả</Select.Item><Select.Item value="PUBLIC">Toàn hệ thống</Select.Item><Select.Item value="SHARED">Trong trường</Select.Item></Select.Content></Select.Root> : <SegmentedControl.Root size="2" value={scope} onValueChange={value => { if (value) setScope(value as LibraryScope); }} aria-label="Phạm vi chia sẻ"><SegmentedControl.Item value="ALL">Tất cả</SegmentedControl.Item><SegmentedControl.Item value="PUBLIC">Toàn hệ thống</SegmentedControl.Item><SegmentedControl.Item value="SHARED">Trong trường</SegmentedControl.Item></SegmentedControl.Root>)}
+          <Select.Root size="3" value={sort} onValueChange={value => setSort(value as typeof sort)}><Select.Trigger aria-label="Sắp xếp tài nguyên" className={styles.sort} variant="surface" /><Select.Content><Select.Item value="latest">Mới nhất</Select.Item><Select.Item value="featured">Nổi bật</Select.Item><Select.Item value="title">Tên A–Z</Select.Item></Select.Content></Select.Root>
+          </div>
+        </div>
+        <div className={styles.resultHead} aria-live="polite">
+          <p>{loading ? "Đang tải…" : <><strong>{visible.length}</strong> mô phỏng{breadcrumb.length > 0 && <> trong <span className={styles.crumbs}>{breadcrumb.join(" › ")}</span></>}</>}</p>
+          {filtered && !loading && <button type="button" className={styles.navReset} onClick={resetFilters}><Cross2Icon /> Xóa bộ lọc</button>}
+        </div>
+        {error && items.length > 0 && <div role="alert"><p>{error}</p>{onRetry && <Button variant="soft" onClick={onRetry}>Thử lại</Button>}</div>}
+        {renderLoading()}
       </div>
     </div>
     <ResourceViewerDialog selectedItem={selectedItem} grade={selectedPath?.grade} simulation={simulation} generated={generated} time={time} simulationLoading={simulationLoading} simulationError={simulationError}

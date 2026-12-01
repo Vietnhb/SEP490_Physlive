@@ -28,7 +28,11 @@ function SummaryCard({ label, value, icon, tone, detail }: Readonly<{ label: str
 }
 
 function QuotaUsage({ label, used, quota, detail }: Readonly<{ label: string; used: number; quota: number | null; detail: string }>) {
-  const percentage = quota == null ? 0 : quota > 0 ? Math.min(100, Math.round(used / quota * 100)) : used > 0 ? 100 : 0;
+  let percentage: number;
+  if (quota == null) percentage = 0;
+  else if (quota > 0) percentage = Math.min(100, Math.round(used / quota * 100));
+  else if (used > 0) percentage = 100;
+  else percentage = 0;
   return <div className={s.quota}>
     <div className={s.quotaHeading}><h3>{label}</h3>{quota != null && <span className={percentage >= 80 ? s.warningText : ""}>{percentage}%</span>}</div>
     <p className={s.quotaValue}><strong>{number(used)}</strong><span> / {quota == null ? "Không giới hạn" : number(quota)}</span></p>
@@ -56,15 +60,20 @@ const compactTokens = (value: number) => new Intl.NumberFormat("vi-VN", { notati
 
 function MonthlyTokenChart({ rows, currentMonth, quota, loading, error, retry }: Readonly<{ rows: MonthlyTokenRow[]; currentMonth: string; quota: number | null; loading: boolean; error: string | undefined; retry: () => void }>) {
   const ceiling = Math.max(1, quota ?? 0, ...rows.map(row => row.tokens));
-  return <section data-panel className={s.panel} aria-labelledby="school-monthly-tokens-title">
-    <div className={s.tokenChartHeading}><h2 id="school-monthly-tokens-title">Token AI theo tháng</h2><span>{quota == null ? "Không giới hạn" : "Hạn mức " + number(quota) + "/tháng"}</span></div>
-    {error ? <div className={s.tokenChartMessage} role="alert">Không thể tải dữ liệu token.<Button variant="ghost" onClick={retry}>Thử lại</Button></div> : loading && rows.length === 0 ? <div className={s.tokenChartMessage} role="status">Đang tải dữ liệu token…</div> : <div className={s.tokenBars} role="img" aria-label={"Token AI 6 tháng gần đây: " + rows.map(row => monthLabel(row.month) + ": " + number(row.tokens)).join("; ")}>
+  const renderTokenChart = () => {
+    if (error) return <div className={s.tokenChartMessage} role="alert">Không thể tải dữ liệu token.<Button variant="ghost" onClick={retry}>Thử lại</Button></div>;
+    if (loading && rows.length === 0) return <div className={s.tokenChartMessage} aria-live="polite" aria-atomic="true">Đang tải dữ liệu token…</div>;
+    return <div className={s.tokenBars} role="img" aria-label={"Token AI 6 tháng gần đây: " + rows.map(row => monthLabel(row.month) + ": " + number(row.tokens)).join("; ")}>
       {rows.map(row => <div className={s.tokenBarColumn} key={row.month} title={monthLabel(row.month) + ": " + number(row.tokens) + " token"}>
         <span className={s.tokenBarValue}>{compactTokens(row.tokens)}</span>
         <span className={s.tokenBar + (row.month.slice(0, 7) === currentMonth.slice(0, 7) ? " " + s.tokenBarCurrent : "")} style={{ height: Math.max(2, row.tokens / ceiling * 118) }} />
         <span className={s.tokenBarLabel}>{"T" + Number(row.month.slice(5, 7))}</span>
       </div>)}
-    </div>}
+    </div>;
+  };
+  return <section data-panel className={s.panel} aria-labelledby="school-monthly-tokens-title">
+    <div className={s.tokenChartHeading}><h2 id="school-monthly-tokens-title">Token AI theo tháng</h2><span>{quota == null ? "Không giới hạn" : "Hạn mức " + number(quota) + "/tháng"}</span></div>
+    {renderTokenChart()}
   </section>;
 }
 
@@ -90,6 +99,32 @@ export default function SchoolDashboard() {
   const load = () => Promise.all([report.refresh(), roster.refresh(), entitlement.refresh(), tokenTrend.refresh()]);
 
   const dashboardActions = <RefreshButton disabled={refreshing} onClick={() => void load()} />;
+  const remainingDaysText = (licenseStatus: string) => {
+    if (entitlement.loading) return "Đang kiểm tra…";
+    if (entitlement.error) return "Chưa xác minh";
+    if (license && Number.isFinite(license.daysUntilExpiry) && licenseStatus !== "UNLICENSED") {
+      if (license.daysUntilExpiry >= 0) return number(license.daysUntilExpiry) + " ngày";
+      return "Đã hết hạn";
+    }
+    return "—";
+  };
+  const licenseColor = (licenseStatus: string) => {
+    if (licenseStatus === "ACTIVE") return "green";
+    if (licenseStatus === "SUSPENDED") return "red";
+    return "orange";
+  };
+  const renderClassTable = () => {
+    if (roster.loading) return <ClassTableLoading headers={["Lớp", "Giáo viên", "Học sinh", "Chi tiết"]} />;
+    if (roster.error) return <div className={s.error} role="alert"><span>Không thể tải danh sách lớp.</span><Button variant="soft" onClick={() => void roster.refresh()}>Thử lại</Button></div>;
+    if (classes.length === 0) return <div className={s.empty}><span className={s.emptyIcon}><LearningIcon name="book" /></span><h3>Chưa có lớp đang hoạt động</h3><p>Tạo lớp học để bắt đầu phân công giáo viên và xếp lớp học sinh.</p><Button asChild><Link to="/school/classes">Quản lý lớp học</Link></Button></div>;
+    return <div className={s.tableContainer}><table className={s.table}><caption className={s.srOnly}>Các lớp học gần đây</caption><colgroup><col className={s.classColumn} /><col className={s.teacherColumn} /><col className={s.studentsColumn} /><col className={s.actionColumn} /></colgroup><thead><tr><th scope="col">Lớp</th><th scope="col">Giáo viên</th><th scope="col">Học sinh</th><th scope="col"><span className={s.srOnly}>Chi tiết</span></th></tr></thead><tbody>{classes.slice(0, 5).map(item => {
+                let teachers: string;
+                if (item.teacherNames?.length) teachers = item.teacherNames.join(", ");
+                else if (item.teacherCount > 0) teachers = number(item.teacherCount) + " giáo viên";
+                else teachers = "Chưa phân công";
+                return <tr key={item.id}><th scope="row"><Link className={s.className} to={"/school/classes/" + item.id} title={item.name}>{item.name}</Link><span className={s.classMeta}>Khối {item.gradeLevel} · {item.schoolYear}</span></th><td><span className={s.teacherName} title={teachers}>{teachers}</span></td><td className={s.studentCount}>{number(item.studentCount)}</td><td><Button asChild variant="ghost" className={s.viewClass}><Link to={"/school/classes/" + item.id} aria-label={"Xem lớp " + item.name}><LearningIcon name="arrow" /></Link></Button></td></tr>;
+              })}</tbody></table></div>;
+  };
   return <div className="admin-content"><div className={s.dashboard} data-testid="school-dashboard" data-analytics="dashboard" data-dashboard-role="school">
 
     {!summary && dashboardActions}
@@ -107,11 +142,7 @@ export default function SchoolDashboard() {
         <div className={s.main} data-school-roster>
           <section data-panel className={s.panel + " " + s.classes} aria-labelledby="school-recent-classes-title">
             <div className={s.panelHeading}><div><h2 id="school-recent-classes-title">Lớp học gần đây</h2><p>Tối đa 5 lớp đang hoạt động của trường.</p></div><Button asChild variant="ghost"><Link to="/school/classes">Tất cả lớp học<LearningIcon name="arrow" /></Link></Button></div>
-            {roster.loading ? <ClassTableLoading headers={["Lớp", "Giáo viên", "Học sinh", "Chi tiết"]} /> : roster.error ? <div className={s.error} role="alert"><span>Không thể tải danh sách lớp.</span><Button variant="soft" onClick={() => void roster.refresh()}>Thử lại</Button></div> : classes.length === 0 ? <div className={s.empty}><span className={s.emptyIcon}><LearningIcon name="book" /></span><h3>Chưa có lớp đang hoạt động</h3><p>Tạo lớp học để bắt đầu phân công giáo viên và xếp lớp học sinh.</p><Button asChild><Link to="/school/classes">Quản lý lớp học</Link></Button></div> :
-              <div className={s.tableContainer}><table className={s.table}><caption className={s.srOnly}>Các lớp học gần đây</caption><colgroup><col className={s.classColumn} /><col className={s.teacherColumn} /><col className={s.studentsColumn} /><col className={s.actionColumn} /></colgroup><thead><tr><th scope="col">Lớp</th><th scope="col">Giáo viên</th><th scope="col">Học sinh</th><th scope="col"><span className={s.srOnly}>Chi tiết</span></th></tr></thead><tbody>{classes.slice(0, 5).map(item => {
-                const teachers = item.teacherNames?.length ? item.teacherNames.join(", ") : item.teacherCount > 0 ? number(item.teacherCount) + " giáo viên" : "Chưa phân công";
-                return <tr key={item.id}><th scope="row"><Link className={s.className} to={"/school/classes/" + item.id} title={item.name}>{item.name}</Link><span className={s.classMeta}>Khối {item.gradeLevel} · {item.schoolYear}</span></th><td><span className={s.teacherName} title={teachers}>{teachers}</span></td><td className={s.studentCount}>{number(item.studentCount)}</td><td><Button asChild variant="ghost" className={s.viewClass}><Link to={"/school/classes/" + item.id} aria-label={"Xem lớp " + item.name}><LearningIcon name="arrow" /></Link></Button></td></tr>;
-              })}</tbody></table></div>}
+            {renderClassTable()}
             {!roster.loading && !roster.error && classes.length > 0 && <p className={s.tableFootnote}>Đang hiển thị {Math.min(5, classes.length)} / {number(roster.data?.totalElements ?? summary.activeClasses)} lớp đang hoạt động</p>}
           </section>
       {!roster.loading && !roster.error && <div className="analytics-chart-grid"><ReportChart title="Quy mô lớp học gần đây" description="Số học sinh của tối đa 5 lớp đang hoạt động gần đây." unit="học sinh" items={classes.map(item => ({ label: item.name, value: item.studentCount }))} /><MonthlyTokenChart rows={tokenTrend.data ?? []} currentMonth={summary.usageMonth} quota={summary.tokenQuota} loading={tokenTrend.loading} error={tokenTrend.error} retry={() => void tokenTrend.refresh()} /></div>}
@@ -119,10 +150,10 @@ export default function SchoolDashboard() {
         </div>
         <aside className={s.aside} aria-label="Gói sử dụng và hạn mức">
           <section className={s.license} aria-labelledby="school-license-title">
-            <div className={s.panelHeading}><span className={s.licenseIcon}><LearningIcon name="shield" /></span><Badge color={summary.licenseStatus === "ACTIVE" ? "green" : summary.licenseStatus === "SUSPENDED" ? "red" : "orange"}>{licenseLabels[summary.licenseStatus]}</Badge></div>
+            <div className={s.panelHeading}><span className={s.licenseIcon}><LearningIcon name="shield" /></span><Badge color={licenseColor(summary.licenseStatus)}>{licenseLabels[summary.licenseStatus]}</Badge></div>
             <h2 id="school-license-title">Gói sử dụng</h2><p className={s.planName}>{summary.planCode || "Chưa mua gói"}</p>
-            {entitlement.error && <p className={s.licenseNotice} role="status">Chưa tải được thời gian còn lại. Bạn có thể thử làm mới.</p>}
-            <dl className={s.licenseDetails}><div><dt>Hạn sử dụng</dt><dd>{dateLabel(license?.licenseEnd ?? summary.licenseEnd)}</dd></div><div><dt>Thời gian còn lại</dt><dd>{entitlement.loading ? "Đang kiểm tra…" : entitlement.error ? "Chưa xác minh" : license && Number.isFinite(license.daysUntilExpiry) && summary.licenseStatus !== "UNLICENSED" ? license.daysUntilExpiry >= 0 ? number(license.daysUntilExpiry) + " ngày" : "Đã hết hạn" : "—"}</dd></div></dl>
+            {entitlement.error && <p className={s.licenseNotice} aria-live="polite" aria-atomic="true">Chưa tải được thời gian còn lại. Bạn có thể thử làm mới.</p>}
+            <dl className={s.licenseDetails}><div><dt>Hạn sử dụng</dt><dd>{dateLabel(license?.licenseEnd ?? summary.licenseEnd)}</dd></div><div><dt>Thời gian còn lại</dt><dd>{remainingDaysText(summary.licenseStatus)}</dd></div></dl>
             <Button asChild><Link to="/school/billing">Xem gói & thanh toán<LearningIcon name="arrow" /></Link></Button>
           </section>
           <section data-panel className={s.panel + " " + s.usage} aria-labelledby="school-quota-title"><div className={s.panelHeading}><div><h2 id="school-quota-title">Hạn mức sử dụng</h2><p>{monthLabel(summary.usageMonth)}</p></div><LearningIcon name="chart" /></div>

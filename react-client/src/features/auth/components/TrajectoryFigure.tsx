@@ -38,7 +38,7 @@ export default function TrajectoryFigure() {
   const fill = ((angle - MIN_ANGLE) / (MAX_ANGLE - MIN_ANGLE)) * 100;
   return (
     <figure className="auth-figure">
-      <svg viewBox="0 0 360 260" role="img" aria-label={`Quỹ đạo ném xiên góc ${angle}° với vận tốc đầu 20 m/s, tầm xa ${fmt(range(angle))} mét`}>
+      <svg viewBox="0 0 360 260" role="img" /* NOSONAR: inline illustration, an <img> cannot animate it */ aria-label={`Quỹ đạo ném xiên góc ${angle}° với vận tốc đầu 20 m/s, tầm xa ${fmt(range(angle))} mét`}>
         {[0, 10, 20, 30, 40].map((x) => (
           <line key={`x${x}`} x1={LEFT + x * SCALE} x2={LEFT + x * SCALE} y1={28} y2={GROUND} className="auth-figure__grid" />
         ))}

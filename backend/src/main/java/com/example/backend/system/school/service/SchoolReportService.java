@@ -34,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class SchoolReportService {
+    private static final String KEY_USAGE_MONTH = "usageMonth";
     private final SchoolRepository schools;
     private final AiQuotaService aiQuota;
     private final SchoolClassRepository classes;
@@ -54,34 +55,37 @@ public class SchoolReportService {
         long students = users.countActiveStudents(schoolId);
         long managers = users.countReportAccounts(schoolId, RoleName.SCHOOL.name());
         long enrolled = enrollments.countActiveStudentsBySchoolId(schoolId);
-        LocalDate currentMonth = aiQuota.currentMonth();
-        LocalDate usageMonth = currentMonth;
-        long usedTokens;
-        if (month != null && !month.isBlank()) {
-            usageMonth = parseMonth(month);
-            if (usageMonth.equals(currentMonth)) {
-                usedTokens = aiQuota.usedThisMonth(school);
-            } else {
-                usedTokens = tokenAudits.monthlyTokens(schoolId, usageMonth, usageMonth).stream()
-                        .mapToLong(r -> r.getTokens() == null ? 0L : r.getTokens()).sum();
-            }
-        } else if (year != null) {
-            validateYear(year);
-            LocalDate start = LocalDate.of(year, 1, 1);
-            LocalDate end = LocalDate.of(year, 12, 1);
-            usageMonth = start;
-            var totals = tokenAudits.monthlyTokens(schoolId, start, end).stream().collect(java.util.stream.Collectors.toMap(
-                    TokenUsageAuditRepository.MonthlyTokens::getMonth, r -> r.getTokens() == null ? 0L : r.getTokens()));
-            if (currentMonth.getYear() == year) totals.put(currentMonth, aiQuota.usedThisMonth(school));
-            usedTokens = totals.values().stream().mapToLong(Long::longValue).sum();
-        } else {
-            usedTokens = aiQuota.usedThisMonth(school);
-        }
+        Usage usage = tokenUsage(school, month, year);
+        LocalDate usageMonth = usage.month();
+        long usedTokens = usage.tokens();
         return new Summary(schoolId, school.getName(), students, teachers, managers,
                 classes.countBySchoolIdAndIsActiveTrue(schoolId), enrolled,
                 usedTokens, school.getMonthlyTokenQuota(), school.getLicenseEnd(),
                 usageMonth, school.getStudentQuota(), school.getPlanCode(), school.getLicenseStart(),
                 SchoolContracts.Response.from(school).subscriptionStatus());
+    }
+
+    /** The AI tokens of a month (or of a whole year, reported as its January); this month by default. */
+    private record Usage(LocalDate month, long tokens) { }
+
+    private Usage tokenUsage(School school, String month, Integer year) {
+        UUID schoolId = school.getId();
+        LocalDate currentMonth = aiQuota.currentMonth();
+        if (month != null && !month.isBlank()) {
+            LocalDate usageMonth = parseMonth(month);
+            // the running month is counted live; closed months come from the audit
+            if (usageMonth.equals(currentMonth)) return new Usage(usageMonth, aiQuota.usedThisMonth(school));
+            return new Usage(usageMonth, tokenAudits.monthlyTokens(schoolId, usageMonth, usageMonth).stream()
+                    .mapToLong(r -> r.getTokens() == null ? 0L : r.getTokens()).sum());
+        }
+        if (year == null) return new Usage(currentMonth, aiQuota.usedThisMonth(school));
+        validateYear(year);
+        LocalDate start = LocalDate.of(year, 1, 1);
+        LocalDate end = LocalDate.of(year, 12, 1);
+        var totals = tokenAudits.monthlyTokens(schoolId, start, end).stream().collect(java.util.stream.Collectors.toMap(
+                TokenUsageAuditRepository.MonthlyTokens::getMonth, r -> r.getTokens() == null ? 0L : r.getTokens()));
+        if (currentMonth.getYear() == year) totals.put(currentMonth, aiQuota.usedThisMonth(school));
+        return new Usage(start, totals.values().stream().mapToLong(Long::longValue).sum());
     }
 
     public List<ClassRow> classes(UUID schoolId) {
@@ -159,13 +163,25 @@ public class SchoolReportService {
         LocalDate usageMonth = (month == null || month.isBlank()) ? null : parseMonth(month);
         if (usageMonth == null && year != null) validateYear(year);
         String needle = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
-        Specification<TokenUsageAudit> filter = (root, criteria, cb) -> {
+        Specification<TokenUsageAudit> filter = tokenFilter(schoolId, usageMonth, year, operation, needle);
+        Sort sort = Sort.by(Sort.Order.desc("recordedAt"), Sort.Order.desc("id"));
+        var result = tokenAudits.findAll(filter, PageRequest.of(page, size, sort));
+        if (result.getTotalElements() > 0 && page >= result.getTotalPages())
+            result = tokenAudits.findAll(filter, PageRequest.of(result.getTotalPages() - 1, size, sort));
+        var items = result.getContent().stream().map(row -> new TokenRow(row.getUser().getEmail(), row.getOperation(),
+                row.getTokens(), row.getUsageMonth(), row.getRecordedAt())).toList();
+        return new TokenPage(items, result.getTotalElements(), result.getTotalPages(), result.getNumber(), result.getSize());
+    }
+
+    /** The school's token records of a month (or a year), of one operation, by an email containing the search text. */
+    private static Specification<TokenUsageAudit> tokenFilter(UUID schoolId, LocalDate usageMonth, Integer year, String operation, String needle) {
+        return (root, criteria, cb) -> {
             var predicates = new java.util.ArrayList<jakarta.persistence.criteria.Predicate>();
             predicates.add(cb.equal(root.get("school").get("id"), schoolId));
-            if (usageMonth != null) predicates.add(cb.equal(root.get("usageMonth"), usageMonth));
+            if (usageMonth != null) predicates.add(cb.equal(root.get(KEY_USAGE_MONTH), usageMonth));
             else if (year != null) {
-                predicates.add(cb.greaterThanOrEqualTo(root.get("usageMonth"), LocalDate.of(year, 1, 1)));
-                predicates.add(cb.lessThanOrEqualTo(root.get("usageMonth"), LocalDate.of(year, 12, 31)));
+                predicates.add(cb.greaterThanOrEqualTo(root.get(KEY_USAGE_MONTH), LocalDate.of(year, 1, 1)));
+                predicates.add(cb.lessThanOrEqualTo(root.get(KEY_USAGE_MONTH), LocalDate.of(year, 12, 31)));
             }
             if (operation != null && !operation.isBlank()) predicates.add(cb.equal(root.get("operation"), operation));
             if (!needle.isEmpty()) {
@@ -174,13 +190,6 @@ public class SchoolReportService {
             }
             return cb.and(predicates.toArray(jakarta.persistence.criteria.Predicate[]::new));
         };
-        Sort sort = Sort.by(Sort.Order.desc("recordedAt"), Sort.Order.desc("id"));
-        var result = tokenAudits.findAll(filter, PageRequest.of(page, size, sort));
-        if (result.getTotalElements() > 0 && page >= result.getTotalPages())
-            result = tokenAudits.findAll(filter, PageRequest.of(result.getTotalPages() - 1, size, sort));
-        var items = result.getContent().stream().map(row -> new TokenRow(row.getUser().getEmail(), row.getOperation(),
-                row.getTokens(), row.getUsageMonth(), row.getRecordedAt())).toList();
-        return new TokenPage(items, result.getTotalElements(), result.getTotalPages(), result.getNumber(), result.getSize());
     }
 
     private static LocalDate parseMonth(String month) {

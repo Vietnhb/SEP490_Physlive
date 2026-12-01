@@ -27,14 +27,10 @@ export type LicenseStatus = {
     canPerformWriteOperations: boolean;
     licenseEnd: string | null;
 };
-export const getLicenseStatus = () => readData<LicenseStatus>("/user/me/license");
 
 const usersPath = (schoolId?: string) => schoolId ? `/schools/${schoolId}/users` : "/admin/users";
 
-export const adminUsers = (schoolId?: string) =>
-  axiosClient.get<User[]>(usersPath(schoolId)).then(r => r.data);
-
-export type ManagedUserDetails = { fullName: string; role: string; institutionId?: string; dateOfBirth?: string | null; avatarUrl?: string | null; permissions?: PermissionCode[] };
+type ManagedUserDetails = { fullName: string; role: string; institutionId?: string; dateOfBirth?: string | null; avatarUrl?: string | null; permissions?: PermissionCode[] };
 
 export const createManagedUser = (payload: ManagedUserDetails & { email: string; password: string }, schoolId?: string) =>
   axiosClient.post<User>(usersPath(schoolId), payload).then(r => r.data);
@@ -45,24 +41,27 @@ export const updateManagedUser = (id: number, payload: ManagedUserDetails, schoo
 export const resetManagedUserPassword = (id: number, newPassword: string, schoolId?: string) =>
   axiosClient.post<User>(`${usersPath(schoolId)}/${id}/reset-password`, { newPassword }).then(r => r.data);
 
-export const setManagedUserActive = (id: number, active: boolean, schoolId?: string, reason?: string) =>
-  axiosClient.put<User>(schoolId ? `${usersPath(schoolId)}/${id}/${active ? "restore" : "suspend"}` : `/admin/users/${id}/${active ? "restore" : "suspend"}`, active ? undefined : { reason }).then(r => r.data);
+export const setManagedUserActive = (id: number, active: boolean, schoolId?: string, reason?: string) => {
+  const action = active ? "restore" : "suspend";
+  const path = schoolId ? `${usersPath(schoolId)}/${id}/${action}` : `/admin/users/${id}/${action}`;
+  return axiosClient.put<User>(path, active ? undefined : { reason }).then(r => r.data);
+};
 
-export type PostStats = {
+type PostStats = {
   periodTotalPosts: number;
   publicPosts: number;
   privatePosts: number;
   deletedOrHiddenPosts: number;
 };
 
-export type PostBreakdown = {
+type PostBreakdown = {
   totalCumulativePosts: number;
   cumulative: PostStats;
   weekly: PostStats;
   monthly: PostStats;
 };
 
-export type OperationStats = { simulationRuns: number; submissions: number; gradedSubmissions: number };
+type OperationStats = { simulationRuns: number; submissions: number; gradedSubmissions: number };
 
 export type AdminAnalytics = {
   postsThisWeek: number;
@@ -83,6 +82,3 @@ export type AdminAnalytics = {
     recentTransactions: Array<{ id: string; schoolName: string; planCode: string | null; planName: string; amountVnd: number; status: string; createdAt: string }>;
   };
 };
-
-export const getAdminAnalytics = (): Promise<AdminAnalytics> =>
-  axiosClient.get<AdminAnalytics>("/admin/analytics").then(res => res.data);

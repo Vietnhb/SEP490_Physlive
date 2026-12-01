@@ -26,7 +26,7 @@ public class SupportController {
             @RequestParam(defaultValue = "ALL") String status, @RequestParam(defaultValue = "") String query,
             @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from,
             @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to) {
-        return inbox.page(page, size, kind, handler, status, query, from, to);
+        return inbox.page(page, size, new com.example.backend.system.support.service.SupportInboxService.InboxFilter(kind, handler, status, query, from, to));
     }
 
     @GetMapping("/inbox/school-statistics")
@@ -68,7 +68,7 @@ public class SupportController {
             @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
-        return service.complaintsForReviewPage(group, status, q, assignedToMe, unassignedOnly, slaHours, from, to, page, size);
+        return service.complaintsForReviewPage(new SupportContracts.ComplaintFilter(group, status, q, assignedToMe, unassignedOnly, slaHours, from, to), page, size);
     }
     @GetMapping("/complaints/review/{id}")
     public SupportContracts.SupportView complaintForReview(@PathVariable UUID id) {

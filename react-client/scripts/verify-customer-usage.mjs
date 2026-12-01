@@ -22,8 +22,7 @@ try{
    else if(url.pathname==='/api/support/inbox/pending-count')data=0;
    else if(url.pathname==='/api/reports/customer-usage/csv')return route.fulfill({status:200,contentType:'text/csv; charset=UTF-8',body:'\uFEFFTrường,Lượt AI\r\nFixture,800\r\n'});
    else if(/\/emails(?:\/[^/]+)?$/.test(url.pathname)){
-     if(route.request().method()==='POST'){throw Error('Read-only email log attempted to send');
-       const payload=route.request().postDataJSON();const mail={...payload,id:'11111111-1111-4111-8111-111111111111',actorName:'Manager',recipient:'contact@example.com',status:'QUEUED',lastError:null,createdAt:new Date().toISOString(),sentAt:null,replyCount:0,canRetry:false};mails.unshift(mail);return route.fulfill({status:201,contentType:'application/json',body:JSON.stringify(mail)});
+     if(route.request().method()==='POST'){throw new Error('Read-only email log attempted to send');
      }
      const items=mails.map(m=>({...m,status:delivered?'DELIVERED':m.status,replyCount:replied?1:0}));
      data=/\/emails$/.test(url.pathname)?{items,totalElements:items.length,page:0,size:10,totalPages:1,configured:true}:{email:items[0],replies:replied?[{id:'r1',sender:'contact@example.com',subject:'Re: hỗ trợ',body:'Trường đã nhận. <script>alert(1)</script>',attachments:'[]',receivedAt:new Date().toISOString()}]:[],totalElements:replied?1:0,page:0,size:20,totalPages:1};
@@ -78,12 +77,12 @@ try{
  await page.setViewportSize({width:390,height:844});await page.waitForTimeout(350);await page.screenshot({path:path.join(outDir,'mobile.png'),fullPage:true});
  if(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+2)) {
    const overflow = await page.evaluate(()=>Array.from(document.querySelectorAll('body *')).filter(e=>e.getBoundingClientRect().right>innerWidth+2&&getComputedStyle(e).position!=='fixed').slice(0,15).map(e=>({tag:e.tagName,cls:String(e.className),right:e.getBoundingClientRect().right})));
-   throw Error('Page overflows on mobile: '+JSON.stringify(overflow));
+   throw new Error('Page overflows on mobile: '+JSON.stringify(overflow));
  }
  await page.setViewportSize({width:1600,height:1080});await page.getByRole('button',{name:/Giao diện:/}).click();await page.getByRole('menuitemradio',{name:'Tối',exact:true}).click();await page.waitForTimeout(650);await page.screenshot({path:path.join(outDir,'dark.png'),fullPage:true,animations:'disabled'});
  mode='empty';await page.getByRole('button',{name:'Làm mới',exact:true}).click();await expect(page.getByRole('heading',{name:'Không có trường phù hợp'})).toBeVisible();
  mode='error';await page.getByRole('button',{name:'Làm mới',exact:true}).click();await expect(page.getByRole('heading',{name:'Chưa tải được báo cáo'})).toBeVisible();
- if(errors.length)throw Error(errors.join('\n'));
+ if(errors.length)throw new Error(errors.join('\n'));
  await writeFile(path.join(outDir,'results.json'),JSON.stringify({passed:['automatic email log is read-only','historical emails remain viewable','no manual email compose controls','desktop charts','pagination','page size','school detail','monthly daily trend','CSV','mobile overflow','dark mode','empty state','error state'],errors},null,2));
  console.log('PASS customer usage browser checks. Screenshots: '+outDir);
 }finally{await browser.close();await server.httpServer.close();}

@@ -1,31 +1,26 @@
-export type Quantity = {
-  name: string; symbol?: string; value: number; originalValue?: number; originalUnit?: string;
-  normalizedValue: number; normalizedUnit: string; confidence: number; sourceText?: string;
-};
 
-export type EventCondition =
+type EventCondition =
   | { type: "contact"; entities: string[]; quantity?: string; operator?: ">=" | "<=" | ">" | "<" | "=="; value?: number }
   | { type: "collision"; entities: string[]; firstQuantity?: string; secondQuantity?: string };
 
-export type EndCondition =
+type EndCondition =
   | { type: "time_limit"; duration: number }
   | { type: "threshold"; quantity: string; operator: ">=" | "<=" | ">" | "<" | "=="; value: number; maxTime?: number }
   | { type: "event"; event: EventCondition; maxTime?: number }
   | { type: "cycle_count"; quantity: string; count: number; maxTime?: number }
   | { type: "manual"; maxTime?: number };
 
-export type ResolvedEnd = {
+type ResolvedEnd = {
   time: number;
   reason: "time_limit" | "threshold" | "event" | "cycle_count" | "manual" | "max_time" | "unknown";
   conditionReached: boolean;
 };
 
+type VisualizationControl = { key: string; label: string; symbol: string; unit: string; min: number; max: number; step: number };
 
-export type VisualizationControl = { key: string; label: string; symbol: string; unit: string; min: number; max: number; step: number };
+type VisualizationSeries = { key: string; source: string; label: string; symbol: string; unit: string; color: string };
 
-export type VisualizationSeries = { key: string; source: string; label: string; symbol: string; unit: string; color: string };
-
-export type VisualizationActor = {
+type VisualizationActor = {
   id: string;
   effects?: string[];
   x: string;
@@ -38,7 +33,7 @@ export type VisualizationActor = {
   lane?: number;
 };
 
-export type VisualizationPresentation = {
+type VisualizationPresentation = {
   theme?: string;
   environment?: string;
   /** Frontend layout capability; absent means the renderer chooses dataPlane. */
@@ -60,9 +55,9 @@ export type VisualizationPresentation = {
   };
 };
 
-export type VisualizationExpressionOperator = "add" | "subtract" | "multiply" | "divide" | "min" | "max" | "abs" | "negate" | "sin" | "cos" | "clamp";
+type VisualizationExpressionOperator = "add" | "subtract" | "multiply" | "divide" | "min" | "max" | "abs" | "negate" | "sin" | "cos" | "clamp";
 
-export type VisualizationBinding = number | string | {
+type VisualizationBinding = number | string | {
   source: "constant" | "series" | "entity" | "quantity";
   key?: string;
   entityId?: string;
@@ -74,7 +69,7 @@ export type VisualizationBinding = number | string | {
   args: VisualizationBinding[];
 };
 
-export type VisualizationNode = {
+type VisualizationNode = {
   id: string;
   type: string;
   layer?: "static" | "trajectory" | "dynamic";
@@ -84,7 +79,7 @@ export type VisualizationNode = {
   children?: VisualizationNode[];
 };
 
-export type ScalarFieldAxis = {
+type ScalarFieldAxis = {
   /** `key`/`coordinates` are the wire-format names; id/values remain aliases. */
   key?: string;
   id?: string;
@@ -95,14 +90,14 @@ export type ScalarFieldAxis = {
   symbol?: string;
 };
 
-export type ScalarFieldSamples = {
+type ScalarFieldSamples = {
   encoding?: "time-major";
   values: number[] | number[][];
   /** Required for flattened values when its shape cannot be inferred. */
   shape?: number[];
 };
 
-export type ScalarFieldDefinition = {
+type ScalarFieldDefinition = {
   id: string;
   version: number | string;
   type: "scalarField";
@@ -122,33 +117,27 @@ export type ScalarFieldDefinition = {
   samples?: ScalarFieldSamples;
 };
 
-export type ScalarFieldCollection = ScalarFieldDefinition[] | Record<string, ScalarFieldDefinition>;
+type ScalarFieldCollection = ScalarFieldDefinition[] | Record<string, ScalarFieldDefinition>;
 
-export type EntitySpec = Record<string, unknown>;
+type EntitySpec = Record<string, unknown>;
 
-export type QuantitySpec = Record<string, unknown>;
+type QuantitySpec = Record<string, unknown>;
 
-export type BindingSpec = VisualizationBinding;
+type ChartSpec = Record<string, unknown>;
 
-export type VisualSpec = VisualizationNode;
-
-export type ControlSpec = VisualizationControl;
-
-export type ChartSpec = Record<string, unknown>;
-
-export type SimulationSpec = {
+type SimulationSpec = {
   /** Legacy field; new specs should use endCondition. */
   duration?: number;
   endCondition?: EndCondition;
   entities: EntitySpec[];
   quantities: QuantitySpec[];
-  bindings: BindingSpec[];
-  visuals: VisualSpec[];
-  controls?: ControlSpec[];
+  bindings: VisualizationBinding[];
+  visuals: VisualizationNode[];
+  controls?: VisualizationControl[];
   charts?: ChartSpec[];
 };
 
-export type VisualizationDefinition = {
+type VisualizationDefinition = {
   scene: string;
   controls: VisualizationControl[];
   series: VisualizationSeries[];
@@ -156,7 +145,7 @@ export type VisualizationDefinition = {
   spec?: SimulationSpec;
 };
 
-export type Validation = { passed: boolean; tolerance: number; checkpoints: { time: number; maxRelativeError: number; passed: boolean }[] };
+type Validation = { passed: boolean; tolerance: number; checkpoints: { time: number; maxRelativeError: number; passed: boolean }[] };
 
 export type Simulation = { simulationId: string; runId: string; specificationId: string; schemaId: string; valid: boolean; ready: boolean; time: number[]; positions: Record<string, number[]>; velocities: Record<string, number[]>; accelerations: Record<string, number[]>; values: Record<string, number[]>; /** Standalone scalar outputs stay separate from sampled `values` series. */ scalarOutputs?: Record<string, number>; /** Versioned spatial data; legacy clients may send either an array or an object-map. */ scalarFields?: ScalarFieldCollection; parameters: Record<string, number>; visualization: VisualizationDefinition; validation: Validation; endCondition?: EndCondition; resolvedEnd?: ResolvedEnd; spec?: SimulationSpec; result?: unknown; elapsedMilliseconds: number };
 
@@ -174,8 +163,10 @@ export type AssignmentActivityType = "PREDICT_OBSERVE_EXPLAIN" | "MEASUREMENT" |
 
 export type AssignmentQuestions = { prompt: string; activityType?: AssignmentActivityType; measurement?: { seriesSource: string; seriesLabel: string; unit: string; sampleTime: number; tolerance: number }; investigation?: { parameterKey: string; parameterLabel: string; outcomeSource?: string; outcomeLabel?: string } };
 
-export type Assignment = { canManage?: boolean; assignedById?: number; assignedByName?: string; id: string; libraryItemId: string; libraryItemTitle?: string | null; classId?: string | null; className?: string | null; classGradeLevel?: number | null; specificationId: string; title: string; description?: string; questions: AssignmentQuestions | string; studentIds: number[]; status: string; assignedAt: string; dueAt?: string; allowLateSubmission?: boolean; predictionSubmitted?: boolean; submissionCompleted?: boolean; completedAt?: string | null; predictions?: { answerText?: string; reasoning?: string; estimatedValue?: number; conclusion?: string } | null; gradingCriteria?: unknown; maxScore?: number; score?: number | null; feedback?: string | null; gradingStatus?: "PENDING" | "AI_GRADED" | "TEACHER_CONFIRMED" | "RETURNED" | "MISSED_DEADLINE" | null; retryAllowed?: boolean };
+export type Assignment = { canManage?: boolean; assignedById?: number; assignedByName?: string; id: string; libraryItemId: string; libraryItemTitle?: string | null; classId?: string | null; className?: string | null; classGradeLevel?: number | null; specificationId: string; title: string; description?: string; questions: AssignmentQuestions | string; studentIds: number[]; status: string; assignedAt: string; dueAt?: string; allowLateSubmission?: boolean; hasStudentActivity?: boolean; predictionSubmitted?: boolean; submissionCompleted?: boolean; completedAt?: string | null; predictions?: { answerText?: string; reasoning?: string; estimatedValue?: number; conclusion?: string } | null; gradingCriteria?: unknown; maxScore?: number; score?: number | null; feedback?: string | null; gradingStatus?: "PENDING" | "AI_GRADED" | "TEACHER_CONFIRMED" | "RETURNED" | "MISSED_DEADLINE" | null; retryAllowed?: boolean };
 
 export type CreateAssignment = { libraryItemId: string; classId?: string; title: string; description?: string; questions: AssignmentQuestions; studentIds: number[]; dueAt?: string; allowLateSubmission?: boolean; gradingCriteria?: { expectedValue?: number; tolerance?: number; seriesSource?: string; sampleTime?: number; unit?: string }; maxScore?: number };
+
+export type UpdateAssignment = { libraryItemId?: string; title?: string; description?: string | null; questions?: AssignmentQuestions; studentIds?: number[]; dueAt?: string | null; allowLateSubmission?: boolean; maxScore?: number };
 
 export type AssignmentSubmission = { id: string; assignmentId: string; studentId: number; studentName: string; studentAvatarUrl?: string | null; predictions: unknown; submittedAt: string; completedAt?: string | null; score?: number | null; maxScore?: number | null; feedback?: string | null; gradingStatus?: "PENDING" | "AI_GRADED" | "TEACHER_CONFIRMED" | "RETURNED" | "MISSED_DEADLINE"; gradedAt?: string | null; gradedById?: number | null; gradedByName?: string | null; retryAllowed?: boolean };

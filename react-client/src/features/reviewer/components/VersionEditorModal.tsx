@@ -60,8 +60,8 @@ export function VersionEditorModal({ initial, clone, sharedCatalogue, onClose, o
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const anchor = (event.target as HTMLElement | null)?.closest("a[href]") as HTMLAnchorElement | null;
       if (!anchor || anchor.target === "_blank") return;
-      const url = new URL(anchor.href, window.location.origin);
-      if (url.origin !== window.location.origin) return;
+      const url = new URL(anchor.href, globalThis.location.origin);
+      if (url.origin !== globalThis.location.origin) return;
       const nextRoute = url.pathname + url.search + url.hash;
       const currentRoute = location.pathname + location.search + location.hash;
       if (nextRoute === currentRoute) return;
@@ -114,12 +114,12 @@ export function VersionEditorModal({ initial, clone, sharedCatalogue, onClose, o
         definition,
       });
       setDryRunResult(response.data);
-      window.requestAnimationFrame(() => {
+      globalThis.requestAnimationFrame(() => {
         dryRunRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
       });
     } catch {
       setDryRunResult({ valid: false, errors: ["Không thể chạy kiểm thử bản nháp. Vui lòng thử lại."], openGapsTotal: 0, coveredCount: 0, gaps: [] });
-      window.requestAnimationFrame(() => {
+      globalThis.requestAnimationFrame(() => {
         dryRunRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
       });
     } finally {
@@ -134,7 +134,10 @@ export function VersionEditorModal({ initial, clone, sharedCatalogue, onClose, o
     if (ok) { setConfirmAction(null); onSaved({ deletedId }); }
   };
 
-  const title = isEdit ? "Chỉnh sửa bản nháp" : clone ? "Tạo phiên bản mới" : "Thêm chủ đề mới";
+  let title: string;
+  if (isEdit) title = "Chỉnh sửa bản nháp";
+  else if (clone) title = "Tạo phiên bản mới";
+  else title = "Thêm chủ đề mới";
   /* A full page instead of a dialog: a topic has many roles and laws, and editing them needs the whole width,
      the page's own scrolling, and a save bar that stays in reach. */
   return <Card size="3" className="reviewer-panel"><form onSubmit={submit}>
@@ -153,7 +156,7 @@ export function VersionEditorModal({ initial, clone, sharedCatalogue, onClose, o
     </div>
       <div className="reviewer-form-row"><label className="reviewer-field"><span>Tên chủ đề *</span><TextField.Root size="3" name="name" required value={name} onChange={event => setName(event.target.value)} placeholder="Động học" /></label><label className="reviewer-field"><span>Nhóm chủ đề *</span><TextField.Root size="3" name="topic" required value={topic} onChange={event => setTopic(event.target.value)} placeholder="KINEMATICS" /></label></div>
       <TopicDefinitionForm value={definition} sharedCatalogue={sharedCatalogue} onChange={setDefinition} />
-    {dryRunResult && <div ref={dryRunRef} className={dryRunResult.valid ? "reviewer-diff" : "reviewer-note reviewer-note-danger"} role="status">
+    {dryRunResult && <div ref={dryRunRef} className={dryRunResult.valid ? "reviewer-diff" : "reviewer-note reviewer-note-danger"} aria-live="polite" aria-atomic="true">
       <Text as="div" size="2" weight="bold">
         {dryRunResult.valid ? "Kiểm thử bản nháp hợp lệ" : "Bản nháp có lỗi định nghĩa"}
         {dryRunResult.openGapsTotal > 0 ? ` · Đã xử lý ${dryRunResult.coveredCount}/${dryRunResult.openGapsTotal} mục định luật đang mở` : ""}

@@ -54,7 +54,7 @@ class SchemaPublicationTest {
     }
     @Test void startupNeverReactivatesOrRewritesRetiredBundledVersion() {
         var old = version("1.0", LifecycleStatus.RETIRED);
-        when(repository.findFirstBySchemaIdAndVersion("alternating_current", "1.0")).thenReturn(Optional.of(old));
+        when(repository.existsBySchemaIdAndVersion("alternating_current", "1.0")).thenReturn(true);
         var entry = JsonNodeFactory.instance.objectNode().put("schemaId", "alternating_current").put("version", "1.0").put("topic", "AC"); entry.set("definition", JsonNodeFactory.instance.objectNode());
         var initializer = new PhysicsCatalogInitializer(repository, new ObjectMapper(), definitions);
         ReflectionTestUtils.invokeMethod(initializer, "upsert", entry);

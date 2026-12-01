@@ -1,3 +1,4 @@
+import { textOf } from "./textOf";
 type AppBridge = { postMessage: (value: string) => void };
 
 /**
@@ -5,15 +6,15 @@ type AppBridge = { postMessage: (value: string) => void };
  * the app, which offers to share it; the session credentials never leave the page.
  */
 export function saveFile(name: string, data: Blob) {
-  const app = (window as unknown as { PhysLiveDownload?: AppBridge }).PhysLiveDownload;
+  const app = (globalThis as unknown as { PhysLiveDownload?: AppBridge }).PhysLiveDownload;
   if (app) {
     const reader = new FileReader();
-    reader.onload = () => app.postMessage(JSON.stringify({ name, type: data.type, data: String(reader.result).split(",")[1] }));
+    reader.onload = () => app.postMessage(JSON.stringify({ name, type: data.type, data: textOf(reader.result).split(",")[1] }));
     reader.readAsDataURL(data);
     return;
   }
   const url = URL.createObjectURL(data), link = document.createElement("a");
   link.href = url; link.download = name;
   document.body.append(link); link.click(); link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  globalThis.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

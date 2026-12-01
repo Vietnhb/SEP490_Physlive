@@ -51,12 +51,6 @@
   object-fit: cover;
 }
 
-.account-menu__avatar--large {
-  width: 44px;
-  height: 44px;
-  font-size: 16px;
-}
-
 .account-menu__trigger-copy,
 .account-menu__identity-copy {
   display: grid;

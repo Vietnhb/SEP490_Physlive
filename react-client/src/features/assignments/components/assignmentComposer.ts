@@ -2,6 +2,7 @@ import type { FormEvent } from "react";
 import type { AssignmentActivityType, LibraryItem, Simulation, StudentOption, TeacherClassOption } from "../../../shared/types/physlive";
 import { prettyUnit, type SceneDescriptor } from "../../simulation/model/sceneModel";
 import type { SolverTimeline } from "../../simulation/model/svgScene";
+import { withoutUnitSuffix } from "../../../shared/lib/textEdges";
 
 export type TeacherAssignmentFormProps = {
   workspaceLayout: boolean;
@@ -63,16 +64,17 @@ export function localDateTime(time: number) {
 
 /** What each step still needs; shared by the Radix form and the canvas composer so both block on the same rules. */
 export function assignmentChecks(p: Pick<TeacherAssignmentFormProps, "selectedLibrary" | "simulation" | "title" | "prompt" | "maxScore" | "activityType" | "targetSeriesSource" | "sampleTime" | "measurementTolerance" | "investigationParameter" | "dueAt" | "selectedClassId" | "selectedStudents">, now: number) {
-  const typeConfigValid = p.activityType === "MEASUREMENT"
-    ? Boolean(p.targetSeriesSource && p.sampleTime.trim() && Number.isFinite(Number(p.sampleTime)) && p.measurementTolerance.trim() && Number.isFinite(Number(p.measurementTolerance)) && Number(p.measurementTolerance) >= 0)
-    : p.activityType === "PARAMETER_INVESTIGATION" ? Boolean(p.investigationParameter) : true;
+  let typeConfigValid: boolean;
+  if (p.activityType === "MEASUREMENT") typeConfigValid = Boolean(p.targetSeriesSource && p.sampleTime.trim() && Number.isFinite(Number(p.sampleTime)) && p.measurementTolerance.trim() && Number.isFinite(Number(p.measurementTolerance)) && Number(p.measurementTolerance) >= 0);
+  else if (p.activityType === "PARAMETER_INVESTIGATION") typeConfigValid = Boolean(p.investigationParameter);
+  else typeConfigValid = true;
   const contentValid = Boolean(p.selectedLibrary && p.simulation && p.title.trim() && p.title.trim().length <= 160 && p.prompt.trim()) && Number(p.maxScore) >= 0.001 && Number(p.maxScore) <= 99999.999 && Number.isFinite(Number(p.maxScore)) && typeConfigValid;
   const dueInPast = Boolean(p.dueAt) && new Date(p.dueAt).getTime() <= now;
   const recipientsValid = Boolean(p.selectedClassId) && p.selectedStudents.length > 0 && !dueInPast;
   return { typeConfigValid, contentValid, dueInPast, recipientsValid };
 }
 
-export type MeasurableSeries = { source: string; label: string; unit: string };
+type MeasurableSeries = { source: string; label: string; unit: string };
 type StoredScene = { presentation?: { scene?: SceneDescriptor }; simulationSpec?: { solverTimeline?: SolverTimeline } };
 
 /** The stored solver timeline of a scene built by the new pipeline (its run carries no `time` series of its own). */
@@ -98,7 +100,7 @@ export function measurableSeries(simulation: Simulation | null): MeasurableSerie
     const field = scene.fields[key];
     const unit = prettyUnit(field.unit ?? "");
     // labels often end with their unit already ("Vận tốc (m/s)"); the form adds it back once
-    const name = (field.caption || field.label || key).replace(/\s*\([^()]*\)\s*$/, "").trim() || key;
+    const name = withoutUnitSuffix(field.caption || field.label || key).trim() || key;
     return { source: `timeline.${key}`, label: field.object ? `${name} · ${field.object}` : name, unit };
   });
 }

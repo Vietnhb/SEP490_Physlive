@@ -17,6 +17,7 @@ import java.util.*;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class SupportInboxService {
+    private static final String KEY_SCHOOL = "school";
     private final EntityManager entityManager;
     private final CurrentUserService currentUser;
     private final SupportService support;
@@ -69,24 +70,34 @@ public class SupportInboxService {
     }
 
     public InboxPage page(int page, int size, String kind, String handler, String status, String search) {
-        return page(page, size, kind, handler, status, search, null, null);
+        return page(page, size, new InboxFilter(kind, handler, status, search, null, null));
     }
 
-    public InboxPage page(int page, int size, String kind, String handler, String status, String search, java.time.LocalDate fromDate, java.time.LocalDate toDate) {
-        if (fromDate != null && toDate != null && fromDate.isAfter(toDate)) throw ApiException.badRequest("Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.");
+    /** What the inbox is narrowed to; ALL (or an empty search, or no date) leaves that filter out. */
+    public record InboxFilter(String kind, String handler, String status, String search, java.time.LocalDate fromDate, java.time.LocalDate toDate) { }
+
+    /** The bound values of the inbox query; ALL (or an empty search, or no date) turns a filter off. */
+    private static Map<String, Object> inboxParameters(InboxFilter filter, Handler asking) {
         var zone = java.time.ZoneId.of("Asia/Ho_Chi_Minh");
-        com.example.backend.common.dto.PageResponse.request(page, size, org.springframework.data.domain.Sort.unsorted());
-        if (search != null && search.length() > 200) throw ApiException.badRequest("Search is too long.");
-        Handler asking = handler();
+        String search = filter.search();
         Map<String, Object> parameters = new HashMap<>();
-        parameters.put("fromInstant", fromDate == null ? java.time.Instant.parse("1900-01-01T00:00:00Z") : fromDate.atStartOfDay(zone).toInstant());
-        parameters.put("untilInstant", toDate == null ? java.time.Instant.parse("9999-12-31T00:00:00Z") : toDate.plusDays(1).atStartOfDay(zone).toInstant());
-        parameters.put("kind", kind == null ? ALL : kind);
-        parameters.put("handler", handler == null ? ALL : handler);
-        parameters.put("status", "DONE".equals(status) || "TODO".equals(status) ? status : ALL);
+        parameters.put("fromInstant", filter.fromDate() == null ? java.time.Instant.parse("1900-01-01T00:00:00Z") : filter.fromDate().atStartOfDay(zone).toInstant());
+        parameters.put("untilInstant", filter.toDate() == null ? java.time.Instant.parse("9999-12-31T00:00:00Z") : filter.toDate().plusDays(1).atStartOfDay(zone).toInstant());
+        parameters.put("kind", filter.kind() == null ? ALL : filter.kind());
+        parameters.put("handler", filter.handler() == null ? ALL : filter.handler());
+        parameters.put("status", "DONE".equals(filter.status()) || "TODO".equals(filter.status()) ? filter.status() : ALL);
         parameters.put("search", search == null || search.isBlank() ? ""
                 : "%" + search.trim().toLowerCase(Locale.ROOT).replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%");
-        if (!asking.manager()) parameters.put("school", asking.school());
+        if (!asking.manager()) parameters.put(KEY_SCHOOL, asking.school());
+        return parameters;
+    }
+
+    public InboxPage page(int page, int size, InboxFilter filter) {
+        if (filter.fromDate() != null && filter.toDate() != null && filter.fromDate().isAfter(filter.toDate())) throw ApiException.badRequest("Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.");
+        com.example.backend.common.dto.PageResponse.request(page, size, org.springframework.data.domain.Sort.unsorted());
+        if (filter.search() != null && filter.search().length() > 200) throw ApiException.badRequest("Search is too long.");
+        Handler asking = handler();
+        Map<String, Object> parameters = inboxParameters(filter, asking);
         var count = entityManager.createNativeQuery(asking.manager() ? ALL_COUNT : SCHOOL_COUNT);
         parameters.forEach(count::setParameter);
         long total = ((Number) count.getSingleResult()).longValue();
@@ -127,12 +138,12 @@ public class SupportInboxService {
                 + "count(*) filter (where a.status = 'REJECTED' and a.resolved_at >= :recent and a.resolved_at <= :now), "
                 + "avg(extract(epoch from (a.resolved_at - a.created_at)) / 86400.0) filter "
                 + "(where a.status in ('APPROVED','REJECTED') and a.resolved_at >= :recent and a.resolved_at <= :now and a.resolved_at >= a.created_at)" + scope);
-        aggregate.setParameter("school", asking.school()); aggregate.setParameter("now", now); aggregate.setParameter("recent", recent);
+        aggregate.setParameter(KEY_SCHOOL, asking.school()); aggregate.setParameter("now", now); aggregate.setParameter("recent", recent);
         Object[] row = (Object[]) aggregate.getSingleResult();
         var firstMonth = today.withDayOfMonth(1).minusMonths(5);
         var monthly = entityManager.createNativeQuery("select cast(date_trunc('month', a.created_at at time zone 'Asia/Ho_Chi_Minh') as date), count(*)"
                 + scope + " and a.created_at >= :firstMonth group by 1 order by 1");
-        monthly.setParameter("school", asking.school()); monthly.setParameter("now", now);
+        monthly.setParameter(KEY_SCHOOL, asking.school()); monthly.setParameter("now", now);
         monthly.setParameter("firstMonth", firstMonth.atStartOfDay(zone).toInstant());
         Map<java.time.LocalDate, Long> counts = new HashMap<>();
         for (Object raw : monthly.getResultList()) {
@@ -153,7 +164,7 @@ public class SupportInboxService {
         Handler asking = handler(); // exactly the same handler access as the inbox
         var appealsQuery = entityManager.createNativeQuery(asking.manager() ? PENDING_SYSTEM : PENDING_SCHOOL)
                 .setParameter("actor", asking.actor().getId());
-        if (!asking.manager()) appealsQuery.setParameter("school", asking.school());
+        if (!asking.manager()) appealsQuery.setParameter(KEY_SCHOOL, asking.school());
         long count = ((Number) appealsQuery.getSingleResult()).longValue();
         if (asking.manager()) count += ((Number) entityManager.createNativeQuery(OPEN_SUPPORT).getSingleResult()).longValue();
         return count;

@@ -36,8 +36,14 @@ export function AssignmentList({ assignments, loading, error, onRefresh, onSelec
   const pending = assignments.filter(item => needsWork(item, now)).length;
   const classes = Array.from(new Map(assignments.filter(item => item.classId).map(item => [item.classId!, item.className || "Lớp học"])).entries());
   const keyword = search.trim().toLocaleLowerCase("vi");
+  const matchesFilter = (item: Assignment) => {
+    if (filter === "all") return true;
+    if (filter === "todo") return needsWork(item, now);
+    if (filter === "expired") return missedDeadline(item, now);
+    return Boolean(item.submissionCompleted && !item.retryAllowed && !missedDeadline(item, now));
+  };
   const visible = assignments.filter(item =>
-    (filter === "all" || (filter === "todo" ? needsWork(item, now) : filter === "expired" ? missedDeadline(item, now) : Boolean(item.submissionCompleted && !item.retryAllowed && !missedDeadline(item, now)))) &&
+    matchesFilter(item) &&
     (!classFilter || item.classId === classFilter) &&
     [item.title, item.className, item.libraryItemTitle].filter(Boolean).join(" ").toLocaleLowerCase("vi").includes(keyword),
   ).sort((a, b) => compareStudentWork(a, b, now));
@@ -56,9 +62,45 @@ export function AssignmentList({ assignments, loading, error, onRefresh, onSelec
   const format = (value:number) => value.toLocaleString("vi-VN",{maximumFractionDigits:1});
   const show = (value:string|number) => loading || error ? "—" : value;
   const hasSearch = Boolean(keyword || classFilter);
-  const emptyTitle = assignments.length === 0 ? "Chưa có bài tập được giao" : hasSearch ? "Không tìm thấy bài tập phù hợp" : filter === "todo" ? "Không có bài tập cần làm" : filter === "expired" ? "Không có bài tập bị quá hạn" : "Chưa có bài tập đã nộp";
-  const emptyDescription = assignments.length === 0 ? "Bài tập của giáo viên sẽ xuất hiện tại đây." : hasSearch ? "Thử đổi từ khóa hoặc bộ lọc lớp học." : filter === "todo" ? "Xem tất cả bài tập để theo dõi kết quả, điểm số và các bài đã hết hạn." : "Bài tập sau khi nộp sẽ xuất hiện trong mục này.";
+  let emptyTitle: string;
+  if (assignments.length === 0) emptyTitle = "Chưa có bài tập được giao";
+  else if (hasSearch) emptyTitle = "Không tìm thấy bài tập phù hợp";
+  else if (filter === "todo") emptyTitle = "Không có bài tập cần làm";
+  else if (filter === "expired") emptyTitle = "Không có bài tập bị quá hạn";
+  else emptyTitle = "Chưa có bài tập đã nộp";
+  let emptyDescription: string;
+  if (assignments.length === 0) emptyDescription = "Bài tập của giáo viên sẽ xuất hiện tại đây.";
+  else if (hasSearch) emptyDescription = "Thử đổi từ khóa hoặc bộ lọc lớp học.";
+  else if (filter === "todo") emptyDescription = "Xem tất cả bài tập để theo dõi kết quả, điểm số và các bài đã hết hạn.";
+  else emptyDescription = "Bài tập sau khi nộp sẽ xuất hiện trong mục này.";
 
+  const renderLoading3 = () => {
+    if (loading) return <p aria-live="polite" aria-atomic="true" className={s.empty}>Đang tải…</p>;
+    if (error) return <p className={s.empty}>Chưa tải được điểm.</p>;
+    if (graded.length) return Object.entries(activityLabels).map(([type,label],index) => {const items=graded.filter(item => (typeof item.questions === "object" ? item.questions?.activityType || "PREDICT_OBSERVE_EXPLAIN" : "PREDICT_OBSERVE_EXPLAIN")===type);if(!items.length){ return null; }const value=items.reduce((sum,item)=>sum+item.score!/(item.maxScore??10)*10,0)/items.length;return <div className={s.scoreBar} key={type}><div><span>{label}</span><strong>{format(value)}</strong></div><div className={s.track}><span style={{width:Math.max(0,Math.min(100,value*10))+"%",background:index%2?"#6d8fc9":"#23919a"}} /></div><small>{items.length} bài đã chấm</small></div>;});
+    return <p className={s.empty}>Chưa có bài được chấm chính thức.</p>;
+  };
+  const renderLoading2 = () => {
+    if (loading) return <p aria-live="polite" aria-atomic="true" className={s.empty}>Đang tải…</p>;
+    if (error) return <p className={s.empty}>Chưa tải được hạn nộp.</p>;
+    if (upcoming.length) return <ul className={s.deadlines}>{upcoming.map(item => {const hours=Math.ceil((Date.parse(item.dueAt!)-now)/3600000);return <li key={item.id}><span className={s.day}>{new Date(item.dueAt!).getDate()}</span><button type="button" title={item.title} onClick={() => onSelect(item)}><strong>{item.title}</strong><small>{new Date(item.dueAt!).toLocaleString("vi-VN",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})} · {item.className}</small></button><Badge color={hours<=24?"amber":"blue"}>Còn {hours<=24 ? hours+" giờ" : Math.ceil(hours/24)+" ngày"}</Badge></li>;})}</ul>;
+    return <p className={s.empty}>Không có bài tập sắp đến hạn.</p>;
+  };
+  const renderLoading = () => {
+    if (loading) return <TableLoadingSkeleton label="Đang tải bài tập…" headers={["Bài tập", "Hạn nộp", "Trạng thái", "Thao tác"]} />;
+    if (!error && visible.length === 0) return <div className="student-list-state"><span className="student-empty-icon"><LearningIcon name="book" /></span><Heading as="h3" size="4">{emptyTitle}</Heading><Text as="p" color="gray">{emptyDescription}</Text>{assignments.length > 0 && <Button type="button" variant="soft" onClick={() => { setFilter("all"); setSearch(""); setClassFilter(""); }}>Xem tất cả</Button>}</div>;
+    return (!error || assignments.length > 0) && <Table.Root className="student-assignment-table" variant="ghost" size="2"><Table.Header><Table.Row><Table.ColumnHeaderCell>Bài tập</Table.ColumnHeaderCell><Table.ColumnHeaderCell>Hạn nộp</Table.ColumnHeaderCell><Table.ColumnHeaderCell>Trạng thái</Table.ColumnHeaderCell><Table.ColumnHeaderCell><VisuallyHidden>Thao tác</VisuallyHidden></Table.ColumnHeaderCell></Table.Row></Table.Header><Table.Body>{pageItems.map(item => {
+      const missed = missedDeadline(item, now);
+      const { label: status, color, action } = studentAssignmentState(item, now);
+      const activityType = typeof item.questions === "object" && item.questions ? item.questions.activityType || "PREDICT_OBSERVE_EXPLAIN" : "PREDICT_OBSERVE_EXPLAIN";
+      return <Table.Row key={item.id}>
+        <Table.Cell className="student-assignment-title"><Heading as="h3" size="3" title={item.title}>{item.title}</Heading><Text as="p" color="gray" size="2">{item.className && <>{item.className}<span aria-hidden="true"> · </span></>}{activityLabels[activityType]}</Text>{item.feedback && <details className="student-assignment-feedback"><summary>Nhận xét của giáo viên</summary><p>{item.feedback}</p></details>}</Table.Cell>
+        <Table.Cell className="student-assignment-deadline">{item.dueAt ? <><Text asChild size="2"><time dateTime={item.dueAt}>{new Date(item.dueAt).toLocaleDateString("vi-VN")}</time></Text><Text as="div" color="gray" size="1">{new Date(item.dueAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</Text></> : <Text color="gray" size="2">Không giới hạn</Text>}</Table.Cell>
+        <Table.Cell><Badge color={color} size="2">{status}</Badge>{(missed || item.score != null) && !item.retryAllowed && <Text as="div" className="student-assignment-score" size="1" color="gray">{missed ? 0 : item.score}/{item.maxScore ?? 10}{item.gradingStatus === "AI_GRADED" ? " · Tạm tính" : ""}</Text>}</Table.Cell>
+        <Table.Cell className="student-assignment-action"><Button type="button" variant={item.submissionCompleted && !item.retryAllowed ? "soft" : "solid"} onClick={() => onSelect(item)} aria-label={`${action}: ${item.title}`}>{action}<LearningIcon name="arrow" /></Button></Table.Cell>
+      </Table.Row>;
+    })}</Table.Body></Table.Root>;
+  };
   return <section className={s.page}>
     <header className={s.header}><div><h1>Bài tập được giao</h1><p>Theo dõi hạn nộp, hoàn thành bài thực hành và xem kết quả của bạn.</p></div><StudentAssignmentsArt /></header>
     <div className={s.stats} aria-label="Thống kê bài tập">
@@ -78,21 +120,11 @@ export function AssignmentList({ assignments, loading, error, onRefresh, onSelec
       </div>
     </div>
     {error && <Callout.Root color="red" size="1" className="student-inline-alert"><Callout.Text>{error}</Callout.Text><Button type="button" variant="ghost" color="red" onClick={onRefresh}>Thử lại</Button></Callout.Root>}
-    {loading ? <TableLoadingSkeleton label="Đang tải bài tập…" headers={["Bài tập", "Hạn nộp", "Trạng thái", "Thao tác"]} /> : !error && visible.length === 0 ? <div className="student-list-state"><span className="student-empty-icon"><LearningIcon name="book" /></span><Heading as="h3" size="4">{emptyTitle}</Heading><Text as="p" color="gray">{emptyDescription}</Text>{assignments.length > 0 && <Button type="button" variant="soft" onClick={() => { setFilter("all"); setSearch(""); setClassFilter(""); }}>Xem tất cả</Button>}</div> : (!error || assignments.length > 0) && <Table.Root className="student-assignment-table" variant="ghost" size="2"><Table.Header><Table.Row><Table.ColumnHeaderCell>Bài tập</Table.ColumnHeaderCell><Table.ColumnHeaderCell>Hạn nộp</Table.ColumnHeaderCell><Table.ColumnHeaderCell>Trạng thái</Table.ColumnHeaderCell><Table.ColumnHeaderCell><VisuallyHidden>Thao tác</VisuallyHidden></Table.ColumnHeaderCell></Table.Row></Table.Header><Table.Body>{pageItems.map(item => {
-      const missed = missedDeadline(item, now);
-      const { label: status, color, action } = studentAssignmentState(item, now);
-      const activityType = typeof item.questions === "object" && item.questions ? item.questions.activityType || "PREDICT_OBSERVE_EXPLAIN" : "PREDICT_OBSERVE_EXPLAIN";
-      return <Table.Row key={item.id}>
-        <Table.Cell className="student-assignment-title"><Heading as="h3" size="3" title={item.title}>{item.title}</Heading><Text as="p" color="gray" size="2">{item.className && <>{item.className}<span aria-hidden="true"> · </span></>}{activityLabels[activityType]}</Text>{item.feedback && <details className="student-assignment-feedback"><summary>Nhận xét của giáo viên</summary><p>{item.feedback}</p></details>}</Table.Cell>
-        <Table.Cell className="student-assignment-deadline">{item.dueAt ? <><Text asChild size="2"><time dateTime={item.dueAt}>{new Date(item.dueAt).toLocaleDateString("vi-VN")}</time></Text><Text as="div" color="gray" size="1">{new Date(item.dueAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</Text></> : <Text color="gray" size="2">Không giới hạn</Text>}</Table.Cell>
-        <Table.Cell><Badge color={color} size="2">{status}</Badge>{(missed || item.score != null) && !item.retryAllowed && <Text as="div" className="student-assignment-score" size="1" color="gray">{missed ? 0 : item.score}/{item.maxScore ?? 10}{item.gradingStatus === "AI_GRADED" ? " · Tạm tính" : ""}</Text>}</Table.Cell>
-        <Table.Cell className="student-assignment-action"><Button type="button" variant={item.submissionCompleted && !item.retryAllowed ? "soft" : "solid"} onClick={() => onSelect(item)} aria-label={`${action}: ${item.title}`}>{action}<LearningIcon name="arrow" /></Button></Table.Cell>
-      </Table.Row>;
-    })}</Table.Body></Table.Root>}
+    {renderLoading()}
     {!loading && !error && visible.length > 0 && <footer className={s.pagination}><span>Hiển thị {(currentPage-1)*pageSize+1}–{Math.min(currentPage*pageSize,visible.length)} / {visible.length} bài tập</span><div><label>Số dòng <select value={pageSize} onChange={event => { setPageSize(Number(event.target.value)); setPage(1); }}>{[5,10,20,50].map(size => <option key={size} value={size}>{size}</option>)}</select></label><Button variant="outline" size="1" disabled={currentPage===1} onClick={() => setPage(currentPage-1)}>Trước</Button><span>{currentPage}/{pageCount}</span><Button variant="outline" size="1" disabled={currentPage===pageCount} onClick={() => setPage(currentPage+1)}>Sau</Button></div></footer>}
   </motion.section></Card>
   </div><aside className={s.aside}>
-    <section className={s.sideCard}><h2>Hạn nộp sắp tới</h2><p className={s.hint}>Các bài còn hạn{classFilter ? " trong lớp đang chọn" : ""}</p>{loading ? <p role="status" className={s.empty}>Đang tải…</p> : error ? <p className={s.empty}>Chưa tải được hạn nộp.</p> : !upcoming.length ? <p className={s.empty}>Không có bài tập sắp đến hạn.</p> : <ul className={s.deadlines}>{upcoming.map(item => {const hours=Math.ceil((Date.parse(item.dueAt!)-now)/3600000);return <li key={item.id}><span className={s.day}>{new Date(item.dueAt!).getDate()}</span><button type="button" title={item.title} onClick={() => onSelect(item)}><strong>{item.title}</strong><small>{new Date(item.dueAt!).toLocaleString("vi-VN",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})} · {item.className}</small></button><Badge color={hours<=24?"amber":"blue"}>Còn {hours<=24 ? hours+" giờ" : Math.ceil(hours/24)+" ngày"}</Badge></li>;})}</ul>}</section>
-    <section className={s.sideCard}><div className={s.sideHeading}><h2>Điểm theo hình thức bài</h2><span>Thang 10</span></div><p className={s.hint}>Trung bình điểm đã xác nhận</p>{loading ? <p role="status" className={s.empty}>Đang tải…</p> : error ? <p className={s.empty}>Chưa tải được điểm.</p> : !graded.length ? <p className={s.empty}>Chưa có bài được chấm chính thức.</p> : Object.entries(activityLabels).map(([type,label],index) => {const items=graded.filter(item => (typeof item.questions === "object" ? item.questions?.activityType || "PREDICT_OBSERVE_EXPLAIN" : "PREDICT_OBSERVE_EXPLAIN")===type);if(!items.length)return null;const value=items.reduce((sum,item)=>sum+item.score!/(item.maxScore??10)*10,0)/items.length;return <div className={s.scoreBar} key={type}><div><span>{label}</span><strong>{format(value)}</strong></div><div className={s.track}><span style={{width:Math.max(0,Math.min(100,value*10))+"%",background:index%2?"#6d8fc9":"#23919a"}} /></div><small>{items.length} bài đã chấm</small></div>;})}</section>
+    <section className={s.sideCard}><h2>Hạn nộp sắp tới</h2><p className={s.hint}>Các bài còn hạn{classFilter ? " trong lớp đang chọn" : ""}</p>{renderLoading2()}</section>
+    <section className={s.sideCard}><div className={s.sideHeading}><h2>Điểm theo hình thức bài</h2><span>Thang 10</span></div><p className={s.hint}>Trung bình điểm đã xác nhận</p>{renderLoading3()}</section>
   </aside></div></section>;
 }

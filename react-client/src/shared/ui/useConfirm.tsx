@@ -1,7 +1,7 @@
 import { AlertDialog, Button, Flex } from "@radix-ui/themes";
 import { useCallback, useState, type ReactNode } from "react";
 
-export type ConfirmOptions = {
+type ConfirmOptions = {
   title: string;
   message: ReactNode;
   confirmLabel: string;

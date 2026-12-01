@@ -43,11 +43,15 @@ class ApiClient {
   Future<dynamic> get(String path, {Map<String, String>? query, Duration timeout = const Duration(seconds: 20)}) =>
       _send(() => _http.get(_uri(path, query), headers: _headers), timeout);
 
-  Future<dynamic> post(String path, [Object? body, Duration timeout = const Duration(seconds: 30)]) =>
-      _send(() => _http.post(_uri(path), headers: _headers, body: body == null ? null : jsonEncode(body)), timeout);
+  Future<dynamic> post(String path, [Object? body, Duration timeout = const Duration(seconds: 30), Map<String, String>? query]) =>
+      _send(() => _http.post(_uri(path, query), headers: _headers, body: body == null ? null : jsonEncode(body)), timeout);
 
-  Future<dynamic> put(String path, [Object? body]) =>
-      _send(() => _http.put(_uri(path), headers: _headers, body: body == null ? null : jsonEncode(body)),
+  Future<dynamic> put(String path, [Object? body, Map<String, String>? query]) =>
+      _send(() => _http.put(_uri(path, query), headers: _headers, body: body == null ? null : jsonEncode(body)),
+          const Duration(seconds: 30));
+
+  Future<dynamic> patch(String path, [Object? body, Map<String, String>? query]) =>
+      _send(() => _http.patch(_uri(path, query), headers: _headers, body: body == null ? null : jsonEncode(body)),
           const Duration(seconds: 30));
 
   Future<dynamic> delete(String path) =>

@@ -37,7 +37,7 @@ function Report({ classId, permitted }: Readonly<{ classId: string; permitted: b
   const data = report.data, summary = data?.summary;
   const submit = (event: React.FormEvent) => { event.preventDefault(); setNotice(""); if (draft.from && draft.to && draft.from > draft.to) { setError("Từ ngày phải trước hoặc bằng đến ngày."); return; } setError(""); setPage(0); setFilters({ ...draft, query: draft.query.trim() }); };
   const clear = () => { setDraft(defaults); setFilters(defaults); setPage(0); setError(""); setNotice(""); };
-  const exportCsv = async () => { if (exportLock.current) return; exportLock.current = true; setExporting(true); setError(""); setNotice(""); try { await downloadClassReport(classId, filters); setNotice("Đã xuất CSV toàn bộ bài tập theo bộ lọc đang áp dụng."); } catch (cause) { setError(apiMessage(cause, "Không thể xuất báo cáo. Vui lòng thử lại.")); } finally { exportLock.current = false; setExporting(false); } };
+  const exportCsv = async () => { if (exportLock.current) { return; } exportLock.current = true; setExporting(true); setError(""); setNotice(""); try { await downloadClassReport(classId, filters); setNotice("Đã xuất CSV toàn bộ bài tập theo bộ lọc đang áp dụng."); } catch (cause) { setError(apiMessage(cause, "Không thể xuất báo cáo. Vui lòng thử lại.")); } finally { exportLock.current = false; setExporting(false); } };
   const busy = report.loading || Boolean(report.error);
   const kpis = [
     { l: "Bài tập", v: busy ? "—" : number(summary?.assignments), h: "Theo bộ lọc ngày giao bài" },
@@ -45,11 +45,27 @@ function Report({ classId, permitted }: Readonly<{ classId: string; permitted: b
     { l: "Bài nộp chờ chấm", v: busy ? "—" : number(summary?.awaitingGrade), h: "Gồm điểm chưa được xác nhận" },
     { l: "Điểm trung bình /10", v: busy ? "—" : number(summary?.average10), h: "Điểm chính thức và 0 do quá hạn" },
   ];
-  const share = summary && summary.recipients ? summary.submitted / summary.recipients : 0;
+  const share = summary?.recipients ? summary.submitted / summary.recipients : 0;
   const bars = (data?.items ?? []).slice(0, 8);
-  const tone = (value: number | null) => value == null ? "var(--subtle)" : value >= 8 ? "var(--brand)" : value >= 6.5 ? "#7C8FD6" : "#D9A54A";
+  const tone = (value: number | null) => { if (value == null) { return "var(--subtle)"; } if (value >= 8) { return "var(--brand)"; } if (value >= 6.5) { return "#7C8FD6"; } return "#D9A54A"; };
   const field = (label: string, control: React.ReactNode) => <label className="field"><span>{label}</span>{control}</label>;
 
+  const renderError = () => {
+    if (report.error) return <div className="card-b" role="alert" style={{ display: "flex", gap: 12, alignItems: "center" }}>{report.error}<button type="button" className="btn btn-sm" onClick={() => void report.refresh()}>Thử lại</button></div>;
+    if (report.loading) return <StudioTableSkeleton headers={HEADERS} label="Đang tải báo cáo…" />;
+    if (data?.items.length) return <div className="table-scroll" aria-busy={report.refreshing}><table className="table">
+            <thead><tr>{HEADERS.map((header, index) => <th scope="col" key={header} className={index > 0 && index < 7 ? "num" : undefined}>{header}</th>)}<th scope="col"><span className="sr">Thao tác</span></th></tr></thead>
+            <tbody>{data.items.map(item => <tr key={item.id}>
+              <th scope="row" style={{ minWidth: 240, whiteSpace: "normal", lineHeight: 1.4 }}>{item.title}<small className="muted" style={{ display: "block", fontWeight: 400, fontSize: 12 }}>{item.assignedBy} · Giao {date(item.assignedAt)}</small></th>
+              <td className="num">{number(item.recipients)}</td><td className="num">{number(item.submitted)}</td><td className="num">{number(item.notSubmitted)}</td><td className="num">{number(item.late)}</td>
+              <td className="num"><span className={"badge" + (item.awaitingGrade ? " b-warn" : "")}>{number(item.awaitingGrade)}</span></td>
+              <td className="num">{number(item.average10)}</td><td className="muted">{date(item.dueAt)}</td>
+              <td><span className={"badge " + (item.status === "ACTIVE" ? "b-success" : "")}>{item.status === "ACTIVE" ? "Đang mở" : "Đã đóng"}</span></td>
+              <td className="num"><Link className="btn btn-sm btn-ghost" to={"/lab/classes/" + classId + "?tab=assignments&assignment=" + encodeURIComponent(item.id)}>Xem bài</Link></td>
+            </tr>)}</tbody>
+          </table></div>;
+    return <p className="muted" style={{ padding: 20, margin: 0 }}>Không có bài tập phù hợp bộ lọc.</p>;
+  };
   return <>
     <PageActions><button type="button" className="btn btn-sm btn-ghost" onClick={() => void report.refresh()} disabled={report.refreshing}>{icon("refresh")}Làm mới</button></PageActions>
     <form className="card" aria-label="Bộ lọc báo cáo lớp" style={{ overflow: "visible" }} onSubmit={submit}>
@@ -61,15 +77,15 @@ function Report({ classId, permitted }: Readonly<{ classId: string; permitted: b
         <span className="actions" style={{ gap: 8 }}><button type="submit" className="btn btn-primary">Áp dụng</button><button type="button" className="btn btn-ghost" onClick={clear}>Xóa bộ lọc</button></span>
       </div>
     </form>
-    {!permitted ? <p className="badge b-danger" role="alert" style={{ alignSelf: "flex-start" }}>Lớp không thuộc danh sách đang phụ trách. Hãy chọn một lớp khác.</p> : <>
+    {permitted ? <>
       {error && <p className="badge b-danger" role="alert" style={{ alignSelf: "flex-start" }}>{error}</p>}
-      {notice && <p className="badge b-success" role="status" style={{ alignSelf: "flex-start" }}>{notice}</p>}
+      {notice && <p className="badge b-success" aria-live="polite" aria-atomic="true" style={{ alignSelf: "flex-start" }}>{notice}</p>}
       <section className="stats" aria-label="Tổng hợp kết quả">{kpis.map(k => <div className="stat" key={k.l}><i className="stat-ic" data-k={k.l} aria-hidden="true"></i><span className="stat-l">{k.l}</span><span className="stat-v">{k.v}</span><span className="stat-h">{k.h}</span></div>)}</section>
       {summary && !report.error && !report.loading && <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 380px), 1fr))", gap: 20 }}>
         <section className="card" aria-labelledby="rp-sub">
           <div className="card-h"><div><h2 className="h2" id="rp-sub">Tình hình nộp bài</h2><p className="muted" style={{ fontSize: 12, marginTop: 2 }}>Toàn bộ lượt giao theo bộ lọc.</p></div></div>
           <div className="card-b" style={{ display: "flex", alignItems: "center", gap: 28, flexWrap: "wrap" }}>
-            <svg viewBox="0 0 120 120" width="150" height="150" role="img" aria-label={`${summary.submitted} trên ${summary.recipients} lượt giao đã nộp, ${summary.notSubmitted} chưa nộp`}>
+            <svg viewBox="0 0 120 120" width="150" height="150" role="img" /* NOSONAR: inline chart drawn from data, an <img> cannot hold it */ aria-label={`${summary.submitted} trên ${summary.recipients} lượt giao đã nộp, ${summary.notSubmitted} chưa nộp`}>
               <circle cx="60" cy="60" r="46" fill="none" stroke="var(--subtle)" strokeWidth="14" />
               <circle cx="60" cy="60" r="46" fill="none" stroke="var(--brand)" strokeWidth="14" strokeLinecap="round" strokeDasharray={`${(share * 289).toFixed(1)} 289`} transform="rotate(-90 60 60)" />
               <text x="60" y="58" textAnchor="middle" style={{ font: "600 22px var(--font)", fill: "var(--text)" }}>{Math.round(share * 100)}%</text>
@@ -94,25 +110,12 @@ function Report({ classId, permitted }: Readonly<{ classId: string; permitted: b
           <span className="actions" style={{ gap: 8 }}><button type="button" className="btn btn-sm" onClick={() => void exportCsv()} disabled={exporting || report.loading || Boolean(report.error) || !data?.totalElements}>{icon("download")}{exporting ? "Đang xuất…" : "Xuất CSV"}</button></span></div>
         <div className="toolbar" style={{ justifyContent: "space-between" }}><span className="muted" style={{ fontSize: 13 }}>{data?.totalElements ?? 0} bài tập phù hợp bộ lọc</span>
           <span className="muted" style={{ fontSize: 12, display: "inline-flex", gap: 6, alignItems: "center" }} title="Gồm học sinh đã rời lớp. Chưa nộp gồm bài trả làm lại và quá hạn không nộp. Điểm TB quy về thang 10, không tính điểm tạm tính.">{icon("alert")}Cách tính số liệu: gồm học sinh đã rời lớp · chưa nộp gồm trả làm lại và quá hạn · không tính điểm tạm</span></div>
-        {report.error ? <div className="card-b" role="alert" style={{ display: "flex", gap: 12, alignItems: "center" }}>{report.error}<button type="button" className="btn btn-sm" onClick={() => void report.refresh()}>Thử lại</button></div>
-          : report.loading ? <StudioTableSkeleton headers={HEADERS} label="Đang tải báo cáo…" />
-          : !data?.items.length ? <p className="muted" style={{ padding: 20, margin: 0 }}>Không có bài tập phù hợp bộ lọc.</p>
-          : <div className="table-scroll" aria-busy={report.refreshing}><table className="table">
-            <thead><tr>{HEADERS.map((header, index) => <th scope="col" key={header} className={index > 0 && index < 7 ? "num" : undefined}>{header}</th>)}<th scope="col"><span className="sr">Thao tác</span></th></tr></thead>
-            <tbody>{data.items.map(item => <tr key={item.id}>
-              <th scope="row" style={{ minWidth: 240, whiteSpace: "normal", lineHeight: 1.4 }}>{item.title}<small className="muted" style={{ display: "block", fontWeight: 400, fontSize: 12 }}>{item.assignedBy} · Giao {date(item.assignedAt)}</small></th>
-              <td className="num">{number(item.recipients)}</td><td className="num">{number(item.submitted)}</td><td className="num">{number(item.notSubmitted)}</td><td className="num">{number(item.late)}</td>
-              <td className="num"><span className={"badge" + (item.awaitingGrade ? " b-warn" : "")}>{number(item.awaitingGrade)}</span></td>
-              <td className="num">{number(item.average10)}</td><td className="muted">{date(item.dueAt)}</td>
-              <td><span className={"badge " + (item.status === "ACTIVE" ? "b-success" : "")}>{item.status === "ACTIVE" ? "Đang mở" : "Đã đóng"}</span></td>
-              <td className="num"><Link className="btn btn-sm btn-ghost" to={"/lab/classes/" + classId + "?tab=assignments&assignment=" + encodeURIComponent(item.id)}>Xem bài</Link></td>
-            </tr>)}</tbody>
-          </table></div>}
+        {renderError()}
         {data && !report.error && <div className="pager"><span>{data.totalElements ? "Hiển thị " + (data.page * data.size + 1) + "–" + Math.min((data.page + 1) * data.size, data.totalElements) + " / " + data.totalElements + " bài tập" : "0 bài tập"}</span>
           <span className="actions" style={{ gap: 8, alignItems: "center" }}><label className="pager-size">Số bài/trang <select className="input" style={{ width: 72 }} value={size} onChange={event => { setSize(Number(event.target.value)); setPage(0); }}>{[5, 10, 20, 50].map(value => <option key={value} value={value}>{value}</option>)}</select></label>
             <button type="button" className="btn btn-sm" disabled={data.page === 0 || report.refreshing} onClick={() => setPage(data.page - 1)}>Trước</button><span>Trang {data.page + 1} / {Math.max(1, data.totalPages)}</span>
             <button type="button" className="btn btn-sm" disabled={data.page + 1 >= data.totalPages || report.refreshing} onClick={() => setPage(data.page + 1)}>Sau</button></span></div>}
       </section>
-    </>}
+    </> : <p className="badge b-danger" role="alert" style={{ alignSelf: "flex-start" }}>Lớp không thuộc danh sách đang phụ trách. Hãy chọn một lớp khác.</p>}
   </>;
 }

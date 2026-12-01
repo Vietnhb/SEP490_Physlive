@@ -68,7 +68,7 @@ class SchoolEmailReminderServiceTest {
   verifyNoInteractions(jdbc);
  }
  @Test void managerCannotSendOrRetryEvenByCallingApiDirectly(){
-  var service=new CustomerEmailService(contacts,jdbc,bridge,changes);
+  var service=new CustomerEmailService(contacts,jdbc,bridge);
   assertThrows(ApiException.class,()->service.compose(UUID.randomUUID(),null));
   assertThrows(ApiException.class,()->service.retry(UUID.randomUUID(),UUID.randomUUID()));verifyNoInteractions(jdbc,changes);
  }

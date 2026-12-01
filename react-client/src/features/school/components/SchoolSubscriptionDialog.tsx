@@ -24,12 +24,10 @@ export default function SchoolSubscriptionDialog({ schoolId, onClose }: Readonly
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [schoolId, revision]);
-  return <Dialog.Root open={Boolean(schoolId)} onOpenChange={open => { if (!open) onClose(); }}>
-    <Dialog.Content className={modal.dialog} maxWidth="720px">
-      <div className={modal.body}>
-        <Dialog.Title>Gói sử dụng của trường</Dialog.Title>
-        <Dialog.Description size="2" mb="5">Thông tin gói hiện tại, tài khoản quản lý và hạn mức dùng chung của trường.</Dialog.Description>
-        {loading ? <CardLoadingSkeleton cards={2} label="Đang tải thông tin gói…" /> : error ? <div role="alert"><p>{error}</p><Button variant="soft" onClick={() => { setLoading(true); setError(""); setRevision(value => value + 1); }}>Thử lại</Button></div> : data && <>
+  const renderLoading = () => {
+    if (loading) return <CardLoadingSkeleton cards={2} label="Đang tải thông tin gói…" />;
+    if (error) return <div role="alert"><p>{error}</p><Button variant="soft" onClick={() => { setLoading(true); setError(""); setRevision(value => value + 1); }}>Thử lại</Button></div>;
+    return data && <>
           <h3 className={s.schoolName}>{data.school.name}</h3>
           <dl className={s.details}>
             <div><dt>Gói hiện tại</dt><dd>{data.planName || data.school.planCode || "Chưa mua gói"}</dd></div>
@@ -44,7 +42,14 @@ export default function SchoolSubscriptionDialog({ schoolId, onClose }: Readonly
           </dl>
           <h3 className={s.schoolName}>Tài khoản quản lý trường</h3>
           {data.managers.length === 0 ? <p>Chưa có tài khoản quản lý trường.</p> : <ul className={s.accounts}>{data.managers.map(manager => <li key={manager.id}><div><strong>{manager.fullName}</strong><span>{manager.email}</span></div><Badge color={manager.active ? "green" : "gray"}>{manager.active ? "Hoạt động" : "Tạm khóa"}</Badge></li>)}</ul>}
-        </>}
+        </>;
+  };
+  return <Dialog.Root open={Boolean(schoolId)} onOpenChange={open => { if (!open) onClose(); }}>
+    <Dialog.Content className={modal.dialog} maxWidth="720px">
+      <div className={modal.body}>
+        <Dialog.Title>Gói sử dụng của trường</Dialog.Title>
+        <Dialog.Description size="2" mb="5">Thông tin gói hiện tại, tài khoản quản lý và hạn mức dùng chung của trường.</Dialog.Description>
+        {renderLoading()}
         <Flex justify="end" mt="5"><Dialog.Close><Button variant="soft" color="gray">Đóng</Button></Dialog.Close></Flex>
       </div>
     </Dialog.Content>

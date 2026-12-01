@@ -2,12 +2,12 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../core/format.dart';
-import '../../core/models.dart';
-import '../../core/session.dart';
-import '../../ui/theme.dart';
-import '../../ui/widgets.dart';
-import 'student_assignment_screen.dart';
+import 'package:physlive_mobile/core/format.dart';
+import 'package:physlive_mobile/core/models.dart';
+import 'package:physlive_mobile/core/session.dart';
+import 'package:physlive_mobile/ui/theme.dart';
+import 'package:physlive_mobile/ui/widgets.dart';
+import 'package:physlive_mobile/features/student/student_assignment_screen.dart';
 
 String activityModeLabel(ActivityType type) => switch (type) {
       ActivityType.predictObserveExplain => 'Dự đoán · Quan sát · Giải thích',
@@ -18,7 +18,7 @@ String activityModeLabel(ActivityType type) => switch (type) {
 
 /// MStudent — Tổng quan học sinh (KPIs, Cần làm tiếp, Kết quả học tập, Phản hồi, Lớp của tôi).
 class StudentOverviewScreen extends StatefulWidget {
-  const StudentOverviewScreen({super.key, required this.onOpenAssignments});
+  const StudentOverviewScreen({required this.onOpenAssignments, super.key});
   final VoidCallback onOpenAssignments;
 
   @override
@@ -30,9 +30,10 @@ class _StudentOverviewScreenState extends State<StudentOverviewScreen> {
 
   Future<List<Assignment>> _load() async {
     final data = await SessionScope.api(context).get('/assignments/mine/student');
-    final items = asJsonList(data).map(Assignment.new).toList();
-    items.sort((a, b) {
-      final ad = a.dueAt, bd = b.dueAt;
+    final items = asJsonList(data).map(Assignment.new).toList()
+      ..sort((a, b) {
+      final ad = a.dueAt;
+      final bd = b.dueAt;
       if (ad == null && bd == null) {
         return (b.assignedAt ?? DateTime(0)).compareTo(a.assignedAt ?? DateTime(0));
       }
@@ -67,7 +68,7 @@ class _StudentOverviewScreenState extends State<StudentOverviewScreen> {
         reloadKey: _reload,
         skeleton: const SkeletonList(withStats: true),
         builder: (context, items, reload) {
-          final todo = items.where((a) => !a.done).toList()
+          final todo = items.where((a) => a.canStillDo).toList()
             ..sort((a, b) {
               // Retryable items surface first, then soonest due date.
               if (a.retryAllowed != b.retryAllowed) return a.retryAllowed ? -1 : 1;
@@ -78,7 +79,7 @@ class _StudentOverviewScreenState extends State<StudentOverviewScreen> {
             });
           final done = items.where((a) => a.done).toList();
           final retryCount = todo.where((a) => a.retryAllowed).length;
-          final overdueCount = todo.where((a) => a.overdue).length;
+          final overdueCount = items.where((a) => a.missedDeadline).length;
           final graded = done.where((a) => a.score != null).toList()
             ..sort((a, b) => (a.completedAt ?? a.assignedAt ?? DateTime(0))
                 .compareTo(b.completedAt ?? b.assignedAt ?? DateTime(0)));
@@ -388,7 +389,9 @@ class _StudentStatCard extends StatelessWidget {
     required this.highlighted,
   });
   final IconData icon;
-  final String label, value, note;
+  final String label;
+  final String value;
+  final String note;
   final bool highlighted;
 
   @override
@@ -453,11 +456,13 @@ class _NextTaskTile extends StatelessWidget {
     final a = assignment;
     final (badgeLabel, badgeTone, ctaLabel) = a.retryAllowed
         ? ('Cần làm lại', Tone.warning, 'Làm lại')
-        : a.overdue
-            ? ('Quá hạn', Tone.danger, 'Làm ngay')
-            : a.predictionSubmitted
-                ? ('Đang làm', Tone.info, 'Tiếp tục')
-                : ('Chưa làm', Tone.neutral, 'Làm bài');
+        : a.overdueCanSubmitLate
+            ? ('Quá hạn · Được nộp trễ', Tone.warning, 'Nộp muộn')
+            : a.missedDeadline
+                ? ('Quá hạn · 0 điểm', Tone.danger, 'Xem bài')
+                : a.predictionSubmitted
+                    ? ('Đang làm', Tone.info, 'Tiếp tục')
+                    : ('Chưa làm', Tone.neutral, 'Làm bài');
 
     return InkWell(
       onTap: onTap,
@@ -472,7 +477,7 @@ class _NextTaskTile extends StatelessWidget {
                   child: Text(
                     [
                       if (a.className != null) a.className!,
-                      if (a.dueAt != null) 'Hạn ${formatDateTime(a.dueAt)}',
+                      if (a.dueAt == null) 'Không giới hạn' else 'Hạn ${formatDateTime(a.dueAt)}',
                     ].join(' · '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -615,12 +620,18 @@ class _ScoreTrendPainter extends CustomPainter {
     required this.dotBg,
   });
   final List<double> scores;
-  final Color accent, gridColor, labelColor, dotBg;
+  final Color accent;
+  final Color gridColor;
+  final Color labelColor;
+  final Color dotBg;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (scores.length < 2) return;
-    const left = 10.0, right = 10.0, top = 12.0, bottom = 24.0;
+    const left = 10.0;
+    const right = 10.0;
+    const top = 12.0;
+    const bottom = 24.0;
     final chartW = size.width - left - right;
     final chartH = size.height - top - bottom;
 
@@ -669,8 +680,9 @@ class _ScoreTrendPainter extends CustomPainter {
       ..strokeWidth = 2;
 
     for (var i = 0; i < pts.length; i++) {
-      canvas.drawCircle(pts[i], 3.8, fillDot);
-      canvas.drawCircle(pts[i], 3.8, strokeDot);
+      canvas
+        ..drawCircle(pts[i], 3.8, fillDot)
+        ..drawCircle(pts[i], 3.8, strokeDot);
 
       final tp = TextPainter(
         text: TextSpan(
@@ -691,11 +703,8 @@ class _ScoreTrendPainter extends CustomPainter {
 /// MStudentClass — Lớp của tôi (giáo viên phụ trách, bài tập và kết quả trong lớp).
 class StudentClassScreen extends StatelessWidget {
   const StudentClassScreen({
-    super.key,
-    required this.className,
+    required this.className, required this.assignments, required this.onOpenAssignment, super.key,
     this.teacherName,
-    required this.assignments,
-    required this.onOpenAssignment,
   });
   final String className;
   final String? teacherName;

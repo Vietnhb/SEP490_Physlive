@@ -33,7 +33,8 @@ public class SchoolClassController {
             @RequestParam(defaultValue = "") String studentQuery, @RequestParam(defaultValue = "CURRENT") String membership,
             @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from,
             @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to) {
-        return gradePages.get(schoolId, classId, assignmentPage, assignmentSize, studentPage, studentSize, assignment, title, studentQuery, membership, from, to);
+        return gradePages.get(schoolId, classId, new com.example.backend.system.school.service.SchoolClassGradePageService.Query(
+                assignmentPage, assignmentSize, studentPage, studentSize, assignment, title, studentQuery, membership, from, to));
     }
 
     @GetMapping("/{classId}/grades")

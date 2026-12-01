@@ -5,6 +5,6 @@ import styles from "./PageContainer.module.css";
 export default function PageContainer({
   className = "",
   ...props
-}: ComponentPropsWithoutRef<"main">) {
+}: Readonly<ComponentPropsWithoutRef<"main">>) {
   return <main {...props} className={`${styles.container} ${className}`} />;
 }

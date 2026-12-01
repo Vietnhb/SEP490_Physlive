@@ -12,7 +12,7 @@ import { useSessionStore } from "../auth/sessionStore";
 
 type HeaderVariant = "workspace" | "submissions";
 
-export type LearningHeaderProps = {
+type LearningHeaderProps = {
   variant?: HeaderVariant;
   onNewSimulation?: () => void;
   viewMode?: "2d" | "3d";

@@ -23,10 +23,16 @@ const operations: Record<string, string> = { AI_GENERATION: "Tạo mô phỏng b
 const operationLabel = (value: string) => operations[value] ?? value;
 const licenceLabels: Record<SchoolReportSummary["licenseStatus"], string> = { ACTIVE: "Đang hiệu lực", EXPIRED: "Đã hết hạn", UPCOMING: "Chưa đến hạn sử dụng", UNLICENSED: "Chưa có bản quyền", SUSPENDED: "Trường tạm khóa" };
 
+/** Share of the quota in use, capped at 100; any use against a zero quota counts as full. */
+const usagePercent = (used: number, quota: number) => {
+  if (quota > 0) return Math.min(100, used / quota * 100);
+  return used > 0 ? 100 : 0;
+};
+
 export default function SchoolReports() {
   const planName = usePlanNames(getRegistrationPlans);
   const schoolId = useSessionStore(state => state.user?.schoolId);
-  const [actionError, setError] = useState("");
+  const [actionError, setActionError] = useState("");
   const [notice, setNotice] = useState("");
   const [exporting, setExporting] = useState(false);
   const [classQuery, setClassQuery] = useState("");
@@ -39,6 +45,7 @@ export default function SchoolReports() {
   const [tokenPage, setTokenPage] = useState(0);
   const [tokenSize, setTokenSize] = useState(10);
   const now = new Date();
+  const currentYear = now.getFullYear();
   const [periodMode, setPeriodMode] = useState<"MONTH" | "YEAR">("MONTH");
   const [reportYear, setReportYear] = useState(now.getFullYear());
   const [reportMonth, setReportMonth] = useState(now.getMonth() + 1);
@@ -66,16 +73,16 @@ export default function SchoolReports() {
   const error = actionError || summaryResource.error || classesResource.error || optionsResource.error || "";
   const tokenError = tokensResource.error;
   const refreshing = summaryResource.refreshing || classesResource.refreshing || optionsResource.refreshing || tokensResource.refreshing;
-  const load = () => { setError(""); return Promise.all([summaryResource.refresh(), classesResource.refresh(), optionsResource.refresh()]); };
+  const load = () => { setActionError(""); return Promise.all([summaryResource.refresh(), classesResource.refresh(), optionsResource.refresh()]); };
 
   const reportYears = useMemo(() => {
-    const set = new Set<number>([now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1]);
+    const set = new Set<number>([currentYear - 1, currentYear, currentYear + 1]);
     for (const m of options.months) {
       const y = Number(m.slice(0, 4));
       if (Number.isFinite(y)) set.add(y);
     }
     return [...set].sort((a, b) => b - a);
-  }, [options.months, now]);
+  }, [options.months, currentYear]);
   const periodLabel = periodMode === "YEAR" ? `Năm ${reportYear}` : `Tháng ${reportMonth}/${reportYear}`;
 
   const years = useMemo(() => [...new Set(classes.map(item => item.schoolYear))].sort(compareCodeUnits).reverse(), [classes]);
@@ -87,15 +94,48 @@ export default function SchoolReports() {
 
   const exportClasses = async () => {
     if (!schoolId || exporting) return;
-    setExporting(true); setError(""); setNotice("");
+    setExporting(true); setActionError(""); setNotice("");
     try {
       await downloadSchoolClassesCsv(schoolId, { query: classQuery.trim() || undefined, grade: classGrade === "ALL" ? undefined : Number(classGrade), year: classYear === "ALL" ? undefined : classYear });
       setNotice("Đã xuất CSV các lớp phù hợp với bộ lọc.");
-    } catch (cause) { setError(apiMessage(cause, "Không thể xuất danh sách lớp.")); }
+    } catch (cause) { setActionError(apiMessage(cause, "Không thể xuất danh sách lớp.")); }
     finally { setExporting(false); }
   };
 
   if (!schoolId) return null;
+  const pickTokenMonth = () => {
+    if (tokenMonth === "ALL") return " · Tất cả tháng";
+    return " · " + monthLabel(tokenMonth);
+  };
+  const renderTokenHistory = () => (
+    <Card size="3" asChild><section data-panel className={`admin-panel ${s.dataPanel}`}>
+      <div className="admin-panel-heading"><div><h2 id="report-token-history">Lịch sử sử dụng AI</h2><p className="admin-panel-description">Tra cứu theo tài khoản, hoạt động và tháng sử dụng.</p></div></div>
+      <div className={s.tokenToolbar}>
+        <TextField.Root size="2" value={tokenQuery} onChange={event => { setTokenQuery(event.target.value); setTokenPage(0); }} placeholder="Tìm theo email tài khoản…" aria-label="Tìm lịch sử token AI"><TextField.Slot><LearningIcon name="search" /></TextField.Slot></TextField.Root>
+        <Select.Root size="2" value={tokenOperation} onValueChange={value => { setTokenOperation(value); setTokenPage(0); }}><Select.Trigger aria-label="Lọc theo hoạt động" /><Select.Content position="popper"><Select.Item value="ALL">Tất cả hoạt động</Select.Item>{options.operations.map(operation => <Select.Item key={operation} value={operation}>{operationLabel(operation)}</Select.Item>)}</Select.Content></Select.Root>
+        <Select.Root size="2" value={tokenMonth} onValueChange={value => { setTokenMonth(value); setTokenPage(0); }}><Select.Trigger aria-label="Lọc theo tháng" /><Select.Content position="popper"><Select.Item value="ALL">Tất cả tháng</Select.Item>{options.months.map(month => <Select.Item key={month} value={month.slice(0, 7)}>{monthLabel(month)}</Select.Item>)}</Select.Content></Select.Root>
+        <Button size="2" variant="soft" color="gray" disabled={!hasTokenFilters} onClick={() => { setTokenQuery(""); setTokenOperation("ALL"); setTokenMonth("ALL"); setTokenPage(0); }}>Xóa bộ lọc</Button>
+      </div>
+      {tokenError && <Callout.Root color="red" role="alert"><Callout.Text>{tokenError}</Callout.Text><Button variant="soft" onClick={() => void tokensResource.refresh()}>Thử lại lịch sử</Button></Callout.Root>}
+      {tokenLoading && !tokenResult ? <TableLoadingSkeleton headers={["Thời điểm", "Tài khoản", "Hoạt động", "Tháng", "Token"]} label="Đang tải lịch sử sử dụng AI…" /> : (!tokenError || tokenResult) && <>
+        <p className={s.loadingStatus} aria-live="polite" aria-atomic="true">{tokensResource.refreshing ? "Đang cập nhật lịch sử…" : `${number(tokenResult?.totalElements ?? 0)} lượt sử dụng${pickTokenMonth()}`}</p>
+        <section className={s.tableScroll} aria-labelledby="report-token-history" aria-busy={tokenLoading}><Table.Root size="2" variant="surface"><Table.Header><Table.Row>{["Thời điểm", "Tài khoản", "Hoạt động", "Tháng", "Token"].map(label => <Table.ColumnHeaderCell key={label}>{label}</Table.ColumnHeaderCell>)}</Table.Row></Table.Header><Table.Body>{tokenResult?.items.length ? tokenResult.items.map((item, index) => <Table.Row key={`${item.recordedAt}-${item.userEmail}-${index}`}><Table.Cell>{new Date(item.recordedAt).toLocaleString("vi-VN")}</Table.Cell><Table.Cell>{item.userEmail}</Table.Cell><Table.Cell>{operationLabel(item.operation)}</Table.Cell><Table.Cell>{monthLabel(item.usageMonth)}</Table.Cell><Table.Cell>{number(item.tokens)}</Table.Cell></Table.Row>) : <Table.Row><Table.Cell colSpan={5}>Không có lượt sử dụng phù hợp với bộ lọc.</Table.Cell></Table.Row>}</Table.Body></Table.Root></section>
+        <div className={s.tokenFooter}><Select.Root value={String(tokenSize)} onValueChange={value => { setTokenSize(Number(value)); setTokenPage(0); }}><Select.Trigger aria-label="Số lượt sử dụng trên mỗi trang" /><Select.Content position="popper">{[10, 25, 50, 100].map(size => <Select.Item key={size} value={String(size)}>{size} dòng/trang</Select.Item>)}</Select.Content></Select.Root><Paging page={tokenResult?.page ?? 0} size={tokenSize} total={tokenResult?.totalElements ?? 0} onPage={setTokenPage} disabled={tokenLoading} /></div>
+      </>}
+    </section></Card>
+  );
+
+  const renderLicencePanel = (report: SchoolReportSummary) => (
+    <section data-panel className={`admin-panel ${s.licencePanel}`} aria-label="Bản quyền và hạn mức">
+      <div className="admin-panel-heading"><div><h2>Gói & hạn mức</h2><p className="admin-panel-description">{report.planCode ? `Gói ${planName(report.planCode)}` : "Gói chưa được thiết lập"}</p></div><Badge color={report.licenseStatus === "ACTIVE" ? "green" : "orange"}>{licenceLabels[report.licenseStatus]}</Badge></div>
+      <div className={s.licenceGrid}>
+        <div><span>Thời hạn bản quyền</span><strong>{dateLabel(report.licenseStart)} – {dateLabel(report.licenseEnd)}</strong><Button asChild size="1" variant="soft"><Link to="/school/billing">Xem gói / gia hạn</Link></Button></div>
+        <div><span>Hạn mức học sinh</span><strong>{number(report.students)} / {report.studentQuota == null ? "Không giới hạn" : number(report.studentQuota)}</strong>{report.studentQuota != null && <><Progress value={usagePercent(report.students, report.studentQuota)} color={report.students >= report.studentQuota ? "orange" : "indigo"} aria-label="Mức sử dụng hạn mức học sinh" /><small>{report.students > report.studentQuota ? `Vượt ${number(report.students - report.studentQuota)} học sinh` : `Còn ${number(report.studentQuota - report.students)} chỗ`}</small></>}</div>
+        <div><span>Token AI · {monthLabel(report.usageMonth)}</span><strong>{number(report.usedTokens)} / {report.tokenQuota == null ? "Không giới hạn" : number(report.tokenQuota)}</strong>{report.tokenQuota != null && <Progress value={usagePercent(report.usedTokens, report.tokenQuota)} aria-label="Mức sử dụng token AI tháng này" />}<small>Hạn mức token được tính lại mỗi tháng.</small></div>
+      </div>
+    </section>
+  );
+
   return <div className={`admin-content ${s.reports}`} data-analytics="report" data-report-design="school">
     {summary && <section data-kpis aria-label="Tổng hợp báo cáo trường">{[{label:"Học sinh đang hoạt động",value:summary.students,note:"Tài khoản thuộc trường"},{label:"Giáo viên",value:summary.teachers,note:"Tài khoản giảng dạy"},{label:"Lớp đang hoạt động",value:summary.activeClasses,note:"Toàn bộ năm học"},{label:periodMode === "YEAR" ? `Token AI năm ${reportYear}` : "Token AI trong tháng",value:summary.usedTokens,note:periodLabel}].map(item=><article data-kpi key={item.label}><span>{item.label}</span><strong>{number(item.value)}</strong><small>{item.note}</small></article>)}</section>}
     <PageActions>
@@ -123,7 +163,7 @@ export default function SchoolReports() {
       <RefreshButton onClick={() => { void load(); void tokensResource.refresh(); }} disabled={refreshing} />
     </PageActions>
     {error && <Callout.Root color="red" role="alert"><Callout.Text>{error}</Callout.Text><Button variant="soft" onClick={() => void load()}>Thử lại</Button></Callout.Root>}
-    {notice && <Callout.Root color="green" role="status"><Callout.Text>{notice}</Callout.Text></Callout.Root>}
+    {notice && <Callout.Root color="green" aria-live="polite" aria-atomic="true"><Callout.Text>{notice}</Callout.Text></Callout.Root>}
     {loading && !summary ? <DashboardLoadingSkeleton cards={4} label="Đang tải báo cáo…" /> : summary && <>
 
       <Card size="3" asChild><section data-panel className={`admin-panel ${s.dataPanel}`}>
@@ -135,36 +175,15 @@ export default function SchoolReports() {
         </div>
         <div className={s.analysisGrid}>
           <div className={s.classResults}><div className={s.charts}><ReportChart title="Quy mô lớp học" description="8 lớp đông học sinh nhất trong kết quả lọc." unit="học sinh" items={[...filteredClasses].sort((a,b)=>b.students-a.students).slice(0,8).map(item=>({label:item.name,value:item.students}))}/><ReportChart title="Học sinh theo khối" description="Lượt xếp lớp trong phạm vi đang lọc." variant="donut" unit="lượt xếp lớp" items={[10,11,12].map(grade=>({label:"Khối "+grade,value:filteredClasses.filter(item=>item.gradeLevel===grade).reduce((sum,item)=>sum+item.students,0)}))}/></div>
-        <div className={s.tableScroll} role="region" aria-labelledby="report-classes"><Table.Root size="2" variant="surface"><Table.Header><Table.Row>{["Lớp", "Khối", "Năm học", "Giáo viên", "Học sinh"].map(label => <Table.ColumnHeaderCell key={label}>{label}</Table.ColumnHeaderCell>)}</Table.Row></Table.Header><Table.Body>{visibleClasses.length ? visibleClasses.map(item => <Table.Row key={item.id}><Table.RowHeaderCell>{item.name}</Table.RowHeaderCell><Table.Cell><Badge>{item.gradeLevel}</Badge></Table.Cell><Table.Cell>{item.schoolYear}</Table.Cell><Table.Cell>{item.teachers}</Table.Cell><Table.Cell>{item.students}</Table.Cell></Table.Row>) : <Table.Row><Table.Cell colSpan={5}>Không có lớp phù hợp với bộ lọc.</Table.Cell></Table.Row>}</Table.Body></Table.Root></div>
+        <section className={s.tableScroll} aria-labelledby="report-classes"><Table.Root size="2" variant="surface"><Table.Header><Table.Row>{["Lớp", "Khối", "Năm học", "Giáo viên", "Học sinh"].map(label => <Table.ColumnHeaderCell key={label}>{label}</Table.ColumnHeaderCell>)}</Table.Row></Table.Header><Table.Body>{visibleClasses.length ? visibleClasses.map(item => <Table.Row key={item.id}><Table.RowHeaderCell>{item.name}</Table.RowHeaderCell><Table.Cell><Badge>{item.gradeLevel}</Badge></Table.Cell><Table.Cell>{item.schoolYear}</Table.Cell><Table.Cell>{item.teachers}</Table.Cell><Table.Cell>{item.students}</Table.Cell></Table.Row>) : <Table.Row><Table.Cell colSpan={5}>Không có lớp phù hợp với bộ lọc.</Table.Cell></Table.Row>}</Table.Body></Table.Root></section>
         <Paging page={currentClassPage} size={10} total={filteredClasses.length} onPage={setClassPage} />
           </div>
-      <section data-panel className={`admin-panel ${s.licencePanel}`} aria-label="Bản quyền và hạn mức">
-        <div className="admin-panel-heading"><div><h2>Gói & hạn mức</h2><p className="admin-panel-description">{summary.planCode ? `Gói ${planName(summary.planCode)}` : "Gói chưa được thiết lập"}</p></div><Badge color={summary.licenseStatus === "ACTIVE" ? "green" : "orange"}>{licenceLabels[summary.licenseStatus]}</Badge></div>
-        <div className={s.licenceGrid}>
-          <div><span>Thời hạn bản quyền</span><strong>{dateLabel(summary.licenseStart)} – {dateLabel(summary.licenseEnd)}</strong><Button asChild size="1" variant="soft"><Link to="/school/billing">Xem gói / gia hạn</Link></Button></div>
-          <div><span>Hạn mức học sinh</span><strong>{number(summary.students)} / {summary.studentQuota == null ? "Không giới hạn" : number(summary.studentQuota)}</strong>{summary.studentQuota != null && <><Progress value={summary.studentQuota > 0 ? Math.min(100, summary.students / summary.studentQuota * 100) : summary.students > 0 ? 100 : 0} color={summary.students >= summary.studentQuota ? "orange" : "indigo"} aria-label="Mức sử dụng hạn mức học sinh" /><small>{summary.students > summary.studentQuota ? `Vượt ${number(summary.students - summary.studentQuota)} học sinh` : `Còn ${number(summary.studentQuota - summary.students)} chỗ`}</small></>}</div>
-          <div><span>Token AI · {monthLabel(summary.usageMonth)}</span><strong>{number(summary.usedTokens)} / {summary.tokenQuota == null ? "Không giới hạn" : number(summary.tokenQuota)}</strong>{summary.tokenQuota != null && <Progress value={summary.tokenQuota > 0 ? Math.min(100, summary.usedTokens / summary.tokenQuota * 100) : summary.usedTokens > 0 ? 100 : 0} aria-label="Mức sử dụng token AI tháng này" />}<small>Hạn mức token được tính lại mỗi tháng.</small></div>
-        </div>
-      </section>
+      {renderLicencePanel(summary)}
 
         </div>
       </section></Card>
 
-      <Card size="3" asChild><section data-panel className={`admin-panel ${s.dataPanel}`}>
-        <div className="admin-panel-heading"><div><h2 id="report-token-history">Lịch sử sử dụng AI</h2><p className="admin-panel-description">Tra cứu theo tài khoản, hoạt động và tháng sử dụng.</p></div></div>
-        <div className={s.tokenToolbar}>
-          <TextField.Root size="2" value={tokenQuery} onChange={event => { setTokenQuery(event.target.value); setTokenPage(0); }} placeholder="Tìm theo email tài khoản…" aria-label="Tìm lịch sử token AI"><TextField.Slot><LearningIcon name="search" /></TextField.Slot></TextField.Root>
-          <Select.Root size="2" value={tokenOperation} onValueChange={value => { setTokenOperation(value); setTokenPage(0); }}><Select.Trigger aria-label="Lọc theo hoạt động" /><Select.Content position="popper"><Select.Item value="ALL">Tất cả hoạt động</Select.Item>{options.operations.map(operation => <Select.Item key={operation} value={operation}>{operationLabel(operation)}</Select.Item>)}</Select.Content></Select.Root>
-          <Select.Root size="2" value={tokenMonth} onValueChange={value => { setTokenMonth(value); setTokenPage(0); }}><Select.Trigger aria-label="Lọc theo tháng" /><Select.Content position="popper"><Select.Item value="ALL">Tất cả tháng</Select.Item>{options.months.map(month => <Select.Item key={month} value={month.slice(0, 7)}>{monthLabel(month)}</Select.Item>)}</Select.Content></Select.Root>
-          <Button size="2" variant="soft" color="gray" disabled={!hasTokenFilters} onClick={() => { setTokenQuery(""); setTokenOperation("ALL"); setTokenMonth("ALL"); setTokenPage(0); }}>Xóa bộ lọc</Button>
-        </div>
-        {tokenError && <Callout.Root color="red" role="alert"><Callout.Text>{tokenError}</Callout.Text><Button variant="soft" onClick={() => void tokensResource.refresh()}>Thử lại lịch sử</Button></Callout.Root>}
-        {tokenLoading && !tokenResult ? <TableLoadingSkeleton headers={["Thời điểm", "Tài khoản", "Hoạt động", "Tháng", "Token"]} label="Đang tải lịch sử sử dụng AI…" /> : (!tokenError || tokenResult) && <>
-          <p className={s.loadingStatus} role="status">{tokensResource.refreshing ? "Đang cập nhật lịch sử…" : `${number(tokenResult?.totalElements ?? 0)} lượt sử dụng${tokenMonth !== "ALL" ? ` · ${monthLabel(tokenMonth)}` : " · Tất cả tháng"}`}</p>
-          <div className={s.tableScroll} role="region" aria-labelledby="report-token-history" aria-busy={tokenLoading}><Table.Root size="2" variant="surface"><Table.Header><Table.Row>{["Thời điểm", "Tài khoản", "Hoạt động", "Tháng", "Token"].map(label => <Table.ColumnHeaderCell key={label}>{label}</Table.ColumnHeaderCell>)}</Table.Row></Table.Header><Table.Body>{tokenResult?.items.length ? tokenResult.items.map((item, index) => <Table.Row key={`${item.recordedAt}-${item.userEmail}-${index}`}><Table.Cell>{new Date(item.recordedAt).toLocaleString("vi-VN")}</Table.Cell><Table.Cell>{item.userEmail}</Table.Cell><Table.Cell>{operationLabel(item.operation)}</Table.Cell><Table.Cell>{monthLabel(item.usageMonth)}</Table.Cell><Table.Cell>{number(item.tokens)}</Table.Cell></Table.Row>) : <Table.Row><Table.Cell colSpan={5}>Không có lượt sử dụng phù hợp với bộ lọc.</Table.Cell></Table.Row>}</Table.Body></Table.Root></div>
-          <div className={s.tokenFooter}><Select.Root value={String(tokenSize)} onValueChange={value => { setTokenSize(Number(value)); setTokenPage(0); }}><Select.Trigger aria-label="Số lượt sử dụng trên mỗi trang" /><Select.Content position="popper">{[10, 25, 50, 100].map(size => <Select.Item key={size} value={String(size)}>{size} dòng/trang</Select.Item>)}</Select.Content></Select.Root><Paging page={tokenResult?.page ?? 0} size={tokenSize} total={tokenResult?.totalElements ?? 0} onPage={setTokenPage} disabled={tokenLoading} /></div>
-        </>}
-      </section></Card>
+      {renderTokenHistory()}
     </>}
   </div>;
 }

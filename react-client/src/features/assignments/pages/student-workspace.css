@@ -9,35 +9,23 @@
 .main.student-main.student-workspace > .modern-container { width: 100%; max-width: none; margin-inline: 0; padding: 0; }
 .student-workspace .rt-Card { border-radius: 12px; background: var(--surface); }
 .student-workspace .rt-Button .learn-icon, .student-workspace .rt-IconButton .learn-icon, .student-workspace .rt-TextFieldSlot .learn-icon, .student-workspace .rt-CalloutIcon .learn-icon { width: 17px; height: 17px; }
-
-.student-workspace .student-stat-tile { display: grid; place-items: center; flex: 0 0 40px; width: 40px; height: 40px; border-radius: 10px; }
-.student-workspace .student-stat-tile .learn-icon { width: 20px; height: 20px; }
-.student-workspace .student-stat-tile { color: var(--muted); background: var(--surface-3); }
 .student-workspace .student-classes { margin-bottom: 28px; }
 .student-workspace .student-section-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 .student-workspace .student-class-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 16px; }
 .student-workspace .student-class-card { min-width: 0; display:grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items:start; gap:24px; }
-.student-workspace .student-class-code { width:80px; min-height:76px; flex-shrink:0; display:grid; place-items:center; padding:10px; border-radius:12px; color:var(--accent-strong); background:var(--accent-soft); }
-.student-workspace .student-class-code h3 { color:inherit; margin:0; text-align:center; overflow-wrap:anywhere; }
-.student-workspace .student-class-heading { min-width:0; display:flex; flex-direction:column; align-items:flex-start; gap:10px; }
 .student-workspace .student-class-title { display:flex; flex-wrap:wrap; align-items:center; gap:10px; min-width:0; }
 .student-workspace .student-class-title h3 { margin:0; overflow-wrap:anywhere; }
-.student-workspace .student-class-heading p { margin:0; }
 .student-workspace .student-class-card > h3 { margin: 0 0 4px; }
 .student-workspace .student-class-card > p { margin: 0; }
 .student-workspace .student-class-teacher { min-width:0; display: flex; flex-direction:column; align-items:flex-start; gap:8px; padding-left:24px; border-left:1px solid var(--gray-5); }
 .student-workspace .student-class-teacher ul { display:grid; gap:6px; list-style:none; margin:0; padding:0; }
 .student-workspace .student-class-teacher li { overflow-wrap:anywhere; }
 .student-workspace .student-class-teacher > .rt-Avatar { flex-shrink: 0; }
-.student-workspace .student-class-size { white-space: nowrap; }
 @media (max-width:700px) {
   .student-workspace .student-class-card { grid-template-columns:1fr; gap:16px; }
   .student-workspace .student-class-teacher { flex-basis:100%; margin:0; padding:14px 0 0; border-left:0; border-top:1px solid var(--gray-5); }
 }
 .student-workspace .student-quiet-state { display: flex; gap: 12px; align-items: center; }
-.student-workspace .student-page-tabs { display: flex; margin-bottom: 20px; }
-.student-workspace .student-page-tabs .rt-SegmentedControlRoot { max-width: 100%; }
-.student-workspace .student-page-tabs .rt-SegmentedControlItemLabelActive, .student-workspace .student-page-tabs .rt-SegmentedControlItemLabelInactive { display: inline-flex; gap: 10px; align-items: center; }
 .student-workspace .student-assignment-list { overflow: hidden; }
 .student-workspace .student-assignment-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; padding-bottom: 18px; border-bottom: 1px solid var(--gray-4, var(--line)); }
 .student-workspace .student-filter-count { margin-left: 7px; font-size: 12px; opacity: .65; }
@@ -133,8 +121,6 @@
 
 .student-workspace .student-lab-error { margin: 0; }
 @media (max-width: 1100px) {
-  
-  .student-workspace .student-stat-tile { flex-basis: 44px; width: 44px; height: 44px; }
   .student-workspace .student-experiment-layout { grid-template-columns: minmax(0, 1fr) 320px; }
   .student-workspace .student-readouts dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -149,15 +135,7 @@
 }
 @media (max-width: 600px) {
   .main.student-main.student-workspace { padding: 20px 12px 28px; }
-  
-  
-  
-  
-  
-  .student-workspace .student-stat-tile { flex-basis: 36px; width: 36px; height: 36px; border-radius: 10px; }
-  .student-workspace .student-stat-tile .learn-icon { width: 20px; height: 20px; }
   .student-workspace .student-class-list { grid-template-columns: 1fr; }
-  .student-workspace .student-class-size { display: inline; }
   .student-workspace .student-assignment-list { padding: 16px; }
   .student-workspace .student-assignment-search { gap: 8px; }
   .student-workspace .student-assignment-search > .rt-TextFieldRoot { flex-basis: 100%; }

@@ -43,18 +43,18 @@ try {
  await page.screenshot({path:path.join(outDir,'desktop.png'),fullPage:true,animations:'disabled'});
  await page.getByRole('button',{name:'Tháng này',exact:true}).click();await expect(page.locator('strong[title="30.000.000 ₫"]')).toBeVisible();
  await expect(page.getByText(/Chi tiết theo ngày/)).toBeVisible();
- if(!requests.some(url=>url.includes('period=MONTH')&&url.includes('timezone=Asia%2FHo_Chi_Minh')))throw Error('Monthly request lacks Vietnam scope');
+ if(!requests.some(url=>url.includes('period=MONTH')&&url.includes('timezone=Asia%2FHo_Chi_Minh')))throw new Error('Monthly request lacks Vietnam scope');
  await page.getByRole('button',{name:/Giao diện:/}).click();await page.getByRole('menuitemradio',{name:'Tối',exact:true}).click();
  await page.screenshot({path:path.join(outDir,'dark.png'),fullPage:true,animations:'disabled'});
  await page.setViewportSize({width:390,height:844});await page.waitForTimeout(300);
- if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2))throw Error('Manager overview overflows mobile');
+ if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2))throw new Error('Manager overview overflows mobile');
  await page.screenshot({path:path.join(outDir,'mobile.png'),fullPage:true,animations:'disabled'});
  await page.setViewportSize({width:1600,height:1080});
  mode='empty';await page.getByRole('button',{name:'Làm mới',exact:true}).click();await expect(page.getByRole('heading',{name:'Chất lượng kiểm định'})).toBeVisible();await expect(page.getByText('Chưa có doanh thu trong kỳ',{exact:true})).toBeVisible();await expect(page.getByRole('progressbar')).not.toHaveAttribute('aria-valuenow','100');
  mode='payment-error';await page.getByRole('button',{name:'Làm mới',exact:true}).click();await expect(page.getByRole('alert').filter({hasText:'Không tải được doanh thu thử nghiệm'})).toBeVisible();await expect(page.getByRole('link',{name:/Doanh thu ·/})).toContainText('—');await expect(accountCard).toContainText('114');
  mode='overview-error';await page.getByRole('button',{name:'Làm mới',exact:true}).click();await expect(accountCard).toContainText('—');
  mode='support-error';await page.getByRole('button',{name:'Làm mới',exact:true}).click();await expect(page.getByRole('link',{name:/Hỗ trợ cần xử lý/})).toContainText('—');
- if(errors.length)throw Error(errors.join('\n'));
+ if(errors.length)throw new Error(errors.join('\n'));
  await writeFile(path.join(outDir,'results.json'),JSON.stringify({passed:['real API contracts','account totals and roles','validation rate','year/month revenue scope','desktop','dark','mobile overflow','empty validation/revenue','partial API failures'],errors},null,2));
  console.log('PASS Manager overview. Screenshots: '+outDir);
 }finally{await browser.close();await server.httpServer.close();}

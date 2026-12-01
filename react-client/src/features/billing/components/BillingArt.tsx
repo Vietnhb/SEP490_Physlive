@@ -1,4 +1,4 @@
-export default function BillingArt({ className }: { className?: string }) {
+export default function BillingArt({ className }: Readonly<{ className?: string }>) {
   return <svg className={className} viewBox="0 0 210 110" fill="none" aria-hidden="true">
     <ellipse cx="104" cy="65" rx="71" ry="34" fill="#DFEFF0" />
     <rect x="40" y="23" width="113" height="69" rx="9" fill="#E8F2F9" stroke="#5A829F" strokeWidth="1.5" />

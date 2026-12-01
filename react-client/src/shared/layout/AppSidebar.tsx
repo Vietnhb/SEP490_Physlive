@@ -12,7 +12,7 @@ import { PageActionsSlot } from "./PageActionsContext";
 
 type IconName = Parameters<typeof LearningIcon>[0]["name"];
 
-export type SidebarItem = {
+type SidebarItem = {
   to: string;
   label: string;
   icon: IconName;
@@ -96,8 +96,10 @@ export default function AppSidebarLayout({ id, subtitle, home, groups, actions, 
   const items = groups.flatMap(group => group.items);
   const current = items.filter(item => isActive(pathname, item)).sort((a, b) => b.to.length - a.to.length)[0];
   // a detail page's own name (set by the page), else the item's generic child name on nested routes
-  const childCrumb = pageBreadcrumb?.path === pathname ? pageBreadcrumb.title
-    : current?.childTitle && pathname.startsWith(`${current.to}/`) ? current.childTitle : undefined;
+  let childCrumb: string | undefined;
+  if (pageBreadcrumb?.path === pathname) childCrumb = pageBreadcrumb.title;
+  else if (current?.childTitle && pathname.startsWith(`${current.to}/`)) childCrumb = current.childTitle;
+  else childCrumb = undefined;
   const spring = reduced ? { duration: 0 } : { type: "spring" as const, stiffness: 420, damping: 36 };
   // Phones: the first sections become tabs; the rest, and the account menu when it lives in the sidebar, stay in the drawer.
   const tabs = items.slice(0, 4);

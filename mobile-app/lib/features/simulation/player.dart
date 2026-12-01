@@ -4,11 +4,11 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
-import '../../core/format.dart';
-import '../../core/models.dart';
-import '../../ui/theme.dart';
-import '../../ui/widgets.dart';
-import 'scene.dart';
+import 'package:physlive_mobile/core/format.dart';
+import 'package:physlive_mobile/core/models.dart';
+import 'package:physlive_mobile/ui/theme.dart';
+import 'package:physlive_mobile/ui/widgets.dart';
+import 'package:physlive_mobile/features/simulation/scene.dart';
 
 /// Computes a new run of the scene's plan for other parameter values.
 typedef Recompute = Future<Json> Function(SimulationScene scene, Map<String, double> parameters);
@@ -17,7 +17,7 @@ typedef Recompute = Future<Json> Function(SimulationScene scene, Map<String, dou
 /// sandboxed, no network), with native playback controls, the watched values
 /// and, when [recompute] is given, the plan's parameters as sliders.
 class SimulationPlayer extends StatefulWidget {
-  const SimulationPlayer({super.key, required this.scene, this.recompute, this.autoplay = true});
+  const SimulationPlayer({required this.scene, super.key, this.recompute, this.autoplay = true});
   final SimulationScene scene;
   final Recompute? recompute;
   final bool autoplay;
@@ -32,9 +32,15 @@ class _SimulationPlayerState extends State<SimulationPlayer> with WidgetsBinding
   late final WebViewController _web;
   final ValueNotifier<({double time, Map<String, double>? exact})> _tick = ValueNotifier((time: 0, exact: null));
   int _lastTickMs = 0;
-  bool _hostReady = false, _ready = false, _playing = true, _loop = false, _dragging = false, _computing = false;
+  bool _hostReady = false;
+  bool _ready = false;
+  bool _playing = true;
+  bool _loop = false;
+  bool _dragging = false;
+  bool _computing = false;
   double _speed = 1;
-  String? _error, _computeError;
+  String? _error;
+  String? _computeError;
   late Map<String, double> _draft;
   Timer? _debounce;
   int _run = 0;
@@ -48,18 +54,18 @@ class _SimulationPlayerState extends State<SimulationPlayer> with WidgetsBinding
     WidgetsBinding.instance.addObserver(this);
     _playing = widget.autoplay;
     _draft = Map.of(_scene.values);
-    _web = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(Colors.transparent)
-      ..addJavaScriptChannel('PhysLivePlayer', onMessageReceived: (message) => _receive(message.message))
-      // the stage never leaves its own page
-      ..setNavigationDelegate(NavigationDelegate(
-        onNavigationRequest: (request) =>
-            request.url.startsWith('file:///android_asset/') || request.url.startsWith('about:')
-                ? NavigationDecision.navigate
-                : NavigationDecision.prevent,
-      ))
-      ..loadFlutterAsset('assets/player/player.html');
+    _web = WebViewController();
+    unawaited(_web.setJavaScriptMode(JavaScriptMode.unrestricted));
+    unawaited(_web.setBackgroundColor(Colors.transparent));
+    unawaited(_web.addJavaScriptChannel('PhysLivePlayer', onMessageReceived: (message) => _receive(message.message)));
+    // the stage never leaves its own page
+    unawaited(_web.setNavigationDelegate(NavigationDelegate(
+      onNavigationRequest: (request) =>
+          request.url.startsWith('file:///android_asset/') || request.url.startsWith('about:')
+              ? NavigationDecision.navigate
+              : NavigationDecision.prevent,
+    )));
+    unawaited(_web.loadFlutterAsset('assets/player/player.html'));
   }
 
   @override
@@ -132,7 +138,7 @@ class _SimulationPlayerState extends State<SimulationPlayer> with WidgetsBinding
     });
     final payload = jsonEncode(_scene.stagePayload(_theme));
     final controls = jsonEncode({'speed': _speed * _scene.playbackRate, 'loop': _loop, 'playing': _playing});
-    _web.runJavaScript('physlive.start($payload, $controls)');
+    unawaited(_web.runJavaScript('physlive.start($payload, $controls)'));
   }
 
   void _send(Json message) => _web.runJavaScript('physlive.send(${jsonEncode(message)})');
@@ -191,7 +197,7 @@ class _SimulationPlayerState extends State<SimulationPlayer> with WidgetsBinding
 
   void _resetParameters() {
     setState(() => _draft = {for (final p in _scene.parameters) p.name: p.value});
-    _recompute();
+    unawaited(_recompute());
   }
 
   @override
@@ -234,8 +240,7 @@ class _SimulationPlayerState extends State<SimulationPlayer> with WidgetsBinding
     ]);
   }
 
-  Widget _stage(Palette p) {
-    return AspectRatio(
+  Widget _stage(Palette p) => AspectRatio(
       aspectRatio: 4 / 3,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(14),
@@ -277,7 +282,6 @@ class _SimulationPlayerState extends State<SimulationPlayer> with WidgetsBinding
         ),
       ),
     );
-  }
 
   Widget _transport(Palette p) {
     final duration = _scene.duration;
@@ -424,8 +428,7 @@ class _SimulationPlayerState extends State<SimulationPlayer> with WidgetsBinding
     );
   }
 
-  Widget _parameters(Palette p) {
-    return Section(
+  Widget _parameters(Palette p) => Section(
       title: 'Thông số',
       icon: Icons.tune_rounded,
       trailing: TextButton(onPressed: _computing ? null : _resetParameters, child: const Text('Đặt lại')),
@@ -452,7 +455,6 @@ class _SimulationPlayerState extends State<SimulationPlayer> with WidgetsBinding
           ),
       ]),
     );
-  }
 
   int? _divisions(SceneParameter parameter) {
     final step = parameter.step;

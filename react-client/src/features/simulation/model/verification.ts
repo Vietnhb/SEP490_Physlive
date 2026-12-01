@@ -1,6 +1,6 @@
 /** One reading of a run's verification status for every place that shows it. */
-export type VerificationTone = "ok" | "partial" | "info" | "warn" | "pending";
-export type VerificationReading = { tone: VerificationTone; badge: string; sentence: string };
+type VerificationTone = "ok" | "partial" | "info" | "warn" | "pending";
+type VerificationReading = { tone: VerificationTone; badge: string; sentence: string };
 
 const READINGS: Record<string, VerificationReading> = {
   VERIFIED_BY_LAWS: { tone: "ok", badge: "Đã đối chiếu định luật", sentence: "Mọi đại lượng đã được đối chiếu với định luật của chương trình ✓" },

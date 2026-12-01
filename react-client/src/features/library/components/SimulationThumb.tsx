@@ -78,7 +78,7 @@ function load(simulationId: string) {
     .sort((a, b) => a.state.dataUpdatedAt - b.state.dataUpdatedAt).slice(0, previews.length - 60)
     .forEach(query => queryClient.removeQueries({ queryKey: query.queryKey, exact: true }));
   const scope = sessionScope();
-  return queryClient.fetchQuery({ queryKey: apiKey(`/simulations/${simulationId}/preview`), staleTime: 60_000,
+  return queryClient.query({ queryKey: apiKey(`/simulations/${simulationId}/preview`), staleTime: 60_000,
     queryFn: async ({ signal }) => { await slot(); try {
       if (signal.aborted || scope !== sessionScope()) return { scene: null, curve: null };
       return await fetchPreview(simulationId);
@@ -131,20 +131,31 @@ export default function SimulationThumb({ simulationId }: Readonly<{ simulationI
 
   const curve = preview?.curve ?? null;
   const timeline = scene?.simulationSpec.solverTimeline;
-  return <div ref={host} className="simulation-thumb" data-state={!preview ? "loading" : hasSlot ? "live" : curve ? "curve" : "none"}
-    onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)}>
-    {hasSlot && scene && timeline ? <SavedScene scene={scene} cover coverPlaying={hover} onCoverFailed={() => setFailedId(simulationId)} />
-      : curve ? <>
-        <svg className="simulation-thumb__plot" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={`Bản xem trước: ${curve.label.toLocaleLowerCase("vi")}`} preserveAspectRatio="xMidYMid meet">
+  const renderHasSlot = () => {
+    if (hasSlot && scene && timeline) return <SavedScene scene={scene} cover coverPlaying={hover} onCoverFailed={() => setFailedId(simulationId)} />;
+    if (curve) return <>
+        <svg className="simulation-thumb__plot" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" /* NOSONAR: inline preview drawn from the scene, an <img> cannot hold it */ aria-label={`Bản xem trước: ${curve.label.toLocaleLowerCase("vi")}`} preserveAspectRatio="xMidYMid meet">
           <line className="simulation-thumb__axis" x1={PAD} x2={WIDTH - PAD} y1={HEIGHT - PAD} y2={HEIGHT - PAD} />
           <line className="simulation-thumb__axis" x1={PAD} x2={PAD} y1={PAD} y2={HEIGHT - PAD} />
-          {curve.paths.map((d, index) => <path key={index} className="simulation-thumb__curve" data-track={index} d={d} />)}
-          {curve.ends.map(([x, y], index) => <circle key={index} className="simulation-thumb__end" data-track={index} cx={x} cy={y} r={3} />)}
+          {curve.paths.map((d, index) => <path key={index} /* NOSONAR: one path per track; the track number is its identity */ className="simulation-thumb__curve" data-track={index} d={d} />)}
+          {curve.ends.map(([x, y], index) => <circle key={index} /* NOSONAR: one end point per track; the track number is its identity */ className="simulation-thumb__end" data-track={index} cx={x} cy={y} r={3} />)}
           {hover && <circle className="simulation-thumb__runner" r={4.5}><animateMotion dur="2.4s" repeatCount="indefinite" path={curve.paths[0]} /></circle>}
         </svg>
         <span className="simulation-thumb__label">{curve.label}</span>
-      </>
-      : preview ? <span className="simulation-thumb__none">Chưa có bản xem trước</span>
-      : <span className="simulation-thumb__skeleton" aria-hidden="true" />}
+      </>;
+    if (preview) return <span className="simulation-thumb__none">Chưa có bản xem trước</span>;
+    return <span className="simulation-thumb__skeleton" aria-hidden="true" />;
+  };
+  const pickDataState = () => {
+    if (preview) {
+      if (hasSlot) return "live";
+      if (curve) return "curve";
+      return "none";
+    }
+    return "loading";
+  };
+  return <div ref={host} className="simulation-thumb" data-state={pickDataState()}
+    onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)}>
+    {renderHasSlot()}
   </div>;
 }

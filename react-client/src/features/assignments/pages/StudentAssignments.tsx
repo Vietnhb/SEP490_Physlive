@@ -87,28 +87,31 @@ export function StudentAssignmentsPage() {
   const { assignments, close, list } = practice;
   const select = list.onSelect;
   useEffect(() => {
-    if (wanted === openId) return;
-    if (!wanted) { if (openId) close(); return; }
+    if (wanted === openId) { return; }
+    if (!wanted) { if (openId) { close(); } return; }
     const item = assignments.find(assignment => assignment.id === wanted);
     if (item) select(item);
   }, [wanted, openId, assignments, close, select]);
   const missing = Boolean(wanted && !list.loading && !list.error && !assignments.some(assignment => assignment.id === wanted));
   useEffect(() => { if (missing) setParams({}, { replace: true }); }, [missing, setParams]);
-  const workbench = practice.workbench && practice.workbench.assignment.id === wanted
+  const workbench = practice.workbench?.assignment.id === wanted
     ? { ...practice.workbench, onBack: () => setParams({}) } : null;
   // the open assignment's title becomes the last breadcrumb, after "Bài tập được giao"
   const setBreadcrumb = usePageBreadcrumb();
   const openTitle = workbench?.assignment.title;
   useEffect(() => { setBreadcrumb(openTitle); }, [openTitle, setBreadcrumb]);
-  useEffect(() => () => setBreadcrumb(undefined), [setBreadcrumb]);
+  useEffect(() => () => setBreadcrumb(), [setBreadcrumb]);
+  const renderWorkbench = () => {
+    if (workbench) return <Suspense fallback={<p aria-live="polite" aria-atomic="true">Đang tải bài thực hành…</p>}><AssignmentWorkbench {...workbench} /></Suspense>;
+    if (wanted && !missing) return <p aria-live="polite" aria-atomic="true" className="student-route-loading">Đang mở bài tập…</p>;
+    return <AssignmentList {...list} onSelect={assignment => setParams({ bai: assignment.id })} />;
+  };
   return <StudentPage layout="assigned">
-    {workbench ? <Suspense fallback={<p role="status">Đang tải bài thực hành…</p>}><AssignmentWorkbench {...workbench} /></Suspense>
-      : wanted && !missing ? <p role="status" className="student-route-loading">Đang mở bài tập…</p>
-      : <AssignmentList {...list} onSelect={assignment => setParams({ bai: assignment.id })} />}
+    {renderWorkbench()}
   </StudentPage>;
 }
 
 export function StudentCommunityPage() {
   const { practice, resources } = useStudent();
-  return <StudentPage layout="library"><Suspense fallback={<p role="status">Đang tải kho cộng đồng…</p>}><ResourceDiscovery {...resources.discovery} studentDesign vectors={practice.vectors} /></Suspense></StudentPage>;
+  return <StudentPage layout="library"><Suspense fallback={<p aria-live="polite" aria-atomic="true">Đang tải kho cộng đồng…</p>}><ResourceDiscovery {...resources.discovery} studentDesign vectors={practice.vectors} /></Suspense></StudentPage>;
 }

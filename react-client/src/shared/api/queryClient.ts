@@ -6,12 +6,14 @@ export const queryClient = new QueryClient({ defaultOptions: {
   mutations: { retry: false },
 } });
 let generation = 0;
+/** Tells the open pages about a change; outside a browser (tests, tooling) there is nobody to tell. */
+const announce = (event: Event) => { if (typeof globalThis.dispatchEvent === "function") globalThis.dispatchEvent(event); };
 export const sessionScope = () => generation;
 export function resetServerState() {
   generation += 1;
   void queryClient.cancelQueries();
   queryClient.clear();
-  if (typeof window !== "undefined") window.dispatchEvent(new Event("physlive:session-reset"));
+  announce(new Event("physlive:session-reset"));
 }
 export const apiKey = (url: string) => ["api", sessionScope(), url] as const;
 export type DataChange = { path?: string };
@@ -22,7 +24,7 @@ export function affectedBy(read: string, write?: string) {
   const readSchool = schoolId(read), writeSchool = schoolId(write);
   if (readSchool && writeSchool && readSchool !== writeSchool) return false;
   if (/\/(users?|accounts?|appeals?)(\/|$)/.test(write))
-    return /\/(users?|accounts?|appeals?|schools|assignments|student|support)(\/|$)|\/admin\/(overview-counts|analytics)(?:\/|$)/.test(read);
+    return /\/(users?|accounts?|appeals?|schools|assignments|student|support)(\/|$)/.test(read) || /\/admin\/(overview-counts|analytics)(\/|$)/.test(read);
   if (/\/schools\/[^/]+\/classes(?:\/|$)/.test(write))
     return /(?:^(?:\/api)?\/schools\/)|(?:\/user\/students)|(?:\/(assignments|student)(?:\/|$))/.test(read);
   if (/\/schools(?:\/|$)/.test(write))
@@ -38,5 +40,5 @@ export function affectedBy(read: string, write?: string) {
 export function invalidateServerData(path?: string) {
   void queryClient.invalidateQueries({ predicate: query => query.queryKey[0] === "api"
     && affectedBy(String(query.queryKey[2]), path) });
-  window.dispatchEvent(new CustomEvent<DataChange>("physlive:data-change", { detail: { path } }));
+  announce(new CustomEvent<DataChange>("physlive:data-change", { detail: { path } }));
 }

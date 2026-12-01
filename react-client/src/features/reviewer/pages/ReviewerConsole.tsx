@@ -36,7 +36,7 @@ export default function ReviewerLayout() {
   const openGaps = gapsResource.data?.OPEN ?? 0;
 
   const legacy = params.get("view") ?? params.get("tab");
-  if (legacy !== null && legacy in LEGACY) return <Navigate to={`/reviewer${LEGACY[legacy] ? `/${LEGACY[legacy]}` : ""}`} replace />;
+  if (legacy !== null && legacy in LEGACY) return <Navigate to={LEGACY[legacy] ? `/reviewer/${LEGACY[legacy]}` : "/reviewer"} replace />;
 
   const groups: SidebarGroup[] = [{ items: [{ to: "/reviewer", label: "Việc cần làm", icon: "grid", end: true }] }];
   if (access.canReview) groups.push({ label: "Kiểm duyệt nội dung", items: [{ to: "/reviewer/moderation", label: "Mô phỏng chờ duyệt", icon: "shield", badge: pending }] });
@@ -48,12 +48,12 @@ export default function ReviewerLayout() {
   if (access.isManager) groups.push({ label: "Vận hành", items: [{ to: "/manager", label: "Về trang vận hành", icon: "back" }] });
 
   return <AppSidebarLayout id="reviewer" subtitle="Kiểm duyệt" home="/reviewer" groups={groups} contentClassName="reviewer-academic reviewer-page" accountPlacement="topbar">
-    {!access.canEdit && !access.canReview
-      ? <div className="reviewer-blocked"><Card size="4"><span className="reviewer-empty-icon"><ReviewerIcon name="lock" size={28} /></span>
+    {access.canEdit || access.canReview
+      ? <Outlet context={{ access } satisfies ReviewerContext} />
+      : <div className="reviewer-blocked"><Card size="4"><span className="reviewer-empty-icon"><ReviewerIcon name="lock" size={28} /></span>
           <Heading as="h1" size="5" mt="3">Tài khoản chưa được cấp quyền</Heading>
           <Text as="p" color="gray" mt="2">Tài khoản kiểm duyệt cần ít nhất một quyền: <strong>kiểm duyệt nội dung</strong> hoặc <strong>biên soạn dữ liệu chuẩn</strong>. Hãy liên hệ bộ phận vận hành để được cấp quyền.</Text>
-        </Card></div>
-      : <Outlet context={{ access } satisfies ReviewerContext} />}
+        </Card></div>}
   </AppSidebarLayout>;
 }
 
@@ -66,7 +66,7 @@ export function ReviewerHomePage() {
 
 export function ReviewerModerationPage() {
   const { access } = useReviewer();
-  return access.canReview ? <Suspense fallback={<p role="status">Đang tải…</p>}><ContentModeration /></Suspense> : <Navigate to="/reviewer" replace />;
+  return access.canReview ? <Suspense fallback={<p aria-live="polite" aria-atomic="true">Đang tải…</p>}><ContentModeration /></Suspense> : <Navigate to="/reviewer" replace />;
 }
 
 export function ReviewerTopicsPage() {
@@ -74,16 +74,16 @@ export function ReviewerTopicsPage() {
   const { section } = useParams();
   if (!access.canEdit) return <Navigate to="/reviewer" replace />;
   if (section) return <Navigate to="/reviewer/topics" replace />;
-  return <Suspense fallback={<p role="status">Đang tải…</p>}><TopicsWorkspace /></Suspense>;
+  return <Suspense fallback={<p aria-live="polite" aria-atomic="true">Đang tải…</p>}><TopicsWorkspace /></Suspense>;
 }
 
 export function ReviewerComplaintsPage() {
   const { access } = useReviewer();
   if (access.isManager) return <Navigate to="/manager/support?kind=COMPLAINT" replace />;
-  return access.canEdit || access.canReview ? <Suspense fallback={<p role="status">Đang tải…</p>}><ComplaintsDesk canEdit={access.canEdit} /></Suspense> : <Navigate to="/reviewer" replace />;
+  return access.canEdit || access.canReview ? <Suspense fallback={<p aria-live="polite" aria-atomic="true">Đang tải…</p>}><ComplaintsDesk canEdit={access.canEdit} /></Suspense> : <Navigate to="/reviewer" replace />;
 }
 
 export function ReviewerGapsPage() {
   const { access } = useReviewer();
-  return access.canEdit ? <Suspense fallback={<p role="status">Đang tải…</p>}><LawGapsDesk /></Suspense> : <Navigate to="/reviewer" replace />;
+  return access.canEdit ? <Suspense fallback={<p aria-live="polite" aria-atomic="true">Đang tải…</p>}><LawGapsDesk /></Suspense> : <Navigate to="/reviewer" replace />;
 }

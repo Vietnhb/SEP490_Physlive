@@ -10,16 +10,18 @@ export default function LicenseNotice() {
   const { data: license } = useResource<LicenseStatus>("/user/me/license", Boolean(user?.schoolId) && !suspended);
   const [dismissedLicenseNoticeKey, setDismissedLicenseNoticeKey] = useState("");
   const effectiveLicense = user?.schoolId && !suspended ? license : null;
-  const licenseNoticeKey = effectiveLicense
-    ? `${user?.id}:${user?.schoolId}:${effectiveLicense.canPerformWriteOperations ? `renewal:${effectiveLicense.daysUntilExpiry}` : "inactive"}`
-    : "";
+  let licenseNoticeKey = "";
+  if (effectiveLicense) {
+    const state = effectiveLicense.canPerformWriteOperations ? "renewal:" + effectiveLicense.daysUntilExpiry : "inactive";
+    licenseNoticeKey = `${user?.id}:${user?.schoolId}:${state}`;
+  }
 
   return <>      {user?.schoolId && effectiveLicense && (!effectiveLicense.canPerformWriteOperations || effectiveLicense.showRenewalBanner) && licenseNoticeKey !== dismissedLicenseNoticeKey &&
-        <div role="status" className="license-notice">
+        <div aria-live="polite" aria-atomic="true" className="license-notice">
           <p>
-            {!effectiveLicense.canPerformWriteOperations
-              ? "Trường chưa có license hiệu lực. Bạn có thể xem dữ liệu, vui lòng liên hệ quản lý trường để gia hạn."
-              : `License của trường còn ${effectiveLicense.daysUntilExpiry} ngày.`}
+            {effectiveLicense.canPerformWriteOperations
+              ? `License của trường còn ${effectiveLicense.daysUntilExpiry} ngày.`
+              : "Trường chưa có license hiệu lực. Bạn có thể xem dữ liệu, vui lòng liên hệ quản lý trường để gia hạn."}
           </p>
           <button
             type="button"

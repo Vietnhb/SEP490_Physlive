@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../../core/format.dart';
-import '../../core/models.dart';
-import '../../core/session.dart';
-import '../../ui/theme.dart';
-import '../../ui/widgets.dart';
-import 'student_assignment_screen.dart';
+import 'package:physlive_mobile/core/format.dart';
+import 'package:physlive_mobile/core/models.dart';
+import 'package:physlive_mobile/core/session.dart';
+import 'package:physlive_mobile/ui/theme.dart';
+import 'package:physlive_mobile/ui/widgets.dart';
+import 'package:physlive_mobile/features/student/student_assignment_screen.dart';
 
 enum _Filter { todo, overdue, done, all }
 
@@ -24,10 +24,11 @@ class _StudentAssignmentsScreenState extends State<StudentAssignmentsScreen> {
 
   Future<List<Assignment>> _load() async {
     final data = await SessionScope.api(context).get('/assignments/mine/student');
-    final items = asJsonList(data).map(Assignment.new).toList();
-    // what is due soonest first; work without a deadline after it
-    items.sort((a, b) {
-      final ad = a.dueAt, bd = b.dueAt;
+    final items = asJsonList(data).map(Assignment.new).toList()
+      // what is due soonest first; work without a deadline after it
+      ..sort((a, b) {
+      final ad = a.dueAt;
+      final bd = b.dueAt;
       if (ad == null && bd == null) return (b.assignedAt ?? DateTime(0)).compareTo(a.assignedAt ?? DateTime(0));
       if (ad == null) return 1;
       if (bd == null) return -1;
@@ -48,8 +49,7 @@ class _StudentAssignmentsScreenState extends State<StudentAssignmentsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
+  Widget build(BuildContext context) => Scaffold(
       appBar: const HeroBar(
         title: 'Bài tập được giao',
         subtitle: 'Tập trung vào bài cần làm hôm nay.',
@@ -60,8 +60,8 @@ class _StudentAssignmentsScreenState extends State<StudentAssignmentsScreen> {
         reloadKey: _reload,
         skeleton: const SkeletonList(withStats: true),
         builder: (context, items, reload) {
-          final todo = items.where((a) => !a.done && !a.overdue).toList();
-          final overdue = items.where((a) => a.overdue).toList();
+          final todo = items.where((a) => a.canStillDo).toList();
+          final overdue = items.where((a) => a.missedDeadline).toList();
           final done = items.where((a) => a.done).toList();
           final shown = switch (_filter) {
             _Filter.todo => todo,
@@ -111,13 +111,14 @@ class _StudentAssignmentsScreenState extends State<StudentAssignmentsScreen> {
         },
       ),
     );
-  }
 }
 
 /// How much of the work is handed in, and the next deadline.
 class _ProgressCard extends StatelessWidget {
   const _ProgressCard({required this.total, required this.done, required this.overdue, required this.next, required this.onOpen});
-  final int total, done, overdue;
+  final int total;
+  final int done;
+  final int overdue;
   final Assignment? next;
   final void Function(Assignment) onOpen;
 
@@ -215,8 +216,10 @@ class _AssignmentCard extends StatelessWidget {
       status = const Pill('Được làm lại', tone: Tone.warning);
     } else if (a.closed) {
       status = const Pill('Đã đóng');
-    } else if (a.overdue) {
-      status = const Pill('Quá hạn', tone: Tone.danger);
+    } else if (a.missedDeadline) {
+      status = const Pill('Quá hạn · 0 điểm', tone: Tone.danger);
+    } else if (a.overdueCanSubmitLate) {
+      status = const Pill('Quá hạn · Được nộp trễ', tone: Tone.warning);
     } else if (a.predictionSubmitted) {
       status = const Pill('Đang làm', tone: Tone.accent);
     } else {

@@ -1,12 +1,13 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 
-import '../../core/format.dart';
-import '../../core/models.dart';
-import '../../core/session.dart';
-import '../../ui/theme.dart';
-import '../../ui/widgets.dart';
-import '../school/school_billing_and_reports_screen.dart';
-import 'admin_overview_screen.dart';
+import 'package:physlive_mobile/core/format.dart';
+import 'package:physlive_mobile/core/models.dart';
+import 'package:physlive_mobile/core/session.dart';
+import 'package:physlive_mobile/ui/theme.dart';
+import 'package:physlive_mobile/ui/widgets.dart';
+import 'package:physlive_mobile/features/school/school_billing_and_reports_screen.dart';
+import 'package:physlive_mobile/features/admin/admin_overview_screen.dart';
 
 /// Every account on the platform: searched and filtered on the server, loaded a page at a time as the list scrolls.
 class UsersScreen extends StatefulWidget {
@@ -38,7 +39,7 @@ class _UsersScreenState extends State<UsersScreen> {
   void initState() {
     super.initState();
     _scroll.addListener(() {
-      if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 400) _next();
+      if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 400) unawaited(_next());
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => _restart());
   }
@@ -97,7 +98,7 @@ class _UsersScreenState extends State<UsersScreen> {
       isScrollControlled: true,
       builder: (_) => _UserSheet(user: user, schoolId: widget.schoolId),
     );
-    if (changed == true && mounted) _restart();
+    if (changed == true && mounted) unawaited(_restart());
   }
 
   @override
@@ -123,7 +124,7 @@ class _UsersScreenState extends State<UsersScreen> {
                 final created = await Navigator.of(context).push<bool>(
                   MaterialPageRoute(builder: (_) => const SchoolCreateUserScreen()),
                 );
-                if (created == true && mounted) _restart();
+                if (created == true && mounted) unawaited(_restart());
               },
               icon: const Icon(Icons.person_add_alt_1_rounded),
               label: const Text('Tạo tài khoản'),
@@ -134,7 +135,7 @@ class _UsersScreenState extends State<UsersScreen> {
                     final created = await Navigator.of(context).push<bool>(
                       MaterialPageRoute(builder: (_) => const AdminCreateManagerScreen()),
                     );
-                    if (created == true && mounted) _restart();
+                    if (created == true && mounted) unawaited(_restart());
                   },
                   icon: const Icon(Icons.person_add_alt_1_rounded),
                   label: const Text('Tạo Manager'),
@@ -154,7 +155,7 @@ class _UsersScreenState extends State<UsersScreen> {
                 onTap: () {
                   _role = 'ALL';
                   _status = '';
-                  _restart();
+                  unawaited(_restart());
                 },
               ),
               StatTile(
@@ -166,7 +167,7 @@ class _UsersScreenState extends State<UsersScreen> {
                 onTap: () {
                   _role = 'STAFF';
                   _status = '';
-                  _restart();
+                  unawaited(_restart());
                 },
               ),
             ),
@@ -181,7 +182,7 @@ class _UsersScreenState extends State<UsersScreen> {
                 onTap: () {
                   _role = 'STUDENT';
                   _status = '';
-                  _restart();
+                  unawaited(_restart());
                 },
               ),
               StatTile(
@@ -195,7 +196,7 @@ class _UsersScreenState extends State<UsersScreen> {
                     : () {
                         _role = 'ALL';
                         _status = 'SUSPENDED';
-                        _restart();
+                        unawaited(_restart());
                       },
               ),
             ),
@@ -205,7 +206,7 @@ class _UsersScreenState extends State<UsersScreen> {
             hint: 'Tìm theo tên, email, mã định danh',
             onChanged: (v) {
               _query = v;
-              _restart();
+              unawaited(_restart());
             },
           ),
           const SizedBox(height: 10),
@@ -213,7 +214,7 @@ class _UsersScreenState extends State<UsersScreen> {
             selected: _role,
             onSelected: (r) {
               _role = r;
-              _restart();
+              unawaited(_restart());
             },
             options: [
               for (final r in roles)
@@ -226,7 +227,7 @@ class _UsersScreenState extends State<UsersScreen> {
             selected: _status,
             onSelected: (s) {
               _status = s;
-              _restart();
+              unawaited(_restart());
             },
             options: [
               ('', 'Mọi trạng thái', null),
@@ -499,7 +500,7 @@ class _UserSheetState extends State<_UserSheet> {
           const SizedBox(height: 12),
           Wrap(spacing: 6, runSpacing: 6, children: [
             Pill(roleName(u.role), tone: Tone.accent),
-            u.suspended ? const Pill('Tạm khoá', tone: Tone.danger) : const Pill('Đang hoạt động', tone: Tone.success),
+            if (u.suspended) const Pill('Tạm khoá', tone: Tone.danger) else const Pill('Đang hoạt động', tone: Tone.success),
           ]),
           const SizedBox(height: 8),
           if (u.schoolName != null) InfoRow(label: 'Trường', value: u.schoolName!),

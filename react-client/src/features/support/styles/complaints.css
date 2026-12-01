@@ -30,27 +30,6 @@
 .complaint-status[data-status="OPEN"] { background: var(--warning-soft, #fff5e6); color: var(--warning, #b25e09); }
 .complaint-status[data-status="READ"] { background: var(--accent-soft); color: var(--accent); }
 .complaint-status[data-status="RESOLVED"] { background: var(--success-soft, #e8f7ee); color: var(--success, #15803d); }
-.simulation-heading-actions { display: flex; align-items: center; gap: 8px; }
 .complaint-dialog[data-history-only="true"] .complaint-history { padding-top: 0; border-top: 0; }
 /* Reviewer desk */
-.complaint-desk { display: grid; gap: 14px; }
-.complaint-desk__reply { display: grid; gap: 10px; margin-top: 6px; }
-.complaint-desk__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 /* Teacher page: complaints already sent */
-.complaint-page { display: grid; gap: 16px; align-content: start; padding: 28px 32px 56px; color: var(--ink); }
-.complaint-page__list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); gap: 14px; align-items: start; }
-.complaint-page__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
-.complaint-page__head h1 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -.02em; }
-.complaint-page__head p { margin: 6px 0 0; color: var(--muted); font-size: 14px; line-height: 1.55; }
-.complaint-page__filters { display: flex; flex-wrap: wrap; gap: 6px; }
-.complaint-page__filters button,
-.complaint-page__filters button:hover:not(:disabled) { min-height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink-2); font-size: 13px; font-weight: 500; cursor: pointer; }
-.complaint-page__filters button[aria-pressed="true"],
-.complaint-page__filters button[aria-pressed="true"]:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-.complaint-page .complaint-item { padding: 16px 18px; }
-.complaint-page__empty { margin: 0; padding: 40px 20px; border: 1px dashed var(--line-strong); border-radius: 14px; color: var(--muted); font-size: 14px; text-align: center; }
-.complaint-page__empty a { color: var(--accent); font-weight: 600; }
-@media (max-width: 900px) { .complaint-page { padding: 20px 16px 40px; } }
-.complaint-page__head button.complaint-page__refresh,
-.complaint-page__head button.complaint-page__refresh:hover:not(:disabled) { flex: 0 0 auto; min-height: 34px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink-2); font-size: 13px; font-weight: 500; cursor: pointer; }
-.complaint-page__head button.complaint-page__refresh:hover:not(:disabled) { background: var(--surface-3); color: var(--ink); }

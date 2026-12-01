@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useResource } from "../../../shared/hooks/operationsData";
-import type { InboxItem, MailNotifications } from "../pages/CustomerEmailInbox";
+import type { InboxItem, MailNotifications } from "../model/customerEmail";
 export const threadUrl=(item:InboxItem)=>"/manager/emails?thread="+item.id+"&threadSchool="+item.schoolId;
 export function useCustomerEmailAlerts(){
  const resource=useResource<MailNotifications>("/reports/customer-usage/email-inbox/notifications",true,15000);
@@ -15,6 +15,6 @@ export function useCustomerEmailAlerts(){
   ids.forEach(id=>seen.current!.add(id));
   latest.current=Math.max(latest.current??0,...items.map(item=>new Date(item.activityAt).getTime()));
  },[resource.data]);
- useEffect(()=>{if(!notice)return;const timer=window.setTimeout(()=>setNotice(null),12000);return ()=>window.clearTimeout(timer);},[notice]);
+ useEffect(()=>{if(!notice){ return; }const timer=globalThis.setTimeout(()=>setNotice(null),12000);return ()=>globalThis.clearTimeout(timer);},[notice]);
  return {...resource,notice,dismiss:()=>setNotice(null)};
 }

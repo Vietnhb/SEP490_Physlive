@@ -55,21 +55,30 @@ public class LibraryModerationService {
 
     @Transactional(readOnly = true)
     public LibraryModeration.Page page(LibraryModerationStatus status, Pageable pageable) {
-        return page(status, null, null, false, pageable);
+        return queryAssignedPage(status, null, null, false, pageable);
     }
 
     @Transactional(readOnly = true)
     public LibraryModeration.Page page(LibraryModerationStatus status, String topic, String query, Pageable pageable) {
-        return page(status, topic, query, false, pageable);
+        return queryAssignedPage(status, topic, query, false, pageable);
     }
 
     @Transactional(readOnly = true)
     public LibraryModeration.Page page(LibraryModerationStatus status, String topic, String query, boolean assignedToMe, Pageable pageable) {
-        return page(status, topic, query, assignedToMe, false, null, pageable);
+        return queryAssignedPage(status, topic, query, assignedToMe, pageable);
+    }
+
+    private LibraryModeration.Page queryAssignedPage(LibraryModerationStatus status, String topic, String query, boolean assignedToMe, Pageable pageable) {
+        return queryPage(status, topic, query, assignedToMe, false, null, pageable);
     }
 
     @Transactional(readOnly = true)
     public LibraryModeration.Page page(LibraryModerationStatus status, String topic, String query,
+                                       boolean assignedToMe, boolean unassignedOnly, Integer slaHours, Pageable pageable) {
+        return queryPage(status, topic, query, assignedToMe, unassignedOnly, slaHours, pageable);
+    }
+
+    private LibraryModeration.Page queryPage(LibraryModerationStatus status, String topic, String query,
                                        boolean assignedToMe, boolean unassignedOnly, Integer slaHours, Pageable pageable) {
         var actor = requirePublicReviewer();
         String normalizedTopic = StringUtils.hasText(topic) && !"ALL".equalsIgnoreCase(topic.trim()) ? topic.trim() : "";
@@ -77,7 +86,7 @@ public class LibraryModerationService {
         int assignedToId = assignedToMe ? actor.getId() : -1;
         boolean useSla = slaHours != null && slaHours > 0;
         Instant slaBefore = useSla ? Instant.now().minusSeconds(slaHours * 3600L) : Instant.now();
-        Page<LibraryItem> result = items.findModerationPage(
+        Page<LibraryItem> result = items.findModerationPage(new LibraryItemRepository.ModerationSearch(
                 java.util.Set.of(Visibility.PUBLIC),
                 status == null ? LibraryModerationStatus.PENDING : status,
                 assignedToId,
@@ -85,8 +94,7 @@ public class LibraryModerationService {
                 useSla,
                 slaBefore,
                 normalizedTopic,
-                pattern,
-                pageable);
+                pattern), pageable);
         return new LibraryModeration.Page(result.getContent().stream().map(this::response).toList(), result.getNumber(),
                 result.getSize(), result.getTotalElements(), result.getTotalPages());
     }
@@ -101,11 +109,15 @@ public class LibraryModerationService {
 
     @Transactional
     public LibraryItemResponse moderate(UUID id, LibraryModerationStatus status, String comment) {
-        return moderate(id, status, comment, null);
+        return applyModeration(id, status, comment, null);
     }
 
     @Transactional
     public LibraryItemResponse moderate(UUID id, LibraryModerationStatus status, String comment, LibraryModerationStatus expectedStatus) {
+        return applyModeration(id, status, comment, expectedStatus);
+    }
+
+    private LibraryItemResponse applyModeration(UUID id, LibraryModerationStatus status, String comment, LibraryModerationStatus expectedStatus) {
         var actor = requirePublicReviewer();
         LibraryItem item = items.findByIdForUpdate(id)
                 .orElseThrow(() -> ApiException.notFound("Không tìm thấy mô phỏng cần duyệt."));
@@ -114,8 +126,8 @@ public class LibraryModerationService {
         if (item.getOwner() != null && actor.getId().equals(item.getOwner().getId()))
             throw ApiException.conflict("Không thể tự duyệt mô phỏng của mình.");
         if (item.getAssignedTo() != null && !actor.getId().equals(item.getAssignedTo().getId()))
-            throw ApiException.conflict("Mô phỏng này đang được " + item.getAssignedTo().getFullName()
-                    + " nhận duyệt. Hãy bấm \"Tiếp nhận lại\" trước khi quyết định.");
+            throw ApiException.conflict("Mô phỏng này đã được " + item.getAssignedTo().getFullName()
+                    + " nhận duyệt. Vui lòng tải lại trang để cập nhật trạng thái mới nhất.");
         if (expectedStatus != null && item.getModerationStatus() != expectedStatus)
             throw ApiException.conflict("Trạng thái mô phỏng đã được người kiểm duyệt khác cập nhật. Hãy làm mới danh sách.");
         return decide(actor, item, status, comment);
@@ -123,11 +135,15 @@ public class LibraryModerationService {
 
     @Transactional
     public LibraryItemResponse claim(UUID id, boolean release) {
-        return claim(id, release, false);
+        return applyClaim(id, release);
     }
 
     @Transactional
     public LibraryItemResponse claim(UUID id, boolean release, boolean force) {
+        return applyClaim(id, release);
+    }
+
+    private LibraryItemResponse applyClaim(UUID id, boolean release) {
         var actor = requirePublicReviewer();
         LibraryItem item = items.findByIdForUpdate(id)
                 .orElseThrow(() -> ApiException.notFound("Không tìm thấy mô phỏng cần duyệt."));
@@ -139,8 +155,9 @@ public class LibraryModerationService {
             }
             item.setAssignedTo(null);
         } else {
-            if (!force && item.getAssignedTo() != null && !actor.getId().equals(item.getAssignedTo().getId())) {
-                throw ApiException.conflict("Mô phỏng này đang được " + item.getAssignedTo().getFullName() + " kiểm duyệt.");
+            if (item.getAssignedTo() != null && !actor.getId().equals(item.getAssignedTo().getId())) {
+                throw ApiException.conflict("Mô phỏng này đã được " + item.getAssignedTo().getFullName()
+                        + " nhận duyệt. Vui lòng tải lại trang để cập nhật trạng thái mới nhất.");
             }
             item.setAssignedTo(actor);
         }

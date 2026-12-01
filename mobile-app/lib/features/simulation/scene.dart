@@ -1,5 +1,5 @@
-import '../../core/format.dart';
-import '../../core/models.dart';
+import 'package:physlive_mobile/core/format.dart';
+import 'package:physlive_mobile/core/models.dart';
 
 /// One adjustable value of the plan (a slider).
 class SceneParameter {
@@ -11,9 +11,13 @@ class SceneParameter {
         min = asDouble(json['min']),
         max = asDouble(json['max']),
         step = asDouble(json['step']);
-  final String name, label, unit;
+  final String name;
+  final String label;
+  final String unit;
   final double value;
-  final double? min, max, step;
+  final double? min;
+  final double? max;
+  final double? step;
 
   bool get adjustable => min != null && max != null && min! < max! && name.isNotEmpty;
 }
@@ -21,7 +25,10 @@ class SceneParameter {
 /// A value the stage reports: its name, symbol, unit and range over the run.
 class SceneField {
   SceneField(this.key, this.label, this.symbol, this.unit, this.scale);
-  final String key, label, symbol, unit;
+  final String key;
+  final String label;
+  final String symbol;
+  final String unit;
   final double scale;
 
   /// Four significant digits, as a reading on an instrument; the full precision stays in the exported data.
@@ -95,7 +102,7 @@ class SimulationScene {
       final quantity = key.contains('.') ? key.substring(key.indexOf('.') + 1) : key;
       final label = (asString(supplied['label']) ?? '').trim().isNotEmpty
           ? supplied['label'].toString().trim()
-          : sentenceCase(quantity.replaceAll(RegExp(r'[_-]+'), ' ').trim());
+          : sentenceCase(quantity.replaceAll(RegExp('[_-]+'), ' ').trim());
       final symbol = (asString(supplied['symbol']) ?? '').trim().isNotEmpty ? supplied['symbol'].toString().trim() : label;
       final scale = range.$1.abs() > range.$2.abs() ? range.$1.abs() : range.$2.abs();
       fields[key] = SceneField(key, label, symbol, prettyUnit(asString(supplied['unit']) ?? ''), scale);
@@ -154,7 +161,8 @@ class SimulationScene {
     final frames = asJsonList(timeline['frames']);
     if (frames.isEmpty) return const {};
     final time = t.clamp(0, duration).toDouble();
-    var lo = 0, hi = frames.length - 1;
+    var lo = 0;
+    var hi = frames.length - 1;
     while (lo + 1 < hi) {
       final mid = (lo + hi) >> 1;
       if ((asDouble(frames[mid]['t']) ?? 0) <= time) {
@@ -163,13 +171,17 @@ class SimulationScene {
         hi = mid;
       }
     }
-    final a = frames[lo], b = frames[hi];
-    final ta = asDouble(a['t']) ?? 0, tb = asDouble(b['t']) ?? 0;
+    final a = frames[lo];
+    final b = frames[hi];
+    final ta = asDouble(a['t']) ?? 0;
+    final tb = asDouble(b['t']) ?? 0;
     final ratio = tb == ta ? 0.0 : ((time - ta) / (tb - ta)).clamp(0, 1).toDouble();
-    final av = asJson(a['values']), bv = asJson(b['values']);
+    final av = asJson(a['values']);
+    final bv = asJson(b['values']);
     final out = <String, double>{};
     av.forEach((key, raw) {
-      final x = asDouble(raw), y = asDouble(bv[key]);
+      final x = asDouble(raw);
+      final y = asDouble(bv[key]);
       if (key != 't' && x != null && y != null) out[key] = x + (y - x) * ratio;
     });
     return out;

@@ -25,6 +25,12 @@ import static com.example.backend.system.physics.model.SpecKeys.VALUE;
  * Which laws apply to a model follows from the roles its quantities declare, never from the kind of situation.
  */
 public final class LawChecks {
+    private static final String RELATION = "relation";
+    private static final String EQUAL = "equal";
+    private static final String AT_MOST = "atMost";
+    private static final String TOLERANCE = "tolerance";
+    private static final String QUANTITIES = "quantities";
+    private static final String LABEL = "label";
     private static final String RATE_PREFIX = "d/dt ";
     private static final String AMBIGUOUS = "\u0000ambiguous";
     /** System property that changes how far the two sides of a law may differ, for the research ablation only. */
@@ -80,11 +86,6 @@ public final class LawChecks {
 
     private double[] noiseOf(Symbol symbol, int count) { double[] own = noise.get(symbol.id()); return own == null ? new double[count] : own; }
 
-    /** How far apart the two sides of a law may drift, as a share of their size, before the law counts as broken. */
-    public static double tolerance() {
-        return RELATIVE;
-    }
-
     /**
      * Adds the evidence to law checks saved before runs carried it: the relation from the catalogue (looked up by the
      * law's id) and, where each of the law's names has its own role, which of the run's quantities it stood for.
@@ -97,64 +98,78 @@ public final class LawChecks {
         Map<String, JsonNode> byId = new HashMap<>();
         quantities.forEach(quantity -> byId.put(quantity.path("id").asText(), quantity));
         for (JsonNode node : checks) {
-            if (!(node instanceof ObjectNode check) || check.has("relation")) continue;
-            JsonNode law = laws.get(check.path("law").asText());
-            if (law == null) continue;
-            boolean equal = law.has("equal");
-            check.put("relationKind", equal ? "equal" : "atMost").set("relation", law.path(equal ? "equal" : "atMost").deepCopy());
-            if (!check.has("tolerance")) check.put("tolerance", RELATIVE);
-            // a quantity goes to the name whose role it plays; two names of one role cannot be told apart afterwards
-            Map<String, Integer> roles = new HashMap<>();
-            law.path("bind").forEach(variable -> roles.merge(variable.path("role").asText(), 1, Integer::sum));
-            ObjectNode stood = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
-            law.path("bind").fields().forEachRemaining(variable -> {
-                String role = variable.getValue().path("role").asText();
-                if (roles.getOrDefault(role, 0) != 1) return;
-                ArrayNode named = stood.putArray(variable.getKey());
-                check.path("quantities").forEach(id -> {
-                    JsonNode quantity = byId.get(id.asText());
-                    if (quantity != null && role.equals(quantity.path("role").asText()))
-                        named.addObject().put("id", id.asText()).put("label", quantity.path("label").asText(null)).put("unit", quantity.path("unit").asText(null));
-                });
-                if (named.isEmpty()) stood.remove(variable.getKey());
-            });
-            if (!stood.isEmpty()) check.set("symbols", stood);
+            if (node instanceof ObjectNode check && !check.has(RELATION)) explainCheck(check, laws, byId);
         }
+    }
+
+    private static void explainCheck(ObjectNode check, Map<String, JsonNode> laws, Map<String, JsonNode> byId) {
+        JsonNode law = laws.get(check.path("law").asText());
+        if (law == null) return;
+        boolean equal = law.has(EQUAL);
+        check.put("relationKind", equal ? EQUAL : AT_MOST).set(RELATION, law.path(equal ? EQUAL : AT_MOST).deepCopy());
+        if (!check.has(TOLERANCE)) check.put(TOLERANCE, RELATIVE);
+        // a quantity goes to the name whose role it plays; two names of one role cannot be told apart afterwards
+        Map<String, Integer> roles = new HashMap<>();
+        law.path("bind").forEach(variable -> roles.merge(variable.path("role").asText(), 1, Integer::sum));
+        ObjectNode stood = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
+        law.path("bind").fields().forEachRemaining(variable -> {
+            String role = variable.getValue().path("role").asText();
+            if (roles.getOrDefault(role, 0) != 1) return;
+            ArrayNode named = stood.putArray(variable.getKey());
+            check.path(QUANTITIES).forEach(id -> {
+                JsonNode quantity = byId.get(id.asText());
+                if (quantity != null && role.equals(quantity.path("role").asText()))
+                    named.addObject().put("id", id.asText()).put(LABEL, quantity.path(LABEL).asText(null)).put("unit", quantity.path("unit").asText(null));
+            });
+            if (named.isEmpty()) stood.remove(variable.getKey());
+        });
+        if (!stood.isEmpty()) check.set("symbols", stood);
     }
 
     /** The catalogues of several strands as one: their roles, kinds, attributes, constants and laws together. */
     public static ObjectNode merge(ObjectMapper json, Iterable<JsonNode> catalogues) {
         ObjectNode all = json.createObjectNode();
-        ArrayNode laws = all.putArray("laws");
-        ArrayNode strands = all.putArray(STRANDS);
-        for (JsonNode catalogue : catalogues) {
-            // a catalogue may itself be a merge (the catalogue of a topic): its strands and contents carry over
-            for (JsonNode strand : catalogue.has(STRANDS) ? catalogue.path(STRANDS) : List.of((JsonNode) json.createObjectNode()
-                    .put("id", catalogue.path("id").asText()).put(TITLE, catalogue.path(TITLE).asText()).put("source", catalogue.path("source").asText()))) {
-                boolean known = false;
-                for (JsonNode existing : strands) known |= existing.path("id").equals(strand.path("id"));
-                if (!known) strands.add(strand);
-            }
-            for (JsonNode content : catalogue.path(CONTENTS)) {
-                boolean known = false;
-                for (JsonNode existing : all.withArray(CONTENTS)) known |= existing.path("name").equals(content.path("name"));
-                if (!known) all.withArray(CONTENTS).add(content);
-            }
-            for (String part : List.of("roles", "kinds", "forceKinds", "constants"))
-                catalogue.path(part).fields().forEachRemaining(entry -> { if (!all.withObject("/" + part).has(entry.getKey())) all.withObject("/" + part).set(entry.getKey(), entry.getValue()); });
-            for (JsonNode attribute : catalogue.path(ATTRIBUTES)) {
-                boolean known = false;
-                for (JsonNode existing : all.withArray(ATTRIBUTES)) known |= existing.equals(attribute);
-                if (!known) all.withArray(ATTRIBUTES).add(attribute);
-            }
-            if (catalogue.hasNonNull("axes") && !all.has("axes")) all.set("axes", catalogue.path("axes"));
-            for (JsonNode law : catalogue.path("laws")) {
-                boolean known = false;
-                for (JsonNode existing : laws) known |= existing.path("id").equals(law.path("id"));
-                if (!known) laws.add(law.has("strand") ? law : ((ObjectNode) law.deepCopy()).put("strand", catalogue.path("id").asText()));
-            }
-        }
+        all.putArray("laws");
+        all.putArray(STRANDS);
+        for (JsonNode catalogue : catalogues) mergeOne(json, all, catalogue);
         return all;
+    }
+
+    /** One catalogue into the merge; whatever an earlier catalogue already named is kept as it was. */
+    private static void mergeOne(ObjectMapper json, ObjectNode all, JsonNode catalogue) {
+        ArrayNode laws = (ArrayNode) all.get("laws");
+        ArrayNode strands = (ArrayNode) all.get(STRANDS);
+        // a catalogue may itself be a merge (the catalogue of a topic): its strands and contents carry over
+        for (JsonNode strand : strandsOf(json, catalogue)) addIfNew(strands, strand, node -> node.path("id"));
+        for (JsonNode content : catalogue.path(CONTENTS)) addIfNew(all.withArray(CONTENTS), content, node -> node.path("name"));
+        for (String part : List.of("roles", "kinds", "forceKinds", "constants")) putMissing(all, part, catalogue.path(part));
+        for (JsonNode attribute : catalogue.path(ATTRIBUTES)) addIfNew(all.withArray(ATTRIBUTES), attribute, node -> node);
+        if (catalogue.hasNonNull("axes") && !all.has("axes")) all.set("axes", catalogue.path("axes"));
+        for (JsonNode law : catalogue.path("laws")) {
+            if (!containsBy(laws, law, node -> node.path("id")))
+                laws.add(law.has("strand") ? law : ((ObjectNode) law.deepCopy()).put("strand", catalogue.path("id").asText()));
+        }
+    }
+
+    /** A merged catalogue's own strands, or the catalogue itself as one strand. */
+    private static Iterable<JsonNode> strandsOf(ObjectMapper json, JsonNode catalogue) {
+        if (catalogue.has(STRANDS)) return catalogue.path(STRANDS);
+        return List.of((JsonNode) json.createObjectNode()
+                .put("id", catalogue.path("id").asText()).put(TITLE, catalogue.path(TITLE).asText()).put("source", catalogue.path("source").asText()));
+    }
+
+    private static boolean containsBy(ArrayNode into, JsonNode item, java.util.function.UnaryOperator<JsonNode> key) {
+        for (JsonNode existing : into) if (key.apply(existing).equals(key.apply(item))) return true;
+        return false;
+    }
+
+    private static void addIfNew(ArrayNode into, JsonNode item, java.util.function.UnaryOperator<JsonNode> key) {
+        if (!containsBy(into, item, key)) into.add(item);
+    }
+
+    /** Entries of the part the merge does not have yet; the first catalogue to name one keeps it. */
+    private static void putMissing(ObjectNode all, String part, JsonNode source) {
+        source.fields().forEachRemaining(entry -> { if (!all.withObject("/" + part).has(entry.getKey())) all.withObject("/" + part).set(entry.getKey(), entry.getValue()); });
     }
 
     /** Every law of the catalogue against the run: PASSED, FAILED (with where and by how much) or not applicable (left out). */
@@ -166,49 +181,71 @@ public final class LawChecks {
         worth.clear();
         constants.fields().forEachRemaining(constant -> worth.put("constant " + constant.getKey(), Math.abs(constant.getValue().path(VALUE).asDouble())));
         worth.put("constant t", time.length > 0 ? time[time.length - 1] : 0);
-        starts = new boolean[time.length];
-        for (double at : breaks) for (int i = 0; i < time.length; i++) if (time[i] == at) { starts[i] = true; break; }
+        starts = stageStarts(time, breaks);
         double span = time.length > 1 ? time[time.length - 1] - time[0] : 0;
-        for (Symbol symbol : symbols) {
-            double[] values = symbol.values();
-            for (int i = 0; i < values.length; i++) {
-                // a value is measured against the quantity itself; a rate against how fast quantities of that kind
-                // of the same object change (the energies of one body exchange while their sum stays still)
-                worth.merge("own " + symbol.id(), Math.abs(values[i]), Math::max);
-                if (span > 0) worth.merge(RATE_PREFIX + symbol.unit() + "@" + symbol.get("of"), Math.abs(values[i]) / span, Math::max);
-                if (i > 0 && time[i] > time[i - 1]) worth.merge(RATE_PREFIX + symbol.unit() + "@" + symbol.get("of"), Math.abs(values[i] - values[i - 1]) / (time[i] - time[i - 1]), Math::max);
-            }
-        }
+        for (Symbol symbol : symbols) measureWorth(symbol, time, span);
         // on by default; switched off only to measure what it changes (research ablation)
         Set<String> evolving = Boolean.parseBoolean(System.getProperty(ROLE_DISAMBIGUATION, "true")) ? evolvingRoles(catalogue) : null;
         for (JsonNode law : catalogue.path("laws")) {
             List<String> scope = new ArrayList<>();
             law.path(SCOPE).forEach(attribute -> scope.add(attribute.asText()));
-            for (Map<String, String> where : scopes(scope, symbols)) {
-                java.util.Optional<Map<String, List<Symbol>>> binding = bind(law, scope, where, symbols, evolving);
-                if (binding.isEmpty()) continue;
-                Map<String, List<Symbol>> bound = binding.get();
-                // One object, several parts of it told apart by "kind" (the primary and the secondary coil of a
-                // transformer): a law that does not name the kind holds for each part on its own, with the kind-less
-                // quantities (the angular frequency) shared. Check it per part instead of calling it ambiguous.
-                if (bound.containsKey(AMBIGUOUS) && !scope.contains("kind") && splitByKind(law, scope, where, symbols, evolving, time, results)) continue;
-                // Bound without doubt but across parts (the secondary's rms voltage with the primary's amplitude): a law
-                // that does not name the kind never relates two parts, so check it per part, or not at all.
-                if (!bound.containsKey(AMBIGUOUS) && !scope.contains("kind") && !namesKinds(law) && mixesKinds(law, bound)) {
-                    splitByKind(law, scope, where, symbols, evolving, time, results);
-                    continue;
-                }
-                if (bound.containsKey(AMBIGUOUS)) {
-                    ObjectNode note = results.addObject().put("law", law.path("id").asText()).put(TITLE, law.path(TITLE).asText()).put(STATUS, "AMBIGUOUS");
-                    where.forEach(note.putObject(SCOPE)::put);
-                    bound.get(AMBIGUOUS).forEach(symbol -> note.withArray("quantities").add(symbol.id()));
-                } else {
-                    ObjectNode result = evaluate(law, where, bound, time);
-                    if (result != null) results.add(result);
+            for (Map<String, String> where : scopes(scope, symbols)) checkScope(law, scope, where, symbols, evolving, time, results);
+        }
+        return results;
+    }
+
+    /** The first frame of each stage. */
+    private static boolean[] stageStarts(double[] time, double[] breaks) {
+        boolean[] first = new boolean[time.length];
+        for (double at : breaks) {
+            for (int i = 0; i < time.length; i++) {
+                if (time[i] == at) {
+                    first[i] = true;
+                    break;
                 }
             }
         }
-        return results;
+        return first;
+    }
+
+    /**
+     * A value is measured against the quantity itself; a rate against how fast quantities of that kind
+     * of the same object change (the energies of one body exchange while their sum stays still).
+     */
+    private void measureWorth(Symbol symbol, double[] time, double span) {
+        double[] values = symbol.values();
+        String rate = RATE_PREFIX + symbol.unit() + "@" + symbol.get("of");
+        for (int i = 0; i < values.length; i++) {
+            worth.merge("own " + symbol.id(), Math.abs(values[i]), Math::max);
+            if (span > 0) worth.merge(rate, Math.abs(values[i]) / span, Math::max);
+            if (i > 0 && time[i] > time[i - 1]) worth.merge(rate, Math.abs(values[i] - values[i - 1]) / (time[i] - time[i - 1]), Math::max);
+        }
+    }
+
+    /** Checks one law within one scope (one object, or one pair of objects) and adds what it found to the results. */
+    private void checkScope(JsonNode law, List<String> scope, Map<String, String> where, List<Symbol> symbols,
+                            Set<String> evolving, double[] time, ArrayNode results) {
+        java.util.Optional<Map<String, List<Symbol>>> binding = bind(law, scope, where, symbols, evolving);
+        if (binding.isEmpty()) return;
+        Map<String, List<Symbol>> bound = binding.get();
+        // One object, several parts of it told apart by "kind" (the primary and the secondary coil of a
+        // transformer): a law that does not name the kind holds for each part on its own, with the kind-less
+        // quantities (the angular frequency) shared. Check it per part instead of calling it ambiguous.
+        if (bound.containsKey(AMBIGUOUS) && !scope.contains("kind") && splitByKind(law, scope, where, symbols, evolving, time, results)) return;
+        // Bound without doubt but across parts (the secondary's rms voltage with the primary's amplitude): a law
+        // that does not name the kind never relates two parts, so check it per part, or not at all.
+        if (!bound.containsKey(AMBIGUOUS) && !scope.contains("kind") && !namesKinds(law) && mixesKinds(law, bound)) {
+            splitByKind(law, scope, where, symbols, evolving, time, results);
+            return;
+        }
+        if (bound.containsKey(AMBIGUOUS)) {
+            ObjectNode note = results.addObject().put("law", law.path("id").asText()).put(TITLE, law.path(TITLE).asText()).put(STATUS, "AMBIGUOUS");
+            where.forEach(note.putObject(SCOPE)::put);
+            bound.get(AMBIGUOUS).forEach(symbol -> note.withArray(QUANTITIES).add(symbol.id()));
+        } else {
+            ObjectNode result = evaluate(law, where, bound, time);
+            if (result != null) results.add(result);
+        }
     }
 
     /**
@@ -217,26 +254,32 @@ public final class LawChecks {
      */
     private boolean splitByKind(JsonNode law, List<String> scope, Map<String, String> where, List<Symbol> symbols,
                                 Set<String> evolving, double[] time, ArrayNode results) {
-        Set<String> kinds = new LinkedHashSet<>();
-        for (Symbol symbol : symbols)
-            if (symbol.get("kind") != null && (where.get("of") == null || where.get("of").equals(symbol.get("of")))) kinds.add(symbol.get("kind"));
+        Set<String> kinds = kindsWithin(symbols, where);
         if (kinds.size() < 2) return false;
         List<ObjectNode> checked = new ArrayList<>();
         for (String kind : kinds) {
             List<Symbol> part = symbols.stream().filter(s -> s.get("kind") == null || kind.equals(s.get("kind"))).toList();
             java.util.Optional<Map<String, List<Symbol>>> binding = bind(law, scope, where, part, evolving);
-            if (binding.isEmpty()) continue;
-            if (binding.get().containsKey(AMBIGUOUS)) return false;
+            if (binding.isPresent() && binding.get().containsKey(AMBIGUOUS)) return false;
             // a part that only shares kind-less quantities says nothing of its own
-            if (binding.get().values().stream().flatMap(List::stream).noneMatch(s -> kind.equals(s.get("kind")))) continue;
-            Map<String, String> partWhere = new LinkedHashMap<>(where);
-            partWhere.put("kind", kind);
-            ObjectNode result = evaluate(law, partWhere, binding.get(), time);
-            if (result != null) checked.add(result);
+            if (binding.isPresent() && binding.get().values().stream().flatMap(List::stream).anyMatch(s -> kind.equals(s.get("kind")))) {
+                Map<String, String> partWhere = new LinkedHashMap<>(where);
+                partWhere.put("kind", kind);
+                ObjectNode result = evaluate(law, partWhere, binding.get(), time);
+                if (result != null) checked.add(result);
+            }
         }
         if (checked.isEmpty()) return false;
         checked.forEach(results::add);
         return true;
+    }
+
+    /** The kinds of the scope's object (of every object when the scope names none). */
+    private static Set<String> kindsWithin(List<Symbol> symbols, Map<String, String> where) {
+        Set<String> kinds = new LinkedHashSet<>();
+        for (Symbol symbol : symbols)
+            if (symbol.get("kind") != null && (where.get("of") == null || where.get("of").equals(symbol.get("of")))) kinds.add(symbol.get("kind"));
+        return kinds;
     }
 
     /** Whether the law itself says which part each quantity belongs to (the transformer's U1 primary, U2 secondary). */
@@ -298,7 +341,6 @@ public final class LawChecks {
         return wanted.asText().equals(own);
     }
 
-    /** The roles some law takes the rate of change of (a position, a velocity, a charge): what such a role names changes over a run. */
     /** The roles a law takes the rate of (a position, a velocity, a charge): what changes over a run, never a fixed setting. */
     public static Set<String> evolvingRoles(JsonNode catalogue) {
         Set<String> roles = new LinkedHashSet<>();
@@ -385,22 +427,10 @@ public final class LawChecks {
     }
 
     private ObjectNode evaluate(JsonNode law, Map<String, String> where, Map<String, List<Symbol>> bound, double[] time) {
-        ObjectNode result = json.createObjectNode();
-        result.put("law", law.path("id").asText()).put(TITLE, law.path(TITLE).asText()).put("curriculum", law.path("curriculum").asText());
-        ObjectNode about = result.putObject(SCOPE);
-        where.forEach(about::put);
-        ArrayNode uses = result.putArray("quantities");
-        bound.values().forEach(list -> list.forEach(symbol -> uses.add(symbol.id())));
-        boolean equal = law.has("equal");
-        JsonNode sides = law.path(equal ? "equal" : "atMost");
-        // the evidence behind the verdict, so a reader sees the relation that was tested and on which quantities,
-        // not only the law's name: the two sides as written in the catalogue and what each name stood for here
-        result.put("relationKind", equal ? "equal" : "atMost").set("relation", sides.deepCopy());
-        ObjectNode stood = result.putObject("symbols");
-        bound.forEach((name, list) -> {
-            ArrayNode named = stood.putArray(name);
-            list.forEach(symbol -> named.addObject().put("id", symbol.id()).put("label", symbol.label()).put("unit", symbol.unit()));
-        });
+        boolean equal = law.has(EQUAL);
+        JsonNode sides = law.path(equal ? EQUAL : AT_MOST);
+        ObjectNode result = describe(law, where, bound, equal, sides);
+        Checked checked = new Checked(law, where, bound, time, (ArrayNode) result.get(QUANTITIES));
         Map<String, double[][]> single = new LinkedHashMap<>();
         double[][] leftSide = series(sides.get(0), bound, single, time);
         double[][] rightSide = series(sides.get(1), bound, single, time);
@@ -409,26 +439,12 @@ public final class LawChecks {
         double[] mask = law.has("when") ? series(law.path("when"), bound, single, time)[0] : null;
         // rounding of a conserved quantity against an exact zero is measured against what such quantities are worth here
         double floor = 1e-3 * Math.max(size(sides.get(0), bound, worth), size(sides.get(1), bound, worth));
-        double scale = 0;
-        double maskScale = 0;
-        for (int i = 0; i < time.length; i++) {
-            if (!Double.isNaN(left[i]) && !Double.isNaN(right[i])) scale = Math.max(scale, Math.max(Math.abs(left[i]), Math.abs(right[i])));
-            if (mask != null) maskScale = Math.max(maskScale, Math.abs(mask[i]));
-        }
-        int counted = 0;
-        int off = 0;
-        int worst = -1;
-        double worstBy = 0;
-        for (int i = 0; i < time.length; i++) {
-            if (!checkedAt(i, mask, maskScale, left[i], right[i], bound)) continue;
-            counted++;
-            double by = (equal ? Math.abs(left[i] - right[i]) : left[i] - right[i]) - 2 * (leftSide[1][i] + rightSide[1][i]);
-            if (by > RELATIVE * scale + floor) off++;
-            if (by > worstBy) { worstBy = by; worst = i; }
-        }
-        if (counted == 0) return null;
-        result.put("samples", counted).put("tolerance", RELATIVE);
-        boolean passed = off <= FRACTION * counted;
+        double scale = largestPair(left, right, time.length);
+        double maskScale = mask == null ? 0 : largestOf(mask, time.length);
+        Tally tally = tally(checked, leftSide, rightSide, mask, maskScale, equal, RELATIVE * scale + floor);
+        if (tally.counted() == 0) return null;
+        result.put("samples", tally.counted()).put(TOLERANCE, RELATIVE);
+        boolean passed = tally.off() <= FRACTION * tally.counted();
         // "the rate of X is Y" also says that X does not jump. Where several of the law's objects jump at one instant
         // (they act on each other there), X just after must be X just before; one object jumping alone met something
         // outside the model, and the law does not speak of that instant.
@@ -436,28 +452,114 @@ public final class LawChecks {
         if (passed && rated != null && !impacts.isEmpty()) {
             double[] kept = series(rated, bound, single, time)[0];
             double[] rate = sides.get(0).get(1) == rated ? right : left;
-            double size = largest(kept);
-            Set<String> own = owners(bound);
-            int i = jumpAt(kept, rate, time, own, size);
-            if (i > 0) {
-                double step = Math.abs(kept[i] - kept[i - 1]);
-                result.put(STATUS, "FAILED").put("relativeDeviation", size == 0 ? 0 : step / size).put("at", time[i]).put("left", kept[i - 1]).put("right", kept[i]);
-                result.put("message", law.path(TITLE).asText() + " không được thoả" + whereNote(where)
-                        + ": tại t = " + time[i] + " s các đối tượng " + String.join(", ", together(time[i], own)) + " cùng đổi đột ngột, và đại lượng phải giữ nguyên qua thời điểm đó lại nhảy từ "
-                        + kept[i - 1] + " sang " + kept[i] + ". Các đại lượng được kiểm: " + String.join(", ", iterable(uses)) + ".");
-                return result;
-            }
+            if (failedByJump(checked, result, kept, rate)) return result;
         }
         result.put(STATUS, passed ? "PASSED" : "FAILED");
-        result.put("relativeDeviation", scale == 0 ? 0 : worstBy / scale);
-        if (!passed) {
-            result.put("at", time[worst]).put("left", left[worst]).put("right", right[worst]);
-            result.put("message", law.path(TITLE).asText() + " không được thoả"
-                    + whereNote(where) + ": tại t = " + time[worst] + " s vế trái là "
-                    + left[worst] + (equal ? " còn vế phải là " : " nhưng không được vượt quá ") + right[worst]
-                    + ". Các đại lượng được kiểm: " + String.join(", ", iterable(uses)) + ".");
-        }
+        result.put("relativeDeviation", scale == 0 ? 0 : tally.worstBy() / scale);
+        if (!passed) describeFailure(result, checked, tally.worst(), left, right, equal);
         return result;
+    }
+
+    /** Where a law fails worst: the instant, both sides there, and a message naming what was checked. */
+    private static void describeFailure(ObjectNode result, Checked checked, int worst, double[] left, double[] right, boolean equal) {
+        double[] time = checked.time();
+        result.put("at", time[worst]).put("left", left[worst]).put("right", right[worst]);
+        result.put("message", checked.law().path(TITLE).asText() + " không được thoả"
+                + whereNote(checked.where()) + ": tại t = " + time[worst] + " s vế trái là "
+                + left[worst] + (equal ? " còn vế phải là " : " nhưng không được vượt quá ") + right[worst]
+                + ". Các đại lượng được kiểm: " + String.join(", ", iterable(checked.uses())) + ".");
+    }
+
+    /** The largest size either side reaches where both are defined. */
+    private static double largestPair(double[] left, double[] right, int count) {
+        double scale = 0;
+        for (int i = 0; i < count; i++)
+            if (!Double.isNaN(left[i]) && !Double.isNaN(right[i])) scale = Math.max(scale, Math.max(Math.abs(left[i]), Math.abs(right[i])));
+        return scale;
+    }
+
+    private static double largestOf(double[] values, int count) {
+        double largest = 0;
+        for (int i = 0; i < count; i++) largest = Math.max(largest, Math.abs(values[i]));
+        return largest;
+    }
+
+    /** One law checked in one scope: what it was bound to, over which times, and the quantities named in its result. */
+    private static final class Checked {
+        private final JsonNode law;
+        private final Map<String, String> where;
+        private final Map<String, List<Symbol>> bound;
+        private final double[] time;
+        private final ArrayNode uses;
+
+        Checked(JsonNode law, Map<String, String> where, Map<String, List<Symbol>> bound, double[] time, ArrayNode uses) {
+            this.law = law;
+            this.where = where;
+            this.bound = bound;
+            this.time = time;
+            this.uses = uses;
+        }
+
+        JsonNode law() { return law; }
+        Map<String, String> where() { return where; }
+        Map<String, List<Symbol>> bound() { return bound; }
+        double[] time() { return time; }
+        ArrayNode uses() { return uses; }
+    }
+
+    /** How many instants were checked, how many were off, and the worst of them. */
+    private record Tally(int counted, int off, int worst, double worstBy) { }
+
+    /**
+     * The evidence behind the verdict, so a reader sees the relation that was tested and on which quantities,
+     * not only the law's name: the two sides as written in the catalogue and what each name stood for here.
+     */
+    private ObjectNode describe(JsonNode law, Map<String, String> where, Map<String, List<Symbol>> bound, boolean equal, JsonNode sides) {
+        ObjectNode result = json.createObjectNode();
+        result.put("law", law.path("id").asText()).put(TITLE, law.path(TITLE).asText()).put("curriculum", law.path("curriculum").asText());
+        ObjectNode about = result.putObject(SCOPE);
+        where.forEach(about::put);
+        ArrayNode uses = result.putArray(QUANTITIES);
+        bound.values().forEach(list -> list.forEach(symbol -> uses.add(symbol.id())));
+        result.put("relationKind", equal ? EQUAL : AT_MOST).set(RELATION, sides.deepCopy());
+        ObjectNode stood = result.putObject("symbols");
+        bound.forEach((name, list) -> {
+            ArrayNode named = stood.putArray(name);
+            list.forEach(symbol -> named.addObject().put("id", symbol.id()).put(LABEL, symbol.label()).put("unit", symbol.unit()));
+        });
+        return result;
+    }
+
+    private Tally tally(Checked checked, double[][] leftSide, double[][] rightSide, double[] mask, double maskScale, boolean equal, double limit) {
+        int counted = 0;
+        int off = 0;
+        int worst = -1;
+        double worstBy = 0;
+        for (int i = 0; i < checked.time().length; i++) {
+            double left = leftSide[0][i];
+            double right = rightSide[0][i];
+            if (!checkedAt(i, mask, maskScale, left, right, checked.bound())) continue;
+            counted++;
+            double by = (equal ? Math.abs(left - right) : left - right) - 2 * (leftSide[1][i] + rightSide[1][i]);
+            if (by > limit) off++;
+            if (by > worstBy) { worstBy = by; worst = i; }
+        }
+        return new Tally(counted, off, worst, worstBy);
+    }
+
+    /** Fails the law where its kept quantity jumps while several of its objects change together; false when none does. */
+    private boolean failedByJump(Checked checked, ObjectNode result, double[] kept, double[] rate) {
+        double[] time = checked.time();
+        double size = largest(kept);
+        Set<String> own = owners(checked.bound());
+        int i = jumpAt(kept, rate, time, own, size);
+        if (i <= 0) return false;
+        double step = Math.abs(kept[i] - kept[i - 1]);
+        result.put(STATUS, "FAILED").put("relativeDeviation", size == 0 ? 0 : step / size).put("at", time[i]).put("left", kept[i - 1]).put("right", kept[i]);
+        result.put("message", checked.law().path(TITLE).asText() + " không được thoả" + whereNote(checked.where())
+                + ": tại t = " + time[i] + " s các đối tượng " + String.join(", ", together(time[i], own)) + " cùng đổi đột ngột, và đại lượng phải giữ nguyên qua thời điểm đó lại nhảy từ "
+                + kept[i - 1] + " sang " + kept[i] + ". Các đại lượng được kiểm: " + String.join(", ", iterable(checked.uses())) + ".");
+        return true;
     }
 
     /** Where a law was checked, as it is named after the law in a message; empty for everywhere. */
@@ -554,75 +656,107 @@ public final class LawChecks {
      */
     private double[][] series(JsonNode ast, Map<String, List<Symbol>> bound, Map<String, double[][]> current, double[] time) {
         int count = time.length;
+        if (ast.isNumber()) return constantSeries(ast.asDouble(), count);
+        if (ast.isTextual()) return nameSeries(ast.asText(), bound, current, time);
+        String op = ast.get(0).asText();
+        if (op.equals("sum")) return sumSeries(ast, bound, current, time);
+        double[][] left = series(ast.get(1), bound, current, time);
+        if (op.equals("ddt")) return rateSeries(left[0], time);
+        double[][] right = ast.size() > 2 ? series(ast.get(2), bound, current, time) : null;
+        return combine(op, left, right, count);
+    }
+
+    private static double[][] constantSeries(double value, int count) {
+        double[] out = new double[count];
+        java.util.Arrays.fill(out, value);
+        return new double[][]{out, new double[count]};
+    }
+
+    /** A name: as given for the term being formed, the time, a catalogue constant, or the sum of what it was bound to. */
+    private double[][] nameSeries(String name, Map<String, List<Symbol>> bound, Map<String, double[][]> current, double[] time) {
+        int count = time.length;
+        if (current.containsKey(name)) return current.get(name);
+        List<Symbol> list = bound.get(name);
+        if (list == null && name.equals("t")) return new double[][]{time, new double[count]};
+        if (list == null && constants.path(name).path(VALUE).isNumber()) return constantSeries(constants.path(name).path(VALUE).asDouble(), count);
+        if (list == null) throw new IllegalStateException("Law uses an unbound quantity: " + name);
+        if (list.size() == 1) return new double[][]{list.get(0).values(), noiseOf(list.get(0), count)};
         double[] out = new double[count];
         double[] doubt = new double[count];
-        if (ast.isNumber()) { java.util.Arrays.fill(out, ast.asDouble()); return new double[][]{out, doubt}; }
-        if (ast.isTextual()) {
-            String name = ast.asText();
-            if (current.containsKey(name)) return current.get(name);
-            List<Symbol> list = bound.get(name);
-            if (list == null && name.equals("t")) return new double[][]{time, doubt};
-            if (list == null && constants.path(name).path(VALUE).isNumber()) { java.util.Arrays.fill(out, constants.path(name).path(VALUE).asDouble()); return new double[][]{out, doubt}; }
-            if (list == null) throw new IllegalStateException("Law uses an unbound quantity: " + name);
-            if (list.size() == 1) return new double[][]{list.get(0).values(), noiseOf(list.get(0), count)};
-            for (Symbol symbol : list) { double[] own = noiseOf(symbol, count); for (int i = 0; i < count; i++) { out[i] += symbol.values()[i]; doubt[i] += own[i]; } }
-            return new double[][]{out, doubt};
+        for (Symbol symbol : list) { double[] own = noiseOf(symbol, count); for (int i = 0; i < count; i++) { out[i] += symbol.values()[i]; doubt[i] += own[i]; } }
+        return new double[][]{out, doubt};
+    }
+
+    /** Terms are formed per item of the first list; items of the other lists join it on the same axis. */
+    private double[][] sumSeries(JsonNode ast, Map<String, List<Symbol>> bound, Map<String, double[][]> current, double[] time) {
+        int count = time.length;
+        List<String> lists = new ArrayList<>();
+        names(ast.get(1), lists);
+        lists.removeIf(name -> current.containsKey(name) || !bound.containsKey(name));
+        if (lists.isEmpty()) return series(ast.get(1), bound, current, time);
+        double[] out = new double[count];
+        double[] doubt = new double[count];
+        String primary = lists.get(0);
+        for (Symbol item : bound.get(primary)) {
+            Map<String, double[][]> inner = new LinkedHashMap<>(current);
+            inner.put(primary, new double[][]{item.values(), noiseOf(item, count)});
+            for (String other : lists.subList(1, lists.size())) inner.put(other, new double[][]{partnerOf(item, bound.get(other), count), new double[count]});
+            double[][] term = series(ast.get(1), bound, inner, time);
+            for (int i = 0; i < count; i++) { out[i] += term[0][i]; doubt[i] += term[1][i]; }
         }
-        String op = ast.get(0).asText();
-        if (op.equals("sum")) {
-            List<String> lists = new ArrayList<>();
-            names(ast.get(1), lists);
-            lists.removeIf(name -> current.containsKey(name) || !bound.containsKey(name));
-            if (lists.isEmpty()) return series(ast.get(1), bound, current, time);
-            // Terms are formed per item of the first list; items of the other lists join it on the same axis.
-            String primary = lists.get(0);
-            for (Symbol item : bound.get(primary)) {
-                Map<String, double[][]> inner = new LinkedHashMap<>(current);
-                inner.put(primary, new double[][]{item.values(), noiseOf(item, count)});
-                for (String other : lists.subList(1, lists.size())) {
-                    double[] partner = new double[count];
-                    // a product of two directed quantities needs their directions: a magnitude given without an axis
-                    // cannot be paired, and the law then says nothing about this model
-                    boolean directed = item.get("axis") != null;
-                    for (Symbol candidate : bound.get(other)) {
-                        directed &= candidate.get("axis") != null;
-                        if (java.util.Objects.equals(candidate.get("axis"), item.get("axis")))
-                            for (int i = 0; i < count; i++) partner[i] += candidate.values()[i];
-                    }
-                    if (!directed) java.util.Arrays.fill(partner, Double.NaN);
-                    inner.put(other, new double[][]{partner, new double[count]});
-                }
-                double[][] term = series(ast.get(1), bound, inner, time);
-                for (int i = 0; i < count; i++) { out[i] += term[0][i]; doubt[i] += term[1][i]; }
+        return new double[][]{out, doubt};
+    }
+
+    /**
+     * The other list's quantities on the item's axis. A product of two directed quantities needs their directions:
+     * a magnitude given without an axis cannot be paired, and the law then says nothing about this model (NaN).
+     */
+    private static double[] partnerOf(Symbol item, List<Symbol> candidates, int count) {
+        double[] partner = new double[count];
+        boolean directed = item.get("axis") != null;
+        for (Symbol candidate : candidates) {
+            directed &= candidate.get("axis") != null;
+            if (java.util.Objects.equals(candidate.get("axis"), item.get("axis")))
+                for (int i = 0; i < count; i++) partner[i] += candidate.values()[i];
+        }
+        if (!directed) java.util.Arrays.fill(partner, Double.NaN);
+        return partner;
+    }
+
+    /** The rate of change within each smooth stage, with how well the samples resolve it. */
+    private double[][] rateSeries(double[] a, double[] time) {
+        int count = time.length;
+        double[] out = new double[count];
+        double[] doubt = new double[count];
+        for (int i = 0; i < count; i++) {
+            int from = i;
+            int to = i;
+            while (from > 0 && !starts[from]) from--;
+            while (to + 1 < count && !starts[to + 1]) to++;
+            // a rate needs three samples of one smooth piece over a span of time (NaN compares false)
+            boolean spanned = time[to] > time[from];
+            if (to - from < 2 || !spanned) {
+                out[i] = Double.NaN;
+                continue;
             }
-            return new double[][]{out, doubt};
+            int centred = Math.clamp(i - 1L, from, to - 2); // from <= to - 2 here
+            out[i] = slope(a, time, centred, i);
+            // a second reading from a neighbouring triple tells how well the samples resolve the rate here
+            int other = neighbourTriple(centred, from, to);
+            doubt[i] = other < 0 ? Math.abs(out[i]) : Math.abs(out[i] - slope(a, time, other, i));
         }
-        double[][] left = series(ast.get(1), bound, current, time);
+        return new double[][]{out, doubt};
+    }
+
+    /** An operation sample by sample, carrying each side's doubt through it. */
+    private static double[][] combine(String op, double[][] left, double[][] right, int count) {
+        if (right == null || !TWO_SIDED.contains(op)) return unary(op, left, count);
         double[] a = left[0];
         double[] da = left[1];
-        if (op.equals("ddt")) {
-            for (int i = 0; i < count; i++) {
-                int from = i;
-                int to = i;
-                while (from > 0 && !starts[from]) from--;
-                while (to + 1 < count && !starts[to + 1]) to++;
-                // a rate needs three samples of one smooth piece over a span of time (NaN compares false)
-                boolean spanned = time[to] > time[from];
-                if (to - from < 2 || !spanned) {
-                    out[i] = Double.NaN;
-                    continue;
-                }
-                int centred = Math.clamp(i - 1L, from, to - 2); // from <= to - 2 here
-                out[i] = slope(a, time, centred, i);
-                // a second reading from a neighbouring triple tells how well the samples resolve the rate here
-                int other = neighbourTriple(centred, from, to);
-                doubt[i] = other < 0 ? Math.abs(out[i]) : Math.abs(out[i] - slope(a, time, other, i));
-            }
-            return new double[][]{out, doubt};
-        }
-        double[][] right = ast.size() > 2 ? series(ast.get(2), bound, current, time) : null;
-        double[] b = right == null ? null : right[0];
-        double[] db = right == null ? null : right[1];
+        double[] b = right[0];
+        double[] db = right[1];
+        double[] out = new double[count];
+        double[] doubt = new double[count];
         for (int i = 0; i < count; i++) {
             switch (op) {
                 case "add" -> { out[i] = a[i] + b[i]; doubt[i] = da[i] + db[i]; }
@@ -630,6 +764,22 @@ public final class LawChecks {
                 case "mul" -> { out[i] = a[i] * b[i]; doubt[i] = Math.abs(a[i]) * db[i] + Math.abs(b[i]) * da[i]; }
                 case "div" -> { out[i] = a[i] / b[i]; doubt[i] = da[i] / Math.abs(b[i]) + Math.abs(a[i]) * db[i] / (b[i] * b[i]); }
                 case "pow" -> { out[i] = Math.pow(a[i], b[i]); doubt[i] = da[i] == 0 ? 0 : Math.abs(b[i] * Math.pow(a[i], b[i] - 1)) * da[i]; }
+                case "min" -> { out[i] = Math.min(a[i], b[i]); doubt[i] = Math.max(da[i], db[i]); }
+                default -> { out[i] = Math.max(a[i], b[i]); doubt[i] = Math.max(da[i], db[i]); }
+            }
+        }
+        return new double[][]{out, doubt};
+    }
+
+    private static final Set<String> TWO_SIDED = Set.of("add", "sub", "mul", "div", "pow", "min", "max");
+
+    private static double[][] unary(String op, double[][] left, int count) {
+        double[] a = left[0];
+        double[] da = left[1];
+        double[] out = new double[count];
+        double[] doubt = new double[count];
+        for (int i = 0; i < count; i++) {
+            switch (op) {
                 case "neg" -> { out[i] = -a[i]; doubt[i] = da[i]; }
                 case "abs" -> { out[i] = Math.abs(a[i]); doubt[i] = da[i]; }
                 case "sqrt" -> { out[i] = Math.sqrt(a[i]); doubt[i] = da[i] == 0 ? 0 : da[i] / (2 * Math.sqrt(Math.abs(a[i]))); }
@@ -637,8 +787,6 @@ public final class LawChecks {
                 case "cos" -> { out[i] = Math.cos(a[i]); doubt[i] = da[i]; }
                 case "exp" -> { out[i] = Math.exp(a[i]); doubt[i] = out[i] * da[i]; }
                 case "log" -> { out[i] = Math.log(a[i]); doubt[i] = da[i] == 0 ? 0 : da[i] / Math.abs(a[i]); }
-                case "min" -> { out[i] = Math.min(a[i], b[i]); doubt[i] = Math.max(da[i], db[i]); }
-                case "max" -> { out[i] = Math.max(a[i], b[i]); doubt[i] = Math.max(da[i], db[i]); }
                 default -> throw new IllegalStateException("Law uses an unknown operation: " + op);
             }
         }
@@ -662,12 +810,7 @@ public final class LawChecks {
     /** prefix "" measures values; "d/dt " measures how fast quantities of that unit change in this run. */
     private static double size(JsonNode ast, Map<String, List<Symbol>> bound, Map<String, Double> worth, String prefix) {
         if (ast.isNumber()) return prefix.isEmpty() ? Math.abs(ast.asDouble()) : 0;
-        if (ast.isTextual()) {
-            double largest = 0;
-            if (!bound.containsKey(ast.asText())) return prefix.isEmpty() ? worth.getOrDefault("constant " + ast.asText(), 0.0) : 0;
-            for (Symbol symbol : bound.get(ast.asText())) largest = Math.max(largest, worth.getOrDefault(prefix.isEmpty() ? "own " + symbol.id() : prefix + symbol.unit() + "@" + symbol.get("of"), 0.0));
-            return largest;
-        }
+        if (ast.isTextual()) return nameSize(ast.asText(), bound, worth, prefix);
         String op = ast.get(0).asText();
         if (op.equals("ddt")) return size(ast.get(1), bound, worth, RATE_PREFIX);
         double a = size(ast.get(1), bound, worth, prefix);
@@ -684,6 +827,17 @@ public final class LawChecks {
             case "exp", "log" -> 1;
             default -> a;
         };
+    }
+
+    /** The largest worth among the quantities a name was bound to; a constant's own worth when it was bound to none. */
+    private static double nameSize(String name, Map<String, List<Symbol>> bound, Map<String, Double> worth, String prefix) {
+        if (!bound.containsKey(name)) return prefix.isEmpty() ? worth.getOrDefault("constant " + name, 0.0) : 0;
+        double largest = 0;
+        for (Symbol symbol : bound.get(name)) {
+            String key = prefix.isEmpty() ? "own " + symbol.id() : prefix + symbol.unit() + "@" + symbol.get("of");
+            largest = Math.max(largest, worth.getOrDefault(key, 0.0));
+        }
+        return largest;
     }
 
     private static void names(JsonNode ast, List<String> into) {

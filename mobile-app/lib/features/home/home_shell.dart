@@ -1,23 +1,24 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 
-import '../../core/session.dart';
-import '../account/account_screens.dart';
-import '../admin/admin_overview_screen.dart';
-import '../admin/ops_overview_screen.dart';
-import '../admin/schools_screen.dart';
-import '../admin/users_screen.dart';
-import '../library/library_screen.dart';
-import '../manager/manager_modules_screen.dart';
-import '../manager/manager_support_screen.dart';
-import '../reviewer/reviewer_screens.dart';
-import '../reviewer/reviewer_topics_and_gaps_screen.dart';
-import '../school/school_classes_screen.dart';
-import '../school/school_overview_screen.dart';
-import '../student/student_assignments_screen.dart';
-import '../student/student_overview_screen.dart';
-import '../teacher/teacher_classes_screen.dart';
-import '../teacher/teacher_composer_and_lab_screen.dart';
-import '../teacher/teacher_overview_screen.dart';
+import 'package:physlive_mobile/core/session.dart';
+import 'package:physlive_mobile/features/account/account_screens.dart';
+import 'package:physlive_mobile/features/admin/admin_overview_screen.dart';
+import 'package:physlive_mobile/features/admin/ops_overview_screen.dart';
+import 'package:physlive_mobile/features/admin/schools_screen.dart';
+import 'package:physlive_mobile/features/admin/users_screen.dart';
+import 'package:physlive_mobile/features/library/library_screen.dart';
+import 'package:physlive_mobile/features/manager/manager_modules_screen.dart';
+import 'package:physlive_mobile/features/manager/manager_support_screen.dart';
+import 'package:physlive_mobile/features/reviewer/reviewer_screens.dart';
+import 'package:physlive_mobile/features/reviewer/reviewer_topics_and_gaps_screen.dart';
+import 'package:physlive_mobile/features/school/school_classes_screen.dart';
+import 'package:physlive_mobile/features/school/school_overview_screen.dart';
+import 'package:physlive_mobile/features/student/student_assignments_screen.dart';
+import 'package:physlive_mobile/features/student/student_overview_screen.dart';
+import 'package:physlive_mobile/features/teacher/teacher_classes_screen.dart';
+import 'package:physlive_mobile/features/teacher/teacher_composer_and_lab_screen.dart';
+import 'package:physlive_mobile/features/teacher/teacher_overview_screen.dart';
 
 typedef _Tab = ({String label, IconData icon, IconData selected, Widget page});
 
@@ -32,6 +33,7 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
   int? _syncedUserId;
+  final Map<int, int> _tabVersions = {};
 
   @override
   void didChangeDependencies() {
@@ -40,11 +42,18 @@ class _HomeShellState extends State<HomeShell> {
     final uid = session.user?.id;
     if (uid != null && _syncedUserId != uid) {
       _syncedUserId = uid;
-      syncNotifications(session);
+      unawaited(syncNotifications(session));
     }
   }
 
-  void _go(int index) => setState(() => _tab = index);
+  void _go(int index) {
+    setState(() {
+      if (_tab != index) {
+        _tabVersions[index] = (_tabVersions[index] ?? 0) + 1;
+      }
+      _tab = index;
+    });
+  }
 
   List<_Tab> _tabs() {
     final user = SessionScope.of(context).user;
@@ -59,12 +68,39 @@ class _HomeShellState extends State<HomeShell> {
       ];
     }
     if (user.isReviewer) {
+      if (!user.canReviewContent && !user.canEditContent) {
+        return [
+          (label: 'Việc cần làm', icon: Icons.grid_view_outlined, selected: Icons.grid_view_rounded,
+              page: const ReviewerHomeScreen()),
+          (label: 'Cá nhân', icon: Icons.person_outline_rounded, selected: Icons.person_rounded,
+              page: const AccountScreen()),
+        ];
+      }
+      final moderationIdx = user.canReviewContent ? 1 : null;
+      final complaintsIdx = user.canHandleComplaints ? (moderationIdx != null ? 2 : 1) : null;
+      final gapsIdx = (!user.canReviewContent && user.canEditContent) ? (complaintsIdx != null ? complaintsIdx + 1 : 1) : null;
       return [
-        (label: 'Công việc', icon: Icons.grid_view_outlined, selected: Icons.grid_view_rounded,
-            page: ReviewerHomeScreen(onOpenModeration: () => _go(1), onOpenComplaints: () => _go(2))),
-        (label: 'Chờ duyệt', icon: Icons.fact_check_outlined, selected: Icons.fact_check_rounded, page: const ModerationScreen()),
-        (label: 'Báo lỗi', icon: Icons.report_outlined, selected: Icons.report_rounded, page: const ComplaintsScreen()),
-        (label: 'Thêm', icon: Icons.more_horiz_rounded, selected: Icons.more_horiz_rounded, page: const ReviewerMoreScreen()),
+        (
+          label: 'Việc cần làm',
+          icon: Icons.grid_view_outlined,
+          selected: Icons.grid_view_rounded,
+          page: ReviewerHomeScreen(
+            onOpenModeration: moderationIdx != null ? () => _go(moderationIdx) : null,
+            onOpenComplaints: complaintsIdx != null ? () => _go(complaintsIdx) : null,
+            onOpenGaps: gapsIdx != null ? () => _go(gapsIdx) : null,
+          ),
+        ),
+        if (user.canReviewContent)
+          (label: 'Chờ duyệt', icon: Icons.fact_check_outlined, selected: Icons.fact_check_rounded,
+              page: const ModerationScreen()),
+        if (user.canHandleComplaints)
+          (label: 'Khiếu nại', icon: Icons.report_outlined, selected: Icons.report_rounded,
+              page: const ComplaintsScreen()),
+        if (!user.canReviewContent && user.canEditContent)
+          (label: 'Định luật', icon: Icons.functions_rounded, selected: Icons.functions_rounded,
+              page: const ReviewerLawGapsScreen(embedded: true)),
+        (label: 'Thêm', icon: Icons.more_horiz_rounded, selected: Icons.more_horiz_rounded,
+            page: const ReviewerMoreScreen()),
       ];
     }
     if (user.isManager) {
@@ -119,7 +155,18 @@ class _HomeShellState extends State<HomeShell> {
     if (tabs.length < 2) return const Scaffold();
     final index = _tab.clamp(0, tabs.length - 1);
     return Scaffold(
-      body: IndexedStack(index: index, children: [for (final t in tabs) t.page]),
+      body: IndexedStack(
+        index: index,
+        children: [
+          for (var i = 0; i < tabs.length; i++)
+            tabs[i].page is TeacherLabScreen
+                ? tabs[i].page
+                : KeyedSubtree(
+                    key: ValueKey('tab-$i-${_tabVersions[i] ?? 0}'),
+                    child: tabs[i].page,
+                  ),
+        ],
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: index,
         onDestinationSelected: _go,

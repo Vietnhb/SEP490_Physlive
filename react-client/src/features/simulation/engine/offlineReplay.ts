@@ -1,4 +1,4 @@
-import pixiBundle from "../../../../node_modules/pixi.js/dist/webworker.min.js?raw";
+import pixiBundle from "../../../../node_modules/pixi.js/dist/webworker.min.js?raw"; // NOSONAR: pixi.js does not export its prebuilt worker bundle, which the export must inline as text
 import { PIXI_BRIDGE, PIXI_WORKER } from "./pixiRuntime";
 import { sampleTimeline, type SolverTimeline } from "../model/svgScene";
 import { scriptJson } from "./exportData";
@@ -9,7 +9,8 @@ export function offlineReplay(snapshot: Record<string, unknown>, timeline: Solve
   const program = spec.visualProgram as { code?: string; playbackRate?: number } | undefined;
   if (!program?.code || !timeline.frames.length) throw new Error("Chưa có cảnh và dữ liệu để xuất.");
   const nonce = crypto.randomUUID();
-  const child = `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}' 'unsafe-eval'; worker-src blob:; img-src blob: data:; style-src 'unsafe-inline'; connect-src 'none'"><style>html,body{margin:0;width:100%;height:100%;overflow:hidden}canvas{width:100%;height:100%;display:block}</style><canvas></canvas><script nonce="${nonce}">${PIXI_BRIDGE.replaceAll(/<\/script/gi, "<\\/script")}</script>`;
+  const bridge = PIXI_BRIDGE.replaceAll(/<\/script/gi, String.raw`<\/script`);
+  const child = `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}' 'unsafe-eval'; worker-src blob:; img-src blob: data:; style-src 'unsafe-inline'; connect-src 'none'"><style>html,body{margin:0;width:100%;height:100%;overflow:hidden}canvas{width:100%;height:100%;display:block}</style><canvas></canvas><script nonce="${nonce}">${bridge}</script>`;
   const start = {
     channel: "pixi-host", type: "start", code: program.code, timeline, parameters,
     fieldMeta: spec.solverFieldMeta, models: spec.physicsModels, observables: spec.observables,

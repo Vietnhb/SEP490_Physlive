@@ -65,8 +65,7 @@ public class AdminAnalyticsService {
                 .map(plan -> new PlanRevenue(plan.getCode(), planName(planNames, plan.getCode()), plan.getAmount(), plan.getTotal()))
                 .toList();
         var recentTransactions = paymentRepository.dashboardRecent(org.springframework.data.domain.PageRequest.of(0, 10)).stream()
-            .map(p -> new TransactionRow(p.getId(), p.getSchool() != null ? p.getSchool().getName()
-                    : p.getRegistrationSchoolName() != null ? p.getRegistrationSchoolName() : "Trường học",
+            .map(p -> new TransactionRow(p.getId(), payerName(p),
                     p.getPlanCode(), planName(planNames, p.getPlanCode()), p.getAmountVnd() == null ? 0 : p.getAmountVnd(),
                     p.getStatus() == null ? "PENDING" : p.getStatus().toUpperCase(java.util.Locale.ROOT), p.getCreatedAt() == null ? now : p.getCreatedAt())).toList();
         List<TimelinePoint> timeline = List.of(
@@ -82,6 +81,12 @@ public class AdminAnalyticsService {
                         new AdminAnalyticsDto.OperationStats(runs.getWeek(), work.getSubmittedWeek(), work.getGradedWeek()),
                         new AdminAnalyticsDto.OperationStats(runs.getMonth(), work.getSubmittedMonth(), work.getGradedMonth()),
                         startOfWeek, startOfMonth, now));
+    }
+
+    /** The paying school, or the name given at registration before the school existed. */
+    private static String payerName(com.example.backend.system.school.model.entity.SchoolPayment payment) {
+        if (payment.getSchool() != null) return payment.getSchool().getName();
+        return payment.getRegistrationSchoolName() != null ? payment.getRegistrationSchoolName() : "Trường học";
     }
 
     /** The name a plan is sold under; its code where the catalogue no longer lists it. */

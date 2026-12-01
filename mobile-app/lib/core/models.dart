@@ -43,6 +43,9 @@ class User {
   bool get isSchool => role == 'SCHOOL';
   bool get isAdmin => role == 'ADMIN';
   bool get isReviewer => role == 'REVIEWER';
+  bool get canReviewContent => isReviewer && permissions.contains('CONTENT_REVIEW');
+  bool get canEditContent => isManager || (isReviewer && permissions.contains('CONTENT_EDIT'));
+  bool get canHandleComplaints => isReviewer && (canReviewContent || canEditContent);
 
   /// Every signed-in role is supported on mobile, including department-head-only staff.
   bool get usesApp => isStudent || isTeacher || isDepartmentHead || isManager || isSchool || isAdmin || isReviewer;
@@ -93,6 +96,8 @@ class Assignment {
   final Json json;
 
   String get id => asString(json['id']) ?? '';
+  String? get libraryItemId => asString(json['libraryItemId']);
+  String? get classId => asString(json['classId']);
   String get title => asString(json['title']) ?? 'Bài tập';
   String? get description => asString(json['description']);
   String? get className => asString(json['className']);
@@ -100,6 +105,9 @@ class Assignment {
   String? get libraryItemTitle => asString(json['libraryItemTitle']);
   String get status => asString(json['status']) ?? '';
   bool get closed => status == 'CLOSED';
+  bool get canManage => json['canManage'] != false;
+  bool get allowLateSubmission => json['allowLateSubmission'] != false;
+  bool get hasStudentActivity => asBool(json['hasStudentActivity']);
   DateTime? get assignedAt => asDate(json['assignedAt']);
   DateTime? get dueAt => asDate(json['dueAt']);
   DateTime? get completedAt => asDate(json['completedAt']);
@@ -110,7 +118,8 @@ class Assignment {
   double? get score => asDouble(json['score']);
   String? get feedback => asString(json['feedback']);
   String? get gradingStatus => asString(json['gradingStatus']);
-  int get studentCount => json['studentIds'] is List ? (json['studentIds'] as List).length : 0;
+  List<int> get studentIds => (json['studentIds'] is List) ? (json['studentIds'] as List).map(asInt).whereType<int>().toList() : const [];
+  int get studentCount => studentIds.length;
   Json get predictions => asJson(json['predictions']);
 
   Json get _questions => json['questions'] is Map ? asJson(json['questions']) : const {};
@@ -128,6 +137,11 @@ class Assignment {
   /// Handed in and not sent back for another try.
   bool get done => submissionCompleted && !retryAllowed;
   bool get overdue => !done && dueAt != null && dueAt!.isBefore(DateTime.now());
+  /// Past due and late submissions are disallowed (or already marked MISSED_DEADLINE = 0 score).
+  bool get missedDeadline => !done && (gradingStatus == 'MISSED_DEADLINE' || (overdue && !allowLateSubmission));
+  /// Past due, but the teacher allows late submission.
+  bool get overdueCanSubmitLate => !done && !closed && overdue && allowLateSubmission && gradingStatus != 'MISSED_DEADLINE';
+  bool get canStillDo => !done && !closed && !missedDeadline;
   bool get needsPrediction => activity == ActivityType.predictObserveExplain && !(predictionSubmitted && !retryAllowed);
 
   Assignment copyWith(Json changes) => Assignment({...json, ...changes});
@@ -181,6 +195,13 @@ class SupportItem {
   String? get responderName => asString(json['responderName']);
   DateTime? get createdAt => asDate(json['createdAt']);
   DateTime? get respondedAt => asDate(json['respondedAt']);
+  String? get simulationId => asString(json['simulationId']);
+  bool get hasSimulationSnapshot => asBool(json['hasSimulationSnapshot']) || json['simulationSnapshot'] is Map;
+  Json? get simulationSnapshot => json['simulationSnapshot'] is Map ? asJson(json['simulationSnapshot']) : null;
+  int? get assignedToId => asInt(json['assignedToId']);
+  String? get assignedToName => asString(json['assignedToName']);
+  String? get lawGapId => asString(json['lawGapId']);
+  String? get lawGapStatus => asString(json['lawGapStatus']);
 
   /// Simulation complaints belong to reviewers; the operations team only reads them.
   bool get isComplaint => kind == 'COMPLAINT';
@@ -189,13 +210,13 @@ class SupportItem {
   String get kindLabel => switch (kind) {
         'FEEDBACK' => 'Góp ý',
         'MESSAGE' => 'Tin nhắn',
-        'COMPLAINT' => 'Báo lỗi mô phỏng',
+        'COMPLAINT' => 'Khiếu nại mô phỏng',
         _ => kind,
       };
   String get statusLabel => switch (status) {
-        'OPEN' => 'Mới',
+        'OPEN' => 'Chờ xử lý',
         'READ' => 'Đang xử lý',
-        'RESOLVED' => 'Đã xong',
+        'RESOLVED' => 'Đã giải quyết',
         _ => status,
       };
 }

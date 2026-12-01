@@ -29,8 +29,7 @@ export const ROLE_NAMES = {
   STUDENT: 'STUDENT',
 } as const satisfies Record<RoleType, RoleType>;
 
-export const PLATFORM_ROLES: RoleType[] = [ROLE_NAMES.ADMIN, ROLE_NAMES.MANAGER, ROLE_NAMES.REVIEWER];
-export const SCHOOL_ROLES: RoleType[] = [ROLE_NAMES.SCHOOL, ROLE_NAMES.STAFF, ROLE_NAMES.STUDENT];
+const PLATFORM_ROLES = new Set<RoleType>([ROLE_NAMES.ADMIN, ROLE_NAMES.MANAGER, ROLE_NAMES.REVIEWER]);
 
 /** Roles that may create simulations and manage learning activities. */
 export const LEARNING_MANAGER_ROLES = [ROLE_NAMES.STAFF] as const;
@@ -42,16 +41,12 @@ export function hasRole<T extends string>(role: string | null | undefined, roles
   return role != null && roles.includes(role as T);
 }
 
-export function isManagerRole(role: string | null | undefined): boolean {
+function isManagerRole(role: string | null | undefined): boolean {
   return role === ROLE_NAMES.MANAGER;
 }
 
 export function isStudentRole(role: string | null | undefined): boolean {
   return role === ROLE_NAMES.STUDENT;
-}
-
-export function canManageLearning(role: string | null | undefined): boolean {
-  return hasRole(role, LEARNING_MANAGER_ROLES);
 }
 
 export function canReviewContent(role: string | null | undefined): boolean {
@@ -74,14 +69,7 @@ export const ROLE_LABELS: Record<RoleType, string> = {
  * Check if role is platform-level
  */
 export function isPlatformRole(role: string): boolean {
-  return PLATFORM_ROLES.includes(role as RoleType);
-}
-
-/**
- * Check if role is school-level
- */
-export function isSchoolRole(role: string): boolean {
-  return SCHOOL_ROLES.includes(role as RoleType);
+  return PLATFORM_ROLES.has(role as RoleType);
 }
 
 /**
@@ -90,9 +78,6 @@ export function isSchoolRole(role: string): boolean {
 export function getRoleLabel(role: string): string {
   return ROLE_LABELS[role as RoleType] || role;
 }
-
-/** Canonical database IDs; no legacy role aliases are accepted. */
-export const ROLE_IDS = { ADMIN: 1, MANAGER: 2, REVIEWER: 3, SCHOOL: 4, STAFF: 5, STUDENT: 6 } as const satisfies Record<RoleType, number>;
 export const APPLICATION_ROLES = [ROLE_NAMES.MANAGER, ROLE_NAMES.REVIEWER, ROLE_NAMES.SCHOOL, ROLE_NAMES.STAFF, ROLE_NAMES.STUDENT] as const;
 export function isAdminRole(role: string | null | undefined): boolean { return role === ROLE_NAMES.ADMIN; }
 export function canViewUsers(role: string | null | undefined): boolean { return isAdminRole(role) || isManagerRole(role); }

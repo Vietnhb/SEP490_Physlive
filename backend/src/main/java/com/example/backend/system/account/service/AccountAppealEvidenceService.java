@@ -20,7 +20,13 @@ public class AccountAppealEvidenceService {
     private final AccountAppealService appeals;
     private final AccountAppealEvidenceRepository evidence;
     public record Metadata(UUID id, String contentType) { }
-    public record Image(String contentType, byte[] content) { }
+    public record Image(String contentType, byte[] content) {
+        @Override public boolean equals(Object other) {
+            return other instanceof Image image && Objects.equals(contentType, image.contentType) && Arrays.equals(content, image.content);
+        }
+        @Override public int hashCode() { return 31 * Objects.hashCode(contentType) + Arrays.hashCode(content); }
+        @Override public String toString() { return "Image[contentType=" + contentType + ", content=" + content.length + " bytes]"; }
+    }
 
     // Validate/decode before opening the appeal write transaction; the callback joins that transaction.
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -60,7 +66,8 @@ public class AccountAppealEvidenceService {
                     String format = reader.getFormatName().toLowerCase(Locale.ROOT);
                     if (!Set.of("jpeg", "png").contains(format)) throw ApiException.badRequest("Chỉ hỗ trợ ảnh JPG hoặc PNG.");
                     reader.setInput(input, true, true);
-                    int width = reader.getWidth(0), height = reader.getHeight(0);
+                    int width = reader.getWidth(0);
+                    int height = reader.getHeight(0);
                     if (width <= 0 || height <= 0 || (long) width * height > 16_000_000)
                         throw ApiException.badRequest("Ảnh minh chứng tối đa 16 triệu điểm ảnh.");
                     if (reader.read(0) == null) throw ApiException.badRequest("Ảnh minh chứng không hợp lệ.");

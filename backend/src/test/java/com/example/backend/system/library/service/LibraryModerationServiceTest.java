@@ -67,17 +67,24 @@ class LibraryModerationServiceTest {
         service.claim(id, false, false);
         assertEquals(revA, item.getAssignedTo());
 
-        // Reviewer B cannot claim without force or release Reviewer A's claim
+        // Reviewer B cannot claim (even with force=true) or release Reviewer A's claim
         when(currentUser.requireCurrentUser()).thenReturn(revB);
         when(access.canReviewPublic(revB)).thenReturn(true);
         assertThrows(ApiException.class, () -> service.claim(id, false, false));
+        assertThrows(ApiException.class, () -> service.claim(id, false, true));
         assertThrows(ApiException.class, () -> service.claim(id, true, false));
+        assertEquals(revA, item.getAssignedTo());
 
-        // Force takeover succeeds
-        service.claim(id, false, true);
+        // Reviewer A releases own claim, then Reviewer B can claim and release
+        when(currentUser.requireCurrentUser()).thenReturn(revA);
+        when(access.canReviewPublic(revA)).thenReturn(true);
+        service.claim(id, true, false);
+        assertNull(item.getAssignedTo());
+
+        when(currentUser.requireCurrentUser()).thenReturn(revB);
+        when(access.canReviewPublic(revB)).thenReturn(true);
+        service.claim(id, false, false);
         assertEquals(revB, item.getAssignedTo());
-
-        // Reviewer B can release own claim
         service.claim(id, true, false);
         assertNull(item.getAssignedTo());
     }

@@ -1,14 +1,15 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 
-import '../../core/format.dart';
-import '../../core/models.dart';
-import '../../core/session.dart';
-import '../../ui/theme.dart';
-import '../../ui/widgets.dart';
-import '../account/account_screens.dart';
-import '../admin/payments_screen.dart';
-import '../admin/users_screen.dart';
-import '../simulation/export.dart';
+import 'package:physlive_mobile/core/format.dart';
+import 'package:physlive_mobile/core/models.dart';
+import 'package:physlive_mobile/core/session.dart';
+import 'package:physlive_mobile/ui/theme.dart';
+import 'package:physlive_mobile/ui/widgets.dart';
+import 'package:physlive_mobile/features/account/account_screens.dart';
+import 'package:physlive_mobile/features/admin/payments_screen.dart';
+import 'package:physlive_mobile/features/admin/users_screen.dart';
+import 'package:physlive_mobile/features/simulation/export.dart';
 
 /// MManagerMore — Tab "Thêm" cho Vận hành (Manager).
 class ManagerMoreScreen extends StatefulWidget {
@@ -100,7 +101,7 @@ class _ManagerMoreScreenState extends State<ManagerMoreScreen> {
                     await Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const ManagerEmailsScreen()),
                     );
-                    if (mounted) _loadUnread();
+                    if (mounted) unawaited(_loadUnread());
                   },
                 ),
                 Divider(height: 1, indent: 68, color: p.line),
@@ -177,7 +178,7 @@ class _ManagerPlansScreenState extends State<ManagerPlansScreen> {
     final priceCtrl = TextEditingController(text: '${asInt(plan?['annualPriceVnd']) ?? 0}');
     final studentCtrl = TextEditingController(text: plan?['studentQuota'] == null ? '' : '${plan!['studentQuota']}');
     final tokenCtrl = TextEditingController(text: plan?['monthlyTokenQuota'] == null ? '' : '${plan!['monthlyTokenQuota']}');
-    var active = plan == null ? true : plan['active'] != false;
+    var active = plan == null || plan['active'] != false;
 
     final saved = await showModalBottomSheet<bool>(
       context: context,
@@ -286,7 +287,7 @@ class _ManagerPlansScreenState extends State<ManagerPlansScreen> {
     return Scaffold(
       appBar: const RoleTopBar(subtitle: 'Vận hành', showBack: true),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _editPlan(),
+        onPressed: _editPlan,
         icon: const Icon(Icons.add_rounded),
         label: const Text('Thêm gói'),
       ),
@@ -507,7 +508,7 @@ class _ManagerUsageScreenState extends State<ManagerUsageScreen> {
                                 menuMaxHeight: 300,
                                 decoration: const InputDecoration(labelText: 'Tháng'),
                                 items: [
-                                  const DropdownMenuItem<int?>(value: null, child: Text('Cả năm')),
+                                  const DropdownMenuItem<int?>(child: Text('Cả năm')),
                                   for (var m = 1; m <= 12; m++) DropdownMenuItem<int?>(value: m, child: Text('Tháng $m')),
                                 ],
                                 onChanged: (v) => setState(() {
@@ -737,7 +738,7 @@ class _ManagerUsageScreenState extends State<ManagerUsageScreen> {
                                           const SizedBox(height: 3),
                                           Text(
                                             '${groupDigits(asInt(r['assignments']) ?? 0)} bài giao · ${groupDigits(asInt(r['submissions']) ?? 0)} lượt nộp'
-                                            '${(asInt(r['revenue']) ?? 0) > 0 ? ' · ${compactVnd(asInt(r['revenue'])!)}' : ''}',
+                                            '${(asInt(r['revenue']) ?? 0) > 0 ? ' · ${compactVnd(asInt(r['revenue']))}' : ''}',
                                             style: TextStyle(color: p.muted, fontSize: 11.5),
                                           ),
                                         ],
@@ -783,9 +784,7 @@ class _ManagerUsageScreenState extends State<ManagerUsageScreen> {
 /// Chi tiết sử dụng của 1 trường (KPI, xu hướng AI, thông tin gói và lịch sử email chăm sóc).
 class ManagerSchoolUsageDetailScreen extends StatefulWidget {
   const ManagerSchoolUsageDetailScreen({
-    super.key,
-    required this.schoolRow,
-    required this.year,
+    required this.schoolRow, required this.year, super.key,
     this.month,
   });
   final Json schoolRow;
@@ -1131,7 +1130,7 @@ class _ManagerEmailsScreenState extends State<ManagerEmailsScreen> {
         try {
           await SessionScope.api(context).post('/reports/customer-usage/email-inbox/$emailId/read', {'replyIds': replyIds});
           if (mounted) {
-            syncNotifications(SessionScope.read(context));
+            unawaited(syncNotifications(SessionScope.read(context)));
             setState(() => _reload++);
           }
         } catch (_) {}
@@ -1744,7 +1743,8 @@ class _MoreTile extends StatelessWidget {
     this.badge,
   });
   final IconData icon;
-  final String title, subtitle;
+  final String title;
+  final String subtitle;
   final VoidCallback onTap;
   final String? badge;
 

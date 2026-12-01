@@ -75,7 +75,7 @@ const LibraryFolder = memo(function LibraryFolder({
           />
         ))}
         {items.length === 0 && <p>{legacy ? "Chưa có mô phỏng" : "Chưa có mô phỏng. Kéo mô phỏng vào đây."}</p>}
-        {dropState === "saving" && <p role="status">Đang chuyển…</p>}
+        {dropState === "saving" && <p aria-live="polite" aria-atomic="true">Đang chuyển…</p>}
         {dropState === "error" && <p className="library-drop-error" role="alert">Không chuyển được mô phỏng. Vui lòng thử lại.</p>}
       </div>
     </details>

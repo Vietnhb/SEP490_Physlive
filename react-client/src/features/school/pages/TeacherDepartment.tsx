@@ -17,6 +17,7 @@ import { ModerationPreview } from "../../library/components/ModerationPreview";
 import { timeAgo } from "../../reviewer/model/reviewerUtils";
 import type { SchoolClassSummary } from "../types";
 import SchoolAssignmentDialog from "../components/SchoolAssignmentDialog";
+import LoadedContent, { LoadedValue } from "../../../shared/ui/LoadedContent";
 
 type Assignment = { id: string; title: string; classId: string | null; className: string | null; schoolYear: string | null; teacherId: number; teacherName: string; studentCount: number; status: string; assignedAt: string; dueAt: string | null };
 type AssignmentPage = { content: Assignment[]; totalElements: number; totalPages: number; number: number };
@@ -27,7 +28,24 @@ const icon = (name: string) => <svg className="icon" aria-hidden="true"><use hre
 const due = (value: string | null) => value ? new Date(value).toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "Không giới hạn";
 const initials = (name?: string | null) => (name || "GV").trim().split(/\s+/).slice(-2).map(part => part[0]).join("").toUpperCase();
 const MODERATION: Record<string, string> = { PENDING: "Chờ duyệt", APPROVED: "Đã duyệt", REJECTED: "Bị từ chối", REMOVED: "Đã gỡ" };
-const moderationTone = (status = "PENDING") => ["APPROVED", "FEATURED"].includes(status) ? "b-success" : status === "PENDING" ? "b-warn" : "";
+const moderationTone = (status = "PENDING") => { if (["APPROVED", "FEATURED"].includes(status)) { return "b-success"; } if (status === "PENDING") { return "b-warn"; } return ""; };
+/** "10A1 (2025-2026)", or that it was given to students directly rather than to a class. */
+const classLabel = (item: { className?: string | null; schoolYear?: string | null }) => {
+  if (!item.className) return "Giao trực tiếp";
+  return item.schoolYear ? `${item.className} (${item.schoolYear})` : item.className;
+};
+const decisionNotice = (status: string) => {
+  if (status === "APPROVED") return "Đã duyệt: ";
+  return status === "REJECTED" ? "Đã từ chối: " : "Đã gỡ: ";
+};
+const moderationEmpty = (query: string, filter: string) => {
+  if (query) return "Không có nội dung phù hợp.";
+  return filter === "PENDING" ? "Không có mô phỏng nào chờ duyệt." : "Chưa có nội dung ở trạng thái này.";
+};
+const decisionLabel = (busy: boolean, status?: string) => {
+  if (busy) return "Đang cập nhật…";
+  return status === "REJECTED" ? "Từ chối" : "Gỡ nội dung";
+};
 /** The overview reads the most recent assignments in one request (the server allows up to 100 a page). */
 const OVERVIEW = 100;
 const PAGE = 30;
@@ -70,15 +88,13 @@ export default function TeacherDepartment() {
       {tab === "library" && <Moderation schoolId={schoolId} portal={portal} onChanged={() => void pending.refresh()} />}
     </div><aside className="col insight-col" style={{ flex: "1 1 280px", gap: 16 }}>
       <section className="card"><div className="card-h"><h2 className="h2">Bài giao theo giáo viên</h2><span className="muted" style={{ fontSize: 12 }}>{partial ? `${OVERVIEW} bài gần nhất` : "Tất cả bài"}</span></div>
-        <div className="card-b form" style={{ gap: 14 }}>{overview.loading ? <span className="muted">Đang tải…</span> : teachers.length ? teachers.slice(0, 6).map(([name, count], index) => <div className="hrow" key={name}>
-          <span><span className="clamp-1" title={name}>{name}</span><b>{count}</b></span><span className="bar"><i style={{ width: Math.round(count / busiest * 100) + "%", animationDelay: index * 70 + "ms" }}></i></span></div>)
-          : <span className="muted">Chưa có bài tập nào trong trường.</span>}</div></section>
+        <div className="card-b form" style={{ gap: 14 }}><LoadedContent loading={Boolean(overview.loading)} empty={!teachers.length} loadingView={<span className="muted">Đang tải…</span>} emptyView={<span className="muted">Chưa có bài tập nào trong trường.</span>}>{() => teachers.slice(0, 6).map(([name, count], index) => <div className="hrow" key={name}>
+          <span><span className="clamp-1" title={name}>{name}</span><b>{count}</b></span><span className="bar"><i style={{ width: Math.round(count / busiest * 100) + "%", animationDelay: index * 70 + "ms" }}></i></span></div>)}</LoadedContent></div></section>
       <section className="card"><div className="card-h"><h2 className="h2">Duyệt nội dung nội bộ</h2><span className="muted" style={{ fontSize: 12 }}>{pending.loading ? "…" : (pending.data?.length ?? 0) + " mô phỏng"}</span></div>
-        <div className="card-b form" style={{ gap: 14 }}>{pending.loading ? <span className="muted">Đang tải…</span> : pending.data?.length ? <>
-          <ul className="mini-list">{pending.data.slice(0, 3).map(item => <li key={item.id}><span className="tile" style={{ width: 30, height: 30, fontSize: 11 }}>{initials(item.sharedByName)}</span>
+        <div className="card-b form" style={{ gap: 14 }}><LoadedValue loading={Boolean(pending.loading)} value={pending.data} isEmpty={list => !list.length} loadingView={<span className="muted">Đang tải…</span>} emptyView={<span className="muted">Không có mô phỏng nào chờ duyệt.</span>}>{(waiting) => <>
+          <ul className="mini-list">{waiting.slice(0, 3).map(item => <li key={item.id}><span className="tile" style={{ width: 30, height: 30, fontSize: 11 }}>{initials(item.sharedByName)}</span>
             <span className="row-t"><b className="clamp-1" title={item.title}>{item.title}</b><small>{item.sharedByName || "Giáo viên"} · gửi {timeAgo(item.createdAt)}</small></span><span className="badge b-warn">Chờ duyệt</span></li>)}</ul>
-          {tab !== "library" && <button type="button" className="btn btn-sm" style={{ alignSelf: "flex-start" }} onClick={() => go("library")}>Mở danh sách duyệt</button>}</>
-          : <span className="muted">Không có mô phỏng nào chờ duyệt.</span>}</div></section>
+          {tab !== "library" && <button type="button" className="btn btn-sm" style={{ alignSelf: "flex-start" }} onClick={() => go("library")}>Mở danh sách duyệt</button>}</>}</LoadedValue></div></section>
     </aside></div>
   </main>;
 }
@@ -107,16 +123,15 @@ function Assignments({ schoolId, portal, onRefresh }: Readonly<{ schoolId: strin
     <div className="toolbar"><label className="search"><span className="sr">Tìm bài tập trong trang</span>{icon("search")}<input className="input" type="search" placeholder="Tìm bài tập, lớp hoặc giáo viên trong trang" value={query} onChange={event => setQuery(event.target.value)} /></label>
       <select className="input" style={{ width: 220 }} aria-label="Giáo viên trong trang" value={teacher} onChange={event => setTeacher(event.target.value)}><option value="ALL">Tất cả giáo viên trong trang</option>{teachers.map(([id, name]) => <option key={id} value={String(id)}>{name}</option>)}</select></div>
     {resource.error && <p className="badge b-danger" role="alert" style={{ margin: "12px 16px 0" }}>{resource.error}</p>}
-    {resource.loading ? <StudioTableSkeleton headers={["Bài tập", "Hạn nộp", "Trạng thái"]} label="Đang tải bài tập…" />
-      : !rows.length ? <p className="muted" style={{ padding: 20, margin: 0 }}>{items.length ? "Không có bài tập phù hợp trong trang này." : "Trường chưa có bài tập nào."}</p>
-      : <div className="table-scroll"><table className="table">
+    <LoadedContent loading={resource.loading} empty={!rows.length} loadingView={<StudioTableSkeleton headers={["Bài tập", "Hạn nộp", "Trạng thái"]} label="Đang tải bài tập…" />}
+      emptyView={<p className="muted" style={{ padding: 20, margin: 0 }}>{items.length ? "Không có bài tập phù hợp trong trang này." : "Trường chưa có bài tập nào."}</p>}>{() => <div className="table-scroll"><table className="table">
         <thead><tr><th scope="col">Bài tập</th><th scope="col">Hạn nộp</th><th scope="col">Trạng thái</th></tr></thead>
         <tbody>{rows.map(item => <tr key={item.id} className="row-clickable" onClick={event => { if (!(event.target as HTMLElement).closest("button, a")) setOpened(item.id); }}>
-          <th scope="row" style={{ whiteSpace: "normal", minWidth: 260 }}><span className="row-sub"><button type="button" className="row-link clamp-2" title={item.title} aria-haspopup="dialog" onClick={() => setOpened(item.id)}>{item.title}</button><small>{item.teacherName} · {item.className ? item.className + (item.schoolYear ? " (" + item.schoolYear + ")" : "") : "Giao trực tiếp"} · {item.studentCount} học sinh</small></span></th>
+          <th scope="row" style={{ whiteSpace: "normal", minWidth: 260 }}><span className="row-sub"><button type="button" className="row-link clamp-2" title={item.title} aria-haspopup="dialog" onClick={() => setOpened(item.id)}>{item.title}</button><small>{item.teacherName} · {classLabel(item)} · {item.studentCount} học sinh</small></span></th>
           <td className="muted" style={{ whiteSpace: "nowrap" }}>{due(item.dueAt)}</td>
           <td><span className={"badge " + (item.status === "ACTIVE" ? "b-success" : "")}>{item.status === "ACTIVE" ? "Đang giao" : "Đã đóng"}</span></td>
         </tr>)}</tbody>
-      </table></div>}
+      </table></div>}</LoadedContent>
     <Pager text={`${(resource.data?.totalElements ?? 0).toLocaleString("vi-VN")} bài tập trong trường`} page={Math.min(page, pages)} pages={pages} onPage={turn} />
     {opened && <SchoolAssignmentDialog schoolId={schoolId} assignmentId={opened} portal={portal} onClose={() => setOpened(null)} />}
   </section>;
@@ -150,9 +165,7 @@ function Classes({ schoolId }: Readonly<{ schoolId: string }>) {
     </div>
     <p className="muted" style={{ margin: 0, padding: "10px 16px", fontSize: 13, borderBottom: "1px solid var(--border)" }}>{icon("lock")} Bạn phân công giáo viên và xếp học sinh vào lớp. Tạo, sửa, xóa hoặc mở lại lớp do tài khoản trường thực hiện.</p>
     {resource.error && <p className="badge b-danger" role="alert" style={{ margin: "12px 16px 0" }}>{resource.error}</p>}
-    {resource.loading ? <StudioTableSkeleton headers={["Lớp", "Giáo viên", "Học sinh", "Trạng thái", ""]} label="Đang tải lớp học…" />
-      : !items.length ? <p className="muted" style={{ padding: 20, margin: 0 }}>Không tìm thấy lớp phù hợp với bộ lọc.</p>
-      : <div className="table-scroll"><table className="table">
+    <LoadedContent loading={Boolean(resource.loading)} empty={!items.length} loadingView={<StudioTableSkeleton headers={["Lớp", "Giáo viên", "Học sinh", "Trạng thái", ""]} label="Đang tải lớp học…" />} emptyView={<p className="muted" style={{ padding: 20, margin: 0 }}>Không tìm thấy lớp phù hợp với bộ lọc.</p>}>{() => <div className="table-scroll"><table className="table">
         <thead><tr><th scope="col">Lớp</th><th scope="col">Giáo viên</th><th scope="col" className="num">Học sinh</th><th scope="col">Trạng thái</th><th scope="col"><span className="sr">Thao tác</span></th></tr></thead>
         <tbody>{items.map(item => <tr key={item.id}>
           <th scope="row"><span style={{ display: "flex", alignItems: "center", gap: 10 }}><span className="tile" style={{ width: 28, height: 28, fontSize: 12 }}>{item.gradeLevel}</span>
@@ -162,7 +175,7 @@ function Classes({ schoolId }: Readonly<{ schoolId: string }>) {
           <td><span className={"badge " + (item.active ? "b-success" : "")}>{item.active ? "Hoạt động" : "Đã xóa"}</span></td>
           <td className="num"><Link className="btn btn-sm" to={`${departmentBase(user)}/classes/${item.id}`}>{item.active ? "Phân công" : "Xem"}</Link></td>
         </tr>)}</tbody>
-      </table></div>}
+      </table></div>}</LoadedContent>
     {totalItems > 0 && <Pager text={`${totalItems.toLocaleString("vi-VN")} lớp`} page={Math.min(page, pages)} pages={pages} onPage={setPage} />}
   </section>;
 }
@@ -187,7 +200,7 @@ function Moderation({ schoolId, portal, onChanged }: Readonly<{ schoolId: string
     setBusy(true); setError(""); setNotice("");
     try {
       await api.put(`${endpoint}/${item.id}`, { status, comment: comment?.trim() });
-      setNotice((status === "APPROVED" ? "Đã duyệt: " : status === "REJECTED" ? "Đã từ chối: " : "Đã gỡ: ") + item.title);
+      setNotice(decisionNotice(status) + item.title);
       void resource.refresh(); onChanged();
       return true;
     } catch (cause) { setError(apiMessage(cause, "Không thể cập nhật nội dung chia sẻ.")); return false; }
@@ -200,12 +213,11 @@ function Moderation({ schoolId, portal, onChanged }: Readonly<{ schoolId: string
   return <section className="card" aria-label="Nội dung nội bộ cần duyệt">
     <PageActions><button type="button" className="btn btn-sm btn-ghost" disabled={resource.refreshing} onClick={() => { void resource.refresh(); onChanged(); }}>{icon("refresh")}Làm mới</button></PageActions>
     <div className="toolbar"><label className="search"><span className="sr">Tìm nội dung chia sẻ</span>{icon("search")}<input className="input" type="search" placeholder="Tìm tiêu đề, chủ đề hoặc người chia sẻ" value={query} onChange={event => setQuery(event.target.value)} /></label>
-      <div className="seg" role="group" aria-label="Lọc trạng thái nội dung">{["PENDING", "APPROVED", "REJECTED", "REMOVED"].map(value => <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>{MODERATION[value]}</button>)}</div></div>
-    {notice && <p className="badge b-success" role="status" style={{ margin: "12px 16px 0" }}>{notice}</p>}
+      <fieldset className="seg" data-ui="group" aria-label="Lọc trạng thái nội dung">{["PENDING", "APPROVED", "REJECTED", "REMOVED"].map(value => <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>{MODERATION[value]}</button>)}</fieldset></div>
+    {notice && <p className="badge b-success" aria-live="polite" aria-atomic="true" style={{ margin: "12px 16px 0" }}>{notice}</p>}
     {(error && !decision || resource.error) && <p className="badge b-danger" role="alert" style={{ margin: "12px 16px 0" }}>{error || resource.error}</p>}
-    {resource.loading ? <StudioTableSkeleton headers={["Nội dung", "Người chia sẻ", "Trạng thái", ""]} label="Đang tải nội dung…" />
-      : !rows.length ? <p className="muted" style={{ padding: 20, margin: 0 }}>{query ? "Không có nội dung phù hợp." : filter === "PENDING" ? "Không có mô phỏng nào chờ duyệt." : "Chưa có nội dung ở trạng thái này."}</p>
-      : <div className="table-scroll"><table className="table">
+    <LoadedContent loading={resource.loading} empty={!rows.length} loadingView={<StudioTableSkeleton headers={["Nội dung", "Người chia sẻ", "Trạng thái", ""]} label="Đang tải nội dung…" />}
+      emptyView={<p className="muted" style={{ padding: 20, margin: 0 }}>{moderationEmpty(query, filter)}</p>}>{() => <div className="table-scroll"><table className="table">
         <thead><tr><th scope="col">Nội dung</th><th scope="col">Người chia sẻ</th><th scope="col">Trạng thái</th><th scope="col"><span className="sr">Thao tác</span></th></tr></thead>
         <tbody>{rows.map(item => {
           const own = item.sharedById === user?.id;
@@ -220,7 +232,7 @@ function Moderation({ schoolId, portal, onChanged }: Readonly<{ schoolId: string
             </span></td>
           </tr>;
         })}</tbody>
-      </table></div>}
+      </table></div>}</LoadedContent>
     {preview && <ModerationPreview item={preview} onClose={() => setPreview(null)} />}
     <Dialog.Root open={Boolean(decision)} onOpenChange={value => { if (!value && !busy) setDecision(null); }}>
       <Dialog.Portal container={portal}><Dialog.Overlay className="scrim is-fixed" />
@@ -232,7 +244,7 @@ function Moderation({ schoolId, portal, onChanged }: Readonly<{ schoolId: string
               {error && <p className="badge b-danger" role="alert" style={{ margin: 0 }}>{error}</p>}</div>
             <div className="card-h" style={{ borderTop: "1px solid var(--border)", borderBottom: 0, justifyContent: "flex-end", gap: 8 }}>
               <Dialog.Close type="button" className="btn btn-ghost" disabled={busy}>Hủy</Dialog.Close>
-              <button type="submit" className="btn btn-danger" disabled={busy || !reason.trim()}>{busy ? "Đang cập nhật…" : decision?.status === "REJECTED" ? "Từ chối" : "Gỡ nội dung"}</button></div>
+              <button type="submit" className="btn btn-danger" disabled={busy || !reason.trim()}>{decisionLabel(busy, decision?.status)}</button></div>
           </form>
         </Dialog.Content></Dialog.Portal>
     </Dialog.Root>

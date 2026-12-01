@@ -20,7 +20,7 @@ export function accountDetails(user: User): AccountDetails {
 }
 
 /** Permissions selected for the given role, in catalog order. */
-export function selectedPermissions(details: AccountDetails, role: string): PermissionCode[] {
+function selectedPermissions(details: AccountDetails, role: string): PermissionCode[] {
   return permissionsForRole(role).filter(code => details.permissions.includes(code));
 }
 

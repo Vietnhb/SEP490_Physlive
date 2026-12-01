@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 
-export type WorkspaceTheme = "LIGHT" | "DARK";
+type WorkspaceTheme = "LIGHT" | "DARK";
 
-export function readWorkspaceTheme(): WorkspaceTheme {
+function readWorkspaceTheme(): WorkspaceTheme {
   const root = document.documentElement;
   return root.dataset.themeEffective === "dark" || root.dataset.theme === "dark" || root.classList.contains("dark")
     ? "DARK" : "LIGHT";

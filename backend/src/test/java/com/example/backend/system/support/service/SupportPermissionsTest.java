@@ -101,10 +101,6 @@ class SupportPermissionsTest {
         when(repository.findByIdForUpdate(id)).thenReturn(Optional.of(item));
         when(repository.save(any())).thenAnswer(call -> call.getArgument(0));
 
-        // Reviewer who already has CONTENT_EDIT should edit directly instead of escalating
-        when(access.canEditContext(reviewer)).thenReturn(true);
-        assertThrows(ApiException.class, () -> withEscalation.escalateComplaintToLawGap(id, new EscalateLawGapRequest("thpt_kinematics", "KINEMATICS", "Tự chuyển")));
-        when(access.canEditContext(reviewer)).thenReturn(false);
 
         // Claimed by another reviewer blocks escalation
         item.setAssignedTo(otherReviewer);

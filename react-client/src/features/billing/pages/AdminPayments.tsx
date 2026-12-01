@@ -62,8 +62,16 @@ function periodDescription(filter: PaymentPeriodFilter) {
   return `Năm ${filter.year}`;
 }
 
+/** How finely the trend chart splits the chosen period. */
+function periodGranularity(period: PaymentPeriod) {
+  if (period === "DAY") return "Chi tiết theo giờ trong ngày";
+  if (period === "MONTH") return "Chi tiết theo ngày trong tháng";
+  if (period === "QUARTER") return "Chi tiết theo tháng trong quý";
+  return "Chi tiết theo tháng trong năm";
+}
+
 function DashboardSkeleton() {
-  return <div className={styles.skeletonGrid} role="status" aria-label="Đang tải dữ liệu thanh toán">
+  return <div className={styles.skeletonGrid} aria-live="polite" aria-atomic="true" aria-label="Đang tải dữ liệu thanh toán">
     {Array.from({ length: 5 }, (_, index) => <div key={index} className={styles.skeletonCard} />)}
     <div className={`${styles.skeletonCard} ${styles.skeletonWide}`} />
     <div className={`${styles.skeletonCard} ${styles.skeletonHalf}`} />
@@ -89,7 +97,7 @@ function RevenueTrendChart({ data }: Readonly<{ data: PaymentAnalytics["trend"] 
   const activePoint = active == null ? null : data[active];
 
   return <div className={styles.trendChart}>
-    <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Biểu đồ xu hướng doanh thu">
+    <svg viewBox={`0 0 ${width} ${height}`} role="img" /* NOSONAR: inline chart drawn from data, an <img> cannot hold it */ aria-label="Biểu đồ xu hướng doanh thu">
       {[0, 0.25, 0.5, 0.75, 1].map(ratio => {
         const gridY = margin.top + plotHeight - ratio * plotHeight;
         return <g key={ratio}><line x1={margin.left} x2={width - margin.right} y1={gridY} y2={gridY} className={styles.gridLine} /><text x={margin.left - 12} y={gridY + 4} textAnchor="end" className={styles.axisLabel}>{compactVnd(max * ratio)}</text></g>;
@@ -162,7 +170,7 @@ export default function AdminPayments() {
     setReconcilingId(id);
     try {
       await reconcileAdminPayment(id);
-      await load();
+      load();
     } catch (err) {
       setError(apiMessage(err, "Không thể đối soát giao dịch."));
     } finally {
@@ -179,6 +187,10 @@ export default function AdminPayments() {
 
   const kpis = analytics?.kpis;
   const peak = analytics?.trend.reduce<PaymentAnalytics["trend"][number] | null>((best, point) => !best || point.revenueVnd > best.revenueVnd ? point : best, null);
+  const renderTrend = (data: PaymentAnalytics) => (
+    <section className={`${styles.panel} ${styles.trendPanel}`}><div className={styles.panelHeading}><div><h2>Xu hướng doanh thu</h2><p>Doanh thu từ giao dịch đã thanh toán · {periodDescription(filter)}</p></div><span className={styles.periodBadge}>{periodGranularity(data.period)}</span></div><RevenueTrendChart key={`${period}-${date}-${year}-${month}-${quarter}`} data={data.trend} /><dl className={styles.trendSummary}><div><dt>Kỳ có doanh thu cao nhất</dt><dd>{peak && peak.revenueVnd > 0 ? peak.label : "Chưa có doanh thu"}</dd></div><div><dt>Giá trị TB / giao dịch đã thanh toán</dt><dd>{data.kpis.paidTransactions ? formatVnd(Math.round(data.kpis.grossPaidVnd / data.kpis.paidTransactions)) : "—"}</dd></div><div><dt>Tỷ lệ giao dịch đã thanh toán</dt><dd>{data.kpis.totalTransactions ? (data.kpis.paidTransactions / data.kpis.totalTransactions * 100).toLocaleString("vi-VN", { maximumFractionDigits: 1 }) + "%" : "—"}</dd></div></dl></section>
+  );
+
   return <div className="admin-content" data-analytics="report" data-report-design="payments">
     {loading && !analytics ? <DashboardSkeleton /> : analytics && <section data-kpis data-payment-kpis className={styles.kpiGrid} aria-label={`Tổng quan ${periodDescription(filter)}`}>
         <article data-kpi className={styles.kpiCard}><div className={`${styles.kpiIcon} ${styles.blue}`}><LearningIcon name="chart" /></div><span>Doanh thu đã thanh toán</span><strong title={formatVnd(kpis?.grossPaidVnd ?? 0)}>{formatVnd(kpis?.grossPaidVnd ?? 0)}</strong><small>{periodDescription(filter)}</small></article>
@@ -197,15 +209,15 @@ export default function AdminPayments() {
           {period === "QUARTER" && <Select.Root value={String(quarter)} onValueChange={value => setQuarter(Number(value))}><Select.Trigger aria-label="Chọn quý" /><Select.Content>{QUARTERS.map(value => <Select.Item key={value} value={String(value)}>Quý {value}</Select.Item>)}</Select.Content></Select.Root>}
           {period !== "DAY" && <Select.Root value={String(year)} onValueChange={value => setYear(Number(value))}><Select.Trigger aria-label="Chọn năm" /><Select.Content>{years.map(value => <Select.Item key={value} value={String(value)}>{value}</Select.Item>)}</Select.Content></Select.Root>}
         </div>
-        <PageActions><RefreshButton onClick={() => void load()} disabled={loading} /></PageActions>
+        <PageActions><RefreshButton onClick={load} disabled={loading} /></PageActions>
       </div>
     </header>
 
-    {(error || report.error || transactions.error) && <ErrorNotice error={error || report.error || transactions.error || ""} onRetry={() => void load()} />}
+    {(error || report.error || transactions.error) && <ErrorNotice error={error || report.error || transactions.error || ""} onRetry={load} />}
     {analytics && <>
 
 
-      <div className={styles.analysisGrid} data-payment-analysis><section className={`${styles.panel} ${styles.trendPanel}`}><div className={styles.panelHeading}><div><h2>Xu hướng doanh thu</h2><p>Doanh thu từ giao dịch đã thanh toán · {periodDescription(filter)}</p></div><span className={styles.periodBadge}>{analytics.period === "DAY" ? "Chi tiết theo giờ trong ngày" : analytics.period === "MONTH" ? "Chi tiết theo ngày trong tháng" : analytics.period === "QUARTER" ? "Chi tiết theo tháng trong quý" : "Chi tiết theo tháng trong năm"}</span></div><RevenueTrendChart key={`${period}-${date}-${year}-${month}-${quarter}`} data={analytics.trend} /><dl className={styles.trendSummary}><div><dt>Kỳ có doanh thu cao nhất</dt><dd>{peak && peak.revenueVnd > 0 ? peak.label : "Chưa có doanh thu"}</dd></div><div><dt>Giá trị TB / giao dịch đã thanh toán</dt><dd>{analytics.kpis.paidTransactions ? formatVnd(Math.round(analytics.kpis.grossPaidVnd / analytics.kpis.paidTransactions)) : "—"}</dd></div><div><dt>Tỷ lệ giao dịch đã thanh toán</dt><dd>{analytics.kpis.totalTransactions ? (analytics.kpis.paidTransactions / analytics.kpis.totalTransactions * 100).toLocaleString("vi-VN", { maximumFractionDigits: 1 }) + "%" : "—"}</dd></div></dl></section>
+      <div className={styles.analysisGrid} data-payment-analysis>{renderTrend(analytics)}
 
       <aside className={styles.insightGrid} data-payment-breakdowns>
         <section data-panel className={styles.panel}><div className={styles.panelHeading}><div><h2>Doanh thu theo gói</h2><p>Sắp xếp theo doanh thu giảm dần</p></div></div><PackageRevenueChart data={analytics.packages} total={analytics.kpis.grossPaidVnd} /></section>
@@ -222,7 +234,7 @@ export default function AdminPayments() {
           <TextField.Root className={styles.search} type="search" size="3" aria-label="Tìm giao dịch" placeholder="Tìm trường, email, gói hoặc mã giao dịch…" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }}><TextField.Slot><LearningIcon name="search" /></TextField.Slot></TextField.Root>
         </div>
 
-        {loading ? <div className={styles.tableSkeleton} role="status">Đang cập nhật danh sách giao dịch…</div> : <>
+        {loading ? <div className={styles.tableSkeleton} aria-live="polite" aria-atomic="true">Đang cập nhật danh sách giao dịch…</div> : <>
           <div className={`${styles.desktopTable} admin-table-scroll`}><table className={`${styles.table} admin-table`}><thead><tr><th>Trường học</th><th>Người đại diện</th><th>Gói dịch vụ</th><th className={styles.amountColumn}>Số tiền</th><th>Trạng thái</th><th>Thời gian</th><th>Thao tác</th></tr></thead><tbody>
             {visibleItems.length === 0 ? <tr><td colSpan={7} className="admin-empty-table">Không có giao dịch phù hợp với bộ lọc hiện tại.</td></tr> : visibleItems.map(item => {
               const status = normalizeStatus(item.status); const config = STATUS_CONFIG[status]; const relevantTime = status === "PAID" && item.paidAt ? item.paidAt : item.createdAt;

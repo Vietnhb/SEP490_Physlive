@@ -78,20 +78,26 @@ public class SchoolClassGradeService {
     }
 
     ClassGradebook.Cell cell(Assignment assignment, Integer studentId, AssignmentSubmission submission) {
-        boolean missed = assignment.getAssignedStudentIds().contains(studentId) && com.example.backend.system.assignment.service.AssignmentDeadlinePolicy.missed(assignment, submission, java.time.Instant.now());
-        String state;
-        if (missed) state = "MISSED_DEADLINE";
-        else if (submission == null) state = assignment.getAssignedStudentIds().contains(studentId) ? "NOT_STARTED" : "NOT_ASSIGNED";
-        else if (submission.isRetryAllowed()) state = "RETURNED";
-        else if (submission.getCompletedAt() == null) state = "IN_PROGRESS";
-        else if (submission.getScore() == null) state = SUBMITTED;
-        else state = submission.getGradingStatus() == null ? SUBMITTED : submission.getGradingStatus().name();
-        return new ClassGradebook.Cell(assignment.getId(), state, missed ? java.math.BigDecimal.ZERO : submission == null || submission.getCompletedAt() == null ? null : submission.getScore(),
-                submission == null || submission.getMaxScore() == null ? assignment.getMaxScore() : submission.getMaxScore(),
-                missed ? com.example.backend.system.assignment.service.AssignmentDeadlinePolicy.FEEDBACK : submission == null ? null : submission.getFeedback(),
-                submission == null || submission.getGradedBy() == null ? null : submission.getGradedBy().getFullName(),
-                submission == null ? null : submission.getGradedAt(), submission == null ? null : submission.getCompletedAt(),
-                submission == null ? null : submission.getId());
+        boolean assigned = assignment.getAssignedStudentIds().contains(studentId);
+        boolean missed = assigned && com.example.backend.system.assignment.service.AssignmentDeadlinePolicy.missed(assignment, submission, java.time.Instant.now());
+        String state = cellState(submission, assigned, missed);
+        if (submission == null)
+            return new ClassGradebook.Cell(assignment.getId(), state, shownScore(null, missed), assignment.getMaxScore(),
+                    shownFeedback(null, missed), null, null, null, null);
+        return new ClassGradebook.Cell(assignment.getId(), state, shownScore(submission, missed),
+                submission.getMaxScore() == null ? assignment.getMaxScore() : submission.getMaxScore(),
+                shownFeedback(submission, missed),
+                submission.getGradedBy() == null ? null : submission.getGradedBy().getFullName(),
+                submission.getGradedAt(), submission.getCompletedAt(), submission.getId());
+    }
+
+    private static String cellState(AssignmentSubmission submission, boolean assigned, boolean missed) {
+        if (missed) return "MISSED_DEADLINE";
+        if (submission == null) return assigned ? "NOT_STARTED" : "NOT_ASSIGNED";
+        if (submission.isRetryAllowed()) return "RETURNED";
+        if (submission.getCompletedAt() == null) return "IN_PROGRESS";
+        if (submission.getScore() == null) return SUBMITTED;
+        return submission.getGradingStatus() == null ? SUBMITTED : submission.getGradingStatus().name();
     }
 
     public byte[] csv(UUID schoolId, UUID classId) {
@@ -102,11 +108,26 @@ public class SchoolClassGradeService {
             if ("NOT_ASSIGNED".equals(result.state())) continue;
             var lesson = lessons.get(result.assignmentId());
             List<String> row = Arrays.asList(book.className(), book.schoolYear(), student.fullName(), student.email(), student.current() ? "Đang học" : "Đã rời lớp",
-                    lesson.title(), lesson.assignedBy(), stateLabel(result.state()), result.score() == null ? "" : result.score().toPlainString(),
-                    result.maxScore() == null ? "" : result.maxScore().toPlainString(), result.gradedBy(), result.feedback(), result.gradedAt() == null ? "" : result.gradedAt().toString());
+                    lesson.title(), lesson.assignedBy(), stateLabel(result.state()), plain(result.score()),
+                    plain(result.maxScore()), result.gradedBy(), result.feedback(), java.util.Objects.toString(result.gradedAt(), ""));
             csv.append(row.stream().map(SchoolClassGradeService::csvCell).collect(Collectors.joining(","))).append("\r\n");
         }
         return csv.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static String plain(java.math.BigDecimal value) {
+        return value == null ? "" : value.toPlainString();
+    }
+
+    /** A missed deadline shows as zero; otherwise only a completed submission shows its score. */
+    private static java.math.BigDecimal shownScore(AssignmentSubmission submission, boolean missed) {
+        if (missed) return java.math.BigDecimal.ZERO;
+        return submission == null || submission.getCompletedAt() == null ? null : submission.getScore();
+    }
+
+    private static String shownFeedback(AssignmentSubmission submission, boolean missed) {
+        if (missed) return com.example.backend.system.assignment.service.AssignmentDeadlinePolicy.FEEDBACK;
+        return submission == null ? null : submission.getFeedback();
     }
 
     private static String stateLabel(String state) {

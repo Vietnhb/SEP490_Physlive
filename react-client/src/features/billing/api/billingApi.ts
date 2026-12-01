@@ -1,7 +1,7 @@
 import axiosClient from "../../../shared/api/client";
 import axios from "axios";
 import { API_URL } from "../../../config/api";
-import type { SchoolBilling, PlanQuote } from "../../school/types";
+import type { PlanQuote } from "../../school/types";
 
 export type ManagedPlan = LicensePlan & { active: boolean };
 
@@ -32,20 +32,6 @@ export type PaymentAnalytics = {
     statuses: Array<{ status: PaymentStatus; transactions: number }>;
 };
 
-const paymentPeriodParams = (filter: PaymentPeriodFilter) => ({
-    period: filter.period,
-    year: filter.year,
-    ...(filter.period === "DAY" ? { date: filter.date } : {}),
-    ...(filter.period === "MONTH" ? { month: filter.month } : {}),
-    ...(filter.period === "QUARTER" ? { quarter: filter.quarter } : {}),
-    timezone: filter.timezone,
-});
-
-export const adminPayments = (filter: PaymentPeriodFilter) =>
-    axiosClient.get<AdminPayment[]>("/admin/payments", { params: paymentPeriodParams(filter) }).then(response => response.data);
-
-export const adminPaymentAnalytics = (filter: PaymentPeriodFilter) =>
-    axiosClient.get<PaymentAnalytics>("/admin/payment-analytics", { params: paymentPeriodParams(filter) }).then(response => response.data);
 
 export const reconcileAdminPayment = (id: string) =>
     axiosClient.post<{ status: string }>(`/admin/payments/${id}/reconcile`).then(response => response.data);
@@ -58,9 +44,9 @@ export type LicensePlan = {
 export const getRegistrationPlans = () =>
     axios.get<LicensePlan[]>(`${API_URL}/auth/plans`).then(response => response.data);
 
-export type SchoolCheckout = { planCode: string; schoolName: string; schoolCode: string; address: string; fullName: string; email: string; phoneNumber: string; password: string };
+type SchoolCheckout = { planCode: string; schoolName: string; schoolCode: string; address: string; fullName: string; email: string; phoneNumber: string; password: string };
 
-export type CheckoutResult = { paymentId: string; paymentUrl: string | null };
+type CheckoutResult = { paymentId: string; paymentUrl: string | null };
 
 export const createSchoolCheckout = (payload: SchoolCheckout) =>
     axios.post<CheckoutResult>(`${API_URL}/auth/school-checkout`, payload).then(response => response.data);
@@ -70,8 +56,6 @@ export const recoverSchoolCheckout = (email: string, password: string) =>
 
 export const getSchoolPaymentStatus = (id: string) =>
     axios.get<{ status: "PENDING" | "PAID" | "FAILED" | "EXPIRED" | "REQUIRES_REVIEW" }>(`${API_URL}/auth/payments/${id}`).then(response => response.data);
-
-export const schoolBilling = () => axiosClient.get<SchoolBilling>("/school/billing").then(r => r.data);
 
 export const quoteSchoolPlan = (planCode: string) => axiosClient.post<PlanQuote>("/school/billing/quote", { planCode }).then(r => r.data);
 

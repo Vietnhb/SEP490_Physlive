@@ -48,6 +48,7 @@ import static com.example.backend.system.physics.model.SpecKeys.VALUES;
  */
 public final class FreeModel {
     private static final String AXIS_MESSAGE = "Trục ";
+    private static final String POINTS = "points";
     private static final String BOOKKEEPING = "bookkeeping";
     private static final String INDEX_NAME = "index";
     private static final String OP_LARGEST = "largest";
@@ -90,40 +91,50 @@ public final class FreeModel {
         Map<String, double[]> means = new LinkedHashMap<>();
         boolean expects = false;
         for (JsonNode quantity : authored.path(MODEL).path(QUANTITIES)) expects |= quantity.hasNonNull(EXPECTED);
-        if (random[0] && expects) {
-            // a model that draws random numbers is run again with other draws: what differs between the runs is chance
-            List<Run> others = java.util.stream.IntStream.rangeClosed(1, EXTRA_DRAWS).parallel()
-                    .mapToObj(draw -> solve(catalogue, plain(authored, draw, new boolean[1]), overrides)).toList();
-            for (int index = 0; index < run.symbols.size(); index++) {
-                LawChecks.Symbol symbol = run.symbols.get(index);
-                if (!run.chancy.contains(symbol.id())) continue;
-                // the mean over the draws, and how far a mean of that many draws can be off by chance (four standard
-                // errors, the spread pooled over neighbouring instants: few draws tell the spread of one instant poorly)
-                int count = others.size() + 1;
-                int length = run.time.length;
-                int reach = Math.max(1, length / 10);
-                double[] mean = new double[length];
-                double[] variance = new double[length];
-                double[] chance = new double[length];
-                for (int i = 0; i < length; i++) {
-                    double sum = symbol.values()[i];
-                    double squares = sum * sum;
-                    for (Run other : others) { double value = at(other.time, other.symbols.get(index).values(), run.time[i]); sum += value; squares += value * value; }
-                    mean[i] = sum / count;
-                    variance[i] = Math.max(0, (squares - sum * sum / count) / (count - 1));
-                }
-                for (int i = 0; i < length; i++) {
-                    double pooled = 0;
-                    int from = Math.max(0, i - reach);
-                    int to = Math.min(length - 1, i + reach);
-                    for (int k = from; k <= to; k++) pooled += variance[k];
-                    chance[i] = 4 * Math.sqrt(pooled / (to - from + 1) / count);
-                }
-                noise.putIfAbsent(symbol.id(), chance);
-                means.putIfAbsent(symbol.id(), mean);
-            }
-        }
+        if (random[0] && expects) measureChance(catalogue, authored, overrides, run, noise, means);
         return verdict(catalogue, run, noise, means);
+    }
+
+    /** A model that draws random numbers is run again with other draws: what differs between the runs is chance. */
+    private void measureChance(JsonNode catalogue, JsonNode authored, JsonNode overrides, Run run, Map<String, double[]> noise, Map<String, double[]> means) {
+        List<Run> others = java.util.stream.IntStream.rangeClosed(1, EXTRA_DRAWS).parallel()
+                .mapToObj(draw -> solve(catalogue, plain(authored, draw, new boolean[1]), overrides)).toList();
+        for (int index = 0; index < run.symbols.size(); index++) {
+            LawChecks.Symbol symbol = run.symbols.get(index);
+            if (!run.chancy.contains(symbol.id())) continue;
+            double[][] spread = spread(run, others, index);
+            noise.putIfAbsent(symbol.id(), spread[1]);
+            means.putIfAbsent(symbol.id(), spread[0]);
+        }
+    }
+
+    /**
+     * The mean over the draws, and how far a mean of that many draws can be off by chance (four standard
+     * errors, the spread pooled over neighbouring instants: few draws tell the spread of one instant poorly).
+     */
+    private static double[][] spread(Run run, List<Run> others, int index) {
+        double[] values = run.symbols.get(index).values();
+        int count = others.size() + 1;
+        int length = run.time.length;
+        int reach = Math.max(1, length / 10);
+        double[] mean = new double[length];
+        double[] variance = new double[length];
+        double[] chance = new double[length];
+        for (int i = 0; i < length; i++) {
+            double sum = values[i];
+            double squares = sum * sum;
+            for (Run other : others) { double value = at(other.time, other.symbols.get(index).values(), run.time[i]); sum += value; squares += value * value; }
+            mean[i] = sum / count;
+            variance[i] = Math.max(0, (squares - sum * sum / count) / (count - 1));
+        }
+        for (int i = 0; i < length; i++) {
+            double pooled = 0;
+            int from = Math.max(0, i - reach);
+            int to = Math.min(length - 1, i + reach);
+            for (int k = from; k <= to; k++) pooled += variance[k];
+            chance[i] = 4 * Math.sqrt(pooled / (to - from + 1) / count);
+        }
+        return new double[][]{mean, chance};
     }
 
     private static final int EXTRA_DRAWS = 5;
@@ -194,137 +205,275 @@ public final class FreeModel {
             expanded += groups.get(quantity.path("of").asText());
         }
         require(expanded <= MAX_EXPANDED, "Các nhóm có quá nhiều đại lượng theo từng phần tử (" + expanded + ", tối đa " + MAX_EXPANDED + "): hãy giảm số phần tử hoặc số đại lượng của mỗi phần tử");
-        long seed = authored.path(MODEL).path("seed").asLong(1);
-        Map<String, Double> draws = new LinkedHashMap<>();
-        class Writer {
-            JsonNode write(JsonNode ast, String group, int index) {
-                if (ast.isTextual()) {
-                    String name = ast.asText();
-                    if (name.equals(INDEX_NAME) || name.equals(MEMBERS)) {
-                        require(group != null, "\"" + name + "\" chỉ dùng được trong đại lượng của một nhóm (đối tượng có members)");
-                        return json.getNodeFactory().numberNode(name.equals(INDEX_NAME) ? index : groups.get(group));
-                    }
-                    if (!memberOf.containsKey(name)) return ast;
-                    require(memberOf.get(name).equals(group), QUANTITY_MESSAGE + name + " thuộc từng phần tử của nhóm " + memberOf.get(name)
-                            + ": từ bên ngoài nhóm hãy đọc nó bằng total, mean, largest, smallest hoặc [\"member\", \"" + name + "\", số thứ tự]");
-                    return json.getNodeFactory().textNode(name + "__" + index);
-                }
-                if (!ast.isArray() || ast.isEmpty()) return ast;
-                String op = ast.get(0).asText();
-                if (op.equals("random")) {
-                    require(ast.size() == 2 && ast.get(1).isInt() && ast.get(1).asInt() >= 0 && ast.get(1).asInt() < 16, "random cần một số thứ tự nguyên từ 0 đến 15");
-                    String name = "rnd_" + (group == null ? "" : group + "_") + ast.get(1).asInt() + (group == null ? "" : "__" + index);
-                    random[0] = true;
-                    draws.computeIfAbsent(name, key -> {
-                        // every (seed, draw, name) gets a number of its own, unrelated to its neighbours'
-                        long z = seed * 0x9E3779B97F4A7C15L + draw * 0xBF58476D1CE4E5B9L + key.hashCode() * 0x94D049BB133111EBL;
-                        for (int round = 0; round < 2; round++) { z = (z ^ (z >>> 30)) * 0xBF58476D1CE4E5B9L; z = (z ^ (z >>> 27)) * 0x94D049BB133111EBL; z ^= z >>> 31; }
-                        double value = (z >>> 11) * 0x1.0p-53;
-                        return value <= 0 ? Double.MIN_NORMAL : value;
-                    });
-                    return json.getNodeFactory().textNode(name);
-                }
-                if (OVER_GROUP.contains(op) || op.equals(OP_MEMBER)) {
-                    require(ast.size() >= 2 && ast.get(1).isTextual() && memberOf.containsKey(ast.get(1).asText()), op + " cần tên một đại lượng của nhóm (đối tượng có members)");
-                    String name = ast.get(1).asText();
-                    int size = groups.get(memberOf.get(name));
-                    if (op.equals(OP_MEMBER)) {
-                        require(ast.size() == 3 && ast.get(2).isInt() && ast.get(2).asInt() >= 0 && ast.get(2).asInt() < size, "member cần số thứ tự nguyên từ 0 đến " + (size - 1));
-                        return json.getNodeFactory().textNode(name + "__" + ast.get(2).asInt());
-                    }
-                    require(ast.size() == 2, op + " cần đúng một tên đại lượng");
-                    JsonNode all = fold(foldOperator(op), name, 0, size);
-                    return op.equals("mean") ? json.createArrayNode().add("div").add(all).add(size) : all;
-                }
-                ArrayNode copy = json.createArrayNode().add(op);
-                for (int i = 1; i < ast.size(); i++) copy.add(write(ast.get(i), group, index));
-                return copy;
-            }
-            JsonNode fold(String op, String name, int from, int to) {
-                if (to - from == 1) return json.getNodeFactory().textNode(name + "__" + from);
-                int middle = (from + to) / 2;
-                return json.createArrayNode().add(op).add(fold(op, name, from, middle)).add(fold(op, name, middle, to));
-            }
-            void parts(ObjectNode quantity, String group, int index) {
-                for (String part : List.of(VALUE, INITIAL, "rate")) if (quantity.has(part)) quantity.set(part, write(quantity.get(part), group, index));
-                for (JsonNode jump : quantity.path(JUMPS)) for (String part : List.of("when", "to")) ((ObjectNode) jump).set(part, write(jump.path(part), group, index));
-            }
-        }
-        Writer writer = new Writer();
+        GroupWriter writer = new GroupWriter(groups, memberOf, authored.path(MODEL).path("seed").asLong(1), draw, random);
         ArrayNode objects = spec.putArray(OBJECTS);
         ArrayNode quantities = model.putArray(QUANTITIES);
-        ArrayNode untils = json.createArrayNode();
         List<ObjectNode> presence = new ArrayList<>();
-        for (JsonNode object : authored.path(OBJECTS)) {
-            String id = object.path("id").asText();
-            for (int i = 0; i < groups.getOrDefault(id, 1); i++) {
-                boolean member = groups.containsKey(id);
-                ObjectNode one = objects.addObject().put("id", member ? id + "[" + i + "]" : id).put(LABEL, object.path(LABEL).asText(id) + (member ? " " + (i + 1) : ""));
-                if (!object.has(PRESENT)) continue;
-                ObjectNode there = json.createObjectNode().put("id", "present_" + safe(one.path("id").asText())).put(LABEL, "có mặt").put("unit", "1").put("role", OTHER_ROLE)
-                        .put("of", one.path("id").asText()).put("key", one.path("id").asText() + ".present").put(BOOKKEEPING, true);
-                there.set(VALUE, json.createArrayNode().add("if").add(writer.write(object.path(PRESENT), member ? id : null, i)).add(1).add(0));
-                presence.add(there);
-            }
-        }
-        for (JsonNode quantity : authored.path(MODEL).path(QUANTITIES)) {
-            String group = memberOf.get(quantity.path("id").asText());
-            for (int i = 0; i < (group == null ? 1 : groups.get(group)); i++) {
-                ObjectNode one = (ObjectNode) quantity.deepCopy();
-                if (group != null) {
-                    one.put("id", quantity.path("id").asText() + "__" + i).put("of", group + "[" + i + "]").put("key", group + "[" + i + "]." + quantity.path("id").asText())
-                            .put(SOURCE, quantity.path("id").asText());
-                    if (i >= SAMPLED_MEMBERS) one.put(UNSAMPLED, true);
-                }
-                writer.parts(one, group, i);
-                quantities.add(one);
-            }
-        }
+        for (JsonNode object : authored.path(OBJECTS)) writeObject(object, writer, objects, presence);
+        for (JsonNode quantity : authored.path(MODEL).path(QUANTITIES)) writeQuantity(quantity, writer, quantities);
         presence.forEach(quantities::add);
-        JsonNode ends = authored.path(MODEL).path(UNTIL);
-        for (JsonNode until : ends.isArray() ? ends : ends.isObject() ? json.createArrayNode().add(ends) : json.createArrayNode()) {
-            String group = memberOf.get(until.path(QUANTITY).asText());
-            if (group == null && groups.containsKey(until.path("of").asText(""))) group = until.path("of").asText();
-            for (int i = 0; i < (group == null ? 1 : groups.get(group)); i++) {
-                ObjectNode one = (ObjectNode) until.deepCopy();
-                if (group != null) {
-                    if (memberOf.containsKey(until.path(QUANTITY).asText())) one.put(QUANTITY, until.path(QUANTITY).asText() + "__" + i);
-                    one.put("of", group + "[" + i + "]");
-                }
-                untils.add(one);
-            }
-        }
+        ArrayNode untils = json.createArrayNode();
+        for (JsonNode until : listOf(authored.path(MODEL).path(UNTIL))) writeUntil(until, writer, untils);
         if (!untils.isEmpty()) model.set(UNTIL, untils);
         if (model.has(DURATION)) model.set(DURATION, writer.write(model.get(DURATION), null, 0));
         ArrayNode constants = model.withArray(CONSTANTS);
-        draws.forEach((name, value) -> constants.addObject().put("id", name).put(LABEL, name).put(VALUE, value).put("unit", "1"));
+        writer.draws.forEach((name, value) -> constants.addObject().put("id", name).put(LABEL, name).put(VALUE, value).put("unit", "1"));
         return spec;
+    }
+
+    /** An object once per member, and whether it is there as a quantity of its own. */
+    private void writeObject(JsonNode object, GroupWriter writer, ArrayNode objects, List<ObjectNode> presence) {
+        String id = object.path("id").asText();
+        boolean member = writer.groups.containsKey(id);
+        for (int i = 0; i < writer.groups.getOrDefault(id, 1); i++) {
+            ObjectNode one = objects.addObject().put("id", member ? id + "[" + i + "]" : id).put(LABEL, object.path(LABEL).asText(id) + (member ? " " + (i + 1) : ""));
+            if (!object.has(PRESENT)) continue;
+            ObjectNode there = json.createObjectNode().put("id", "present_" + safe(one.path("id").asText())).put(LABEL, "có mặt").put("unit", "1").put("role", OTHER_ROLE)
+                    .put("of", one.path("id").asText()).put("key", one.path("id").asText() + ".present").put(BOOKKEEPING, true);
+            there.set(VALUE, json.createArrayNode().add("if").add(writer.write(object.path(PRESENT), member ? id : null, i)).add(1).add(0));
+            presence.add(there);
+        }
+    }
+
+    /** A quantity once per member of its group; members past the first few are not reported. */
+    private static void writeQuantity(JsonNode quantity, GroupWriter writer, ArrayNode quantities) {
+        String group = writer.memberOf.get(quantity.path("id").asText());
+        for (int i = 0; i < (group == null ? 1 : writer.groups.get(group)); i++) {
+            ObjectNode one = (ObjectNode) quantity.deepCopy();
+            if (group != null) {
+                one.put("id", quantity.path("id").asText() + "__" + i).put("of", group + "[" + i + "]").put("key", group + "[" + i + "]." + quantity.path("id").asText())
+                        .put(SOURCE, quantity.path("id").asText());
+                if (i >= SAMPLED_MEMBERS) one.put(UNSAMPLED, true);
+            }
+            writer.parts(one, group, i);
+            quantities.add(one);
+        }
+    }
+
+    /** An "until" of a group's quantity (or of a group) holds for each member. */
+    private static void writeUntil(JsonNode until, GroupWriter writer, ArrayNode untils) {
+        String group = writer.memberOf.get(until.path(QUANTITY).asText());
+        if (group == null && writer.groups.containsKey(until.path("of").asText(""))) group = until.path("of").asText();
+        for (int i = 0; i < (group == null ? 1 : writer.groups.get(group)); i++) {
+            ObjectNode one = (ObjectNode) until.deepCopy();
+            if (group != null) {
+                if (writer.memberOf.containsKey(until.path(QUANTITY).asText())) one.put(QUANTITY, until.path(QUANTITY).asText() + "__" + i);
+                one.put("of", group + "[" + i + "]");
+            }
+            untils.add(one);
+        }
+    }
+
+    /** Writes an equation of one member: its group's names per member, groups read from outside folded, draws fixed. */
+    private final class GroupWriter {
+        final Map<String, Integer> groups;
+        final Map<String, String> memberOf;
+        final Map<String, Double> draws = new LinkedHashMap<>();
+        private final long seed;
+        private final int draw;
+        private final boolean[] random;
+
+        GroupWriter(Map<String, Integer> groups, Map<String, String> memberOf, long seed, int draw, boolean[] random) {
+            this.groups = groups;
+            this.memberOf = memberOf;
+            this.seed = seed;
+            this.draw = draw;
+            this.random = random;
+        }
+
+        JsonNode write(JsonNode ast, String group, int index) {
+            if (ast.isTextual()) return name(ast, group, index);
+            if (!ast.isArray() || ast.isEmpty()) return ast;
+            String op = ast.get(0).asText();
+            if (op.equals("random")) return randomDraw(ast, group, index);
+            if (OVER_GROUP.contains(op) || op.equals(OP_MEMBER)) return overGroup(ast, op);
+            ArrayNode copy = json.createArrayNode().add(op);
+            for (int i = 1; i < ast.size(); i++) copy.add(write(ast.get(i), group, index));
+            return copy;
+        }
+
+        private JsonNode name(JsonNode ast, String group, int index) {
+            String name = ast.asText();
+            if (name.equals(INDEX_NAME) || name.equals(MEMBERS)) {
+                require(group != null, "\"" + name + "\" chỉ dùng được trong đại lượng của một nhóm (đối tượng có members)");
+                return json.getNodeFactory().numberNode(name.equals(INDEX_NAME) ? index : groups.get(group));
+            }
+            if (!memberOf.containsKey(name)) return ast;
+            require(memberOf.get(name).equals(group), QUANTITY_MESSAGE + name + " thuộc từng phần tử của nhóm " + memberOf.get(name)
+                    + ": từ bên ngoài nhóm hãy đọc nó bằng total, mean, largest, smallest hoặc [\"member\", \"" + name + "\", số thứ tự]");
+            return json.getNodeFactory().textNode(name + "__" + index);
+        }
+
+        private JsonNode randomDraw(JsonNode ast, String group, int index) {
+            require(ast.size() == 2 && ast.get(1).isInt() && ast.get(1).asInt() >= 0 && ast.get(1).asInt() < 16, "random cần một số thứ tự nguyên từ 0 đến 15");
+            String name = "rnd_" + (group == null ? "" : group + "_") + ast.get(1).asInt() + (group == null ? "" : "__" + index);
+            random[0] = true;
+            draws.computeIfAbsent(name, key -> {
+                // every (seed, draw, name) gets a number of its own, unrelated to its neighbours'
+                long z = seed * 0x9E3779B97F4A7C15L + draw * 0xBF58476D1CE4E5B9L + key.hashCode() * 0x94D049BB133111EBL;
+                for (int round = 0; round < 2; round++) { z = (z ^ (z >>> 30)) * 0xBF58476D1CE4E5B9L; z = (z ^ (z >>> 27)) * 0x94D049BB133111EBL; z ^= z >>> 31; }
+                double value = (z >>> 11) * 0x1.0p-53;
+                return value <= 0 ? Double.MIN_NORMAL : value;
+            });
+            return json.getNodeFactory().textNode(name);
+        }
+
+        /** One member by its number, or the whole group as a sum, a mean or an extreme. */
+        private JsonNode overGroup(JsonNode ast, String op) {
+            require(ast.size() >= 2 && ast.get(1).isTextual() && memberOf.containsKey(ast.get(1).asText()), op + " cần tên một đại lượng của nhóm (đối tượng có members)");
+            String name = ast.get(1).asText();
+            int size = groups.get(memberOf.get(name));
+            if (op.equals(OP_MEMBER)) {
+                require(ast.size() == 3 && ast.get(2).isInt() && ast.get(2).asInt() >= 0 && ast.get(2).asInt() < size, "member cần số thứ tự nguyên từ 0 đến " + (size - 1));
+                return json.getNodeFactory().textNode(name + "__" + ast.get(2).asInt());
+            }
+            require(ast.size() == 2, op + " cần đúng một tên đại lượng");
+            JsonNode all = fold(foldOperator(op), name, 0, size);
+            return op.equals("mean") ? json.createArrayNode().add("div").add(all).add(size) : all;
+        }
+
+        JsonNode fold(String op, String name, int from, int to) {
+            if (to - from == 1) return json.getNodeFactory().textNode(name + "__" + from);
+            int middle = (from + to) / 2;
+            return json.createArrayNode().add(op).add(fold(op, name, from, middle)).add(fold(op, name, middle, to));
+        }
+
+        void parts(ObjectNode quantity, String group, int index) {
+            for (String part : List.of(VALUE, INITIAL, "rate")) if (quantity.has(part)) quantity.set(part, write(quantity.get(part), group, index));
+            for (JsonNode jump : quantity.path(JUMPS)) for (String part : List.of("when", "to")) ((ObjectNode) jump).set(part, write(jump.path(part), group, index));
+        }
     }
 
     private Run solve(JsonNode catalogue, JsonNode spec, JsonNode overrides) {
         JsonNode model = spec.path(MODEL);
-        Set<String> names = new LinkedHashSet<>();
-        Map<String, String> objects = new LinkedHashMap<>();
-        for (JsonNode object : spec.path(OBJECTS)) {
-            String id = object.path("id").asText();
-            require(objects.put(id, object.path(LABEL).asText(id)) == null, "Mỗi đối tượng cần một id riêng: " + id);
+        SolverModel solver = new SolverModel(spec);
+        for (JsonNode parameter : spec.path(PARAMETERS)) solver.declareParameter(parameter, overrides);
+        for (JsonNode constant : model.path(CONSTANTS)) solver.declareConstant(constant);
+        solver.declareLawConstants(catalogue, model);
+        // a quantity over space is worked out at every point of its axes; to the solver an axis is one more given value
+        for (JsonNode field : solver.fields.values()) solver.declareField(field);
+        for (JsonNode quantity : model.path(QUANTITIES)) solver.declareQuantity(quantity, catalogue);
+        solver.finishEquations();
+        ObjectNode definition = json.createObjectNode();
+        definition.putArray("capabilities").add(solver.capability);
+        ObjectNode solverSpec = json.createObjectNode();
+        solverSpec.set(PARAMETERS, spec.path(PARAMETERS));
+        solverSpec.set(DURATION_SECONDS, spec.path(DURATION_SECONDS));
+        if (spec.has(DURATION_PARAMETER)) solverSpec.set(DURATION_PARAMETER, spec.path(DURATION_PARAMETER));
+        solverSpec.put("physicsCoverage", "COMPLETE");
+        ObjectNode participant = solverSpec.putArray("physicsModels").addObject().put("id", ID).put(CAPABILITY_ID, ID);
+        participant.set("inputs", solver.bindings);
+        // Every way the run or one object can end is a condition that, once met, stays met.
+        for (JsonNode until : listOf(model.path(UNTIL))) solver.declareUntil(until, model);
+        if (model.has(DURATION)) solver.ends.add(json.createArrayNode().add("latched").add(json.createArrayNode().add("sub").add("t").add(model.path(DURATION))));
+        solver.stopObjects(model);
+        solver.endRun(participant);
+        ObjectNode computed = equations.compute(definition, solverSpec, overrides == null ? json.createObjectNode() : overrides);
+
+        JsonNode frames = computed.path(SOLVER_TIMELINE).path(FRAMES);
+        double[] time = new double[frames.size()];
+        for (int i = 0; i < time.length; i++) time[i] = frames.get(i).path("t").asDouble();
+        List<LawChecks.Symbol> symbols = symbolsOf(spec, overrides, solver.objects, frames, time);
+        Map<String, boolean[]> active = activeOf(solver, frames, time.length);
+        if (!solver.fields.isEmpty()) spaces(computed.path(SOLVER_TIMELINE), solver.fields, solver.fixed);
+        Set<String> chancy = chancy(model);
+        Map<Double, Set<String>> impacts = impactsOf(computed, model);
+        return new Run(model, computed, symbols, time, active, new Marks(solver.stops.keySet(), chancy, impacts));
+    }
+
+    /** The run's results, and the sliders and fixed values that carry a role, as quantities the laws can be checked on. */
+    private List<LawChecks.Symbol> symbolsOf(JsonNode spec, JsonNode overrides, Map<String, String> objects, JsonNode frames, double[] time) {
+        JsonNode model = spec.path(MODEL);
+        List<LawChecks.Symbol> symbols = new ArrayList<>();
+        for (JsonNode quantity : model.path(QUANTITIES)) {
+            if (quantity.has(ALONG) || quantity.has(BOOKKEEPING) || quantity.has(UNSAMPLED)) continue;
+            double[] values = new double[time.length];
+            for (int i = 0; i < time.length; i++) values[i] = frames.get(i).path(VALUES).path(ID + "." + quantity.path("id").asText()).asDouble();
+            symbols.add(new LawChecks.Symbol(quantity.path("id").asText(), quantity.path(LABEL).asText(), equations.canonical(quantity.path("unit").asText()), attributes(quantity), values, false));
         }
-        Map<String, Double> fixed = new LinkedHashMap<>();
-        Map<String, JsonNode> axes = new LinkedHashMap<>();
-        Map<String, JsonNode> fields = new LinkedHashMap<>();
-        for (JsonNode quantity : model.path(QUANTITIES)) if (quantity.has(ALONG)) fields.put(quantity.path("id").asText(), quantity);
-        ObjectNode capability = json.createObjectNode().put(CAPABILITY_ID, ID).put("title", ID).put("version", "1.0");
-        ArrayNode inputs = capability.putArray("canonicalInputs");
-        ArrayNode outputs = capability.putArray("outputs");
-        ObjectNode math = capability.putObject("execution").putObject("math");
-        ObjectNode initial = math.putObject(INITIAL);
-        ObjectNode rates = math.putObject("rates");
-        ObjectNode results = math.putObject("outputs");
-        ObjectNode jumps = json.createObjectNode();
-        // No reference solution exists for a model written for one description: the solver checks it by step refinement.
-        capability.putObject("validation").put("absoluteTolerance", 0).put("relativeTolerance", 1e-3).put("strategy", "step_refinement").putArray("invariants").add("finite_output");
-        ObjectNode bindings = json.createObjectNode();
-        for (JsonNode parameter : spec.path(PARAMETERS)) {
+        for (JsonNode parameter : spec.path(PARAMETERS)) if (parameter.hasNonNull("role")) addSlider(symbols, parameter, overrides, objects, time.length);
+        for (JsonNode constant : model.path(CONSTANTS)) if (constant.hasNonNull("role")) addConstant(symbols, constant, objects, time.length);
+        return symbols;
+    }
+
+    /** A slider with a role, at its value for this run, once for each object it belongs to. */
+    private void addSlider(List<LawChecks.Symbol> symbols, JsonNode parameter, JsonNode overrides, Map<String, String> objects, int count) {
+        String name = parameter.path("name").asText();
+        String unit = parameter.path("unit").asText();
+        double value = overrides != null && overrides.has(name) ? overrides.path(name).asDouble() : parameter.path(VALUE).asDouble();
+        for (JsonNode owner : owners(parameter, objects)) symbols.add(constant(name, owner, equations.canonical(unit), equations.convert(value, unit, equations.canonical(unit)), count));
+    }
+
+    private void addConstant(List<LawChecks.Symbol> symbols, JsonNode constant, Map<String, String> objects, int count) {
+        for (JsonNode owner : owners(constant, objects)) symbols.add(constant(constant.path("id").asText(), owner, equations.canonical(constant.path("unit").asText()), equations.convert(constant.path(VALUE).asDouble(),
+                constant.path("unit").asText(), equations.canonical(constant.path("unit").asText())), count));
+    }
+
+    /** Laws hold for an object while it is there and under way. */
+    private static Map<String, boolean[]> activeOf(SolverModel solver, JsonNode frames, int count) {
+        Map<String, boolean[]> active = new LinkedHashMap<>();
+        for (String object : solver.objects.keySet()) {
+            boolean canStop = solver.stops.containsKey(object);
+            boolean comes = solver.names.contains("present_" + safe(object));
+            if (canStop || comes) active.put(object, running(frames, count, object, canStop, comes));
+        }
+        return active;
+    }
+
+    private static boolean[] running(JsonNode frames, int count, String object, boolean canStop, boolean comes) {
+        boolean[] running = new boolean[count];
+        for (int i = 0; i < count; i++) {
+            JsonNode values = frames.get(i).path(VALUES);
+            boolean stopped = canStop && values.path(ID + ".stopped_" + safe(object)).asDouble() > 0.5;
+            boolean present = !comes || values.path(ID + ".present_" + safe(object)).asDouble() > 0.5;
+            running[i] = !stopped && present;
+        }
+        return running;
+    }
+
+    /** Which objects jump at each instant where some quantity jumps. */
+    private static Map<Double, Set<String>> impactsOf(ObjectNode computed, JsonNode model) {
+        Map<Double, Set<String>> impacts = new LinkedHashMap<>();
+        for (JsonNode jump : computed.path(SOLVER_TIMELINE).path(JUMPS)) {
+            for (JsonNode name : jump.path(QUANTITIES)) {
+                for (JsonNode quantity : model.path(QUANTITIES)) {
+                    if (quantity.path("id").asText().equals(name.asText()) && quantity.hasNonNull("of")) impacts.computeIfAbsent(jump.path("t").asDouble(), at -> new LinkedHashSet<>()).add(quantity.path("of").asText());
+                }
+            }
+        }
+        return impacts;
+    }
+
+    /** The model written as one solver capability: its inputs, results and equations, and how the run and each object end. */
+    private final class SolverModel {
+        final Set<String> names = new LinkedHashSet<>();
+        final Map<String, String> objects = new LinkedHashMap<>();
+        final Map<String, Double> fixed = new LinkedHashMap<>();
+        final Map<String, JsonNode> axes = new LinkedHashMap<>();
+        final Map<String, JsonNode> fields = new LinkedHashMap<>();
+        final ObjectNode capability = json.createObjectNode().put(CAPABILITY_ID, ID).put("title", ID).put("version", "1.0");
+        final ArrayNode inputs = capability.putArray("canonicalInputs");
+        final ArrayNode outputs = capability.putArray("outputs");
+        final ObjectNode math = capability.putObject("execution").putObject("math");
+        final ObjectNode initial = math.putObject(INITIAL);
+        final ObjectNode rates = math.putObject("rates");
+        final ObjectNode results = math.putObject("outputs");
+        final ObjectNode jumps = json.createObjectNode();
+        final ObjectNode bindings = json.createObjectNode();
+        final List<JsonNode> ends = new ArrayList<>();
+        final Map<String, List<JsonNode>> stops = new LinkedHashMap<>();
+
+        SolverModel(JsonNode spec) {
+            for (JsonNode object : spec.path(OBJECTS)) {
+                String id = object.path("id").asText();
+                require(objects.put(id, object.path(LABEL).asText(id)) == null, "Mỗi đối tượng cần một id riêng: " + id);
+            }
+            for (JsonNode quantity : spec.path(MODEL).path(QUANTITIES)) if (quantity.has(ALONG)) fields.put(quantity.path("id").asText(), quantity);
+            // No reference solution exists for a model written for one description: the solver checks it by step refinement.
+            capability.putObject("validation").put("absoluteTolerance", 0).put("relativeTolerance", 1e-3).put("strategy", "step_refinement").putArray("invariants").add("finite_output");
+        }
+
+        void declareParameter(JsonNode parameter, JsonNode overrides) {
             String name = name(parameter.path("name").asText(), names);
             String unit = parameter.path("unit").asText();
             String canonical = equations.canonical(unit);
@@ -333,7 +482,8 @@ public final class FreeModel {
             bindings.put(name, name);
             fixed.put(name, equations.convert(overrides != null && overrides.has(name) ? overrides.path(name).asDouble() : parameter.path(VALUE).asDouble(), unit, canonical));
         }
-        for (JsonNode constant : model.path(CONSTANTS)) {
+
+        void declareConstant(JsonNode constant) {
             String name = name(constant.path("id").asText(), names);
             String unit = constant.path("unit").asText();
             String canonical = equations.canonical(unit);
@@ -343,50 +493,70 @@ public final class FreeModel {
             bindings.put(name, equations.convert(constant.path(VALUE).asDouble(), unit, canonical));
             fixed.put(name, equations.convert(constant.path(VALUE).asDouble(), unit, canonical));
         }
-        // a universal constant of the laws (G, R, h, c…) can be used by its name without declaring it, unless the model uses that name itself
-        Set<String> own = new LinkedHashSet<>(names);
-        Set<String> used = new LinkedHashSet<>();
-        model.path(QUANTITIES).forEach(quantity -> {
-            own.add(quantity.path("id").asText());
-            for (String part : List.of(VALUE, INITIAL, "rate")) mentioned(quantity.path(part), used);
-            for (JsonNode jump : quantity.path(JUMPS)) { mentioned(jump.path("when"), used); mentioned(jump.path("to"), used); }
-            for (JsonNode axis : quantity.path(ALONG)) own.add(axis.path("name").asText());
-        });
-        mentioned(model.path(DURATION), used);
-        catalogue.path(CONSTANTS).fields().forEachRemaining(constant -> {
-            if (!used.contains(constant.getKey()) || own.contains(constant.getKey())) return;
-            String canonical = equations.canonical(constant.getValue().path("unit").asText());
-            require(canonical != null, "Hằng số " + constant.getKey() + " của danh mục định luật có đơn vị không có trong danh mục đơn vị");
-            names.add(constant.getKey());
-            inputs.addObject().put("key", constant.getKey()).put("unit", canonical);
-            bindings.put(constant.getKey(), equations.convert(constant.getValue().path(VALUE).asDouble(), constant.getValue().path("unit").asText(), canonical));
-            fixed.put(constant.getKey(), bindings.path(constant.getKey()).asDouble());
-        });
-        // a quantity over space is worked out at every point of its axes; to the solver an axis is one more given value
-        for (JsonNode field : fields.values()) {
+
+        /** A universal constant of the laws (G, R, h, c…) can be used by its name without declaring it, unless the model uses that name itself. */
+        void declareLawConstants(JsonNode catalogue, JsonNode model) {
+            Set<String> own = new LinkedHashSet<>(names);
+            Set<String> used = new LinkedHashSet<>();
+            model.path(QUANTITIES).forEach(quantity -> {
+                own.add(quantity.path("id").asText());
+                for (String part : List.of(VALUE, INITIAL, "rate")) mentioned(quantity.path(part), used);
+                for (JsonNode jump : quantity.path(JUMPS)) { mentioned(jump.path("when"), used); mentioned(jump.path("to"), used); }
+                for (JsonNode axis : quantity.path(ALONG)) own.add(axis.path("name").asText());
+            });
+            mentioned(model.path(DURATION), used);
+            catalogue.path(CONSTANTS).fields().forEachRemaining(constant -> {
+                if (!used.contains(constant.getKey()) || own.contains(constant.getKey())) return;
+                String canonical = equations.canonical(constant.getValue().path("unit").asText());
+                require(canonical != null, "Hằng số " + constant.getKey() + " của danh mục định luật có đơn vị không có trong danh mục đơn vị");
+                names.add(constant.getKey());
+                inputs.addObject().put("key", constant.getKey()).put("unit", canonical);
+                bindings.put(constant.getKey(), equations.convert(constant.getValue().path(VALUE).asDouble(), constant.getValue().path("unit").asText(), canonical));
+                fixed.put(constant.getKey(), bindings.path(constant.getKey()).asDouble());
+            });
+        }
+
+        void declareField(JsonNode field) {
             require(field.has(VALUE) && field.path(ALONG).isArray() && !field.path(ALONG).isEmpty() && field.path(ALONG).size() <= 2,
                     "Đại lượng theo không gian " + field.path("id").asText() + " cần value và một hoặc hai trục trong along");
             int cells = 1;
             for (JsonNode axis : field.path(ALONG)) {
-                String name = axis.path("name").asText();
-                String unit = axis.path("unit").asText();
-                require(equations.canonical(unit) != null && isBase(unit), AXIS_MESSAGE + name + " phải dùng đơn vị SI có trong danh mục");
-                int points = axis.path("points").asInt();
-                require(points >= 2 && points <= 400, AXIS_MESSAGE + name + " cần từ 2 đến 400 điểm");
-                cells *= points;
-                for (String end : List.of("from", "to")) require(axis.path(end).isNumber() || fixed.containsKey(axis.path(end).asText()), AXIS_MESSAGE + name + " cần " + end + " là một số hoặc tên thanh trượt, hằng số");
-                if (axes.containsKey(name)) { require(axes.get(name).equals(axis), AXIS_MESSAGE + name + " được khai báo khác nhau ở hai đại lượng"); continue; }
-                axes.put(name(name, names), axis);
-                inputs.addObject().put("key", name).put("unit", unit);
-                bindings.put(name, axis.path("from").isNumber() ? axis.path("from").asDouble() : fixed.get(axis.path("from").asText()));
+                declareAxis(axis);
+                cells *= axis.path(POINTS).asInt();
             }
             require(cells <= MAX_FIELD_CELLS, "Lưới của " + field.path("id").asText() + " có quá nhiều điểm (" + cells + ", tối đa " + MAX_FIELD_CELLS + ")");
         }
-        for (JsonNode quantity : model.path(QUANTITIES)) {
+
+        /** An axis of a field: an SI unit, 2 to 400 points between given ends; the same name means the same axis. */
+        private void declareAxis(JsonNode axis) {
+            String name = axis.path("name").asText();
+            String unit = axis.path("unit").asText();
+            require(equations.canonical(unit) != null && isBase(unit), AXIS_MESSAGE + name + " phải dùng đơn vị SI có trong danh mục");
+            int points = axis.path(POINTS).asInt();
+            require(points >= 2 && points <= 400, AXIS_MESSAGE + name + " cần từ 2 đến 400 điểm");
+            for (String end : List.of("from", "to")) require(axis.path(end).isNumber() || fixed.containsKey(axis.path(end).asText()), AXIS_MESSAGE + name + " cần " + end + " là một số hoặc tên thanh trượt, hằng số");
+            if (axes.containsKey(name)) {
+                require(axes.get(name).equals(axis), AXIS_MESSAGE + name + " được khai báo khác nhau ở hai đại lượng");
+                return;
+            }
+            axes.put(name(name, names), axis);
+            inputs.addObject().put("key", name).put("unit", unit);
+            bindings.put(name, axis.path("from").isNumber() ? axis.path("from").asDouble() : fixed.get(axis.path("from").asText()));
+        }
+
+        private boolean isBase(String unit) { return equations.convert(1, unit, equations.canonical(unit)) == 1; }
+
+        void declareQuantity(JsonNode quantity, JsonNode catalogue) {
             String id = name(quantity.path("id").asText(), names);
             String unit = quantity.path("unit").asText();
             require(equations.canonical(unit) != null && isBase(unit), QUANTITY_MESSAGE + id + " phải dùng đơn vị SI có trong danh mục, không phải " + unit);
             outputs.addObject().put("key", id).put("unit", unit);
+            writeEquations(id, quantity);
+            checkReferences(id, quantity, catalogue);
+        }
+
+        /** Either a rate with its starting value (a state) or a direct value; only a state may jump. */
+        private void writeEquations(String id, JsonNode quantity) {
             boolean state = quantity.has("rate");
             require(state == quantity.has(INITIAL) && state != quantity.has(VALUE), QUANTITY_MESSAGE + id
                     + " phải có hoặc cả initial và rate (đại lượng biến đổi theo phương trình vi phân), hoặc chỉ value (tính trực tiếp)");
@@ -397,6 +567,10 @@ public final class FreeModel {
                 require(jump.has("when") && jump.has("to"), "Mỗi bước nhảy của " + id + " cần when và to");
                 jumps.withArray(id).addArray().add(json.createArrayNode().add("if").add(jump.path("when")).add(1).add(0)).add(jump.path("to"));
             }
+        }
+
+        /** What a quantity reads, the object it belongs to and its role must all exist. */
+        private void checkReferences(String id, JsonNode quantity, JsonNode catalogue) {
             if (!quantity.has(ALONG)) {
                 Set<String> uses = new LinkedHashSet<>();
                 for (String part : List.of(VALUE, INITIAL, "rate")) mentioned(quantity.path(part), uses);
@@ -410,69 +584,67 @@ public final class FreeModel {
             require(!role.isBlank() && catalogue.path("roles").has(role), QUANTITY_MESSAGE + id + " có vai trò không thuộc danh mục: " + role);
             if (role.equals("force")) require(catalogue.path("forceKinds").has(quantity.path("kind").asText()), "Lực " + id + " cần kind thuộc danh mục lực");
         }
-        if (!jumps.isEmpty()) math.set(JUMPS, jumps);
-        if (initial.isEmpty()) {
-            // a model given entirely by direct formulas still runs on the solver's clock
-            String clock = name("elapsed", names);
-            outputs.addObject().put("key", clock).put("unit", "s");
-            initial.put(clock, 0); rates.put(clock, 1); results.put(clock, clock);
+
+        void finishEquations() {
+            if (!jumps.isEmpty()) math.set(JUMPS, jumps);
+            if (initial.isEmpty()) {
+                // a model given entirely by direct formulas still runs on the solver's clock
+                String clock = name("elapsed", names);
+                outputs.addObject().put("key", clock).put("unit", "s");
+                initial.put(clock, 0); rates.put(clock, 1); results.put(clock, clock);
+            }
         }
-        ObjectNode definition = json.createObjectNode();
-        definition.putArray("capabilities").add(capability);
-        ObjectNode solverSpec = json.createObjectNode();
-        solverSpec.set(PARAMETERS, spec.path(PARAMETERS));
-        solverSpec.set(DURATION_SECONDS, spec.path(DURATION_SECONDS));
-        if (spec.has(DURATION_PARAMETER)) solverSpec.set(DURATION_PARAMETER, spec.path(DURATION_PARAMETER));
-        solverSpec.put("physicsCoverage", "COMPLETE");
-        ObjectNode participant = solverSpec.putArray("physicsModels").addObject().put("id", ID).put(CAPABILITY_ID, ID);
-        participant.set("inputs", bindings);
-        // Every way the run or one object can end is a condition that, once met, stays met.
-        List<JsonNode> ends = new ArrayList<>();
-        Map<String, List<JsonNode>> stops = new LinkedHashMap<>();
-        JsonNode untils = model.path(UNTIL);
-        for (JsonNode until : untils.isArray() ? untils : untils.isObject() ? json.createArrayNode().add(untils) : json.createArrayNode()) {
+
+        void declareUntil(JsonNode until, JsonNode model) {
             String watched = until.path(QUANTITY).asText();
             String direction = until.path("direction").asText();
             require(names.contains(watched), "Điều kiện dừng dùng đại lượng không có trong mô hình: " + watched);
             require(direction.equals(RISING) || direction.equals("falling"), "Điều kiện dừng của " + watched + " cần direction là rising hoặc falling");
             JsonNode value = until.path(VALUE);
             require(value.isNumber() || value.isTextual() && names.contains(value.asText()), "Điều kiện dừng của " + watched + " cần value là một số hoặc tên thanh trượt, hằng số");
-            if (value.isNumber() && value.asDouble() != 0) {
-                // a bare number here is a value of the watched quantity, in its unit
-                String target = name("target_" + ends.size() + "_" + stops.values().stream().mapToInt(List::size).sum() + "_" + watched, names);
-                String unit = "1";
-                for (JsonNode quantity : model.path(QUANTITIES)) if (quantity.path("id").asText().equals(watched)) unit = quantity.path("unit").asText();
-                inputs.addObject().put("key", target).put("unit", unit);
-                bindings.set(target, value);
-                fixed.put(target, value.asDouble());
-                value = json.getNodeFactory().textNode(target);
-            }
+            if (value.isNumber() && value.asDouble() != 0) value = target(watched, value, model);
             ArrayNode reached = json.createArrayNode().add("latched");
             reached.add(direction.equals(RISING) ? json.createArrayNode().add("sub").add(watched).add(value) : json.createArrayNode().add("sub").add(value).add(watched));
             require(!until.hasNonNull("of") || objects.containsKey(until.path("of").asText()), "Điều kiện dừng có of không phải id của đối tượng nào: " + until.path("of").asText());
             if (until.hasNonNull("of")) stops.computeIfAbsent(until.path("of").asText(), of -> new ArrayList<>()).add(reached); else ends.add(reached);
         }
-        if (model.has(DURATION)) ends.add(json.createArrayNode().add("latched").add(json.createArrayNode().add("sub").add("t").add(model.path(DURATION))));
-        Set<String> moving = new LinkedHashSet<>();
-        for (JsonNode quantity : model.path(QUANTITIES)) if (quantity.has("rate")) moving.add(quantity.path("of").asText(""));
-        for (var stop : stops.entrySet()) {
-            // an object that has reached its end keeps the values it had there
-            String flag = name(STOPPED_PREFIX + safe(stop.getKey()), names);
-            JsonNode any = stop.getValue().get(0);
-            for (JsonNode more : stop.getValue().subList(1, stop.getValue().size())) any = json.createArrayNode().add("max").add(any).add(more);
+
+        /** A bare number here is a value of the watched quantity, in its unit: it becomes a fixed input of its own. */
+        private JsonNode target(String watched, JsonNode value, JsonNode model) {
+            String target = name("target_" + ends.size() + "_" + stops.values().stream().mapToInt(List::size).sum() + "_" + watched, names);
+            String unit = "1";
+            for (JsonNode quantity : model.path(QUANTITIES)) if (quantity.path("id").asText().equals(watched)) unit = quantity.path("unit").asText();
+            inputs.addObject().put("key", target).put("unit", unit);
+            bindings.set(target, value);
+            fixed.put(target, value.asDouble());
+            return json.getNodeFactory().textNode(target);
+        }
+
+        /** An object that has reached its end keeps the values it had there; the run is over when every moving object has. */
+        void stopObjects(JsonNode model) {
+            Set<String> moving = new LinkedHashSet<>();
+            for (JsonNode quantity : model.path(QUANTITIES)) if (quantity.has("rate")) moving.add(quantity.path("of").asText(""));
+            for (var stop : stops.entrySet()) stopObject(stop.getKey(), stop.getValue(), model);
+            if (!stops.isEmpty() && stops.keySet().containsAll(moving)) {
+                JsonNode all = null;
+                for (String object : stops.keySet()) all = all == null ? json.getNodeFactory().textNode(STOPPED_PREFIX + safe(object)) : json.createArrayNode().add("min").add(all).add(STOPPED_PREFIX + safe(object));
+                ends.add(all);
+            }
+        }
+
+        private void stopObject(String object, List<JsonNode> conditions, JsonNode model) {
+            String flag = name(STOPPED_PREFIX + safe(object), names);
+            JsonNode any = conditions.get(0);
+            for (JsonNode more : conditions.subList(1, conditions.size())) any = json.createArrayNode().add("max").add(any).add(more);
             outputs.addObject().put("key", flag).put("unit", "1");
             results.set(flag, any);
             for (JsonNode quantity : model.path(QUANTITIES))
-                if (quantity.has("rate") && quantity.path("of").asText("").equals(stop.getKey()))
+                if (quantity.has("rate") && quantity.path("of").asText("").equals(object))
                     rates.set(quantity.path("id").asText(), json.createArrayNode().add("if").add(flag).add(0).add(quantity.path("rate")));
         }
-        if (!stops.isEmpty() && stops.keySet().containsAll(moving)) {
-            // the run is over when every moving object has reached its end
-            JsonNode all = null;
-            for (String object : stops.keySet()) all = all == null ? json.getNodeFactory().textNode(STOPPED_PREFIX + safe(object)) : json.createArrayNode().add("min").add(all).add(STOPPED_PREFIX + safe(object));
-            ends.add(all);
-        }
-        if (!ends.isEmpty()) {
+
+        void endRun(ObjectNode participant) {
+            if (ends.isEmpty()) return;
             String over = name("run_over", names);
             JsonNode any = ends.get(0);
             for (JsonNode more : ends.subList(1, ends.size())) any = json.createArrayNode().add("max").add(any).add(more);
@@ -480,55 +652,6 @@ public final class FreeModel {
             results.set(over, any);
             participant.putObject(UNTIL).put("field", ID + "." + over).put("direction", RISING).put(VALUE, 0.5);
         }
-        ObjectNode computed = equations.compute(definition, solverSpec, overrides == null ? json.createObjectNode() : overrides);
-
-        JsonNode frames = computed.path(SOLVER_TIMELINE).path(FRAMES);
-        double[] time = new double[frames.size()];
-        for (int i = 0; i < time.length; i++) time[i] = frames.get(i).path("t").asDouble();
-        List<LawChecks.Symbol> symbols = new ArrayList<>();
-        for (JsonNode quantity : model.path(QUANTITIES)) {
-            if (quantity.has(ALONG) || quantity.has(BOOKKEEPING) || quantity.has(UNSAMPLED)) continue;
-            double[] values = new double[time.length];
-            for (int i = 0; i < time.length; i++) values[i] = frames.get(i).path(VALUES).path(ID + "." + quantity.path("id").asText()).asDouble();
-            symbols.add(new LawChecks.Symbol(quantity.path("id").asText(), quantity.path(LABEL).asText(), equations.canonical(quantity.path("unit").asText()), attributes(quantity), values, false));
-        }
-        for (JsonNode parameter : spec.path(PARAMETERS)) if (parameter.hasNonNull("role")) {
-            String name = parameter.path("name").asText();
-            String unit = parameter.path("unit").asText();
-            double value = overrides != null && overrides.has(name) ? overrides.path(name).asDouble() : parameter.path(VALUE).asDouble();
-            for (JsonNode owner : owners(parameter, objects)) symbols.add(constant(name, owner, equations.canonical(unit), equations.convert(value, unit, equations.canonical(unit)), time.length));
-        }
-        for (JsonNode constant : model.path(CONSTANTS)) {
-            if (!constant.hasNonNull("role")) continue;
-            for (JsonNode owner : owners(constant, objects)) symbols.add(constant(constant.path("id").asText(), owner, equations.canonical(constant.path("unit").asText()), equations.convert(constant.path(VALUE).asDouble(),
-                    constant.path("unit").asText(), equations.canonical(constant.path("unit").asText())), time.length));
-        }
-        // laws hold for an object while it is there and under way
-        Map<String, boolean[]> active = new LinkedHashMap<>();
-        for (String object : objects.keySet()) {
-            boolean canStop = stops.containsKey(object);
-            boolean comes = names.contains("present_" + safe(object));
-            if (!canStop && !comes) continue;
-            boolean[] running = new boolean[time.length];
-            for (int i = 0; i < time.length; i++) {
-                JsonNode values = frames.get(i).path(VALUES);
-                boolean stopped = canStop && values.path(ID + ".stopped_" + safe(object)).asDouble() > 0.5;
-                boolean present = !comes || values.path(ID + ".present_" + safe(object)).asDouble() > 0.5;
-                running[i] = !stopped && present;
-            }
-            active.put(object, running);
-        }
-        if (!fields.isEmpty()) spaces(computed.path(SOLVER_TIMELINE), fields, fixed);
-        Set<String> chancy = chancy(model);
-        Map<Double, Set<String>> impacts = new LinkedHashMap<>();
-        for (JsonNode jump : computed.path(SOLVER_TIMELINE).path(JUMPS)) {
-            for (JsonNode name : jump.path(QUANTITIES)) {
-                for (JsonNode quantity : model.path(QUANTITIES)) {
-                    if (quantity.path("id").asText().equals(name.asText()) && quantity.hasNonNull("of")) impacts.computeIfAbsent(jump.path("t").asDouble(), at -> new LinkedHashSet<>()).add(quantity.path("of").asText());
-                }
-            }
-        }
-        return new Run(model, computed, symbols, time, active, new Marks(stops.keySet(), chancy, impacts));
     }
 
     /** What depends on a random draw, directly or through other quantities. */
@@ -626,7 +749,7 @@ public final class FreeModel {
         for (JsonNode axis : field.path(ALONG)) {
             double from = axis.path("from").isNumber() ? axis.path("from").asDouble() : fixed.get(axis.path("from").asText());
             double to = axis.path("to").isNumber() ? axis.path("to").asDouble() : fixed.get(axis.path("to").asText());
-            double[] points = new double[axis.path("points").asInt()];
+            double[] points = new double[axis.path(POINTS).asInt()];
             ArrayNode values = report.withArray("axes").addObject().put("name", axis.path("name").asText()).put("unit", axis.path("unit").asText()).putArray(VALUES);
             for (int i = 0; i < points.length; i++) {
                 points[i] = from + (to - from) * i / (points.length - 1);
@@ -694,45 +817,7 @@ public final class FreeModel {
         ArrayNode checks = new LawChecks(json).impacts(run.impacts).check(catalogue, run.symbols, time, breaks, run.active);
         // a count of random events follows its law only on average: it is held to the quantity it is expected to follow
         for (JsonNode quantity : model.path(QUANTITIES)) {
-            if (!quantity.hasNonNull(EXPECTED)) continue;
-            String id = quantity.path("id").asText();
-            String other = quantity.path(EXPECTED).asText();
-            require(byId.containsKey(id) && byId.containsKey(other) && !run.chancy.contains(other) && byId.get(id).unit().equals(byId.get(other).unit()),
-                    "expected của " + id + " phải là id của một đại lượng cùng đơn vị, không phụ thuộc số ngẫu nhiên, không thuộc từng phần tử của nhóm: " + other);
-            double[] drawn = means.getOrDefault(id, byId.get(id).values());
-            double[] mean = byId.get(other).values();
-            double[] chance = noise.getOrDefault(id, new double[time.length]);
-            double scale = 0;
-            double worstBy = 0;
-            int worst = -1;
-            for (int i = 0; i < time.length; i++) scale = Math.max(scale, Math.max(Math.abs(drawn[i]), Math.abs(mean[i])));
-            for (int i = 0; i < time.length; i++) {
-                double by = Math.abs(drawn[i] - mean[i]) - chance[i] - 0.02 * scale;
-                if (by > worstBy) { worstBy = by; worst = i; }
-            }
-            ObjectNode check = checks.addObject().put("law", "expected_value").put("title", "Giá trị ngẫu nhiên thăng giáng quanh giá trị kỳ vọng").put("curriculum", "")
-                    .put(STATUS, worst < 0 ? "PASSED" : "FAILED").put("relativeDeviation", scale == 0 ? 0 : worstBy / scale);
-            check.putArray(QUANTITIES).add(id).add(other);
-            // what the drawn quantity is built from is checked with it
-            Set<String> built = new LinkedHashSet<>(List.of(id));
-            boolean grown;
-            do {
-                grown = false;
-                for (JsonNode part : model.path(QUANTITIES)) {
-                    if (!built.contains(part.path("id").asText())) continue;
-                    Set<String> uses = new LinkedHashSet<>();
-                    for (String side : List.of(VALUE, INITIAL, "rate")) mentioned(part.path(side), uses);
-                    for (String use : uses) {
-                        if (run.chancy.contains(use) && built.add(use)) {
-                            grown = true;
-                            check.withArray(QUANTITIES).add(use);
-                        }
-                    }
-                }
-            } while (grown);
-            if (worst >= 0) check.put("at", time[worst]).put("left", drawn[worst]).put("right", mean[worst]).put("message", quantity.path(LABEL).asText(id) + " (" + id
-                    + ") lệch khỏi giá trị kỳ vọng " + other + " nhiều hơn thăng giáng thống kê cho phép: tại t = " + time[worst] + " s trung bình của " + (EXTRA_DRAWS + 1) + " lần gieo số là " + drawn[worst] + " trong khi kỳ vọng là "
-                    + mean[worst] + " (thăng giáng cho phép ±" + chance[worst] + "). Đổi seed không sửa được điều này: hãy xem lại công thức gieo ngẫu nhiên hoặc công thức kỳ vọng.");
+            if (quantity.hasNonNull(EXPECTED)) checkExpected(checks, quantity, run, byId, noise, means);
         }
         ObjectNode validation = (ObjectNode) computed.path("validation");
         boolean solved = validation.path(STATUS).asText().startsWith("VERIFIED");
@@ -744,22 +829,9 @@ public final class FreeModel {
         validation.set("lawChecks", checks);
         model.path(ASSUMPTIONS).forEach(((ArrayNode) validation.path(ASSUMPTIONS))::add);
         Set<String> checked = new LinkedHashSet<>();
-        int failed = 0;
-        for (JsonNode check : checks) {
-            check.path(QUANTITIES).forEach(id -> checked.add(id.asText()));
-            if (check.path(STATUS).asText().equals("AMBIGUOUS")) { validation.withArray("ambiguousLaws").add(check); continue; }
-            if (check.path(STATUS).asText().equals("FAILED")) { failed++; ((ArrayNode) validation.path("flags")).add(check.path("message").asText()); }
-        }
+        int failed = recordChecks(validation, checks, checked);
         ArrayNode unchecked = validation.putArray("uncheckedQuantities");
-        // a quantity of a group is checked when the members the laws looked at are
-        Set<String> left = new LinkedHashSet<>();
-        Set<String> done = new LinkedHashSet<>();
-        for (JsonNode quantity : model.path(QUANTITIES)) {
-            if (quantity.has(BOOKKEEPING) || quantity.has(UNSAMPLED)) continue;
-            (checked.contains(quantity.path("id").asText()) ? done : left).add(quantity.path(SOURCE).asText(quantity.path("id").asText()));
-        }
-        left.removeAll(done);
-        left.forEach(unchecked::add);
+        uncheckedSources(model, checked).forEach(unchecked::add);
         if (!run.chancy.isEmpty()) validation.put("chance", "Mô hình có yếu tố ngẫu nhiên: đại lượng phụ thuộc số ngẫu nhiên được so với giá trị kỳ vọng trong phạm vi thăng giáng thống kê, đo bằng cách chạy lại với các lần gieo số khác");
         validation.put("numericalStatus", solved ? "STEP_REFINEMENT_PASSED" : "NOT_CONVERGED");
         validation.put("formulaSource", "MODEL_CHECKED_BY_CURRICULUM_LAWS");
@@ -767,26 +839,97 @@ public final class FreeModel {
         validation.put("verificationMethod", "CURRICULUM_LAWS");
         int passed = 0;
         for (JsonNode check : checks) if (check.path(STATUS).asText().equals("PASSED")) passed++;
-        String status;
-        String scope;
-        if (failed > 0 || !solved) {
-            status = FLAGGED;
-            scope = "Mô hình vi phạm định luật hoặc chưa tính ổn định; xem các ghi chú";
-        } else if (passed == 0) {
-            status = ILLUSTRATIVE;
-            scope = "Không có định luật nào của chương trình áp dụng cho các đại lượng này; hình chỉ mang tính minh hoạ";
-        } else if (unchecked.isEmpty()) {
-            status = VERIFIED;
-            scope = "Mọi đại lượng của mô hình đều được đối chiếu với định luật của chương trình";
-        } else {
-            status = PARTLY_VERIFIED;
-            scope = "Các định luật áp dụng được đều thoả; " + unchecked.size() + " đại lượng chưa có định luật nào đối chiếu";
-        }
-        validation.put(STATUS, status);
-        validation.put("verificationScope", scope);
+        String[] outcome = outcome(failed > 0 || !solved, passed, unchecked.size());
+        validation.put(STATUS, outcome[0]);
+        validation.put("verificationScope", outcome[1]);
         thin(computed.path(SOLVER_TIMELINE), model.path(QUANTITIES).size());
         relabel(computed.path(SOLVER_TIMELINE), model, run.stopping);
         return computed;
+    }
+
+    /** Notes the quantities each law looked at, sets aside the ambiguous laws and flags the failed ones; returns how many failed. */
+    private static int recordChecks(ObjectNode validation, ArrayNode checks, Set<String> checked) {
+        int failed = 0;
+        for (JsonNode check : checks) {
+            check.path(QUANTITIES).forEach(id -> checked.add(id.asText()));
+            if (check.path(STATUS).asText().equals("AMBIGUOUS")) validation.withArray("ambiguousLaws").add(check);
+            else if (check.path(STATUS).asText().equals("FAILED")) { failed++; ((ArrayNode) validation.path("flags")).add(check.path("message").asText()); }
+        }
+        return failed;
+    }
+
+    /** A drawn quantity is checked against what it is expected to average, within the chance of that many draws. */
+    private void checkExpected(ArrayNode checks, JsonNode quantity, Run run, Map<String, LawChecks.Symbol> byId,
+                               Map<String, double[]> noise, Map<String, double[]> means) {
+        JsonNode model = run.model;
+        double[] time = run.time;
+        String id = quantity.path("id").asText();
+        String other = quantity.path(EXPECTED).asText();
+        require(byId.containsKey(id) && byId.containsKey(other) && !run.chancy.contains(other) && byId.get(id).unit().equals(byId.get(other).unit()),
+                "expected của " + id + " phải là id của một đại lượng cùng đơn vị, không phụ thuộc số ngẫu nhiên, không thuộc từng phần tử của nhóm: " + other);
+        double[] drawn = means.getOrDefault(id, byId.get(id).values());
+        double[] mean = byId.get(other).values();
+        double[] chance = noise.getOrDefault(id, new double[time.length]);
+        double scale = 0;
+        double worstBy = 0;
+        int worst = -1;
+        for (int i = 0; i < time.length; i++) scale = Math.max(scale, Math.max(Math.abs(drawn[i]), Math.abs(mean[i])));
+        for (int i = 0; i < time.length; i++) {
+            double by = Math.abs(drawn[i] - mean[i]) - chance[i] - 0.02 * scale;
+            if (by > worstBy) { worstBy = by; worst = i; }
+        }
+        ObjectNode check = checks.addObject().put("law", "expected_value").put("title", "Giá trị ngẫu nhiên thăng giáng quanh giá trị kỳ vọng").put("curriculum", "")
+                .put(STATUS, worst < 0 ? "PASSED" : "FAILED").put("relativeDeviation", scale == 0 ? 0 : worstBy / scale);
+        check.putArray(QUANTITIES).add(id).add(other);
+        addDrawnInputs(check, model, run, id);
+        if (worst >= 0) check.put("at", time[worst]).put("left", drawn[worst]).put("right", mean[worst]).put("message", quantity.path(LABEL).asText(id) + " (" + id
+                + ") lệch khỏi giá trị kỳ vọng " + other + " nhiều hơn thăng giáng thống kê cho phép: tại t = " + time[worst] + " s trung bình của " + (EXTRA_DRAWS + 1) + " lần gieo số là " + drawn[worst] + " trong khi kỳ vọng là "
+                + mean[worst] + " (thăng giáng cho phép ±" + chance[worst] + "). Đổi seed không sửa được điều này: hãy xem lại công thức gieo ngẫu nhiên hoặc công thức kỳ vọng.");
+    }
+
+    /** What the drawn quantity is built from is checked with it. */
+    private static void addDrawnInputs(ObjectNode check, JsonNode model, Run run, String id) {
+        Set<String> built = new LinkedHashSet<>(List.of(id));
+        boolean grown;
+        do {
+            grown = false;
+            for (JsonNode part : model.path(QUANTITIES)) {
+                if (built.contains(part.path("id").asText())) grown |= addChancyUses(check, part, run, built);
+            }
+        } while (grown);
+    }
+
+    private static boolean addChancyUses(ObjectNode check, JsonNode part, Run run, Set<String> built) {
+        Set<String> uses = new LinkedHashSet<>();
+        for (String side : List.of(VALUE, INITIAL, "rate")) mentioned(part.path(side), uses);
+        boolean grown = false;
+        for (String use : uses) {
+            if (run.chancy.contains(use) && built.add(use)) {
+                grown = true;
+                check.withArray(QUANTITIES).add(use);
+            }
+        }
+        return grown;
+    }
+
+    /** A quantity of a group is checked when the members the laws looked at are; bookkeeping is never counted. */
+    private static Set<String> uncheckedSources(JsonNode model, Set<String> checked) {
+        Set<String> left = new LinkedHashSet<>();
+        Set<String> done = new LinkedHashSet<>();
+        for (JsonNode quantity : model.path(QUANTITIES)) {
+            if (quantity.has(BOOKKEEPING) || quantity.has(UNSAMPLED)) continue;
+            (checked.contains(quantity.path("id").asText()) ? done : left).add(quantity.path(SOURCE).asText(quantity.path("id").asText()));
+        }
+        left.removeAll(done);
+        return left;
+    }
+
+    /** The status and what it covers: flagged, illustrative only, verified, or verified in part. */
+    private static String[] outcome(boolean flagged, int passed, int unchecked) {
+        if (flagged) return new String[]{FLAGGED, "Mô hình vi phạm định luật hoặc chưa tính ổn định; xem các ghi chú"};
+        if (passed == 0) return new String[]{ILLUSTRATIVE, "Không có định luật nào của chương trình áp dụng cho các đại lượng này; hình chỉ mang tính minh hoạ"};
+        if (unchecked == 0) return new String[]{VERIFIED, "Mọi đại lượng của mô hình đều được đối chiếu với định luật của chương trình"};
+        return new String[]{PARTLY_VERIFIED, "Các định luật áp dụng được đều thoả; " + unchecked + " đại lượng chưa có định luật nào đối chiếu"};
     }
 
     public static final String VERIFIED = "VERIFIED_BY_LAWS";
@@ -806,9 +949,8 @@ public final class FreeModel {
         for (JsonNode quantity : model.path(QUANTITIES)) if (!quantity.has(ALONG)) keys.put(ID + "." + quantity.path("id").asText(), key(quantity));
         Map<String, Double> ended = new LinkedHashMap<>();
         for (JsonNode frame : timeline.path(FRAMES)) {
+            noteStops(frame, stopping, ended);
             ObjectNode values = json.createObjectNode();
-            for (String object : stopping)
-                if (!ended.containsKey(object) && frame.path(VALUES).path(ID + ".stopped_" + safe(object)).asDouble() > 0.5) ended.put(object, frame.path("t").asDouble());
             frame.path(VALUES).fields().forEachRemaining(value -> { if (keys.containsKey(value.getKey())) values.set(keys.get(value.getKey()), value.getValue()); });
             ((ObjectNode) frame).set(VALUES, values);
         }
@@ -818,6 +960,12 @@ public final class FreeModel {
             if (ended.containsKey(object)) phase.put("end", ended.get(object)); else phase.putNull("end");
         }
         if (stopping.isEmpty()) ((ObjectNode) timeline).remove("phases");
+    }
+
+    /** The first instant each stopping object is reported stopped. */
+    private static void noteStops(JsonNode frame, Set<String> stopping, Map<String, Double> ended) {
+        for (String object : stopping)
+            if (!ended.containsKey(object) && frame.path(VALUES).path(ID + ".stopped_" + safe(object)).asDouble() > 0.5) ended.put(object, frame.path("t").asDouble());
     }
 
     /** What each reported value is, for the page and the drawing model: its object, name, unit and role; fixed values too. */
@@ -834,11 +982,7 @@ public final class FreeModel {
         }
         for (JsonNode quantity : spec.path(MODEL).path(QUANTITIES)) {
             Integer members = groups.get(quantity.path("of").asText(""));
-            if (members != null && quantity.has(ALONG)) continue;
-            ObjectNode field = meta.putObject(members == null ? key(quantity) : quantity.path("of").asText() + "[i]." + quantity.path("id").asText());
-            describe(field, quantity, objects);
-            if (members != null) field.put(MEMBERS, members).put("note", "một giá trị cho mỗi phần tử: thay i bằng 0 … " + (members - 1));
-            if (quantity.has(ALONG)) { field.put("space", true).put("note", "đại lượng theo không gian: đọc ở api.timeline.fields, không có trong frame.fields"); field.set(ALONG, quantity.path(ALONG)); }
+            if (members == null || !quantity.has(ALONG)) quantityMeta(meta, quantity, members, objects);
         }
         for (JsonNode constant : spec.path(MODEL).path(CONSTANTS)) {
             ObjectNode field = meta.putObject(key(constant));
@@ -846,6 +990,14 @@ public final class FreeModel {
             field.set("constant", constant.path(VALUE));
         }
         return meta;
+    }
+
+    /** A group's quantity is named once with [i]; a quantity over space is read from the timeline's fields. */
+    private static void quantityMeta(ObjectNode meta, JsonNode quantity, Integer members, Map<String, String> objects) {
+        ObjectNode field = meta.putObject(members == null ? key(quantity) : quantity.path("of").asText() + "[i]." + quantity.path("id").asText());
+        describe(field, quantity, objects);
+        if (members != null) field.put(MEMBERS, members).put("note", "một giá trị cho mỗi phần tử: thay i bằng 0 … " + (members - 1));
+        if (quantity.has(ALONG)) { field.put("space", true).put("note", "đại lượng theo không gian: đọc ở api.timeline.fields, không có trong frame.fields"); field.set(ALONG, quantity.path(ALONG)); }
     }
 
     private static void describe(ObjectNode field, JsonNode source, Map<String, String> objects) {
@@ -863,11 +1015,55 @@ public final class FreeModel {
     public void tidy(ObjectNode spec, JsonNode catalogue) {
         // "duration": null says the same as no duration at all
         unset(spec);
-        // the parts of the model written one level too high, or as a map by id instead of a list, are the same model
+        ObjectNode model = liftModel(spec);
+        if (model == null) return;
+        listed(model, QUANTITIES, "id");
+        listed(model, CONSTANTS, "id");
+        listed(spec, PARAMETERS, "name");
+        listed(spec, OBJECTS, "id");
+        readFormulas(spec, model);
+        // Inside an equation a slider already has its SI value (30 độ is 0.5236 rad, 10 cm is 0.1 m). A formula that
+        // converts it once more by hand (theta*pi/180, d*0.01) would make it wrong by that factor without any
+        // dimension to show it; the second conversion is taken out.
+        Map<String, Double> factors = sliderFactors(spec);
+        Map<String, Double> plain = plainConstants(model);
+        if (!factors.isEmpty()) for (JsonNode quantity : model.path(QUANTITIES)) rewriteEquations(quantity, side -> once(side, factors, plain));
+        apart(spec, model);
+        boolean timed = spec.path(DURATION_SECONDS).asDouble(0) > 0; // NaN compares false
+        if (!timed) spec.put(DURATION_SECONDS, 10);
+        Set<String> objects = new LinkedHashSet<>();
+        spec.withArray(OBJECTS).forEach(object -> objects.add(object.path("id").asText()));
+        for (JsonNode parameter : spec.withArray(PARAMETERS)) {
+            tidySlider((ObjectNode) parameter);
+            owned(spec, objects, parameter);
+        }
+        for (JsonNode constant : model.withArray(CONSTANTS)) { ((ObjectNode) constant).put("unit", spelled(constant.path("unit").asText())); owned(spec, objects, constant); }
+        for (JsonNode item : model.withArray(QUANTITIES)) {
+            tidyQuantity((ObjectNode) item, catalogue, plain);
+            owned(spec, objects, item);
+        }
+        tidyUntils(model, objects);
+    }
+
+    /** An "until" is always a list, and one whose object is not in the model belongs to the whole run. */
+    private static void tidyUntils(ObjectNode model, Set<String> objects) {
+        JsonNode untils = model.path(UNTIL);
+        if (untils.isObject()) model.putArray(UNTIL).add(untils);
+        for (JsonNode until : model.path(UNTIL)) if (until.hasNonNull("of") && !objects.contains(until.path("of").asText())) ((ObjectNode) until).remove("of");
+    }
+
+    /** Each side of a quantity's equations and of its jumps, rewritten. */
+    private static void rewriteEquations(JsonNode quantity, java.util.function.UnaryOperator<JsonNode> rewrite) {
+        for (String side : List.of(VALUE, INITIAL, "rate")) if (quantity.has(side)) ((ObjectNode) quantity).set(side, rewrite.apply(quantity.get(side)));
+        for (JsonNode jump : quantity.path(JUMPS)) for (String side : List.of("when", "to")) if (jump.has(side)) ((ObjectNode) jump).set(side, rewrite.apply(jump.get(side)));
+    }
+
+    /** The parts of the model written one level too high, or as a map by id instead of a list, are the same model; null when there is none. */
+    private static ObjectNode liftModel(ObjectNode spec) {
         boolean misplaced = false;
         for (String part : List.of(QUANTITIES, CONSTANTS, UNTIL, DURATION, ASSUMPTIONS, "seed")) misplaced |= spec.has(part);
         if (!spec.path(MODEL).isObject()) {
-            if (!misplaced) return;
+            if (!misplaced) return null;
             spec.putObject(MODEL);
         }
         ObjectNode model = (ObjectNode) spec.path(MODEL);
@@ -876,94 +1072,89 @@ public final class FreeModel {
             JsonNode moved = spec.remove(part);
             if (!model.has(part) || model.path(part).isEmpty() && !moved.isEmpty()) model.set(part, moved);
         }
-        listed(model, QUANTITIES, "id");
-        listed(model, CONSTANTS, "id");
-        listed(spec, PARAMETERS, "name");
-        listed(spec, OBJECTS, "id");
-        // an equation may be written as an ordinary formula ("m*g*sin(a) - mu*N"); it is read into the same tree
-        for (JsonNode quantity : model.path(QUANTITIES)) {
-            for (String side : List.of(VALUE, INITIAL, "rate")) if (quantity.has(side)) ((ObjectNode) quantity).set(side, formula(quantity.get(side)));
-            for (JsonNode jump : quantity.path(JUMPS)) for (String side : List.of("when", "to")) if (jump.has(side)) ((ObjectNode) jump).set(side, formula(jump.get(side)));
-        }
+        return model;
+    }
+
+    /** An equation may be written as an ordinary formula ("m*g*sin(a) - mu*N"); it is read into the same tree. */
+    private void readFormulas(ObjectNode spec, ObjectNode model) {
+        for (JsonNode quantity : model.path(QUANTITIES)) rewriteEquations(quantity, this::formula);
         if (model.has(DURATION)) model.set(DURATION, formula(model.get(DURATION)));
         for (JsonNode object : spec.path(OBJECTS)) if (object.has(PRESENT)) ((ObjectNode) object).set(PRESENT, formula(object.get(PRESENT)));
-        // Inside an equation a slider already has its SI value (30 độ is 0.5236 rad, 10 cm is 0.1 m). A formula that
-        // converts it once more by hand (theta*pi/180, d*0.01) would make it wrong by that factor without any
-        // dimension to show it; the second conversion is taken out.
+    }
+
+    /** The sliders whose unit is a plain multiple of its SI unit, with that multiple. */
+    private Map<String, Double> sliderFactors(ObjectNode spec) {
         Map<String, Double> factors = new LinkedHashMap<>();
-        Map<String, Double> plain = new LinkedHashMap<>();
         for (JsonNode slider : spec.path(PARAMETERS)) {
             String canonical = equations.canonical(slider.path("unit").asText());
             if (canonical == null) continue;
             double factor = equations.convert(1, slider.path("unit").asText(), canonical);
             if (Math.abs(factor - 1) > 1e-9 && equations.convert(0, slider.path("unit").asText(), canonical) == 0) factors.put(slider.path("name").asText(), factor);
         }
+        return factors;
+    }
+
+    /** The model's own dimensionless numbers that belong to no object (pi written as a constant, a 180). */
+    private Map<String, Double> plainConstants(ObjectNode model) {
+        Map<String, Double> plain = new LinkedHashMap<>();
         for (JsonNode constant : model.path(CONSTANTS)) {
             if (constant.path(VALUE).isNumber() && "1".equals(equations.canonical(constant.path("unit").asText("1"))) && !constant.hasNonNull("of"))
                 plain.put(constant.path("id").asText(), constant.path(VALUE).asDouble());
         }
-        if (!factors.isEmpty()) for (JsonNode quantity : model.path(QUANTITIES)) {
-            for (String side : List.of(VALUE, INITIAL, "rate")) if (quantity.has(side)) ((ObjectNode) quantity).set(side, once(quantity.get(side), factors, plain));
-            for (JsonNode jump : quantity.path(JUMPS)) for (String side : List.of("when", "to")) if (jump.has(side)) ((ObjectNode) jump).set(side, once(jump.get(side), factors, plain));
-        }
-        apart(spec, model);
-        boolean timed = spec.path(DURATION_SECONDS).asDouble(0) > 0; // NaN compares false
-        if (!timed) spec.put(DURATION_SECONDS, 10);
-        Set<String> objects = new LinkedHashSet<>();
-        spec.withArray(OBJECTS).forEach(object -> objects.add(object.path("id").asText()));
-        java.util.function.Consumer<JsonNode> owned = source -> {
-            String of = source.path("of").asText("");
-            if (of.matches("[A-Za-z_]\\w{0,31}") && !of.equals(ID) && objects.add(of)) spec.withArray(OBJECTS).addObject().put("id", of).put(LABEL, of);
-            else if (!of.isEmpty() && !objects.contains(of)) ((ObjectNode) source).remove("of");
-        };
-        for (JsonNode parameter : spec.withArray(PARAMETERS)) {
-            ObjectNode slider = (ObjectNode) parameter;
-            slider.put("unit", spelled(slider.path("unit").asText()));
-            double value = slider.path(VALUE).asDouble();
-            double min = slider.path("min").asDouble(value);
-            double max = slider.path("max").asDouble(value);
-            if (min > max) { double swap = min; min = max; max = swap; }
-            slider.put("min", Math.min(min, value)).put("max", Math.max(max, value));
-            boolean stepped = slider.path("step").asDouble(0) > 0; // NaN compares false
-            if (!stepped) slider.put("step", max > min ? (max - min) / 100 : 1);
-            if (!slider.hasNonNull(LABEL)) slider.put(LABEL, slider.path("name").asText());
-            owned.accept(slider);
-        }
-        for (JsonNode constant : model.withArray(CONSTANTS)) { ((ObjectNode) constant).put("unit", spelled(constant.path("unit").asText())); owned.accept(constant); }
-        for (JsonNode item : model.withArray(QUANTITIES)) {
-            ObjectNode quantity = (ObjectNode) item;
-            // a quantity is computed in SI whatever unit was written beside it
-            String unit = spelled(quantity.path("unit").asText());
-            String canonical = equations.canonical(unit);
-            // … so a formula that turns its SI result into the unit written beside it (angle*180/pi for "deg") would
-            // be shown under the SI unit with the wrong number: that last conversion is taken out
-            if (canonical != null && quantity.has(VALUE) && equations.convert(0, unit, canonical) == 0) {
-                double factor = equations.convert(1, unit, canonical);
-                List<JsonNode> above = new ArrayList<>();
-                List<JsonNode> below = new ArrayList<>();
-                List<JsonNode> keptAbove = new ArrayList<>();
-                List<JsonNode> keptBelow = new ArrayList<>();
-                chain(quantity.get(VALUE), false, above, below);
-                double number = 1;
-                boolean constant = false;
-                for (JsonNode part : above) { Double value = part.isNumber() ? Double.valueOf(part.asDouble()) : part.isTextual() ? plain.get(part.asText()) : null; if (value != null) { number *= value; constant = true; } else keptAbove.add(part); }
-                for (JsonNode part : below) { Double value = part.isNumber() ? Double.valueOf(part.asDouble()) : part.isTextual() ? plain.get(part.asText()) : null; if (value != null) { number /= value; constant = true; } else keptBelow.add(part); }
-                if (Math.abs(factor - 1) > 1e-9 && constant && !keptAbove.isEmpty() && Math.abs(number * factor - 1) < 2e-3) {
-                    JsonNode product = null;
-                    for (JsonNode part : keptAbove) product = product == null ? part : json.createArrayNode().add("mul").add(product).add(part);
-                    for (JsonNode part : keptBelow) product = json.createArrayNode().add("div").add(product).add(part);
-                    quantity.set(VALUE, product);
-                }
-            }
-            quantity.put("unit", canonical == null ? unit : canonical);
-            if (!catalogue.path("roles").has(quantity.path("role").asText())) quantity.put("role", OTHER_ROLE);
-            if (quantity.path("role").asText().equals("force") && !catalogue.path("forceKinds").has(quantity.path("kind").asText())) quantity.put("kind", "applied");
-            if (!quantity.hasNonNull(LABEL)) quantity.put(LABEL, quantity.path("id").asText());
-            owned.accept(quantity);
-        }
-        JsonNode untils = model.path(UNTIL);
-        if (untils.isObject()) model.putArray(UNTIL).add(untils);
-        for (JsonNode until : model.path(UNTIL)) if (until.hasNonNull("of") && !objects.contains(until.path("of").asText())) ((ObjectNode) until).remove("of");
+        return plain;
+    }
+
+    /** An object named by "of" but not listed is listed; a name that cannot be an object is dropped. */
+    private static void owned(ObjectNode spec, Set<String> objects, JsonNode source) {
+        String of = source.path("of").asText("");
+        if (of.matches("[A-Za-z_]\\w{0,31}") && !of.equals(ID) && objects.add(of)) spec.withArray(OBJECTS).addObject().put("id", of).put(LABEL, of);
+        else if (!of.isEmpty() && !objects.contains(of)) ((ObjectNode) source).remove("of");
+    }
+
+    /** A slider's value always lies within its range, which has a step and a label. */
+    private void tidySlider(ObjectNode slider) {
+        slider.put("unit", spelled(slider.path("unit").asText()));
+        double value = slider.path(VALUE).asDouble();
+        double min = slider.path("min").asDouble(value);
+        double max = slider.path("max").asDouble(value);
+        if (min > max) { double swap = min; min = max; max = swap; }
+        slider.put("min", Math.min(min, value)).put("max", Math.max(max, value));
+        boolean stepped = slider.path("step").asDouble(0) > 0; // NaN compares false
+        if (!stepped) slider.put("step", max > min ? (max - min) / 100 : 1);
+        if (!slider.hasNonNull(LABEL)) slider.put(LABEL, slider.path("name").asText());
+    }
+
+    private void tidyQuantity(ObjectNode quantity, JsonNode catalogue, Map<String, Double> plain) {
+        // a quantity is computed in SI whatever unit was written beside it
+        String unit = spelled(quantity.path("unit").asText());
+        String canonical = equations.canonical(unit);
+        if (canonical != null && quantity.has(VALUE) && equations.convert(0, unit, canonical) == 0) dropLastConversion(quantity, equations.convert(1, unit, canonical), plain);
+        quantity.put("unit", canonical == null ? unit : canonical);
+        if (!catalogue.path("roles").has(quantity.path("role").asText())) quantity.put("role", OTHER_ROLE);
+        if (quantity.path("role").asText().equals("force") && !catalogue.path("forceKinds").has(quantity.path("kind").asText())) quantity.put("kind", "applied");
+        if (!quantity.hasNonNull(LABEL)) quantity.put(LABEL, quantity.path("id").asText());
+    }
+
+    /**
+     * … so a formula that turns its SI result into the unit written beside it (angle*180/pi for "deg") would
+     * be shown under the SI unit with the wrong number: that last conversion is taken out.
+     */
+    private void dropLastConversion(ObjectNode quantity, double factor, Map<String, Double> plain) {
+        List<JsonNode> above = new ArrayList<>();
+        List<JsonNode> below = new ArrayList<>();
+        List<JsonNode> keptAbove = new ArrayList<>();
+        List<JsonNode> keptBelow = new ArrayList<>();
+        chain(quantity.get(VALUE), false, above, below);
+        double number = 1;
+        boolean constant = false;
+        for (JsonNode part : above) { Double value = knownValue(part, plain); if (value != null) { number *= value; constant = true; } else keptAbove.add(part); }
+        for (JsonNode part : below) { Double value = knownValue(part, plain); if (value != null) { number /= value; constant = true; } else keptBelow.add(part); }
+        boolean converts = Math.abs(factor - 1) > 1e-9 && constant && !keptAbove.isEmpty() && Math.abs(number * factor - 1) < 2e-3;
+        if (!converts) return;
+        JsonNode product = null;
+        for (JsonNode part : keptAbove) product = product == null ? part : json.createArrayNode().add("mul").add(product).add(part);
+        for (JsonNode part : keptBelow) product = json.createArrayNode().add("div").add(product).add(part);
+        quantity.set(VALUE, product);
     }
 
     /**
@@ -1016,69 +1207,31 @@ public final class FreeModel {
             int size = group.path(MEMBERS).asInt(group.path(COUNT).asInt(1));
             String id = group.path("id").asText();
             Set<String> own = ownedApart(spec, model, group, size, id);
-            if (own.isEmpty()) continue;
-            class Copy {
-                JsonNode of(JsonNode ast, int i) {
-                    if (ast.isTextual()) {
-                        String name = ast.asText();
-                        if (name.equals(INDEX_NAME)) return json.getNodeFactory().numberNode(i - 1);
-                        if (name.equals(MEMBERS)) return json.getNodeFactory().numberNode(size);
-                        return own.contains(name) ? json.getNodeFactory().textNode(name + "_" + i) : ast;
-                    }
-                    if (!ast.isArray() || ast.isEmpty()) return ast;
-                    String op = ast.get(0).asText();
-                    if ((OVER_GROUP.contains(op) || op.equals(OP_MEMBER)) && ast.size() >= 2 && own.contains(ast.get(1).asText())) {
-                        String name = ast.get(1).asText();
-                        if (op.equals(OP_MEMBER)) return json.getNodeFactory().textNode(name + "_" + (ast.path(2).asInt() + 1));
-                        JsonNode all = json.getNodeFactory().textNode(name + "_1");
-                        for (int k = 2; k <= size; k++) all = json.createArrayNode().add(foldOperator(op)).add(all).add(name + "_" + k);
-                        return op.equals("mean") ? json.createArrayNode().add("div").add(all).add(size) : all;
-                    }
-                    ArrayNode copy = json.createArrayNode().add(op);
-                    for (int k = 1; k < ast.size(); k++) copy.add(of(ast.get(k), i));
-                    return copy;
-                }
-                void each(ArrayNode list, String key, boolean equations) {
-                    ArrayNode out = json.createArrayNode();
-                    for (JsonNode item : list) {
-                        boolean mine = own.contains(item.path(key).asText());
-                        for (int i = 1; i <= (mine ? size : 1); i++) {
-                            ObjectNode one = (ObjectNode) item.deepCopy();
-                            if (mine) {
-                                one.put(key, item.path(key).asText() + "_" + i).put("of", id + "_" + i);
-                                if (one.hasNonNull(LABEL)) one.put(LABEL, one.path(LABEL).asText() + " " + i);
-                            }
-                            if (equations) {
-                                for (String side : List.of(VALUE, INITIAL, "rate")) if (one.has(side)) one.set(side, of(one.get(side), mine ? i : 1));
-                                for (JsonNode jump : one.path(JUMPS)) for (String side : List.of("when", "to")) ((ObjectNode) jump).set(side, of(jump.path(side), mine ? i : 1));
-                            }
-                            out.add(one);
-                        }
-                    }
-                    list.removeAll();
-                    list.addAll(out);
-                }
-            }
-            Copy copy = new Copy();
+            if (!own.isEmpty()) new GroupCopy(id, size, own).apply(spec, model);
+        }
+    }
+
+    /** One small group written apart: each member gets its own copy of what the group owns. */
+    private final class GroupCopy {
+        private final String id;
+        private final int size;
+        private final Set<String> own;
+
+        GroupCopy(String id, int size, Set<String> own) {
+            this.id = id;
+            this.size = size;
+            this.own = own;
+        }
+
+        void apply(ObjectNode spec, ObjectNode model) {
             // a quantity outside the group that reads one of its sliders by name reads the first copy; totals read them all
-            copy.each(spec.withArray(PARAMETERS), "name", false);
-            copy.each(model.withArray(CONSTANTS), "id", false);
-            copy.each(model.withArray(QUANTITIES), "id", true);
+            each(spec.withArray(PARAMETERS), "name", false);
+            each(model.withArray(CONSTANTS), "id", false);
+            each(model.withArray(QUANTITIES), "id", true);
             ArrayNode ends = json.createArrayNode();
-            for (JsonNode until : model.path(UNTIL)) {
-                boolean mine = own.contains(until.path(QUANTITY).asText()) || until.path("of").asText("").equals(id);
-                for (int i = 1; i <= (mine ? size : 1); i++) {
-                    ObjectNode one = (ObjectNode) until.deepCopy();
-                    if (mine) {
-                        if (own.contains(until.path(QUANTITY).asText())) one.put(QUANTITY, until.path(QUANTITY).asText() + "_" + i);
-                        if (until.path(VALUE).isTextual() && own.contains(until.path(VALUE).asText())) one.put(VALUE, until.path(VALUE).asText() + "_" + i);
-                        one.put("of", id + "_" + i);
-                    }
-                    ends.add(one);
-                }
-            }
+            for (JsonNode until : model.path(UNTIL)) copyUntil(until, ends);
             if (model.has(UNTIL)) model.set(UNTIL, ends);
-            if (model.has(DURATION)) model.set(DURATION, copy.of(model.get(DURATION), 1));
+            if (model.has(DURATION)) model.set(DURATION, of(model.get(DURATION), 1));
             if (own.contains(spec.path(DURATION_PARAMETER).asText(""))) spec.remove(DURATION_PARAMETER);
             ArrayNode objects = json.createArrayNode();
             for (JsonNode object : spec.path(OBJECTS)) {
@@ -1086,6 +1239,68 @@ public final class FreeModel {
                 for (int i = 1; i <= size; i++) objects.addObject().put("id", id + "_" + i).put(LABEL, object.path(LABEL).asText(id) + " " + i);
             }
             spec.set(OBJECTS, objects);
+        }
+
+        JsonNode of(JsonNode ast, int i) {
+            if (ast.isTextual()) return name(ast, i);
+            if (!ast.isArray() || ast.isEmpty()) return ast;
+            String op = ast.get(0).asText();
+            if ((OVER_GROUP.contains(op) || op.equals(OP_MEMBER)) && ast.size() >= 2 && own.contains(ast.get(1).asText())) return overGroup(ast, op);
+            ArrayNode copy = json.createArrayNode().add(op);
+            for (int k = 1; k < ast.size(); k++) copy.add(of(ast.get(k), i));
+            return copy;
+        }
+
+        private JsonNode name(JsonNode ast, int i) {
+            String name = ast.asText();
+            if (name.equals(INDEX_NAME)) return json.getNodeFactory().numberNode(i - 1);
+            if (name.equals(MEMBERS)) return json.getNodeFactory().numberNode(size);
+            return own.contains(name) ? json.getNodeFactory().textNode(name + "_" + i) : ast;
+        }
+
+        /** One member by its number, or every copy as a sum, a mean or an extreme. */
+        private JsonNode overGroup(JsonNode ast, String op) {
+            String name = ast.get(1).asText();
+            if (op.equals(OP_MEMBER)) return json.getNodeFactory().textNode(name + "_" + (ast.path(2).asInt() + 1));
+            JsonNode all = json.getNodeFactory().textNode(name + "_1");
+            for (int k = 2; k <= size; k++) all = json.createArrayNode().add(foldOperator(op)).add(all).add(name + "_" + k);
+            return op.equals("mean") ? json.createArrayNode().add("div").add(all).add(size) : all;
+        }
+
+        void each(ArrayNode list, String key, boolean equations) {
+            ArrayNode out = json.createArrayNode();
+            for (JsonNode item : list) {
+                boolean mine = own.contains(item.path(key).asText());
+                for (int i = 1; i <= (mine ? size : 1); i++) out.add(copyItem(item, key, equations, mine, i));
+            }
+            list.removeAll();
+            list.addAll(out);
+        }
+
+        private ObjectNode copyItem(JsonNode item, String key, boolean equations, boolean mine, int i) {
+            ObjectNode one = (ObjectNode) item.deepCopy();
+            if (mine) {
+                one.put(key, item.path(key).asText() + "_" + i).put("of", id + "_" + i);
+                if (one.hasNonNull(LABEL)) one.put(LABEL, one.path(LABEL).asText() + " " + i);
+            }
+            if (!equations) return one;
+            int member = mine ? i : 1;
+            for (String side : List.of(VALUE, INITIAL, "rate")) if (one.has(side)) one.set(side, of(one.get(side), member));
+            for (JsonNode jump : one.path(JUMPS)) for (String side : List.of("when", "to")) ((ObjectNode) jump).set(side, of(jump.path(side), member));
+            return one;
+        }
+
+        private void copyUntil(JsonNode until, ArrayNode ends) {
+            boolean mine = own.contains(until.path(QUANTITY).asText()) || until.path("of").asText("").equals(id);
+            for (int i = 1; i <= (mine ? size : 1); i++) {
+                ObjectNode one = (ObjectNode) until.deepCopy();
+                if (mine) {
+                    if (own.contains(until.path(QUANTITY).asText())) one.put(QUANTITY, until.path(QUANTITY).asText() + "_" + i);
+                    if (until.path(VALUE).isTextual() && own.contains(until.path(VALUE).asText())) one.put(VALUE, until.path(VALUE).asText() + "_" + i);
+                    one.put("of", id + "_" + i);
+                }
+                ends.add(one);
+            }
         }
     }
 
@@ -1098,38 +1313,73 @@ public final class FreeModel {
         } else if (node.isArray()) node.forEach(FreeModel::unset);
     }
 
+    /** An "until" written as one condition or as a list of them, always as a list (empty when absent). */
+    private JsonNode listOf(JsonNode node) {
+        if (node.isArray()) return node;
+        return node.isObject() ? json.createArrayNode().add(node) : json.createArrayNode();
+    }
+
+    /** The AST operator of a function as written: ln is log, sqr is pow, others keep their name. */
+    private static String functionOp(String name) {
+        if (name.equals("ln")) return "log";
+        return name.equals("sqr") ? "pow" : name;
+    }
+
+    /** A number, or a name with a known plain value; null for anything else. */
+    private static Double knownValue(JsonNode part, Map<String, Double> plain) {
+        if (part.isNumber()) return part.asDouble();
+        return part.isTextual() ? plain.get(part.asText()) : null;
+    }
+
     /** A product in which a slider is multiplied by exactly the number that turns its unit into SI: the product without that number. */
     private JsonNode once(JsonNode ast, Map<String, Double> factors, Map<String, Double> plain) {
         if (!ast.isArray() || ast.isEmpty()) return ast;
         String op = ast.get(0).asText();
         if ((op.equals("mul") || op.equals("div")) && ast.size() == 3) {
-            List<JsonNode> above = new ArrayList<>();
-            List<JsonNode> below = new ArrayList<>();
-            chain(ast, false, above, below);
-            double number = 1;
-            String slider = null;
-            int sliders = 0;
-            List<JsonNode> keptAbove = new ArrayList<>();
-            List<JsonNode> keptBelow = new ArrayList<>();
-            for (JsonNode item : above) {
-                Double value = item.isNumber() ? Double.valueOf(item.asDouble()) : item.isTextual() ? plain.get(item.asText()) : null;
-                if (value != null) number *= value;
-                else { if (item.isTextual() && factors.containsKey(item.asText())) { slider = item.asText(); sliders++; } keptAbove.add(item); }
-            }
-            for (JsonNode item : below) {
-                Double value = item.isNumber() ? Double.valueOf(item.asDouble()) : item.isTextual() ? plain.get(item.asText()) : null;
-                if (value != null) number /= value; else keptBelow.add(item);
-            }
-            if (sliders == 1 && Math.abs(number / factors.get(slider) - 1) < 2e-3) {
-                JsonNode product = null;
-                for (JsonNode item : keptAbove) { JsonNode part = once(item, factors, plain); product = product == null ? part : json.createArrayNode().add("mul").add(product).add(part); }
-                for (JsonNode item : keptBelow) product = json.createArrayNode().add("div").add(product).add(once(item, factors, plain));
-                return product;
-            }
+            JsonNode product = withoutConversion(ast, factors, plain);
+            if (product != null) return product;
         }
         ArrayNode copy = json.createArrayNode().add(ast.get(0));
         for (int i = 1; i < ast.size(); i++) copy.add(once(ast.get(i), factors, plain));
         return copy;
+    }
+
+    /** The product without the number that converts its one slider into SI; null when it is not such a product. */
+    private JsonNode withoutConversion(JsonNode ast, Map<String, Double> factors, Map<String, Double> plain) {
+        List<JsonNode> above = new ArrayList<>();
+        List<JsonNode> below = new ArrayList<>();
+        chain(ast, false, above, below);
+        double number = 1;
+        String slider = null;
+        int sliders = 0;
+        List<JsonNode> keptAbove = new ArrayList<>();
+        List<JsonNode> keptBelow = new ArrayList<>();
+        for (JsonNode item : above) {
+            Double value = knownValue(item, plain);
+            if (value != null) {
+                number *= value;
+                continue;
+            }
+            if (item.isTextual() && factors.containsKey(item.asText())) { slider = item.asText(); sliders++; }
+            keptAbove.add(item);
+        }
+        number = divideOut(number, below, plain, keptBelow);
+        if (sliders != 1) return null;
+        double off = Math.abs(number / factors.get(slider) - 1);
+        if (Double.isNaN(off) || off >= 2e-3) return null;
+        JsonNode product = null;
+        for (JsonNode item : keptAbove) { JsonNode part = once(item, factors, plain); product = product == null ? part : json.createArrayNode().add("mul").add(product).add(part); }
+        for (JsonNode item : keptBelow) product = json.createArrayNode().add("div").add(product).add(once(item, factors, plain));
+        return product;
+    }
+
+    /** The number divided in turn by each known value below the line; the others are kept. */
+    private static double divideOut(double number, List<JsonNode> below, Map<String, Double> plain, List<JsonNode> kept) {
+        for (JsonNode item : below) {
+            Double value = knownValue(item, plain);
+            if (value != null) number /= value; else kept.add(item);
+        }
+        return number;
     }
 
     private static void chain(JsonNode ast, boolean inverted, List<JsonNode> above, List<JsonNode> below) {
@@ -1152,76 +1402,89 @@ public final class FreeModel {
         }
         if (!written.isTextual() || written.asText().matches("\\s*[A-Za-z_]\\w*\\s*")) return written.isTextual() ? json.getNodeFactory().textNode(written.asText().trim()) : written;
         String text = written.asText().replace("·", "*").replace("×", "*").replace("−", "-").replace("÷", "/").replace("²", "^2").replace("³", "^3").replace("π", "pi").replace("√", "sqrt");
-        int[] at = {0};
-        class Reader {
-            void space() { while (at[0] < text.length() && Character.isWhitespace(text.charAt(at[0]))) at[0]++; }
-            boolean take(String token) {
-                space();
-                if (!text.startsWith(token, at[0])) return false;
-                at[0] += token.length();
-                return true;
-            }
-            JsonNode two(String op, JsonNode a, JsonNode b) { return json.createArrayNode().add(op).add(a).add(b); }
-            JsonNode compared() {
-                JsonNode left = sum();
-                // a condition holds when it is positive: a > b is a - b
-                if (take(">=") || take(">")) return two("sub", left, sum());
-                if (take("<=") || take("<")) return two("sub", sum(), left);
-                return left;
-            }
-            JsonNode sum() {
-                JsonNode left = product();
-                while (true) {
-                    if (take("+")) left = two("add", left, product());
-                    else if (take("-")) left = two("sub", left, product());
-                    else return left;
-                }
-            }
-            JsonNode product() {
-                JsonNode left = signed();
-                while (true) {
-                    if (take("*")) left = two("mul", left, signed());
-                    else if (take("/")) left = two("div", left, signed());
-                    else return left;
-                }
-            }
-            JsonNode signed() {
-                if (take("-")) { JsonNode inner = signed(); return inner.isNumber() ? json.getNodeFactory().numberNode(-inner.asDouble()) : json.createArrayNode().add("neg").add(inner); }
-                if (take("+")) return signed();
-                JsonNode base = primary();
-                if (take("^") || take("**")) return two("pow", base, signed());
-                return base;
-            }
-            JsonNode primary() {
-                space();
-                require(at[0] < text.length(), "Công thức kết thúc giữa chừng: " + text);
-                char c = text.charAt(at[0]);
-                if (c == '(') { at[0]++; JsonNode inner = compared(); require(take(")"), "Thiếu dấu ) trong công thức: " + text); return inner; }
-                if (Character.isDigit(c) || c == '.') {
-                    java.util.regex.Matcher number = java.util.regex.Pattern.compile("\\d*\\.?\\d+(?:[eE][-+]?\\d+)?|\\d+\\.").matcher(text).region(at[0], text.length());
-                    require(number.lookingAt(), "Số không đọc được trong công thức: " + text);
-                    at[0] = number.end();
-                    double value = Double.parseDouble(number.group());
-                    return value == Math.rint(value) && Math.abs(value) < 1e9 && !number.group().contains(".") && !number.group().toLowerCase().contains("e") ? json.getNodeFactory().numberNode((int) value) : json.getNodeFactory().numberNode(value);
-                }
-                require(Character.isLetter(c) || c == '_', "Ký hiệu không đọc được trong công thức \"" + text + "\" tại: " + text.substring(at[0]));
-                int start = at[0];
-                while (at[0] < text.length() && (Character.isLetterOrDigit(text.charAt(at[0])) || text.charAt(at[0]) == '_')) at[0]++;
-                String name = text.substring(start, at[0]);
-                if (!take("(")) return name.equals("pi") ? json.getNodeFactory().numberNode(Math.PI) : json.getNodeFactory().textNode(name);
-                String op = name.equals("ln") ? "log" : name.equals("sqr") ? "pow" : name;
-                require(FUNCTIONS.contains(op), "Hàm không có trong danh sách phép toán: " + name + " (trong công thức " + text + ")");
-                ArrayNode call = json.createArrayNode().add(op);
-                if (!take(")")) { do call.add(compared()); while (take(",")); require(take(")"), "Thiếu dấu ) trong công thức: " + text); }
-                if (name.equals("sqr")) call.add(2);
-                return call;
+        return new FormulaReader(text).read();
+    }
+
+    /** Reads a formula written as text into the solver's equation tree. */
+    private final class FormulaReader {
+        private final String text;
+        private int at;
+
+        FormulaReader(String text) { this.text = text; }
+
+        JsonNode read() {
+            JsonNode tree = compared();
+            space();
+            require(at == text.length(), "Công thức không đọc được hết: \"" + text + "\" (dừng tại \"" + text.substring(at) + "\")");
+            return tree;
+        }
+        void space() { while (at < text.length() && Character.isWhitespace(text.charAt(at))) at++; }
+        boolean take(String token) {
+            space();
+            if (!text.startsWith(token, at)) return false;
+            at += token.length();
+            return true;
+        }
+        JsonNode two(String op, JsonNode a, JsonNode b) { return json.createArrayNode().add(op).add(a).add(b); }
+        JsonNode compared() {
+            JsonNode left = sum();
+            // a condition holds when it is positive: a > b is a - b
+            if (take(">=") || take(">")) return two("sub", left, sum());
+            if (take("<=") || take("<")) return two("sub", sum(), left);
+            return left;
+        }
+        JsonNode sum() {
+            JsonNode left = product();
+            while (true) {
+                if (take("+")) left = two("add", left, product());
+                else if (take("-")) left = two("sub", left, product());
+                else return left;
             }
         }
-        Reader reader = new Reader();
-        JsonNode tree = reader.compared();
-        reader.space();
-        require(at[0] == text.length(), "Công thức không đọc được hết: \"" + text + "\" (dừng tại \"" + text.substring(at[0]) + "\")");
-        return tree;
+        JsonNode product() {
+            JsonNode left = signed();
+            while (true) {
+                if (take("*")) left = two("mul", left, signed());
+                else if (take("/")) left = two("div", left, signed());
+                else return left;
+            }
+        }
+        JsonNode signed() {
+            if (take("-")) { JsonNode inner = signed(); return inner.isNumber() ? json.getNodeFactory().numberNode(-inner.asDouble()) : json.createArrayNode().add("neg").add(inner); }
+            if (take("+")) return signed();
+            JsonNode base = primary();
+            if (take("^") || take("**")) return two("pow", base, signed());
+            return base;
+        }
+        JsonNode primary() {
+            space();
+            require(at < text.length(), "Công thức kết thúc giữa chừng: " + text);
+            char c = text.charAt(at);
+            if (c == '(') { at++; JsonNode inner = compared(); require(take(")"), "Thiếu dấu ) trong công thức: " + text); return inner; }
+            if (Character.isDigit(c) || c == '.') return number();
+            require(Character.isLetter(c) || c == '_', "Ký hiệu không đọc được trong công thức \"" + text + "\" tại: " + text.substring(at));
+            int start = at;
+            while (at < text.length() && (Character.isLetterOrDigit(text.charAt(at)) || text.charAt(at) == '_')) at++;
+            String name = text.substring(start, at);
+            if (!take("(")) return name.equals("pi") ? json.getNodeFactory().numberNode(Math.PI) : json.getNodeFactory().textNode(name);
+            return call(name);
+        }
+        JsonNode number() {
+            java.util.regex.Matcher number = java.util.regex.Pattern.compile("\\d*\\.?\\d+(?:[eE][-+]?\\d+)?|\\d+\\.").matcher(text).region(at, text.length());
+            require(number.lookingAt(), "Số không đọc được trong công thức: " + text);
+            at = number.end();
+            double value = Double.parseDouble(number.group());
+            return value == Math.rint(value) && Math.abs(value) < 1e9 && !number.group().contains(".") && !number.group().toLowerCase().contains("e") ? json.getNodeFactory().numberNode((int) value) : json.getNodeFactory().numberNode(value);
+        }
+        /** name( … ): an operator of the solver, with its arguments; sqr(x) is x squared. */
+        JsonNode call(String name) {
+            String op = functionOp(name);
+            require(FUNCTIONS.contains(op), "Hàm không có trong danh sách phép toán: " + name + " (trong công thức " + text + ")");
+            ArrayNode call = json.createArrayNode().add(op);
+            if (!take(")")) { do call.add(compared()); while (take(",")); require(take(")"), "Thiếu dấu ) trong công thức: " + text); }
+            if (name.equals("sqr")) call.add(2);
+            return call;
+        }
     }
 
     private static List<JsonNode> toList(JsonNode array) { List<JsonNode> list = new ArrayList<>(); array.forEach(list::add); return list; }
@@ -1246,20 +1509,23 @@ public final class FreeModel {
         String plain = unit.trim().replace("²", "^2").replace("³", "^3").replace("·", "*").replace("⋅", "*").replace("×", "*").replace(" ", "");
         for (String candidate : List.of(plain, plain.replace(".", "*"), plain.replaceAll("([A-Za-zΩµ])(-?\\d)", "$1^$2"), plain.replace(".", "*").replaceAll("([A-Za-zΩµ])(-?\\d)", "$1^$2"), plain.toLowerCase(java.util.Locale.ROOT)))
             if (equations.canonical(candidate) != null) return candidate;
-        // "kg m s-2": factors side by side, negative powers below the line
+        String rebuilt = fromFactors(unit);
+        return rebuilt != null && equations.canonical(rebuilt) != null ? rebuilt : unit;
+    }
+
+    /** "kg m s-2": factors side by side, negative powers below the line; null when a factor is not a unit with a power. */
+    private static String fromFactors(String unit) {
         StringBuilder above = new StringBuilder();
         StringBuilder below = new StringBuilder();
         for (String factor : unit.trim().replace("²", "^2").replace("³", "^3").split("[\\s.*·⋅×]+")) {
             java.util.regex.Matcher parts = java.util.regex.Pattern.compile("([A-Za-zΩµ°]+)\\^?(-?\\d+)?").matcher(factor);
-            if (!parts.matches()) return unit;
+            if (!parts.matches()) return null;
             int power = parts.group(2) == null ? 1 : Integer.parseInt(parts.group(2));
-            if (power == 0) continue;
             String written = parts.group(1) + (Math.abs(power) == 1 ? "" : "^" + Math.abs(power));
             if (power > 0) above.append(above.isEmpty() ? "" : "*").append(written);
-            else below.append("/").append(written);
+            else if (power < 0) below.append("/").append(written);
         }
-        String rebuilt = (above.isEmpty() ? "1" : above.toString()) + below;
-        return equations.canonical(rebuilt) != null ? rebuilt : unit;
+        return (above.isEmpty() ? "1" : above.toString()) + below;
     }
 
     /**
@@ -1279,35 +1545,59 @@ public final class FreeModel {
         }
         for (JsonNode parameter : spec.path(PARAMETERS)) {
             ObjectNode own = inputs.get(parameter.path("of").asText(""));
-            if (own != null) own.put(parameter.path("role").asText(OTHER_ROLE) + (parameter.hasNonNull("axis") ? "." + parameter.path("axis").asText() : "")
-                    + (parameter.hasNonNull("kind") ? "." + parameter.path("kind").asText() : ""), parameter.path("name").asText());
+            if (own != null) own.put(sliderKey(parameter), parameter.path("name").asText());
         }
         Map<String, JsonNode> quantities = new LinkedHashMap<>();
         spec.path(MODEL).path(QUANTITIES).forEach(quantity -> quantities.put(quantity.path("id").asText(), quantity));
-        // What the learner watches is presentation, not physics: a name that is the common stem of several objects'
-        // quantities ("theta" for theta1, theta2, theta3) means each of them, and a name that matches nothing is left out.
+        spec.set(OBSERVABLES, watched(spec, quantities));
+        for (JsonNode observable : spec.path(OBSERVABLES)) placeObservable((ObjectNode) observable, quantities.get(observable.path(QUANTITY).asText()), spec, objects);
+    }
+
+    /** A slider under its object: role, then axis and kind where it has them. */
+    private static String sliderKey(JsonNode parameter) {
+        return parameter.path("role").asText(OTHER_ROLE) + (parameter.hasNonNull("axis") ? "." + parameter.path("axis").asText() : "")
+                + (parameter.hasNonNull("kind") ? "." + parameter.path("kind").asText() : "");
+    }
+
+    /**
+     * What the learner watches is presentation, not physics: a name that is the common stem of several objects'
+     * quantities ("theta" for theta1, theta2, theta3) means each of them, and a name that matches nothing is left out.
+     * Without any, the first changing quantities are watched, else the first with a role.
+     */
+    private ArrayNode watched(ObjectNode spec, Map<String, JsonNode> quantities) {
         ArrayNode watched = json.createArrayNode();
-        for (JsonNode observable : spec.path(OBSERVABLES)) {
-            String name = observable.path(QUANTITY).asText();
-            if (quantities.containsKey(name)) { watched.add(observable); continue; }
-            for (String id : quantities.keySet()) if (!name.isBlank() && id.startsWith(name) && id.substring(name.length()).matches("_?[A-Za-z0-9]{1,3}")) {
-                ObjectNode one = ((ObjectNode) observable.deepCopy()).put(QUANTITY, id);
-                one.remove(LABEL);
-                watched.add(one);
-            }
-        }
+        for (JsonNode observable : spec.path(OBSERVABLES)) watch(observable, quantities, watched);
         if (watched.isEmpty()) for (JsonNode quantity : quantities.values()) { if (watched.size() < 4 && quantity.has("rate")) watched.addObject().put(QUANTITY, quantity.path("id").asText()); }
         if (watched.isEmpty()) for (JsonNode quantity : quantities.values()) { if (watched.size() < 6 && !quantity.path("role").asText(OTHER_ROLE).equals(OTHER_ROLE)) watched.addObject().put(QUANTITY, quantity.path("id").asText()); }
-        spec.set(OBSERVABLES, watched);
-        for (JsonNode observable : spec.path(OBSERVABLES)) {
-            JsonNode quantity = quantities.get(observable.path(QUANTITY).asText());
-            boolean member = false;
-            for (JsonNode object : spec.path(OBJECTS)) member |= object.path(MEMBERS).asInt(1) > 1 && object.path("id").asText().equals(quantity.path("of").asText(""));
-            // a quantity of a group is watched through its first member
-            ((ObjectNode) observable).put("field", member ? quantity.path("of").asText() + "[0]." + quantity.path("id").asText() : key(quantity));
-            if (quantity.hasNonNull("of")) ((ObjectNode) observable).put("object", objects.getOrDefault(quantity.path("of").asText(), ""));
-            if (!observable.hasNonNull(LABEL)) ((ObjectNode) observable).put(LABEL, quantity.path(LABEL).asText());
+        return watched;
+    }
+
+    /** An observable of a quantity of the model, or of each quantity whose name it is the stem of. */
+    private static void watch(JsonNode observable, Map<String, JsonNode> quantities, ArrayNode watched) {
+        String name = observable.path(QUANTITY).asText();
+        if (quantities.containsKey(name)) {
+            watched.add(observable);
+            return;
         }
+        for (String id : quantities.keySet()) if (stemOf(name, id)) {
+            ObjectNode one = ((ObjectNode) observable.deepCopy()).put(QUANTITY, id);
+            one.remove(LABEL);
+            watched.add(one);
+        }
+    }
+
+    private static boolean stemOf(String name, String id) {
+        return !name.isBlank() && id.startsWith(name) && id.substring(name.length()).matches("_?[A-Za-z0-9]{1,3}");
+    }
+
+    /** Where the page reads a watched quantity, which object it belongs to, and its name. */
+    private static void placeObservable(ObjectNode observable, JsonNode quantity, ObjectNode spec, Map<String, String> objects) {
+        boolean member = false;
+        for (JsonNode object : spec.path(OBJECTS)) member |= object.path(MEMBERS).asInt(1) > 1 && object.path("id").asText().equals(quantity.path("of").asText(""));
+        // a quantity of a group is watched through its first member
+        observable.put("field", member ? quantity.path("of").asText() + "[0]." + quantity.path("id").asText() : key(quantity));
+        if (quantity.hasNonNull("of")) observable.put("object", objects.getOrDefault(quantity.path("of").asText(), ""));
+        if (!observable.hasNonNull(LABEL)) observable.put(LABEL, quantity.path(LABEL).asText());
     }
 
     /** The model's equations by object, written the way a reader checks them, with the values that enter them. */
@@ -1320,25 +1610,32 @@ public final class FreeModel {
             return formula;
         });
         for (JsonNode object : spec.path(OBJECTS)) entry.apply(object.path("id").asText(), object.path(LABEL).asText(object.path("id").asText()));
-        for (JsonNode quantity : spec.path(MODEL).path(QUANTITIES)) {
-            ObjectNode formula = entry.apply(quantity.hasNonNull("of") ? quantity.path("of").asText() : ID, SHARED_LABEL);
-            String id = quantity.path("id").asText();
-            if (quantity.has("rate")) formula.withArray(CANONICAL).add("d" + id + "/dt = " + text(quantity.path("rate"))).add(id + "(0) = " + text(quantity.path(INITIAL)));
-            else formula.withArray(CANONICAL).add(id + " = " + text(quantity.path(VALUE)));
-            for (JsonNode jump : quantity.path(JUMPS)) formula.withArray(CANONICAL).add("khi " + text(jump.path("when")) + " > 0: " + id + " ← " + text(jump.path("to")));
-        }
+        for (JsonNode quantity : spec.path(MODEL).path(QUANTITIES)) writeEquations(entry.apply(ownerOf(quantity), SHARED_LABEL), quantity);
         for (JsonNode parameter : spec.path(PARAMETERS))
-            entry.apply(parameter.hasNonNull("of") ? parameter.path("of").asText() : ID, SHARED_LABEL).withArray(BINDINGS).addObject()
+            entry.apply(ownerOf(parameter), SHARED_LABEL).withArray(BINDINGS).addObject()
                     .put(QUANTITY, parameter.path("name").asText()).put(LABEL, parameter.path(LABEL).asText(parameter.path("name").asText()))
                     .put("unit", parameter.path("unit").asText()).put(SOURCE, "PARAMETER").put("parameter", parameter.path("name").asText())
                     .put("parameterLabel", parameter.path(LABEL).asText(parameter.path("name").asText())).set(VALUE, parameter.path(VALUE));
         for (JsonNode constant : spec.path(MODEL).path(CONSTANTS))
-            entry.apply(constant.hasNonNull("of") ? constant.path("of").asText() : ID, SHARED_LABEL).withArray(BINDINGS).addObject()
+            entry.apply(ownerOf(constant), SHARED_LABEL).withArray(BINDINGS).addObject()
                     .put(QUANTITY, constant.path("id").asText()).put(LABEL, constant.path(LABEL).asText(constant.path("id").asText()))
                     .put("unit", constant.path("unit").asText()).put(SOURCE, "FIXED").set(VALUE, constant.path(VALUE));
         for (JsonNode assumption : spec.path(MODEL).path(ASSUMPTIONS)) if (!formulas.isEmpty()) ((ObjectNode) formulas.get(0)).withArray(ASSUMPTIONS).add(assumption);
         for (int i = formulas.size() - 1; i >= 0; i--) if (formulas.get(i).path(CANONICAL).isEmpty() && formulas.get(i).path(BINDINGS).isEmpty()) formulas.remove(i);
         return formulas;
+    }
+
+    /** The object a value belongs to, or the model itself. */
+    private static String ownerOf(JsonNode source) {
+        return source.hasNonNull("of") ? source.path("of").asText() : ID;
+    }
+
+    /** A rate with its starting value, or a value; then each jump with its condition. */
+    private static void writeEquations(ObjectNode formula, JsonNode quantity) {
+        String id = quantity.path("id").asText();
+        if (quantity.has("rate")) formula.withArray(CANONICAL).add("d" + id + "/dt = " + text(quantity.path("rate"))).add(id + "(0) = " + text(quantity.path(INITIAL)));
+        else formula.withArray(CANONICAL).add(id + " = " + text(quantity.path(VALUE)));
+        for (JsonNode jump : quantity.path(JUMPS)) formula.withArray(CANONICAL).add("khi " + text(jump.path("when")) + " > 0: " + id + " ← " + text(jump.path("to")));
     }
 
     private static final Map<String, String> INFIX = Map.of("add", " + ", "sub", " - ", "mul", "*", "div", "/", "pow", "^");
@@ -1357,8 +1654,14 @@ public final class FreeModel {
         return call.append(")").toString();
     }
 
+    /** How tightly a node binds: its operator's rank, a negative number like a sign, anything else never needs brackets. */
+    private static int rankOf(JsonNode ast) {
+        if (ast.isArray() && !ast.isEmpty()) return RANK.getOrDefault(ast.get(0).asText(), 5);
+        return ast.isNumber() && ast.asDouble() < 0 ? 0 : 5;
+    }
+
     private static String within(JsonNode ast, int rank, boolean strict) {
-        int own = ast.isArray() && !ast.isEmpty() ? RANK.getOrDefault(ast.get(0).asText(), 5) : ast.isNumber() && ast.asDouble() < 0 ? 0 : 5;
+        int own = rankOf(ast);
         return own < rank || strict && own == rank ? "(" + text(ast) + ")" : text(ast);
     }
 
@@ -1366,8 +1669,6 @@ public final class FreeModel {
         if (ast.isTextual()) into.add(ast.asText());
         else if (ast.isArray()) for (int i = 1; i < ast.size(); i++) mentioned(ast.get(i), into);
     }
-
-    private boolean isBase(String unit) { return equations.convert(1, unit, equations.canonical(unit)) == 1; }
 
     private static LawChecks.Symbol constant(String id, JsonNode source, String unit, double value, int count) {
         double[] values = new double[count];

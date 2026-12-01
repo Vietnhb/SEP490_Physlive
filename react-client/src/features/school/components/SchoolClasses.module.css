@@ -9,14 +9,6 @@
   grid-template-columns: minmax(220px, 1fr) 140px 170px 180px;
 }
 
-.pageToolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin: -6px 0 16px;
-}
-
 .feedbackToast {
   position: fixed;
   z-index: 1000;
@@ -527,7 +519,6 @@ button.profileName:focus-visible { outline: 2px solid var(--accent-8); outline-o
 .classTable :global(.rt-TableBody .rt-TableRow:hover) { background: var(--teal-2); }
 .classIdentity { display: flex; align-items: center; gap: 10px; font-weight: 400; white-space: nowrap; }
 .classSymbol { display: grid; place-items: center; flex: 0 0 34px; width: 34px; height: 34px; border-radius: 9px; background: var(--teal-3); color: var(--teal-11); font-size: 12px; font-weight: 600; }
-.pageSize { display: flex; align-items: center; gap: 8px; }
 .pageSize select { padding: 5px 8px; border: 1px solid var(--admin-border); border-radius: 6px; background: var(--admin-surface); color: var(--admin-heading); }
 @media (max-width: 1100px) { .managementPage .classFilters { grid-template-columns: minmax(180px, 1fr) 140px; } }
 @media (max-width: 640px) { .feature { padding: 20px; } .featureArt { display: none; } .feature h1 { font-size: 23px; } .listPanel { padding: 14px !important; } .listHeading { align-items: flex-start; flex-direction: column; gap: 5px; } .managementPage .classFilters { grid-template-columns: 1fr; } .pagination { flex-wrap: wrap; } .pagination > div { flex-wrap: wrap; } }
@@ -543,7 +534,6 @@ button.profileName:focus-visible { outline: 2px solid var(--accent-8); outline-o
 .statCard:nth-child(2) .statIcon { color: var(--orange-10); }
 .directoryLayout { display: grid; grid-template-columns: minmax(0,1fr) 280px; gap: 16px; align-items: start; min-width: 0; }
 .directoryLayout > * { min-width: 0; }
-.directoryLayout .classFilters { grid-template-columns: minmax(160px,1fr) 120px; }
 .insights { display: grid; gap: 16px; }
 .insightCard { padding: 20px; border: 1px solid var(--admin-border); border-radius: 16px; background: var(--admin-surface); }
 .insightCard h2 { margin: 0; font-size: 15px; color: var(--admin-heading); }
@@ -564,7 +554,7 @@ button.profileName:focus-visible { outline: 2px solid var(--accent-8); outline-o
 .insightEmpty { display: flex; gap: 8px; padding-top: 18px; color: var(--admin-muted); font-size: 12px; line-height: 1.6; }
 .insightEmpty svg { flex-shrink: 0; margin-top: 2px; color: var(--teal-10); }
 @media (max-width: 1150px) { .directoryLayout { grid-template-columns: minmax(0,1fr); } .insights { grid-template-columns: 1fr 1fr; } .statistics { grid-template-columns: repeat(2,minmax(0,1fr)); } }
-@media (max-width: 640px) { .statistics { gap: 10px; } .statCard { padding: 16px; } .statIcon { width: 27px; height: 27px; top: 12px; right: 12px; } .statCard > strong { font-size: 26px; } .insights { grid-template-columns: 1fr; } .directoryLayout .classFilters { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .statistics { gap: 10px; } .statCard { padding: 16px; } .statIcon { width: 27px; height: 27px; top: 12px; right: 12px; } .statCard > strong { font-size: 26px; } .insights { grid-template-columns: 1fr; } }
 
 /* Keep section spacing even when the shared page shell overrides display/gap. */
 .managementPage.managementPage { gap: 0; }
@@ -574,5 +564,5 @@ button.profileName:focus-visible { outline: 2px solid var(--accent-8); outline-o
 }
 .directoryLayout .classFilters { grid-template-columns: repeat(3,minmax(0,1fr)); }
 .directoryLayout .classFilters > :first-child { grid-column: 1 / -1; }
-.pageSize { white-space: nowrap; flex-shrink: 0; }
+.pageSize { display: flex; align-items: center; gap: 8px; white-space: nowrap; flex-shrink: 0; }
 @media (max-width: 640px) { .directoryLayout .classFilters { grid-template-columns: 1fr; } }

@@ -1,10 +1,11 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 
-import '../../core/format.dart';
-import '../../core/models.dart';
-import '../../core/session.dart';
-import '../../ui/theme.dart';
-import '../../ui/widgets.dart';
+import 'package:physlive_mobile/core/format.dart';
+import 'package:physlive_mobile/core/models.dart';
+import 'package:physlive_mobile/core/session.dart';
+import 'package:physlive_mobile/ui/theme.dart';
+import 'package:physlive_mobile/ui/widgets.dart';
 
 enum _Status { all, paid, failed, pending }
 
@@ -28,8 +29,8 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
   int _limit = 15;
 
   Future<List<Payment>> _load() async {
-    final items = asJsonList(await SessionScope.api(context).get('/admin/payments')).map(Payment.new).toList();
-    items.sort((a, b) => (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)));
+    final items = asJsonList(await SessionScope.api(context).get('/admin/payments')).map(Payment.new).toList()
+      ..sort((a, b) => (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)));
     return items;
   }
 
@@ -126,7 +127,7 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
                       elevation: 4,
                       decoration: const InputDecoration(labelText: 'Năm', isDense: true),
                       items: [
-                        const DropdownMenuItem<int?>(value: null, child: Text('Tất cả năm', overflow: TextOverflow.ellipsis)),
+                        const DropdownMenuItem<int?>(child: Text('Tất cả năm', overflow: TextOverflow.ellipsis)),
                         for (final y in years) DropdownMenuItem<int?>(value: y, child: Text('$y')),
                       ],
                       onChanged: (v) => setState(() {
@@ -146,7 +147,7 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
                       menuMaxHeight: 300,
                       decoration: const InputDecoration(labelText: 'Tháng', isDense: true),
                       items: [
-                        const DropdownMenuItem<int?>(value: null, child: Text('Tất cả tháng', overflow: TextOverflow.ellipsis)),
+                        const DropdownMenuItem<int?>(child: Text('Tất cả tháng', overflow: TextOverflow.ellipsis)),
                         for (var m = 1; m <= 12; m++) DropdownMenuItem<int?>(value: m, child: Text('Tháng $m')),
                       ],
                       onChanged: (v) => setState(() {
@@ -165,7 +166,7 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
                       elevation: 4,
                       decoration: const InputDecoration(labelText: 'Gói', isDense: true),
                       items: [
-                        const DropdownMenuItem<String?>(value: null, child: Text('Tất cả gói', overflow: TextOverflow.ellipsis)),
+                        const DropdownMenuItem<String?>(child: Text('Tất cả gói', overflow: TextOverflow.ellipsis)),
                         for (final c in plans) DropdownMenuItem<String?>(value: c, child: Text(_plan(c), overflow: TextOverflow.ellipsis)),
                       ],
                       onChanged: (v) => setState(() {
@@ -312,7 +313,7 @@ String _plan(String code) => switch (code) {
 
 void _showPayment(BuildContext context, Payment x) {
   final (label, tone) = paymentStatus(x);
-  showModalBottomSheet<void>(
+  unawaited(showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     builder: (context) => SafeArea(
@@ -335,5 +336,5 @@ void _showPayment(BuildContext context, Payment x) {
         ]),
       ),
     ),
-  );
+  ));
 }

@@ -12,13 +12,18 @@ const icon = (name: string) => <svg className="icon" aria-hidden="true"><use hre
 const initials = (name: string) => name.trim().split(/\s+/).slice(-2).map(part => part[0]).join("").toUpperCase();
 
 /** A student's account, as far as the teacher's class allows — the canvas dialog "Hồ sơ tài khoản". */
+function accountBadge(profile: Pick<Profile, "active" | "accountStatus">) {
+  if (!profile.active) return { label: "Tạm khóa", tone: "b-warn" };
+  return profile.accountStatus === "WARNED" ? { label: "Cảnh báo", tone: "b-warn" } : { label: "Hoạt động", tone: "b-success" };
+}
+
 export default function StudentProfileDialog({ classId, userId, onClose }: Readonly<{ classId: string; userId: number; onClose: () => void }>) {
   const [opener] = useState(() => document.activeElement instanceof HTMLElement ? document.activeElement : null);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const portal = useStudioPortal(anchor);
   const resource = useResource<Profile>(`/assignments/mine/teacher/classes/${classId}/students/${userId}/profile`);
   const profile = resource.data;
-  const state = !profile ? null : !profile.active ? { label: "Tạm khóa", tone: "b-warn" } : profile.accountStatus === "WARNED" ? { label: "Cảnh báo", tone: "b-warn" } : { label: "Hoạt động", tone: "b-success" };
+  const state = profile ? accountBadge(profile) : null;
   return <>
     <span ref={setAnchor} hidden />
     <Dialog.Root open={Boolean(anchor)} onOpenChange={open => { if (!open) onClose(); }}>
@@ -33,7 +38,7 @@ export default function StudentProfileDialog({ classId, userId, onClose }: Reado
           </div>
           <div className="card-b dialog-scroll">
             {resource.error && <p className="badge b-danger" role="alert" style={{ margin: 0 }}>{resource.error}</p>}
-            {resource.loading ? <div role="status" aria-label="Đang tải hồ sơ" style={{ display: "flex", flexDirection: "column", gap: 10 }}><span className="sk" style={{ width: "40%", height: 14 }} /><span className="sk" style={{ width: "70%", height: 12 }} /><span className="sk" style={{ width: "55%", height: 12 }} /></div>
+            {resource.loading ? <div aria-live="polite" aria-atomic="true" aria-label="Đang tải hồ sơ" style={{ display: "flex", flexDirection: "column", gap: 10 }}><span className="sk" style={{ width: "40%", height: 14 }} /><span className="sk" style={{ width: "70%", height: 12 }} /><span className="sk" style={{ width: "55%", height: 12 }} /></div>
               : profile && <>
                 <div style={{ display: "flex", gap: 8, alignItems: "center" }}>{state && <span className={"badge " + state.tone}>{state.label}</span>}<span className="badge">Học sinh</span></div>
                 <dl style={{ display: "grid", gridTemplateColumns: "160px minmax(0, 1fr)", gap: "10px 16px", margin: 0, fontSize: 14 }}>

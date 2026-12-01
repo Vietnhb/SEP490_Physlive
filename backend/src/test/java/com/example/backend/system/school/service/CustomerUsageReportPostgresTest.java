@@ -25,6 +25,9 @@ class CustomerUsageReportPostgresTest {
   db.execute("CREATE TABLE assignments(id uuid,school_class_id uuid,teacher_id int,assigned_at timestamptz)");
   db.execute("CREATE TABLE assignment_submissions(assignment_id uuid,student_id int,completed_at timestamptz)");
   db.execute("CREATE TABLE school_payments(school_id uuid,status text,paid_at timestamptz,amount_vnd bigint,created_at timestamptz)");
+  db.execute("CREATE TABLE school_customer_contacts(id uuid,school_id uuid,outcome text,contacted_at timestamptz,next_follow_up_at timestamptz,created_at timestamptz)");
+  db.execute("CREATE TABLE school_customer_emails(id uuid,school_id uuid,status text,sent_at timestamptz,created_at timestamptz)");
+  db.execute("CREATE TABLE school_customer_email_replies(id uuid,email_id uuid,received_at timestamptz)");
   LocalDate today=LocalDate.now(CustomerUsageReportService.ZONE);
   db.update("INSERT INTO schools VALUES (?,'School A','A','STARTER',true,?,10000)",A,today.plusDays(10));
   db.update("INSERT INTO schools VALUES (?,'School B','B','ENTERPRISE',true,?,100)",B,today.plusYears(1));
@@ -39,11 +42,11 @@ class CustomerUsageReportPostgresTest {
  @Test void historyTotalsDoNotMultiplyAndUseVietnamBoundaries(){
   var current=mock(CurrentUserService.class);var actor=mock(User.class);var role=new Role();role.setName("MANAGER");when(current.requireCurrentUser()).thenReturn(actor);when(actor.getRole()).thenReturn(role);when(actor.getActive()).thenReturn(true);
   var service=new CustomerUsageReportService(current,new NamedParameterJdbcTemplate(db));
-  var report=service.report(2026,11,"","","aiCalls","ALL",null,0,1);
+  var report=service.report(new CustomerUsageReportService.ReportQuery(2026,11,"","","aiCalls","ALL",null),0,1);
   assertEquals(3,report.totalElements());assertEquals(3,report.summary().aiCalls());assertEquals(2,report.summary().activeUsers());assertEquals(1,report.summary().assignments());assertEquals(1,report.summary().submissions());assertEquals(450,report.summary().tokens());assertEquals(490000000,report.summary().revenue());assertEquals(490000000,report.trend().stream().mapToLong(CustomerUsageReportService.Point::revenue).sum());assertEquals(30,report.trend().size());
   assertEquals(A,report.ranking().getFirst().id());assertEquals(1,report.items().size());
   assertEquals(1,report.trend().getFirst().assignments());assertEquals(1,report.trend().get(1).submissions());
-  assertEquals(1,service.report(2026,11,"","STARTER","aiCalls","ALL",null,0,10).totalElements());
-  assertEquals(1,service.report(2026,11,"","","aiCalls","ALL",B,0,10).totalElements());
+  assertEquals(1,service.report(new CustomerUsageReportService.ReportQuery(2026,11,"","STARTER","aiCalls","ALL",null),0,10).totalElements());
+  assertEquals(1,service.report(new CustomerUsageReportService.ReportQuery(2026,11,"","","aiCalls","ALL",B),0,10).totalElements());
  }
 }

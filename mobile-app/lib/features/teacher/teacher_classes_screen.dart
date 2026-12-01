@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 
-import '../../core/format.dart';
-import '../../core/models.dart';
-import '../../core/session.dart';
-import '../../ui/theme.dart';
-import '../../ui/widgets.dart';
-import '../account/account_screens.dart';
-import 'teacher_assignment_screen.dart';
-import 'teacher_composer_and_lab_screen.dart';
-import 'teacher_reports_screen.dart';
+import 'package:physlive_mobile/core/format.dart';
+import 'package:physlive_mobile/core/models.dart';
+import 'package:physlive_mobile/core/session.dart';
+import 'package:physlive_mobile/ui/theme.dart';
+import 'package:physlive_mobile/ui/widgets.dart';
+import 'package:physlive_mobile/features/account/account_screens.dart';
+import 'package:physlive_mobile/features/teacher/teacher_assignment_screen.dart';
+import 'package:physlive_mobile/features/teacher/teacher_composer_and_lab_screen.dart';
+import 'package:physlive_mobile/features/teacher/teacher_reports_screen.dart';
 
 class _ClassesData {
   _ClassesData(this.classes, this.assignmentCount, this.awaitingCount);
@@ -27,6 +27,7 @@ class TeacherClassesScreen extends StatefulWidget {
 
 class _TeacherClassesScreenState extends State<TeacherClassesScreen> {
   String _query = '';
+  int _reload = 0;
 
   Future<_ClassesData> _load() async {
     final api = SessionScope.api(context);
@@ -60,6 +61,7 @@ class _TeacherClassesScreenState extends State<TeacherClassesScreen> {
       appBar: const RoleTopBar(subtitle: 'Giảng dạy'),
       body: Loader<_ClassesData>(
         load: _load,
+        reloadKey: _reload,
         skeleton: const SkeletonList(withStats: true),
         builder: (context, data, reload) {
           final classes = data.classes;
@@ -96,7 +98,7 @@ class _TeacherClassesScreenState extends State<TeacherClassesScreen> {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  SizedBox(width: 68, height: 54, child: ArtImage(Art.classes)),
+                  const SizedBox(width: 68, height: 54, child: ArtImage(Art.classes)),
                 ],
               ),
               const SizedBox(height: 14),
@@ -114,7 +116,10 @@ class _TeacherClassesScreenState extends State<TeacherClassesScreen> {
                     item: c,
                     assignmentsCount: data.assignmentCount[c.name] ?? 0,
                     awaitingCount: data.awaitingCount[c.name] ?? 0,
-                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => TeacherClassScreen(item: c))),
+                    onTap: () async {
+                      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => TeacherClassScreen(item: c)));
+                      if (mounted) setState(() => _reload++);
+                    },
                   ),
                   const SizedBox(height: 10),
                 ],
@@ -211,7 +216,7 @@ class _ClassCard extends StatelessWidget {
 
 /// MTeacherClass — Chi tiết lớp (3 tab: Học sinh, Bài đã giao, Bảng điểm).
 class TeacherClassScreen extends StatefulWidget {
-  const TeacherClassScreen({super.key, required this.item});
+  const TeacherClassScreen({required this.item, super.key});
   final TeacherClass item;
 
   @override
@@ -224,8 +229,8 @@ class _TeacherClassScreenState extends State<TeacherClassScreen> {
 
   Future<List<Assignment>> _loadAssignments() async {
     final all = asJsonList(await SessionScope.api(context).get('/assignments/mine/teacher')).map(Assignment.new);
-    final mine = all.where((a) => a.className == widget.item.name).toList();
-    mine.sort((a, b) => (b.assignedAt ?? DateTime(0)).compareTo(a.assignedAt ?? DateTime(0)));
+    final mine = all.where((a) => a.className == widget.item.name).toList()
+      ..sort((a, b) => (b.assignedAt ?? DateTime(0)).compareTo(a.assignedAt ?? DateTime(0)));
     return mine;
   }
 
@@ -326,14 +331,19 @@ class _TeacherClassScreenState extends State<TeacherClassScreen> {
                           final a = items[i];
                           return ListCard(
                             title: a.title,
-                            subtitle: a.dueAt == null ? 'Không giới hạn thời gian' : 'Hạn ${formatDateTime(a.dueAt)}',
+                            subtitle: a.dueAt == null
+                                ? 'Không giới hạn thời gian'
+                                : 'Hạn ${formatDateTime(a.dueAt)} · ${a.allowLateSubmission ? 'Nhận bài trễ' : 'Không nhận bài trễ'}',
                             trailing: a.closed
                                 ? const Pill('Đã đóng')
                                 : a.dueAt != null && a.dueAt!.isBefore(DateTime.now())
                                     ? const Pill('Hết hạn', tone: Tone.warning)
                                     : const Pill('Đang mở', tone: Tone.success),
-                            onTap: () => Navigator.of(context)
-                                .push(MaterialPageRoute(builder: (_) => TeacherAssignmentScreen(assignment: a))),
+                            onTap: () async {
+                              await Navigator.of(context)
+                                  .push(MaterialPageRoute(builder: (_) => TeacherAssignmentScreen(assignment: a)));
+                              if (mounted) setState(() => _reload++);
+                            },
                           );
                         },
                       ),
@@ -341,7 +351,7 @@ class _TeacherClassScreenState extends State<TeacherClassScreen> {
             ),
 
             // Tab 3: Gradebook (MTeacherGrades)
-            TeacherClassGradebookTab(classItem: c),
+            TeacherClassGradebookTab(key: ValueKey('gradebook-$_reload'), classItem: c),
           ],
         ),
       ),

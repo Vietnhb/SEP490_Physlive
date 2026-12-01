@@ -66,6 +66,15 @@ export default function LibraryItemActions({ item, folders }: Readonly<{ item: L
   };
   const normalizedFolderQuery = folderQuery.trim().toLocaleLowerCase("vi");
   const matchingFolders = folders.filter(folder => folder.name.toLocaleLowerCase("vi").includes(normalizedFolderQuery));
+  const pickVisibility = () => {
+    if (item.visibility === "PUBLIC") return "Kho cộng đồng";
+    return "Trong trường";
+  };
+  const renderValidationStatus = () => {
+    if (item.validationStatus === "PASSED") return "Đã đạt";
+    if (item.validationStatus === "FLAGGED") return "Cần kiểm tra lại: có kết quả chưa khớp định luật (vẫn dùng và giao bài được)";
+    return "Chưa có kết quả kiểm tra";
+  };
   return <>
     <button ref={trigger} type="button" className="library-more" aria-label={`Tùy chọn: ${item.title}`}
       aria-expanded={Boolean(position)} aria-controls={position ? `library-actions-${item.id}` : undefined} aria-haspopup="dialog"
@@ -107,8 +116,8 @@ export default function LibraryItemActions({ item, folders }: Readonly<{ item: L
           <div><dt>Chủ đề</dt><dd>{topicName(item.topic) || "Chưa xác định"}</dd></div>
           <div><dt>Thư mục</dt><dd>{folders.find(folder => folder.id === item.folderId)?.name ?? "Chưa phân loại"}</dd></div>
           <div><dt>Ngày lưu</dt><dd>{new Date(item.createdAt).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}</dd></div>
-          <div><dt>Kiểm tra kết quả</dt><dd>{item.validationStatus === "PASSED" ? "Đã đạt" : item.validationStatus === "FLAGGED" ? "Cần kiểm tra lại: có kết quả chưa khớp định luật (vẫn dùng và giao bài được)" : "Chưa có kết quả kiểm tra"}</dd></div>
-          <div><dt>Chia sẻ</dt><dd>{item.visibility === "PERSONAL" ? "Chỉ mình tôi" : `${item.visibility === "PUBLIC" ? "Kho cộng đồng" : "Trong trường"} · ${shareStatus(item).toLocaleLowerCase("vi")}`}</dd></div>
+          <div><dt>Kiểm tra kết quả</dt><dd>{renderValidationStatus()}</dd></div>
+          <div><dt>Chia sẻ</dt><dd>{item.visibility === "PERSONAL" ? "Chỉ mình tôi" : `${pickVisibility()} · ${shareStatus(item).toLocaleLowerCase("vi")}`}</dd></div>
           {item.visibility !== "PERSONAL" && item.moderationComment && <div><dt>Ghi chú của người duyệt</dt><dd>{item.moderationComment}</dd></div>}
         </dl>
       </>}

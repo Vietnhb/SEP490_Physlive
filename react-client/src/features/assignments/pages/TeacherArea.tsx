@@ -19,15 +19,14 @@ import "../../simulation/styles/lab.css";
 import "../styles/studio-canvas.css";
 import "../styles/studio-lab.css";
 export { default as TeacherComplaintsPage } from "./TeacherComplaintsPage";
+/** An icon of the design canvas's sprite. */
+export { StudioIcon } from "../components/StudioIcon";
 
 const complaintsOnly = (items: SimulationComplaint[]) =>
   items.filter((item) => item.kind === "COMPLAINT");
 
 type NavItem = { to: string; label: string; icon: string; end?: boolean; count?: number };
 type NavGroup = { label: string; items: NavItem[] };
-
-/** An icon of the design canvas's sprite. */
-export { StudioIcon };
 
 const initials = (name = "") => name.trim().split(/\s+/).slice(-2).map(part => part[0]?.toUpperCase() ?? "").join("");
 
@@ -80,6 +79,11 @@ export default function TeacherAreaLayout({ children, mini = false }: Readonly<{
     setAccount(isMini ? { left: rect.right + 8, bottom: window.innerHeight - rect.bottom } : { left: rect.left, bottom: window.innerHeight - rect.top + 6 });
   };
   const go = (to: string) => { setAccount(null); navigate(to); };
+  // an ARIA menu moves focus to its first item when it opens
+  const accountOpen = account !== null;
+  useEffect(() => {
+    if (accountOpen) accountMenuRef.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+  }, [accountOpen]);
   useEffect(() => {
     if (!settings) return;
     const away = (event: MouseEvent) => { if (!settingsRef.current?.contains(event.target as Node)) setSettings(false); };
@@ -90,9 +94,7 @@ export default function TeacherAreaLayout({ children, mini = false }: Readonly<{
   }, [settings]);
 
   const { pathname } = useLocation();
-  const nav: NavGroup[] = !teaches ? [
-    { label: "Quản lý chuyên môn", items: [{ to: "/department", label: "Tổ bộ môn", icon: "shield" }] },
-  ] : [
+  const nav: NavGroup[] = teaches ? [
     { label: "", items: [
       { to: "/teacher", label: "Tổng quan", icon: "grid", end: true },
     ] },
@@ -111,15 +113,61 @@ export default function TeacherAreaLayout({ children, mini = false }: Readonly<{
     { label: "Hỗ trợ", items: [
       { to: "/lab/complaints", label: "Khiếu nại đã gửi", icon: "message", count: answered },
     ] },
+  ] : [
+    { label: "Quản lý chuyên môn", items: [{ to: "/department", label: "Tổ bộ môn", icon: "shield" }] },
   ];
   const matches = (item: NavItem) => item.end ? pathname === item.to : pathname === item.to || pathname.startsWith(`${item.to}/`);
   const group = nav.find(entry => entry.items.some(matches));
   const current = nav.flatMap(entry => entry.items).filter(matches).sort((a, b) => b.to.length - a.to.length)[0];
   const composing = pathname.startsWith("/assignments/workspace");
-  const crumbs = composing ? ["Giáo viên", "Giảng dạy", "Giao bài mới"] : [teaches ? "Giáo viên" : "Tổ trưởng", ...(group?.label && group.label !== current?.label ? [group.label] : []), current?.label ?? "Tổng quan"];
+  const trail = () => {
+    if (composing) return ["Giáo viên", "Giảng dạy", "Giao bài mới"];
+    // the section is named only when the page itself has a different name
+    const section = group?.label && group.label !== current?.label ? [group.label] : [];
+    return [teaches ? "Giáo viên" : "Tổ trưởng", ...section, current?.label ?? "Tổng quan"];
+  };
+  const crumbs = trail();
   const logout = () => { clearToken(); useSessionStore.getState().setUser(null); navigate("/login", { replace: true }); };
   // pages already written in canvas markup (they render their own main.page)
   const ownPage = ["/teacher", "/lab", "/lab/library", "/lab/reports", "/lab/classes"].includes(pathname) || pathname.startsWith("/lab/classes/");
+
+  const renderChildren = () => {
+    if (children) {
+      if (mini) return <div className="workspace-embed">{children}</div>;
+      return children;
+    }
+    if (ownPage) return <Outlet />;
+    return <div className="legacy learning-app"><FallbackHeading title={current?.label ?? "Giáo viên"} /><Outlet /></div>;
+  };
+  const renderTeaches = () => {
+    if (teaches) {
+      if (isDepartmentHead(user)) return "Giáo viên · Tổ trưởng";
+      return "Giáo viên";
+    }
+    return "Tổ trưởng bộ môn";
+  };
+  const renderAccount = () => (
+    <div ref={element => { accountRef.current = element; setAccountAnchor(element); }} className="acct-wrap">
+      <button type="button" className="acct" aria-haspopup="menu" aria-expanded={Boolean(account)} aria-label={`Tài khoản: ${user?.fullName ?? ""}`} title={isMini ? user?.fullName : undefined}
+        onClick={event => openAccount(event.currentTarget)}>
+        <span className="avatar">{user?.avatarUrl ? <img src={user.avatarUrl} alt="" /> : initials(user?.fullName)}</span>
+        <span className="side-txt"><b>{user?.fullName}</b><small>{renderTeaches()}</small></span>
+        <StudioIcon name="chevron-down" />
+      </button>
+      {account && createPortal(<div ref={accountMenuRef} className="menu acct-menu" role="menu" aria-label="Tài khoản" style={{ left: account.left, bottom: account.bottom }}>
+        <div className="acct-menu-head">
+          <span className="avatar">{user?.avatarUrl ? <img src={user.avatarUrl} alt="" /> : initials(user?.fullName)}</span>
+          <span><b className="clamp-1">{user?.fullName}</b><small className="clamp-1">{user?.email}</small></span>
+        </div>
+        <hr />
+        <button type="button" role="menuitem" onClick={() => go("/profile")}><StudioIcon name="user" />Hồ sơ cá nhân</button>
+        {teaches ? <button type="button" role="menuitem" onClick={() => go("/lab/complaints")}><StudioIcon name="message" />Khiếu nại đã gửi</button>
+          : <button type="button" role="menuitem" onClick={() => go("/support")}><StudioIcon name="message" />Hỗ trợ</button>}
+        <hr />
+        <button type="button" role="menuitem" className="danger" onClick={logout}><StudioIcon name="logout" />Đăng xuất</button>
+      </div>, accountPortal)}
+    </div>
+  );
 
   return (
     <div className={"studio-root app" + (appearance === "dark" ? " dark" : "")}>
@@ -127,7 +175,7 @@ export default function TeacherAreaLayout({ children, mini = false }: Readonly<{
       <aside className={"side" + (isMini ? " side-mini" : "")}>
         <Link className="brand" to={teaches ? "/teacher" : "/department"} aria-label="PhysLive — về trang chủ"><img className="logo" src="/studio/logo.png" alt="" /><span className="side-txt"><b>PhysLive</b><small>Phòng học tương tác</small></span></Link>
         {/* a fresh state each click: the workspace clears whatever simulation is open and waits for a new description */}
-        {teaches && <Link className="side-create" to="/workspace" onClick={event => { if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); navigate("/workspace", { state: { fresh: Date.now() } }); }}>
+        {teaches && <Link className="side-create" to="/workspace" onClick={event => { if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) { return; } event.preventDefault(); navigate("/workspace", { state: { fresh: Date.now() } }); }}>
           <span className="side-create-ic"><StudioIcon name="throw" /></span>
           <span className="side-txt"><b>Mô phỏng mới</b><small>Dựng từ đề bài vật lý</small></span>
         </Link>}
@@ -140,26 +188,7 @@ export default function TeacherAreaLayout({ children, mini = false }: Readonly<{
             </NavLink>)}
           </div>)}
         </nav>
-        <div ref={element => { accountRef.current = element; setAccountAnchor(element); }} className="acct-wrap">
-          <button type="button" className="acct" aria-haspopup="menu" aria-expanded={Boolean(account)} aria-label={`Tài khoản: ${user?.fullName ?? ""}`} title={isMini ? user?.fullName : undefined}
-            onClick={event => openAccount(event.currentTarget)}>
-            <span className="avatar">{user?.avatarUrl ? <img src={user.avatarUrl} alt="" /> : initials(user?.fullName)}</span>
-            <span className="side-txt"><b>{user?.fullName}</b><small>{!teaches ? "Tổ trưởng bộ môn" : isDepartmentHead(user) ? "Giáo viên · Tổ trưởng" : "Giáo viên"}</small></span>
-            <StudioIcon name="chevron-down" />
-          </button>
-          {account && createPortal(<div ref={accountMenuRef} className="menu acct-menu" role="menu" aria-label="Tài khoản" style={{ left: account.left, bottom: account.bottom }}>
-            <div className="acct-menu-head">
-              <span className="avatar">{user?.avatarUrl ? <img src={user.avatarUrl} alt="" /> : initials(user?.fullName)}</span>
-              <span><b className="clamp-1">{user?.fullName}</b><small className="clamp-1">{user?.email}</small></span>
-            </div>
-            <hr />
-            <button type="button" role="menuitem" autoFocus onClick={() => go("/profile")}><StudioIcon name="user" />Hồ sơ cá nhân</button>
-            {teaches ? <button type="button" role="menuitem" onClick={() => go("/lab/complaints")}><StudioIcon name="message" />Khiếu nại đã gửi</button>
-              : <button type="button" role="menuitem" onClick={() => go("/support")}><StudioIcon name="message" />Hỗ trợ</button>}
-            <hr />
-            <button type="button" role="menuitem" className="danger" onClick={logout}><StudioIcon name="logout" />Đăng xuất</button>
-          </div>, accountPortal)}
-        </div>
+        {renderAccount()}
       </aside>
       <div className="main">
         <div className="topbar">
@@ -184,8 +213,7 @@ export default function TeacherAreaLayout({ children, mini = false }: Readonly<{
           </div>
         </div>
         {/* pages written in canvas markup render their own main.page; the others keep their own styles */}
-        {children ? (mini ? <div className="workspace-embed">{children}</div> : children)
-          : ownPage ? <Outlet /> : <div className="legacy learning-app"><FallbackHeading title={current?.label ?? "Giáo viên"} /><Outlet /></div>}
+        {renderChildren()}
       </div>
     </div>
   );
@@ -213,7 +241,7 @@ function ThemeChoice() {
   const mode = useThemeStore(state => state.mode);
   const setMode = useThemeStore(state => state.setMode);
   const options: [ThemeMode, string][] = [["light", "Sáng"], ["dark", "Tối"], ["system", "Hệ thống"]];
-  return <div className="seg" role="group" aria-label="Giao diện" style={{ display: "flex", width: "100%" }}>{options.map(([value, label]) =>
+  return <fieldset className="seg" data-ui="group" aria-label="Giao diện" style={{ display: "flex", width: "100%" }}>{options.map(([value, label]) =>
     <button key={value} type="button" aria-pressed={mode === value} style={{ flex: 1, justifyContent: "center" }}
-      onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); setMode(value, { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }); }}>{label}</button>)}</div>;
+      onClick={event => { const rect = event.currentTarget.getBoundingClientRect(); setMode(value, { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }); }}>{label}</button>)}</fieldset>;
 }

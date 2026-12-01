@@ -13,7 +13,7 @@ import "../styles/support-pages.css";
 import RefreshButton from "../../../shared/ui/RefreshButton";
 import LearningIcon from "../../../shared/ui/LearningIcon";
 import filters from "../styles/SupportFilters.module.css";
-import styles from "./SchoolUnlockRequests.module.css";
+import styles from "../styles/SchoolUnlockRequests.module.css";
 import ms from "./ManagerSupport.module.css";
 import { UnlockStatistics, UnlockMonthlyChart, type SchoolAppealStatistics } from "../components/SchoolUnlockAnalytics";
 import UnlockRequestsArt from "../components/UnlockRequestsArt";
@@ -161,7 +161,7 @@ function formatAvgResponse(hours: number | null): string {
   return `${(hours / 24).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} ngày`;
 }
 
-export default function SupportInbox({ schoolOnly = false }: { schoolOnly?: boolean }) {
+export default function SupportInbox({ schoolOnly = false }: Readonly<{ schoolOnly?: boolean }>) {
   const [params] = useSearchParams();
   const [kind, setKind] = useState(schoolOnly ? "ACCOUNT" : params.get("kind") ?? "ALL");
   const [status, setStatus] = useState("ALL");
@@ -173,12 +173,12 @@ export default function SupportInbox({ schoolOnly = false }: { schoolOnly?: bool
   const [to, setTo] = useState("");
   const [showFilters, setShowFilters] = useState(false);
   const invalidDates = Boolean(from && to && from > to);
-  const activeFilterCount = (!schoolOnly && kind !== "ALL" ? 1 : 0)
-    + (!schoolOnly && handler !== "ALL" ? 1 : 0)
-    + (status !== "ALL" ? 1 : 0)
-    + (from ? 1 : 0)
-    + (to ? 1 : 0);
+  // a school inbox is always account requests of its own school, so kind and handler are not filters there
+  const scopeFilters = schoolOnly ? [] : [kind !== "ALL", handler !== "ALL"];
+  const activeFilterCount = [...scopeFilters, status !== "ALL", Boolean(from), Boolean(to)]
+    .filter(Boolean).length;
   const hasFilters = Boolean(query || activeFilterCount > 0);
+  const filtersHighlighted = showFilters || activeFilterCount > 0;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -209,6 +209,10 @@ export default function SupportInbox({ schoolOnly = false }: { schoolOnly?: bool
   const canProcessItem = (item: Entry) => (item.appeal ? item.appeal.canResolve === true : item.kind !== "COMPLAINT");
   const canProcess = !!selected && canProcessItem(selected);
   const done = (item: Entry) => isDoneStatus(item.status);
+  const statusColor = (item: Entry) => {
+    if (item.status === "REJECTED") return "red";
+    return done(item) ? "green" : "orange";
+  };
   const filtered = entries;
   const pages = Math.max(1, resource.data?.totalPages ?? 1);
   const currentPage = resource.data ? resource.data.page + 1 : page;
@@ -282,7 +286,7 @@ export default function SupportInbox({ schoolOnly = false }: { schoolOnly?: bool
         load();
       }
       setNotice("Đã lưu kết quả và cập nhật phản hồi cho người gửi.");
-      window.dispatchEvent(new Event("physlive:support-updated"));
+      globalThis.dispatchEvent(new Event("physlive:support-updated"));
       setSelectedKey("");
     } catch (err) {
       setError(apiMessage(err, "Không thể cập nhật yêu cầu."));
@@ -308,7 +312,12 @@ export default function SupportInbox({ schoolOnly = false }: { schoolOnly?: bool
     resetPage();
   };
 
-  const detailDialog = (
+  const readOnlyReason = (selected: Entry) => {
+    if (selected.kind === "COMPLAINT") return "Người kiểm duyệt tiếp nhận và xử lý trực tiếp báo lỗi mô phỏng.";
+    if (selected.appeal?.authority === "SCHOOL") return "Nhà trường chịu trách nhiệm xem xét quyết định khóa này.";
+    return "Yêu cầu không thuộc quyền xử lý hoặc quyết định khóa đã thay đổi.";
+  };
+  const renderDetailDialog = () => (
     <Dialog.Root open={!!selected} onOpenChange={open => { if (!open && !lock.current) setSelectedKey(""); }}>
       <Dialog.Content maxWidth="700px" className={modal.dialog}>
         <div className={modal.body}>
@@ -316,7 +325,7 @@ export default function SupportInbox({ schoolOnly = false }: { schoolOnly?: bool
           <Dialog.Description>{selected?.sender} · {selected?.email}</Dialog.Description>
           <p><Badge>{selected ? KINDS[selected.kind] : ""}</Badge> {selected ? STATUS[selected.status] : ""}</p>
           <p className="support-body">{selected?.content}</p>
-          {selected && !canProcess && <p>Chỉ xem. {selected.kind === "COMPLAINT" ? "Người kiểm duyệt tiếp nhận và xử lý trực tiếp báo lỗi mô phỏng." : selected.appeal?.authority === "SCHOOL" ? "Nhà trường chịu trách nhiệm xem xét quyết định khóa này." : "Yêu cầu không thuộc quyền xử lý hoặc quyết định khóa đã thay đổi."}</p>}
+          {selected && !canProcess && <p>Chỉ xem. {readOnlyReason(selected)}</p>}
           {selected?.response && <div className="support-panel"><strong>Phản hồi{selected.support?.responderName ? ` (${selected.support.responderName})` : ""}</strong><p className="support-body">{selected.response}</p></div>}
           {selected?.appeal && <AppealEvidenceGallery key={selected.appeal.id} appealId={selected.appeal.id} />}
           {error && <p role="alert" className="admin-error-banner">{error}</p>}
@@ -337,71 +346,154 @@ export default function SupportInbox({ schoolOnly = false }: { schoolOnly?: bool
     </Dialog.Root>
   );
 
-  if (schoolOnly) {
-    return (
-      <main className={`support-page support-page--manager ${styles.page}`}>
-        <RefreshButton onClick={() => void load()} disabled={loading || busy || invalidDates} />
-        <header className={styles.hero}>
-          <div>
-            <span className={styles.eyebrow}>HỖ TRỢ TÀI KHOẢN</span>
-            <h1>Yêu cầu mở khóa</h1>
-            <p>Xem xét và phản hồi yêu cầu của giáo viên, học sinh do nhà trường tạm khóa.</p>
-            <span className={styles.total}>{loading ? "Đang tải danh sách…" : `${total.toLocaleString("vi-VN")} yêu cầu phù hợp`}</span>
-          </div>
-          <UnlockRequestsArt className={styles.art} />
-        </header>
-
-        {notice && <p role="status" className="support-success">{notice}</p>}
-        {(error || resource.error) && !selected && <p role="alert" className="admin-error-banner">{error || resource.error}</p>}
-        <UnlockStatistics data={statistics.data ?? undefined} loading={statistics.loading} />
-        {statistics.error && <div role="alert" className="admin-error-banner">Không thể tải thống kê yêu cầu.<Button variant="soft" onClick={() => void statistics.refresh()}>Thử lại</Button></div>}
-
-        <div className={styles.inboxLayout}>
-          <section className={`support-panel ${styles.panel}`}>
-            <div className={styles.sectionHeading}><h2>Danh sách yêu cầu</h2><span>Tra cứu đơn và kết quả xử lý</span></div>
-            <div className={filters.filters} role="group" aria-label="Bộ lọc yêu cầu">
-              <label className={filters.field + " " + filters.search}>Tìm kiếm<TextField.Root type="search" aria-label="Tìm yêu cầu" placeholder="Tìm tên, email, tiêu đề…" value={query} onChange={e => { setQuery(e.target.value); resetPage(); }}><TextField.Slot><MagnifyingGlassIcon /></TextField.Slot></TextField.Root></label>
-              <label className={filters.field}>Trạng thái<Select.Root value={status} onValueChange={value => { setStatus(value); resetPage(); }}><Select.Trigger aria-label="Trạng thái" /><Select.Content><Select.Item value="ALL">Tất cả trạng thái</Select.Item><Select.Item value="TODO">Chưa hoàn tất</Select.Item><Select.Item value="DONE">Đã hoàn tất</Select.Item></Select.Content></Select.Root></label>
-              <label className={filters.field}>Từ ngày<input type="date" aria-label="Yêu cầu từ ngày" value={from} max={to || undefined} onChange={event => { setFrom(event.target.value); resetPage(); }} /></label>
-              <label className={filters.field}>Đến ngày<input type="date" aria-label="Yêu cầu đến ngày" value={to} min={from || undefined} onChange={event => { setTo(event.target.value); resetPage(); }} /></label>
-              <Button variant="outline" disabled={!hasFilters} onClick={clearFilters}>Xóa bộ lọc</Button>
-            </div>
-            {invalidDates && <p role="alert" className="admin-error-banner">Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.</p>}
-            {loading ? <TableLoadingSkeleton headers={["Người gửi", "Tiêu đề", "Trạng thái", "Ngày gửi", "Thao tác"]} /> : (
-              <div ref={tableRef} className="support-scroll" role="region" tabIndex={0} aria-label="Danh sách yêu cầu có thể cuộn">
-                <table className="support-table">
-                  <thead><tr><th>Người gửi</th><th>Tiêu đề</th><th>Trạng thái</th><th>Ngày gửi</th><th>Thao tác</th></tr></thead>
-                  <tbody>
-                    {filtered.map(item => (
-                      <tr key={item.key}>
-                        <td><div className={styles.sender}><span className={styles.avatar} aria-hidden="true"><PersonIcon /></span><div><span>{item.sender}</span><small>{item.email}</small></div></div></td>
-                        <td><span className={styles.subject} title={item.subject}>{item.subject}</span></td>
-                        <td><Badge color={item.status === "REJECTED" ? "red" : done(item) ? "green" : "orange"}>{STATUS[item.status]}</Badge>{item.appeal && <small>{item.appeal.authority === "SCHOOL" ? "Nhà trường xử lý" : "Cấp hệ thống"}</small>}</td>
-                        <td>{new Date(item.createdAt).toLocaleString("vi-VN")}</td>
-                        <td><Button size="1" variant="soft" className={styles.viewButton} onClick={() => openItem(item)}>Xem đơn<ArrowRightIcon /></Button></td>
-                      </tr>
-                    ))}
-                    {total === 0 && <tr><td colSpan={5}><div className={styles.empty}><UnlockRequestsArt className={styles.emptyArt} /><strong>Không có yêu cầu phù hợp</strong><span>{hasFilters ? "Thử thay đổi từ khóa hoặc xóa bộ lọc." : "Yêu cầu mở khóa của giáo viên và học sinh sẽ hiển thị tại đây."}</span></div></td></tr>}
-                  </tbody>
-                </table>
-              </div>
-            )}
-            <Flex justify="between" align="center" mt="4" gap="3" wrap="wrap">
-              <span>{total} yêu cầu</span>
-              <Flex align="center" gap="3" wrap="wrap">
-                <label className={filters.pageSize}>Số dòng/trang<Select.Root value={String(pageSize)} onValueChange={value => { setPageSize(Number(value)); resetPage(); }}><Select.Trigger aria-label="Số yêu cầu mỗi trang" /><Select.Content>{[10, 25, 50].map(value => <Select.Item key={value} value={String(value)}>{value}</Select.Item>)}</Select.Content></Select.Root></label>
-                <Button size="1" variant="soft" disabled={currentPage <= 1} onClick={() => { setPage(currentPage - 1); tableRef.current?.scrollTo({ top: 0 }); }}>Trước</Button>
-                <span>Trang {currentPage}/{pages}</span>
-                <Button size="1" variant="soft" disabled={currentPage >= pages} onClick={() => { setPage(currentPage + 1); tableRef.current?.scrollTo({ top: 0 }); }}>Sau</Button>
-              </Flex>
-            </Flex>
-          </section>
-          <UnlockMonthlyChart data={statistics.data ?? undefined} loading={statistics.loading} />
+  const renderSchoolInbox = () => (
+    <main className={`support-page support-page--manager ${styles.page}`}>
+      <RefreshButton onClick={load} disabled={loading || busy || invalidDates} />
+      <header className={styles.hero}>
+        <div>
+          <span className={styles.eyebrow}>HỖ TRỢ TÀI KHOẢN</span>
+          <h1>Yêu cầu mở khóa</h1>
+          <p>Xem xét và phản hồi yêu cầu của giáo viên, học sinh do nhà trường tạm khóa.</p>
+          <span className={styles.total}>{loading ? "Đang tải danh sách…" : `${total.toLocaleString("vi-VN")} yêu cầu phù hợp`}</span>
         </div>
-        {detailDialog}
-      </main>
-    );
-  }
+        <UnlockRequestsArt className={styles.art} />
+      </header>
+
+      {notice && <p aria-live="polite" aria-atomic="true" className="support-success">{notice}</p>}
+      {(error || resource.error) && !selected && <p role="alert" className="admin-error-banner">{error || resource.error}</p>}
+      <UnlockStatistics data={statistics.data ?? undefined} loading={statistics.loading} />
+      {statistics.error && <div role="alert" className="admin-error-banner">Không thể tải thống kê yêu cầu.<Button variant="soft" onClick={() => void statistics.refresh()}>Thử lại</Button></div>}
+
+      <div className={styles.inboxLayout}>
+        <section className={`support-panel ${styles.panel}`}>
+          <div className={styles.sectionHeading}><h2>Danh sách yêu cầu</h2><span>Tra cứu đơn và kết quả xử lý</span></div>
+          <fieldset className={filters.filters} data-ui="group" aria-label="Bộ lọc yêu cầu">
+            <label className={filters.field + " " + filters.search}>Tìm kiếm<TextField.Root type="search" aria-label="Tìm yêu cầu" placeholder="Tìm tên, email, tiêu đề…" value={query} onChange={e => { setQuery(e.target.value); resetPage(); }}><TextField.Slot><MagnifyingGlassIcon /></TextField.Slot></TextField.Root></label>
+            <label className={filters.field}>Trạng thái<Select.Root value={status} onValueChange={value => { setStatus(value); resetPage(); }}><Select.Trigger aria-label="Trạng thái" /><Select.Content><Select.Item value="ALL">Tất cả trạng thái</Select.Item><Select.Item value="TODO">Chưa hoàn tất</Select.Item><Select.Item value="DONE">Đã hoàn tất</Select.Item></Select.Content></Select.Root></label>
+            <label className={filters.field}>Từ ngày<input type="date" aria-label="Yêu cầu từ ngày" value={from} max={to || undefined} onChange={event => { setFrom(event.target.value); resetPage(); }} /></label>
+            <label className={filters.field}>Đến ngày<input type="date" aria-label="Yêu cầu đến ngày" value={to} min={from || undefined} onChange={event => { setTo(event.target.value); resetPage(); }} /></label>
+            <Button variant="outline" disabled={!hasFilters} onClick={clearFilters}>Xóa bộ lọc</Button>
+          </fieldset>
+          {invalidDates && <p role="alert" className="admin-error-banner">Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.</p>}
+          {loading ? <TableLoadingSkeleton headers={["Người gửi", "Tiêu đề", "Trạng thái", "Ngày gửi", "Thao tác"]} /> : (
+            <section ref={tableRef} className="support-scroll" tabIndex={0} /* NOSONAR: scrollable list region must be reachable by keyboard to scroll it */ aria-label="Danh sách yêu cầu có thể cuộn">
+              <table className="support-table">
+                <thead><tr><th>Người gửi</th><th>Tiêu đề</th><th>Trạng thái</th><th>Ngày gửi</th><th>Thao tác</th></tr></thead>
+                <tbody>
+                  {filtered.map(item => (
+                    <tr key={item.key}>
+                      <td><div className={styles.sender}><span className={styles.avatar} aria-hidden="true"><PersonIcon /></span><div><span>{item.sender}</span><small>{item.email}</small></div></div></td>
+                      <td><span className={styles.subject} title={item.subject}>{item.subject}</span></td>
+                      <td><Badge color={statusColor(item)}>{STATUS[item.status]}</Badge>{item.appeal && <small>{item.appeal.authority === "SCHOOL" ? "Nhà trường xử lý" : "Cấp hệ thống"}</small>}</td>
+                      <td>{new Date(item.createdAt).toLocaleString("vi-VN")}</td>
+                      <td><Button size="1" variant="soft" className={styles.viewButton} onClick={() => openItem(item)}>Xem đơn<ArrowRightIcon /></Button></td>
+                    </tr>
+                  ))}
+                  {total === 0 && <tr><td colSpan={5}><div className={styles.empty}><UnlockRequestsArt className={styles.emptyArt} /><strong>Không có yêu cầu phù hợp</strong><span>{hasFilters ? "Thử thay đổi từ khóa hoặc xóa bộ lọc." : "Yêu cầu mở khóa của giáo viên và học sinh sẽ hiển thị tại đây."}</span></div></td></tr>}
+                </tbody>
+              </table>
+            </section>
+          )}
+          <Flex justify="between" align="center" mt="4" gap="3" wrap="wrap">
+            <span>{total} yêu cầu</span>
+            <Flex align="center" gap="3" wrap="wrap">
+              <label className={filters.pageSize}>Số dòng/trang<Select.Root value={String(pageSize)} onValueChange={value => { setPageSize(Number(value)); resetPage(); }}><Select.Trigger aria-label="Số yêu cầu mỗi trang" /><Select.Content>{[10, 25, 50].map(value => <Select.Item key={value} value={String(value)}>{value}</Select.Item>)}</Select.Content></Select.Root></label>
+              <Button size="1" variant="soft" disabled={currentPage <= 1} onClick={() => { setPage(currentPage - 1); tableRef.current?.scrollTo({ top: 0 }); }}>Trước</Button>
+              <span>Trang {currentPage}/{pages}</span>
+              <Button size="1" variant="soft" disabled={currentPage >= pages} onClick={() => { setPage(currentPage + 1); tableRef.current?.scrollTo({ top: 0 }); }}>Sau</Button>
+            </Flex>
+          </Flex>
+        </section>
+        <UnlockMonthlyChart data={statistics.data ?? undefined} loading={statistics.loading} />
+      </div>
+      {renderDetailDialog()}
+    </main>
+  );
+
+  if (schoolOnly) return renderSchoolInbox();
+
+  const pickWeekDelta = () => {
+    if (weekDelta >= 0) return "+";
+    return "";
+  };
+  const renderHandlerFlow = () => (
+    <section className={ms.card}>
+      <div className={ms.panelHead}>
+        <h2>Ai xử lý</h2>
+        <span>30 ngày qua</span>
+      </div>
+      <div className={ms.panelBody}>
+        <svg /* NOSONAR: inline chart drawn from data, an <img> cannot hold it */
+          className={ms.flowSvg}
+          viewBox="0 0 270 200"
+          role="img"
+          aria-label={`${total30} yêu cầu trong 30 ngày được chuyển: vận hành ${manager30}, nhà trường ${school30}, kiểm duyệt ${reviewer30}`}
+        >
+          <rect x="2" y="78" width="90" height="44" rx="10" fill="var(--gray-3)" stroke="var(--gray-5)" />
+          <text x="47" y="97" textAnchor="middle" fontSize="12" fontWeight="600" fill="var(--gray-12)">Yêu cầu</text>
+          <text x="47" y="112" textAnchor="middle" fontSize="11" fill="var(--gray-10)">{total30.toLocaleString("vi-VN")} yêu cầu</text>
+
+          <path className={ms.flowLine} d="M92 100C132 100 122 30 162 30" stroke="var(--teal-9)" strokeWidth={manager30 > 0 ? 3.5 : 2} />
+          <rect x="162" y="8" width="106" height="44" rx="10" fill="var(--color-panel-solid)" stroke="var(--gray-5)" />
+          <text x="174" y="27" fontSize="12" fontWeight="600" fill="var(--gray-12)">Vận hành</text>
+          <text x="174" y="42" fontSize="11" fill="var(--gray-10)">{manager30.toLocaleString("vi-VN")} yêu cầu</text>
+
+          <path className={ms.flowLine} d="M92 100C132 100 122 100 162 100" stroke="var(--blue-9)" strokeWidth={school30 > 0 ? 2.5 : 1.8} />
+          <rect x="162" y="78" width="106" height="44" rx="10" fill="var(--color-panel-solid)" stroke="var(--gray-5)" />
+          <text x="174" y="97" fontSize="12" fontWeight="600" fill="var(--gray-12)">Nhà trường</text>
+          <text x="174" y="112" fontSize="11" fill="var(--gray-10)">{school30.toLocaleString("vi-VN")} yêu cầu</text>
+
+          <path className={ms.flowLine} d="M92 100C132 100 122 170 162 170" stroke="var(--crimson-9)" strokeWidth={reviewer30 > 0 ? 2.5 : 1.8} />
+          <rect x="162" y="148" width="106" height="44" rx="10" fill="var(--color-panel-solid)" stroke="var(--gray-5)" />
+          <text x="174" y="167" fontSize="12" fontWeight="600" fill="var(--gray-12)">Kiểm duyệt</text>
+          <text x="174" y="182" fontSize="11" fill="var(--gray-10)">{reviewer30.toLocaleString("vi-VN")} yêu cầu</text>
+        </svg>
+        <p className={ms.flowHint}>Báo lỗi mô phỏng đi thẳng tới kiểm duyệt; khóa tài khoản trong trường do nhà trường quyết.</p>
+      </div>
+    </section>
+  );
+
+  const renderStats = () => (
+    <section className={ms.stats} aria-label="Chỉ số yêu cầu hỗ trợ">
+      <article className={`${ms.stat} ${ms.amber}`}>
+        <span className={ms.statIcon}><ClockIcon /></span>
+        <span className={ms.statLabel}>Chờ xử lý</span>
+        <strong className={ms.statValue}>{overviewKnown ? pendingEntries.length.toLocaleString("vi-VN") : "—"}</strong>
+        <span className={ms.statHint}>{overviewKnown ? `${pendingManager.toLocaleString("vi-VN")} vận hành phụ trách` : "Đang tải…"}</span>
+      </article>
+    
+      <article className={`${ms.stat} ${ms.indigo}`}>
+        <span className={ms.statIcon}><LearningIcon name="message" /></span>
+        <span className={ms.statLabel}>Đang xử lý</span>
+        <strong className={ms.statValue}>{overviewKnown ? inProgressEntries.length.toLocaleString("vi-VN") : "—"}</strong>
+        <span className={ms.statHint}>{overviewKnown ? `${schoolOpenOrProgress.toLocaleString("vi-VN")} do nhà trường` : "Đang tải…"}</span>
+      </article>
+    
+      <article className={`${ms.stat} ${ms.mint}`}>
+        <span className={ms.statIcon}><LearningIcon name="check" /></span>
+        <span className={ms.statLabel}>Hoàn tất tuần này</span>
+        <strong className={ms.statValue}>{overviewKnown ? completedThisWeek.length.toLocaleString("vi-VN") : "—"}</strong>
+        <span className={ms.statHint}>
+          {overviewKnown
+            ? `${pickWeekDelta()}${weekDelta.toLocaleString("vi-VN")} so với tuần trước`
+            : "7 ngày qua"}
+        </span>
+        {weekSpark && (
+          <svg className={ms.spark} viewBox="0 0 120 30" preserveAspectRatio="none" aria-hidden="true">
+            <path className={ms.sparkArea} d={weekSpark.area} />
+            <path className={ms.sparkLine} d={weekSpark.line} />
+          </svg>
+        )}
+      </article>
+    
+      <article className={`${ms.stat} ${ms.indigo}`}>
+        <span className={ms.statIcon}><LearningIcon name="chart" /></span>
+        <span className={ms.statLabel}>Phản hồi trung bình</span>
+        <strong className={ms.statValue}>{overviewKnown ? formatAvgResponse(avgHours) : "—"}</strong>
+        <span className={ms.statHint}>Mục tiêu dưới 1 ngày</span>
+      </article>
+    </section>
+  );
 
   return (
     <main className={`admin-content ${ms.page}`}>
@@ -417,48 +509,10 @@ export default function SupportInbox({ schoolOnly = false }: { schoolOnly?: bool
         </div>
       </header>
 
-      {notice && <p role="status" className="support-success">{notice}</p>}
+      {notice && <p aria-live="polite" aria-atomic="true" className="support-success">{notice}</p>}
       {(error || resource.error) && !selected && <p role="alert" className="admin-error-banner">{error || resource.error}</p>}
 
-      <section className={ms.stats} aria-label="Chỉ số yêu cầu hỗ trợ">
-        <article className={`${ms.stat} ${ms.amber}`}>
-          <span className={ms.statIcon}><ClockIcon /></span>
-          <span className={ms.statLabel}>Chờ xử lý</span>
-          <strong className={ms.statValue}>{overviewKnown ? pendingEntries.length.toLocaleString("vi-VN") : "—"}</strong>
-          <span className={ms.statHint}>{overviewKnown ? `${pendingManager.toLocaleString("vi-VN")} vận hành phụ trách` : "Đang tải…"}</span>
-        </article>
-
-        <article className={`${ms.stat} ${ms.indigo}`}>
-          <span className={ms.statIcon}><LearningIcon name="message" /></span>
-          <span className={ms.statLabel}>Đang xử lý</span>
-          <strong className={ms.statValue}>{overviewKnown ? inProgressEntries.length.toLocaleString("vi-VN") : "—"}</strong>
-          <span className={ms.statHint}>{overviewKnown ? `${schoolOpenOrProgress.toLocaleString("vi-VN")} do nhà trường` : "Đang tải…"}</span>
-        </article>
-
-        <article className={`${ms.stat} ${ms.mint}`}>
-          <span className={ms.statIcon}><LearningIcon name="check" /></span>
-          <span className={ms.statLabel}>Hoàn tất tuần này</span>
-          <strong className={ms.statValue}>{overviewKnown ? completedThisWeek.length.toLocaleString("vi-VN") : "—"}</strong>
-          <span className={ms.statHint}>
-            {overviewKnown
-              ? `${weekDelta >= 0 ? "+" : ""}${weekDelta.toLocaleString("vi-VN")} so với tuần trước`
-              : "7 ngày qua"}
-          </span>
-          {weekSpark && (
-            <svg className={ms.spark} viewBox="0 0 120 30" preserveAspectRatio="none" aria-hidden="true">
-              <path className={ms.sparkArea} d={weekSpark.area} />
-              <path className={ms.sparkLine} d={weekSpark.line} />
-            </svg>
-          )}
-        </article>
-
-        <article className={`${ms.stat} ${ms.indigo}`}>
-          <span className={ms.statIcon}><LearningIcon name="chart" /></span>
-          <span className={ms.statLabel}>Phản hồi trung bình</span>
-          <strong className={ms.statValue}>{overviewKnown ? formatAvgResponse(avgHours) : "—"}</strong>
-          <span className={ms.statHint}>Mục tiêu dưới 1 ngày</span>
-        </article>
-      </section>
+      {renderStats()}
 
       <div className={ms.split}>
         <section className={ms.card} aria-label="Danh sách yêu cầu">
@@ -477,8 +531,8 @@ export default function SupportInbox({ schoolOnly = false }: { schoolOnly?: bool
             <Button
               type="button"
               size="2"
-              variant={showFilters || activeFilterCount > 0 ? "soft" : "surface"}
-              color={showFilters || activeFilterCount > 0 ? "teal" : "gray"}
+              variant={filtersHighlighted ? "soft" : "surface"}
+              color={filtersHighlighted ? "teal" : "gray"}
               aria-expanded={showFilters}
               onClick={() => setShowFilters(v => !v)}
             >
@@ -489,7 +543,7 @@ export default function SupportInbox({ schoolOnly = false }: { schoolOnly?: bool
           </div>
 
           {showFilters && (
-            <div className={ms.filterDrawer} role="group" aria-label="Bộ lọc chi tiết">
+            <fieldset className={ms.filterDrawer} data-ui="group" aria-label="Bộ lọc chi tiết">
               <label className={ms.filterField}>
                 Loại yêu cầu
                 <Select.Root size="2" value={kind} onValueChange={value => { setKind(value); resetPage(); }}>
@@ -527,17 +581,15 @@ export default function SupportInbox({ schoolOnly = false }: { schoolOnly?: bool
               </label>
 
               <label className={ms.filterField}>
-                Từ ngày
-                <input className={ms.dateInput} type="date" aria-label="Yêu cầu từ ngày" value={from} max={to || undefined} onChange={event => { setFrom(event.target.value); resetPage(); }} />
+                Từ ngày<input className={ms.dateInput} type="date" aria-label="Yêu cầu từ ngày" value={from} max={to || undefined} onChange={event => { setFrom(event.target.value); resetPage(); }} />
               </label>
 
               <label className={ms.filterField}>
-                Đến ngày
-                <input className={ms.dateInput} type="date" aria-label="Yêu cầu đến ngày" value={to} min={from || undefined} onChange={event => { setTo(event.target.value); resetPage(); }} />
+                Đến ngày<input className={ms.dateInput} type="date" aria-label="Yêu cầu đến ngày" value={to} min={from || undefined} onChange={event => { setTo(event.target.value); resetPage(); }} />
               </label>
 
               <Button type="button" size="2" variant="outline" color="gray" disabled={!hasFilters} onClick={clearFilters}>Xóa bộ lọc</Button>
-            </div>
+            </fieldset>
           )}
 
           {invalidDates && <p role="alert" className="admin-error-banner" style={{ margin: "12px 16px 0" }}>Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.</p>}
@@ -545,7 +597,7 @@ export default function SupportInbox({ schoolOnly = false }: { schoolOnly?: bool
           {loading ? (
             <TableLoadingSkeleton headers={["Yêu cầu", "Người gửi", "Trạng thái", "Ngày gửi", "Thao tác"]} />
           ) : (
-            <div ref={tableRef} className={ms.tableWrap} role="region" tabIndex={0} aria-label="Danh sách yêu cầu có thể cuộn">
+            <section ref={tableRef} className={ms.tableWrap} tabIndex={0} /* NOSONAR: scrollable list region must be reachable by keyboard to scroll it */ aria-label="Danh sách yêu cầu có thể cuộn">
               <table className={ms.table}>
                 <thead>
                   <tr>
@@ -560,13 +612,11 @@ export default function SupportInbox({ schoolOnly = false }: { schoolOnly?: bool
                   {filtered.map(item => {
                     const owner = ownerOf(item);
                     const mine = canProcessItem(item) && !done(item);
-                    const statusTone = item.status === "REJECTED"
-                      ? ms.statusDanger
-                      : done(item)
-                        ? ms.statusSuccess
-                        : item.status === "READ"
-                          ? ms.statusInfo
-                          : ms.statusWarn;
+                    let statusTone: string;
+                    if (item.status === "REJECTED") statusTone = ms.statusDanger;
+                    else if (done(item)) statusTone = ms.statusSuccess;
+                    else if (item.status === "READ") statusTone = ms.statusInfo;
+                    else statusTone = ms.statusWarn;
                     return (
                       <tr key={item.key}>
                         <th scope="row" className={ms.subjectCell}>
@@ -609,7 +659,7 @@ export default function SupportInbox({ schoolOnly = false }: { schoolOnly?: bool
                   )}
                 </tbody>
               </table>
-            </div>
+            </section>
           )}
 
           <div className={ms.pager}>
@@ -653,44 +703,11 @@ export default function SupportInbox({ schoolOnly = false }: { schoolOnly?: bool
             </div>
           </section>
 
-          <section className={ms.card}>
-            <div className={ms.panelHead}>
-              <h2>Ai xử lý</h2>
-              <span>30 ngày qua</span>
-            </div>
-            <div className={ms.panelBody}>
-              <svg
-                className={ms.flowSvg}
-                viewBox="0 0 270 200"
-                role="img"
-                aria-label={`${total30} yêu cầu trong 30 ngày được chuyển: vận hành ${manager30}, nhà trường ${school30}, kiểm duyệt ${reviewer30}`}
-              >
-                <rect x="2" y="78" width="90" height="44" rx="10" fill="var(--gray-3)" stroke="var(--gray-5)" />
-                <text x="47" y="97" textAnchor="middle" fontSize="12" fontWeight="600" fill="var(--gray-12)">Yêu cầu</text>
-                <text x="47" y="112" textAnchor="middle" fontSize="11" fill="var(--gray-10)">{total30.toLocaleString("vi-VN")} yêu cầu</text>
-
-                <path className={ms.flowLine} d="M92 100C132 100 122 30 162 30" stroke="var(--teal-9)" strokeWidth={manager30 > 0 ? 3.5 : 2} />
-                <rect x="162" y="8" width="106" height="44" rx="10" fill="var(--color-panel-solid)" stroke="var(--gray-5)" />
-                <text x="174" y="27" fontSize="12" fontWeight="600" fill="var(--gray-12)">Vận hành</text>
-                <text x="174" y="42" fontSize="11" fill="var(--gray-10)">{manager30.toLocaleString("vi-VN")} yêu cầu</text>
-
-                <path className={ms.flowLine} d="M92 100C132 100 122 100 162 100" stroke="var(--blue-9)" strokeWidth={school30 > 0 ? 2.5 : 1.8} />
-                <rect x="162" y="78" width="106" height="44" rx="10" fill="var(--color-panel-solid)" stroke="var(--gray-5)" />
-                <text x="174" y="97" fontSize="12" fontWeight="600" fill="var(--gray-12)">Nhà trường</text>
-                <text x="174" y="112" fontSize="11" fill="var(--gray-10)">{school30.toLocaleString("vi-VN")} yêu cầu</text>
-
-                <path className={ms.flowLine} d="M92 100C132 100 122 170 162 170" stroke="var(--crimson-9)" strokeWidth={reviewer30 > 0 ? 2.5 : 1.8} />
-                <rect x="162" y="148" width="106" height="44" rx="10" fill="var(--color-panel-solid)" stroke="var(--gray-5)" />
-                <text x="174" y="167" fontSize="12" fontWeight="600" fill="var(--gray-12)">Kiểm duyệt</text>
-                <text x="174" y="182" fontSize="11" fill="var(--gray-10)">{reviewer30.toLocaleString("vi-VN")} yêu cầu</text>
-              </svg>
-              <p className={ms.flowHint}>Báo lỗi mô phỏng đi thẳng tới kiểm duyệt; khóa tài khoản trong trường do nhà trường quyết.</p>
-            </div>
-          </section>
+          {renderHandlerFlow()}
         </aside>
       </div>
 
-      {detailDialog}
+      {renderDetailDialog()}
     </main>
   );
 }

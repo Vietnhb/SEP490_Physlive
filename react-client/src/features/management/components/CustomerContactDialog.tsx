@@ -5,14 +5,15 @@ import CustomerEmailPanel from "./CustomerEmailPanel";
 import { useResource } from "../../../shared/hooks/operationsData";
 import modal from "../../../shared/ui/ModalScroll.module.css";
 import s from "./CustomerContactDialog.module.css";
+import { LoadedValue } from "../../../shared/ui/LoadedContent";
 
 type ContactInfo = {
   school: { id: string; name: string; code: string; contactName: string | null; email: string | null; phone: string | null };
 };
 
-export default function CustomerContactDialog({ schoolId, onClose }: {
+export default function CustomerContactDialog({ schoolId, onClose }: Readonly<{
   schoolId: string; onClose: () => void;
-}) {
+}>) {
   const [opener] = useState(() => document.activeElement instanceof HTMLElement ? document.activeElement : null);
   const resource = useResource<ContactInfo>("/reports/customer-usage/" + schoolId + "/contacts?page=0&size=1");
   const school = resource.data?.school;
@@ -28,16 +29,15 @@ export default function CustomerContactDialog({ schoolId, onClose }: {
       </header>
       <div className={modal.body}>
         {resource.error && <p role="alert" className={s.error}>{resource.error}</p>}
-        {resource.loading ? <p role="status">Đang tải thông tin liên hệ…</p> : !school ?
-          <Button onClick={() => void resource.refresh()}>Thử lại</Button> : <>
+        <LoadedValue loading={Boolean(resource.loading)} value={school} loadingView={<p aria-live="polite" aria-atomic="true">Đang tải thông tin liên hệ…</p>} emptyView={<Button onClick={() => void resource.refresh()}>Thử lại</Button>}>{info => <>
             <section className={s.info}>
-              <div><small>Người phụ trách</small><strong>{school.contactName || "Chưa cập nhật"}</strong><span>{school.code}</span></div>
-              <div><small>Email liên hệ</small><strong>{school.email || "Chưa cập nhật"}</strong>
-                {school.email?.toLowerCase().endsWith(".invalid") && <span>Email dữ liệu demo</span>}</div>
-              <div><small>Số điện thoại</small><strong>{school.phone || "Chưa cập nhật"}</strong></div>
+              <div><small>Người phụ trách</small><strong>{info.contactName || "Chưa cập nhật"}</strong><span>{info.code}</span></div>
+              <div><small>Email liên hệ</small><strong>{info.email || "Chưa cập nhật"}</strong>
+                {info.email?.toLowerCase().endsWith(".invalid") && <span>Email dữ liệu demo</span>}</div>
+              <div><small>Số điện thoại</small><strong>{info.phone || "Chưa cập nhật"}</strong></div>
             </section>
             <CustomerEmailPanel schoolId={schoolId} />
-          </>}
+          </>}</LoadedValue>
       </div>
       <footer className={s.footer}><Button variant="soft" onClick={onClose}>Đóng</Button></footer>
     </Dialog.Content>

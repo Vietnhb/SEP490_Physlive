@@ -61,29 +61,39 @@ public class SchoolAssignmentService {
         requireHeadOf(schoolId);
         var assignment = assignments.findById(assignmentId)
                 // the same ownership as the list: the class's school, or the teacher's for work set without a class
-                .filter(item -> item.getSchoolClass() != null
-                        ? item.getSchoolClass().getSchool() != null && schoolId.equals(item.getSchoolClass().getSchool().getId())
-                        : item.getTeacher() != null && item.getTeacher().getSchool() != null && schoolId.equals(item.getTeacher().getSchool().getId()))
+                .filter(item -> belongsTo(item, schoolId))
                 .orElseThrow(() -> ApiException.notFound("Không tìm thấy bài tập trong trường."));
         Map<Integer, AssignmentSubmission> byStudent = submissions.findByAssignmentIdOrderBySubmittedAtDesc(assignmentId).stream()
                 .filter(item -> item.getStudent() != null)
                 .collect(Collectors.toMap(item -> item.getStudent().getId(), Function.identity(), (latest, older) -> latest));
         var students = users.findAllById(assignment.getAssignedStudentIds()).stream()
                 .sorted(Comparator.comparing(user -> user.getFullName() == null ? "" : user.getFullName()))
-                .map(user -> {
-                    AssignmentSubmission work = byStudent.get(user.getId());
-                    return new SchoolAssignmentStudent(user.getId(), user.getFullName(), user.getEmail(), user.getAvatarUrl(),
-                            work == null ? null : work.getSubmittedAt(), work == null ? null : work.getCompletedAt(),
-                            work == null ? null : work.getGradingStatus().name(), work == null ? null : work.getScore(),
-                            work == null || work.getMaxScore() == null ? assignment.getMaxScore() : work.getMaxScore());
-                }).toList();
+                .map(user -> studentRow(user, byStudent.get(user.getId()), assignment.getMaxScore())).toList();
         var schoolClass = assignment.getSchoolClass();
+        UUID classId = schoolClass == null ? null : schoolClass.getId();
+        String className = schoolClass == null ? null : schoolClass.getName();
+        String schoolYear = schoolClass == null ? null : schoolClass.getSchoolYear();
         return new SchoolAssignmentDetail(assignment.getId(), assignment.getTitle(), assignment.getDescription(),
-                schoolClass == null ? null : schoolClass.getId(), schoolClass == null ? null : schoolClass.getName(),
-                schoolClass == null ? null : schoolClass.getSchoolYear(), assignment.getTeacher().getId(),
+                classId, className, schoolYear, assignment.getTeacher().getId(),
                 assignment.getTeacher().getFullName(), assignment.getTeacher().getEmail(), assignment.getStatus().name(),
                 assignment.getAssignedAt(), assignment.getDueAt(), assignment.isAllowLateSubmission(), assignment.getMaxScore(),
                 assignment.getQuestions() != null && assignment.getQuestions().isArray() ? assignment.getQuestions().size() : 0,
                 students);
+    }
+
+    /** The same ownership as the list: the class's school, or the teacher's for work set without a class. */
+    private static boolean belongsTo(com.example.backend.system.assignment.model.entity.Assignment item, UUID schoolId) {
+        if (item.getSchoolClass() != null)
+            return item.getSchoolClass().getSchool() != null && schoolId.equals(item.getSchoolClass().getSchool().getId());
+        return item.getTeacher() != null && item.getTeacher().getSchool() != null && schoolId.equals(item.getTeacher().getSchool().getId());
+    }
+
+    private static SchoolAssignmentStudent studentRow(com.example.backend.system.account.model.entity.User user, AssignmentSubmission work,
+                                                      java.math.BigDecimal assignmentMax) {
+        if (work == null)
+            return new SchoolAssignmentStudent(user.getId(), user.getFullName(), user.getEmail(), user.getAvatarUrl(), null, null, null, null, assignmentMax);
+        return new SchoolAssignmentStudent(user.getId(), user.getFullName(), user.getEmail(), user.getAvatarUrl(),
+                work.getSubmittedAt(), work.getCompletedAt(), work.getGradingStatus().name(), work.getScore(),
+                work.getMaxScore() == null ? assignmentMax : work.getMaxScore());
     }
 }

@@ -26,7 +26,7 @@ const LibraryItem = memo(function LibraryItem({
   const topicName = useTopicName();
   const badge = shareBadge(item);
   return (
-    <div className="learn-library-item" draggable title="Kéo vào một thư mục để chuyển"
+    <div className="learn-library-item" draggable /* NOSONAR: drag source for moving the item; opening and actions are its buttons */ title="Kéo vào một thư mục để chuyển"
       onDragStart={event => {
         event.dataTransfer.setData(LIBRARY_ITEM_DRAG_TYPE, item.id);
         event.dataTransfer.effectAllowed = "move";

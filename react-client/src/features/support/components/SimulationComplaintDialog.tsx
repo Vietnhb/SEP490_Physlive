@@ -59,7 +59,7 @@ export default function SimulationComplaintDialog({ simulationId, simulationSnap
     const values = Object.entries(parameters ?? {}).map(([name, value]) => `${name} = ${value}`).join("; ");
     const content = [detail.trim(), "", "— Đề bài —", description?.trim(), values && `— Thông số đang dùng —\n${values}`].filter(Boolean).join("\n");
     try {
-      const created = await submitSimulationComplaint(reason, content.slice(0, 10000), simulationId, !simulationId ? simulationSnapshot : undefined);
+      const created = await submitSimulationComplaint(reason, content.slice(0, 10000), simulationId, simulationId ? undefined : simulationSnapshot);
       setHistory(current => [created, ...(current ?? [])]);
       setDetail("");
       setNotice("Đã gửi báo lỗi đến người kiểm duyệt. Kết quả xử lý sẽ hiển thị tại đây.");
@@ -69,8 +69,19 @@ export default function SimulationComplaintDialog({ simulationId, simulationSnap
     } finally { setBusy(false); }
   };
 
+  const renderHistory = () => {
+    if (history === null) return <p className="complaint-history__empty" aria-live="polite" aria-atomic="true">Đang tải…</p>;
+    if (history.length === 0) return <p className="complaint-history__empty">Bạn chưa gửi khiếu nại nào.</p>;
+    return history.map(item => <article className="complaint-item" key={item.id}>
+            <div className="complaint-item__top"><strong>{item.subject}</strong><span className="complaint-status" data-status={item.status}>{COMPLAINT_STATUS[item.status]}</span></div>
+            <time dateTime={item.createdAt}>Gửi lúc {new Date(item.createdAt).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}</time>
+            <p className="complaint-item__body">{item.content.split("\n— Đề bài —")[0].trim()}</p>
+            {item.reviewerReferred && <p className="complaint-item__meta">Người kiểm duyệt tiếp nhận và kiểm tra.</p>}
+            {item.adminResponse && <p className="complaint-item__answer"><b>Phản hồi{item.responderName ? ` (${item.responderName})` : ""}</b>{item.adminResponse}</p>}
+          </article>);
+  };
   return createPortal(<div className="complaint-overlay" onPointerDown={event => { if (event.target === event.currentTarget) onClose(); }}>
-    <section className="complaint-dialog" data-history-only={historyOnly || undefined} role="dialog" aria-modal="true" aria-labelledby="complaint-title">
+    <section className="complaint-dialog" data-history-only={historyOnly || undefined} role="dialog" /* NOSONAR: modal rendered in a portal with its own focus handling; a native <dialog> needs showModal() and its own backdrop */ aria-modal="true" aria-labelledby="complaint-title">
       <header className="complaint-dialog__head">
         <div><h2 id="complaint-title">{historyOnly ? "Khiếu nại đã gửi" : "Báo lỗi mô phỏng"}</h2><p>{historyOnly ? "Theo dõi trạng thái và phản hồi. Để gửi báo lỗi mới, mở mô phỏng rồi bấm “Báo lỗi” phía trên khung mô phỏng." : "Người kiểm duyệt tiếp nhận trực tiếp và kiểm tra chuyên môn. Bộ phận vận hành chỉ theo dõi kết quả. Phản hồi sẽ hiện trong mục Khiếu nại đã gửi."}</p></div>
         <button type="button" className="complaint-close" aria-label="Đóng" onClick={onClose}>×</button>
@@ -87,22 +98,14 @@ export default function SimulationComplaintDialog({ simulationId, simulationSnap
             placeholder="Ví dụ: Với v0 = 15 m/s và h = 20 m, tầm xa đúng phải là khoảng 30,3 m nhưng mô phỏng hiển thị 25 m." />
         </label>
         {error && <p className="complaint-error" role="alert">{error}</p>}
-        {notice && <p className="complaint-notice" role="status">{notice}</p>}
+        {notice && <p className="complaint-notice" aria-live="polite" aria-atomic="true">{notice}</p>}
         <div className="complaint-form__actions">
           <button type="submit" disabled={!hasSimulation || busy || detail.trim().length < 10}>{busy ? "Đang gửi…" : "Gửi khiếu nại"}</button>
         </div>
       </form>}
       <div className="complaint-history">
         {!historyOnly && <h3>Khiếu nại đã gửi</h3>}
-        {history === null ? <p className="complaint-history__empty" role="status">Đang tải…</p>
-          : history.length === 0 ? <p className="complaint-history__empty">Bạn chưa gửi khiếu nại nào.</p>
-          : history.map(item => <article className="complaint-item" key={item.id}>
-            <div className="complaint-item__top"><strong>{item.subject}</strong><span className="complaint-status" data-status={item.status}>{COMPLAINT_STATUS[item.status]}</span></div>
-            <time dateTime={item.createdAt}>Gửi lúc {new Date(item.createdAt).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}</time>
-            <p className="complaint-item__body">{item.content.split("\n— Đề bài —")[0].trim()}</p>
-            {item.reviewerReferred && <p className="complaint-item__meta">Người kiểm duyệt tiếp nhận và kiểm tra.</p>}
-            {item.adminResponse && <p className="complaint-item__answer"><b>Phản hồi{item.responderName ? ` (${item.responderName})` : ""}</b>{item.adminResponse}</p>}
-          </article>)}
+        {renderHistory()}
       </div>
     </section>
   </div>, document.body);

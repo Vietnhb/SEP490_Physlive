@@ -26,12 +26,12 @@ export const teacherLibraryStore = create<LibraryState>(() => ({
   loading: false, error: "", loadedAt: 0,
 }));
 let pending: { session: string; promise: Promise<void> } | undefined;
-window.addEventListener("physlive:session-reset", () => {
+globalThis.addEventListener("physlive:session-reset", () => {
   pending = undefined;
   teacherLibraryStore.setState({ session: null, folders: emptyFolders, items: emptyItems, loading: false, error: "", loadedAt: 0 });
 });
 
-export function loadTeacherLibrary(force = false): Promise<void> {
+function loadTeacherLibrary(force = false): Promise<void> {
   const session = librarySession();
   if (!session) return Promise.resolve();
   if (pending?.session === session) return pending.promise;

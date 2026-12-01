@@ -35,9 +35,9 @@ export default function ForcedPasswordChange() {
       const updated = await changePassword(currentPassword, newPassword);
       setUser(updated);
       navigate(userHome(updated), { replace: true });
-    } catch (failure) {
-      setError(axios.isAxiosError<{ message?: string }>(failure)
-        ? failure.response?.data?.message ?? "Chưa đổi được mật khẩu. Vui lòng thử lại."
+    } catch (error_) {
+      setError(axios.isAxiosError<{ message?: string }>(error_)
+        ? error_.response?.data?.message ?? "Chưa đổi được mật khẩu. Vui lòng thử lại."
         : "Chưa đổi được mật khẩu. Vui lòng thử lại.");
     } finally { setSaving(false); }
   };

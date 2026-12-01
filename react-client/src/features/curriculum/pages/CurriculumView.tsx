@@ -34,7 +34,7 @@ function gradeRangeLabel(gradeNumbers: string[]): string {
   const nums = [...new Set(gradeNumbers.map(Number).filter(n => Number.isFinite(n) && n > 0))].sort((a, b) => a - b);
   if (nums.length === 0) return "";
   if (nums.length === 1) return `Lớp ${nums[0]}`;
-  return `Lớp ${nums[0]}–${nums[nums.length - 1]}`;
+  return `Lớp ${nums[0]}–${nums.at(-1)}`;
 }
 
 function filterLevels(module: CurriculumModule, topic: CurriculumTopic, code: string, search: string, grade: string) {
@@ -49,6 +49,42 @@ function filterLevels(module: CurriculumModule, topic: CurriculumTopic, code: st
       return { ...level, code: gradeCode, lessons };
     })
     .filter(level => !search || level.lessons.length > 0 || matches(search, topic.name, code, module.name, level.name, level.code));
+}
+
+/** The lessons of an open module, level by level; the level is named only when the module spans several. */
+function ModuleLessons({ levels, busy, onToggle }: Readonly<{ levels: ReturnType<typeof filterLevels>; busy: boolean; onToggle: (lessonId: string) => void }>) {
+  return <>{levels.flatMap(level =>
+    level.lessons.map(lesson => (
+      <li key={lesson.id} className={`${s.row} ${s.depth2}`}>
+        <span className={s.rowStatic}>
+          <span className={s.rowText}>
+            <span className={`${s.rowTitle} ${s.weightLesson}`}>{lesson.name}</span>
+            <span className={s.rowMeta}>
+              <span className={s.mono}>{lesson.code}</span>
+              {levels.length > 1 ? ` · ${level.name}` : ""}
+            </span>
+          </span>
+        </span>
+
+        <span className={`${s.statusBadge} ${lesson.active ? s.statusActive : s.statusHidden}`}>
+          {lesson.active ? <CheckCircleIcon /> : <span className={s.statusDot} aria-hidden="true" />}
+          {lesson.active ? "Áp dụng" : "Đã ẩn"}
+        </span>
+
+        <Button
+          type="button"
+          size="2"
+          variant="ghost"
+          color="gray"
+          className={s.toggleBtn}
+          disabled={busy}
+          onClick={() => onToggle(lesson.id)}
+        >
+          {lesson.active ? "Ẩn" : "Áp dụng"}
+        </Button>
+      </li>
+    )),
+  )}</>;
 }
 
 function topicStats(topic: CurriculumTopic) {
@@ -71,7 +107,7 @@ function topicStats(topic: CurriculumTopic) {
 
 export function CurriculumView() {
   const [busy, setBusy] = useState(false);
-  const [actionError, setError] = useState("");
+  const [actionError, setActionError] = useState("");
   const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
   const [grade, setGrade] = useState("ALL");
@@ -85,20 +121,20 @@ export function CurriculumView() {
   const loading = curriculumResource.loading && !known;
   const error = actionError || curriculumResource.error || "";
   const load = () => {
-    setError("");
+    setActionError("");
     return curriculumResource.refresh();
   };
 
   const toggle = async (type: CurriculumKind, id: string) => {
     if (busy) return;
     setBusy(true);
-    setError("");
+    setActionError("");
     setNotice("");
     try {
       setTree(await toggleCurriculum(type, id));
       setNotice("Đã cập nhật trạng thái nội dung.");
     } catch (e) {
-      setError(apiMessage(e, "Không thể cập nhật trạng thái chương trình học."));
+      setActionError(apiMessage(e, "Không thể cập nhật trạng thái chương trình học."));
     } finally {
       setBusy(false);
     }
@@ -158,6 +194,123 @@ export function CurriculumView() {
   const toggleModuleOpen = (id: string, current: boolean) =>
     setOpenModules(prev => ({ ...prev, [id]: !current }));
 
+  const renderTopic = ({ topic, code, stats }: (typeof visibleTopics)[number], topicIndex: number) => {
+    const topicOpen = isTopicOpen(topic.id, topicIndex);
+    const topicGrades = gradeRangeLabel(stats.grades);
+    const visibleModules = topic.modules
+      .map(module => ({
+        module,
+        levels: filterLevels(module, topic, code, search, grade),
+      }))
+      .filter(
+        ({ module, levels }) =>
+          levels.length > 0
+          || (grade === "ALL" && (!search || matches(search, topic.name, code, module.name))),
+      );
+
+    return (
+      <Fragment key={topic.id}>
+        <li className={s.row}>
+          <button
+            type="button"
+            className={s.rowTrigger}
+            aria-expanded={topicOpen}
+            onClick={() => toggleTopicOpen(topic.id, topicOpen)}
+          >
+            {topicOpen ? <ChevronDownIcon className={s.caret} /> : <ChevronRightIcon className={s.caret} />}
+            <span className={s.rowText}>
+              <span className={`${s.rowTitle} ${s.weightTopic}`}>{topicLabel(topic.name)}</span>
+              <span className={s.rowMeta}>
+                <span className={s.mono}>{code}</span>
+                {topicGrades ? ` · ${topicGrades}` : ""}
+                {` · ${topic.modules.length} chương`}
+              </span>
+            </span>
+          </button>
+
+          <span className={`${s.statusBadge} ${topic.enabled ? s.statusActive : s.statusHidden}`}>
+            {topic.enabled ? <CheckCircleIcon /> : <span className={s.statusDot} aria-hidden="true" />}
+            {topic.enabled ? "Áp dụng" : "Đã ẩn"}
+          </span>
+
+          <Button
+            type="button"
+            size="2"
+            variant="ghost"
+            color="gray"
+            className={s.toggleBtn}
+            disabled={busy}
+            onClick={() => void toggle("topic", topic.id)}
+          >
+            {topic.enabled ? "Ẩn" : "Áp dụng"}
+          </Button>
+        </li>
+
+        {topicOpen && visibleModules.map(({ module, levels }, modIndex) => {
+          const modOpen = isModuleOpen(module.id, topicIndex, modIndex);
+          const modGrades = gradeRangeLabel(module.levels.map(l => extractGradeNumber(l.name)));
+          const modLessonCount = module.levels.reduce((sum, lvl) => sum + lvl.lessons.length, 0);
+
+          return (
+            <Fragment key={module.id}>
+              <li className={`${s.row} ${s.depth1}`}>
+                <button
+                  type="button"
+                  className={s.rowTrigger}
+                  aria-expanded={modOpen}
+                  onClick={() => toggleModuleOpen(module.id, modOpen)}
+                >
+                  {modOpen ? <ChevronDownIcon className={s.caret} /> : <ChevronRightIcon className={s.caret} />}
+                  <span className={s.rowText}>
+                    <span className={`${s.rowTitle} ${s.weightModule}`}>{module.name}</span>
+                    <span className={s.rowMeta}>
+                      {modGrades ? `${modGrades} · ` : ""}
+                      {modLessonCount} bài học
+                    </span>
+                  </span>
+                </button>
+
+                <span className={`${s.statusBadge} ${module.active ? s.statusActive : s.statusHidden}`}>
+                  {module.active ? <CheckCircleIcon /> : <span className={s.statusDot} aria-hidden="true" />}
+                  {module.active ? "Áp dụng" : "Đã ẩn"}
+                </span>
+
+                <Button
+                  type="button"
+                  size="2"
+                  variant="ghost"
+                  color="gray"
+                  className={s.toggleBtn}
+                  disabled={busy}
+                  onClick={() => void toggle("module", module.id)}
+                >
+                  {module.active ? "Ẩn" : "Áp dụng"}
+                </Button>
+              </li>
+
+              {modOpen && <ModuleLessons levels={levels} busy={busy} onToggle={id => void toggle("lesson", id)} />}
+            </Fragment>
+          );
+        })}
+      </Fragment>
+    );
+  };
+
+  const renderLoading = () => {
+    if (loading) return <Loading text="Đang tải chương trình học…" />;
+    if (visibleTopics.length === 0) return <div className={s.empty}>
+              <h2>{topics.length ? "Không tìm thấy nội dung" : "Chưa có chương trình học"}</h2>
+              <p>{topics.length ? "Thử từ khóa khác hoặc bỏ bộ lọc để xem toàn bộ chương trình." : "Nội dung chương trình chưa được thiết lập."}</p>
+              {topics.length > 0 && (
+                <Button variant="soft" color="gray" onClick={() => { setQuery(""); setGrade("ALL"); }}>
+                  Xóa bộ lọc
+                </Button>
+              )}
+            </div>;
+    return <ul className={s.rows}>
+              {visibleTopics.map((entry, topicIndex) => renderTopic(entry, topicIndex))}
+            </ul>;
+  };
   return (
     <div className={`admin-content ${s.page}`}>
       <RefreshButton onClick={() => void load()} disabled={curriculumResource.refreshing || busy} />
@@ -173,7 +326,7 @@ export function CurriculumView() {
       </header>
 
       {error && <ErrorNotice error={error} onRetry={() => void load()} />}
-      {notice && <Callout.Root color="green" role="status"><Callout.Text>{notice}</Callout.Text></Callout.Root>}
+      {notice && <Callout.Root color="green" aria-live="polite" aria-atomic="true"><Callout.Text>{notice}</Callout.Text></Callout.Root>}
 
       <section className={s.stats} aria-label="Chỉ số chương trình học">
         <article className={`${s.stat} ${s.plum}`}>
@@ -235,154 +388,7 @@ export function CurriculumView() {
             </Select.Root>
           </div>
 
-          {loading ? (
-            <Loading text="Đang tải chương trình học…" />
-          ) : visibleTopics.length === 0 ? (
-            <div className={s.empty}>
-              <h2>{topics.length ? "Không tìm thấy nội dung" : "Chưa có chương trình học"}</h2>
-              <p>{topics.length ? "Thử từ khóa khác hoặc bỏ bộ lọc để xem toàn bộ chương trình." : "Nội dung chương trình chưa được thiết lập."}</p>
-              {topics.length > 0 && (
-                <Button variant="soft" color="gray" onClick={() => { setQuery(""); setGrade("ALL"); }}>
-                  Xóa bộ lọc
-                </Button>
-              )}
-            </div>
-          ) : (
-            <ul className={s.rows}>
-              {visibleTopics.map(({ topic, code, stats }, topicIndex) => {
-                const topicOpen = isTopicOpen(topic.id, topicIndex);
-                const topicGrades = gradeRangeLabel(stats.grades);
-                const visibleModules = topic.modules
-                  .map(module => ({
-                    module,
-                    levels: filterLevels(module, topic, code, search, grade),
-                  }))
-                  .filter(
-                    ({ module, levels }) =>
-                      levels.length > 0
-                      || (grade === "ALL" && (!search || matches(search, topic.name, code, module.name))),
-                  );
-
-                return (
-                  <Fragment key={topic.id}>
-                    <li className={s.row}>
-                      <button
-                        type="button"
-                        className={s.rowTrigger}
-                        aria-expanded={topicOpen}
-                        onClick={() => toggleTopicOpen(topic.id, topicOpen)}
-                      >
-                        {topicOpen ? <ChevronDownIcon className={s.caret} /> : <ChevronRightIcon className={s.caret} />}
-                        <span className={s.rowText}>
-                          <span className={`${s.rowTitle} ${s.weightTopic}`}>{topicLabel(topic.name)}</span>
-                          <span className={s.rowMeta}>
-                            <span className={s.mono}>{code}</span>
-                            {topicGrades ? ` · ${topicGrades}` : ""}
-                            {` · ${topic.modules.length} chương`}
-                          </span>
-                        </span>
-                      </button>
-
-                      <span className={`${s.statusBadge} ${topic.enabled ? s.statusActive : s.statusHidden}`}>
-                        {topic.enabled ? <CheckCircleIcon /> : <span className={s.statusDot} aria-hidden="true" />}
-                        {topic.enabled ? "Áp dụng" : "Đã ẩn"}
-                      </span>
-
-                      <Button
-                        type="button"
-                        size="2"
-                        variant="ghost"
-                        color="gray"
-                        className={s.toggleBtn}
-                        disabled={busy}
-                        onClick={() => void toggle("topic", topic.id)}
-                      >
-                        {topic.enabled ? "Ẩn" : "Áp dụng"}
-                      </Button>
-                    </li>
-
-                    {topicOpen && visibleModules.map(({ module, levels }, modIndex) => {
-                      const modOpen = isModuleOpen(module.id, topicIndex, modIndex);
-                      const modGrades = gradeRangeLabel(module.levels.map(l => extractGradeNumber(l.name)));
-                      const modLessonCount = module.levels.reduce((sum, lvl) => sum + lvl.lessons.length, 0);
-
-                      return (
-                        <Fragment key={module.id}>
-                          <li className={`${s.row} ${s.depth1}`}>
-                            <button
-                              type="button"
-                              className={s.rowTrigger}
-                              aria-expanded={modOpen}
-                              onClick={() => toggleModuleOpen(module.id, modOpen)}
-                            >
-                              {modOpen ? <ChevronDownIcon className={s.caret} /> : <ChevronRightIcon className={s.caret} />}
-                              <span className={s.rowText}>
-                                <span className={`${s.rowTitle} ${s.weightModule}`}>{module.name}</span>
-                                <span className={s.rowMeta}>
-                                  {modGrades ? `${modGrades} · ` : ""}
-                                  {modLessonCount} bài học
-                                </span>
-                              </span>
-                            </button>
-
-                            <span className={`${s.statusBadge} ${module.active ? s.statusActive : s.statusHidden}`}>
-                              {module.active ? <CheckCircleIcon /> : <span className={s.statusDot} aria-hidden="true" />}
-                              {module.active ? "Áp dụng" : "Đã ẩn"}
-                            </span>
-
-                            <Button
-                              type="button"
-                              size="2"
-                              variant="ghost"
-                              color="gray"
-                              className={s.toggleBtn}
-                              disabled={busy}
-                              onClick={() => void toggle("module", module.id)}
-                            >
-                              {module.active ? "Ẩn" : "Áp dụng"}
-                            </Button>
-                          </li>
-
-                          {modOpen && levels.flatMap(level =>
-                            level.lessons.map(lesson => (
-                              <li key={lesson.id} className={`${s.row} ${s.depth2}`}>
-                                <span className={s.rowStatic}>
-                                  <span className={s.rowText}>
-                                    <span className={`${s.rowTitle} ${s.weightLesson}`}>{lesson.name}</span>
-                                    <span className={s.rowMeta}>
-                                      <span className={s.mono}>{lesson.code}</span>
-                                      {levels.length > 1 ? ` · ${level.name}` : ""}
-                                    </span>
-                                  </span>
-                                </span>
-
-                                <span className={`${s.statusBadge} ${lesson.active ? s.statusActive : s.statusHidden}`}>
-                                  {lesson.active ? <CheckCircleIcon /> : <span className={s.statusDot} aria-hidden="true" />}
-                                  {lesson.active ? "Áp dụng" : "Đã ẩn"}
-                                </span>
-
-                                <Button
-                                  type="button"
-                                  size="2"
-                                  variant="ghost"
-                                  color="gray"
-                                  className={s.toggleBtn}
-                                  disabled={busy}
-                                  onClick={() => void toggle("lesson", lesson.id)}
-                                >
-                                  {lesson.active ? "Ẩn" : "Áp dụng"}
-                                </Button>
-                              </li>
-                            )),
-                          )}
-                        </Fragment>
-                      );
-                    })}
-                  </Fragment>
-                );
-              })}
-            </ul>
-          )}
+          {renderLoading()}
         </section>
 
         <aside className={s.insights}>

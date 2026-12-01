@@ -54,9 +54,9 @@ export default function SimulationPicker({ items, value, onChange, disabled = fa
       <label className="search"><StudioIcon name="search" /><input ref={search} className="input" type="search" placeholder="Tìm theo đề bài hoặc chủ đề…" aria-label="Tìm mô phỏng"
         role="combobox" aria-expanded="true" aria-controls={id} aria-activedescendant={shown[active] ? `${id}-${shown[active].id}` : undefined}
         value={query} onChange={event => { setQuery(event.target.value); setActive(0); }} onKeyDown={keys} /></label>
-      <ul className="simpick-list" role="listbox" id={id} ref={list} aria-label="Mô phỏng trong thư viện">
+      <ul className="simpick-list" role="listbox" /* NOSONAR: searchable listbox of rich options (picture, title, topic), <select> cannot render them */ id={id} ref={list} aria-label="Mô phỏng trong thư viện">
         {shown.length === 0 ? <li className="simpick-empty">Không có mô phỏng khớp “{query}”.</li>
-          : shown.map((item, index) => <li key={item.id} id={`${id}-${item.id}`} data-index={index} role="option" aria-selected={item.id === value}
+          : shown.map((item, index) => <li key={item.id} id={`${id}-${item.id}`} data-index={index} role="option" /* NOSONAR: option of the searchable listbox above; clicks and arrow keys are handled by the combobox input */ aria-selected={item.id === value}
             className={"simpick-option" + (index === active ? " is-active" : "")} onMouseEnter={() => setActive(index)} onMouseDown={event => event.preventDefault()} onClick={() => choose(item)}>
             <img src={picture(item.topic)} alt="" /><span className="simpick-text"><b>{item.title}</b>{meta(item)}</span>
             {item.id === value && <StudioIcon name="check" />}

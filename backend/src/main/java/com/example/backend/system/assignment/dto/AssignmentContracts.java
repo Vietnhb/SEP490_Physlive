@@ -47,6 +47,18 @@ public final class AssignmentContracts {
         }
     }
 
+    public record UpdateAssignmentRequest(
+            UUID libraryItemId,
+            @Size(max = 160) String title,
+            String description,
+            JsonNode questions,
+            Set<Integer> studentIds,
+            Instant dueAt,
+            JsonNode gradingCriteria,
+            @DecimalMin("0.001") @Digits(integer = 5, fraction = 3) BigDecimal maxScore,
+            Boolean allowLateSubmission) {
+    }
+
     public record CompleteAssignmentRequest(
             @NotBlank @Size(max = 4000) String conclusion,
             @Size(max = 4000) String answerText,
@@ -106,7 +118,22 @@ public final class AssignmentContracts {
             boolean canManage,
             Integer assignedById,
             String assignedByName,
-            boolean allowLateSubmission) {
+            boolean allowLateSubmission,
+            boolean hasStudentActivity) {
+        public AssignmentResponse(
+                UUID id, UUID libraryItemId, String libraryItemTitle, UUID classId, String className,
+                Integer classGradeLevel, UUID specificationId, UUID simulationRunId, String title, String description,
+                JsonNode questions, Set<Integer> studentIds, AssignmentStatus status, Instant assignedAt, Instant dueAt,
+                boolean predictionSubmitted, boolean submissionCompleted, Instant completedAt, JsonNode gradingCriteria,
+                BigDecimal maxScore, boolean autoGrade, BigDecimal score, String feedback, GradingStatus gradingStatus,
+                boolean retryAllowed, JsonNode predictions, boolean canManage, Integer assignedById,
+                String assignedByName, boolean allowLateSubmission) {
+            this(id, libraryItemId, libraryItemTitle, classId, className, classGradeLevel, specificationId,
+                    simulationRunId, title, description, questions, studentIds, status, assignedAt, dueAt,
+                    predictionSubmitted, submissionCompleted, completedAt, gradingCriteria, maxScore, autoGrade,
+                    score, feedback, gradingStatus, retryAllowed, predictions, canManage, assignedById,
+                    assignedByName, allowLateSubmission, false);
+        }
     }
 
     public record AssignmentSubmissionResponse(UUID id, UUID assignmentId, Integer studentId,

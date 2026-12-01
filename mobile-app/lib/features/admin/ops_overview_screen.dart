@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
-import '../../core/models.dart';
-import '../../core/session.dart';
-import '../../ui/theme.dart';
-import '../../ui/widgets.dart';
-import '../account/account_screens.dart';
-import '../manager/manager_modules_screen.dart';
-import 'payments_screen.dart';
+import 'package:physlive_mobile/core/models.dart';
+import 'package:physlive_mobile/core/session.dart';
+import 'package:physlive_mobile/ui/theme.dart';
+import 'package:physlive_mobile/ui/widgets.dart';
+import 'package:physlive_mobile/features/account/account_screens.dart';
+import 'package:physlive_mobile/features/manager/manager_modules_screen.dart';
+import 'package:physlive_mobile/features/admin/payments_screen.dart';
 
 class _Overview {
   _Overview(this.counts, this.pending, this.analytics);
@@ -18,7 +18,9 @@ class _Overview {
 /// The platform at a glance for the operations team and administrators: accounts, schools, revenue, validation.
 class OpsOverviewScreen extends StatelessWidget {
   const OpsOverviewScreen({super.key, this.onOpenSupport, this.onOpenUsers, this.onOpenSchools});
-  final VoidCallback? onOpenSupport, onOpenUsers, onOpenSchools;
+  final VoidCallback? onOpenSupport;
+  final VoidCallback? onOpenUsers;
+  final VoidCallback? onOpenSchools;
 
   Future<_Overview> _load(BuildContext context) async {
     final api = SessionScope.api(context);
@@ -26,9 +28,7 @@ class OpsOverviewScreen extends StatelessWidget {
     final results = await Future.wait([
       api.get('/admin/overview-counts'),
       // the inbox and the revenue are extras: the overview still shows without them
-      manager
-          ? api.get('/support/inbox/pending-count').then<Object?>((v) => v, onError: (_) => null)
-          : Future<Object?>.value(null),
+      if (manager) api.get('/support/inbox/pending-count').then<Object?>((v) => v, onError: (_) => null) else Future<Object?>.value(),
       api.get('/admin/analytics').then<Object?>((v) => v, onError: (_) => null),
     ]);
     return _Overview(asJson(results[0]), results[1] == null ? null : asInt(asJson(results[1])['count']),
@@ -289,7 +289,8 @@ class _RevenueCard extends StatelessWidget {
 
 class _Mini extends StatelessWidget {
   const _Mini({required this.label, required this.value, this.color});
-  final String label, value;
+  final String label;
+  final String value;
   final Color? color;
 
   @override
@@ -308,7 +309,8 @@ class _Mini extends StatelessWidget {
 class _RoleBar extends StatelessWidget {
   const _RoleBar({required this.role, required this.count, required this.total});
   final String role;
-  final int count, total;
+  final int count;
+  final int total;
 
   @override
   Widget build(BuildContext context) {

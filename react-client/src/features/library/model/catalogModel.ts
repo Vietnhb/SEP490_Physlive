@@ -6,7 +6,7 @@ export type CatalogModule = { id: string; name: string; topicId: string; topic: 
 export type CatalogGrade = { name: string; modules: CatalogModule[] };
 export type CatalogSubject = { id: string; name: string; grades: CatalogGrade[] };
 export type CatalogSelection = { subjectId?: string; grade?: string; moduleId?: string; lessonId?: string };
-export type LessonPath = { subjectId: string; subject: string; grade: string; topicId: string; topic: string; moduleId: string; module: string; lesson: string };
+type LessonPath = { subjectId: string; subject: string; grade: string; topicId: string; topic: string; moduleId: string; module: string; lesson: string };
 export type LibraryScope = "ALL" | "PUBLIC" | "SHARED";
 
 export function buildCatalog(curriculum: Curriculum | null): CatalogSubject[] {
