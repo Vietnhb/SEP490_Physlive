@@ -1,0 +1,338 @@
+[
+  {
+    "role": "guest",
+    "route": "/",
+    "file": "01_landing.png",
+    "status": "OK",
+    "finalPath": "/",
+    "heading": "Vật lý,Vật lý,nhìn thấy được.nhìn thấy được."
+  },
+  {
+    "role": "guest",
+    "route": "/community",
+    "file": "02_community_public.png",
+    "status": "OK",
+    "finalPath": "/community",
+    "heading": "Kho cộng đồngKho cộng đồng"
+  },
+  {
+    "role": "guest",
+    "route": "/login",
+    "file": "03_login.png",
+    "status": "OK",
+    "finalPath": "/login",
+    "heading": "Thay một thông số,Thay một thông số, thấy ngay kết quả.thấy ngay kết quả."
+  },
+  {
+    "role": "guest",
+    "route": "/signup",
+    "file": "04_signup.png",
+    "status": "OK",
+    "finalPath": "/signup",
+    "heading": "Bắt đầu cùng PhysLive"
+  },
+  {
+    "role": "guest",
+    "route": "/about",
+    "file": "05_about.png",
+    "status": "OK",
+    "finalPath": "/about",
+    "heading": "Phòng thí nghiệmPhòng thí nghiệm Vật lý trên trình duyệt.Vật lý trên trình duyệt."
+  },
+  {
+    "role": "teacher",
+    "route": "/teacher",
+    "file": "06_teacher_dashboard.png",
+    "status": "OK",
+    "finalPath": "/teacher",
+    "heading": "Chào buổi tối, Teacher"
+  },
+  {
+    "role": "teacher",
+    "route": "/workspace",
+    "file": "07_problem_studio.png",
+    "status": "OK",
+    "finalPath": "/workspace",
+    "heading": "Mô phỏng"
+  },
+  {
+    "role": "teacher",
+    "route": "/lab/classes",
+    "file": "08_teacher_classes.png",
+    "status": "OK",
+    "finalPath": "/lab/classes",
+    "heading": "Lớp học"
+  },
+  {
+    "role": "teacher",
+    "route": "/lab/reports",
+    "file": "09_teacher_class_report.png",
+    "status": "OK",
+    "finalPath": "/lab/classes/97672f3a-7554-4a95-8efd-bcf99b88b5ad",
+    "heading": "TEST-10A1-261021"
+  },
+  {
+    "role": "teacher",
+    "route": "/assignments/workspace",
+    "file": "10_assignment_workspace.png",
+    "status": "OK",
+    "finalPath": "/assignments/workspace",
+    "heading": "Thiết kế bài tập mô phỏng"
+  },
+  {
+    "role": "teacher",
+    "route": "/lab/library",
+    "file": "11_teacher_library.png",
+    "status": "OK",
+    "finalPath": "/lab/library",
+    "heading": "Mô phỏng của tôi"
+  },
+  {
+    "role": "teacher",
+    "route": "/lab/complaints",
+    "file": "12_teacher_complaints.png",
+    "status": "OK",
+    "finalPath": "/lab/complaints",
+    "heading": "Khiếu nại đã gửi"
+  },
+  {
+    "role": "teacher",
+    "route": "/profile",
+    "file": "13_profile.png",
+    "status": "OK",
+    "finalPath": "/profile",
+    "heading": "Teacher"
+  },
+  {
+    "role": "teacher",
+    "route": "/support",
+    "file": "14_user_support.png",
+    "status": "OK",
+    "finalPath": "/support",
+    "heading": "Hỗ trợ & khiếu nại của tôi"
+  },
+  {
+    "role": "teacher",
+    "route": "/department",
+    "file": "15_department_hod.png",
+    "status": "OK",
+    "finalPath": "/lab/department",
+    "heading": "Quản lý chuyên môn"
+  },
+  {
+    "role": "student",
+    "route": "/student",
+    "file": "16_student_home.png",
+    "status": "OK",
+    "finalPath": "/student",
+    "heading": "Tổng quan"
+  },
+  {
+    "role": "student",
+    "route": "/student/assignments",
+    "file": "17_student_assignments.png",
+    "status": "OK",
+    "finalPath": "/student/assignments",
+    "heading": "Bài tập được giao"
+  },
+  {
+    "role": "student",
+    "route": "/student/community",
+    "file": "18_student_community.png",
+    "status": "OK",
+    "finalPath": "/student/community",
+    "heading": "Kho cộng đồng"
+  },
+  {
+    "role": "school",
+    "route": "/school",
+    "file": "19_school_dashboard.png",
+    "status": "OK",
+    "finalPath": "/school",
+    "heading": "Tổng quan"
+  },
+  {
+    "role": "school",
+    "route": "/school/users",
+    "file": "20_school_users.png",
+    "status": "OK",
+    "finalPath": "/school/users",
+    "heading": "Tài khoản nhà trường"
+  },
+  {
+    "role": "school",
+    "route": "/school/classes",
+    "file": "21_school_classes.png",
+    "status": "OK",
+    "finalPath": "/school/classes",
+    "heading": "Quản lý lớp học"
+  },
+  {
+    "role": "school",
+    "route": "/school/import",
+    "file": "22_school_import.png",
+    "status": "OK",
+    "finalPath": "/school/import",
+    "heading": "Nhập dữ liệu"
+  },
+  {
+    "role": "school",
+    "route": "/school/reports",
+    "file": "23_school_reports.png",
+    "status": "OK",
+    "finalPath": "/school/reports",
+    "heading": "Báo cáo"
+  },
+  {
+    "role": "school",
+    "route": "/school/billing",
+    "file": "24_school_billing.png",
+    "status": "OK",
+    "finalPath": "/school/billing",
+    "heading": "Mua & gia hạn gói"
+  },
+  {
+    "role": "school",
+    "route": "/school/appeals",
+    "file": "25_school_appeals.png",
+    "status": "OK",
+    "finalPath": "/school/appeals",
+    "heading": "Yêu cầu mở khóa"
+  },
+  {
+    "role": "reviewer",
+    "route": "/reviewer",
+    "file": "26_reviewer_overview.png",
+    "status": "OK",
+    "finalPath": "/reviewer",
+    "heading": "Chào review,"
+  },
+  {
+    "role": "reviewer",
+    "route": "/reviewer/moderation",
+    "file": "27_reviewer_moderation.png",
+    "status": "OK",
+    "finalPath": "/reviewer/moderation",
+    "heading": "Mô phỏng chờ duyệt"
+  },
+  {
+    "role": "reviewer",
+    "route": "/reviewer/topics",
+    "file": "28_reviewer_topics.png",
+    "status": "OK",
+    "finalPath": "/reviewer/topics",
+    "heading": "Chủ đề vật lý"
+  },
+  {
+    "role": "reviewer",
+    "route": "/reviewer/gaps",
+    "file": "29_reviewer_gaps.png",
+    "status": "OK",
+    "finalPath": "/reviewer/gaps",
+    "heading": "Định luật cần rà soát"
+  },
+  {
+    "role": "reviewer",
+    "route": "/reviewer/complaints",
+    "file": "30_reviewer_complaints.png",
+    "status": "OK",
+    "finalPath": "/reviewer/complaints",
+    "heading": "Khiếu nại mô phỏng"
+  },
+  {
+    "role": "manager",
+    "route": "/manager",
+    "file": "31_manager_overview.png",
+    "status": "OK",
+    "finalPath": "/manager",
+    "heading": "Tổng quan"
+  },
+  {
+    "role": "manager",
+    "route": "/manager/schools",
+    "file": "32_manager_schools.png",
+    "status": "OK",
+    "finalPath": "/manager/schools",
+    "heading": "Trường học"
+  },
+  {
+    "role": "manager",
+    "route": "/manager/plans",
+    "file": "33_manager_plans.png",
+    "status": "OK",
+    "finalPath": "/manager/plans",
+    "heading": "Gói dịch vụ"
+  },
+  {
+    "role": "manager",
+    "route": "/manager/payments",
+    "file": "34_manager_payments.png",
+    "status": "OK",
+    "finalPath": "/manager/payments",
+    "heading": "Thanh toán"
+  },
+  {
+    "role": "manager",
+    "route": "/manager/customer-usage",
+    "file": "35_manager_customer_usage.png",
+    "status": "OK",
+    "finalPath": "/manager/customer-usage",
+    "heading": "Sử dụng khách hàng"
+  },
+  {
+    "role": "manager",
+    "route": "/manager/emails",
+    "file": "36_manager_email_inbox.png",
+    "status": "OK",
+    "finalPath": "/manager/emails",
+    "heading": "Nhật ký email tự động"
+  },
+  {
+    "role": "manager",
+    "route": "/manager/users",
+    "file": "37_manager_users.png",
+    "status": "OK",
+    "finalPath": "/manager/users",
+    "heading": "Quản lý người dùng"
+  },
+  {
+    "role": "manager",
+    "route": "/manager/curriculum",
+    "file": "38_manager_curriculum.png",
+    "status": "OK",
+    "finalPath": "/manager/curriculum",
+    "heading": "Chương trình học"
+  },
+  {
+    "role": "manager",
+    "route": "/manager/validation",
+    "file": "39_manager_validation.png",
+    "status": "OK",
+    "finalPath": "/manager/validation",
+    "heading": "Kiểm định mô phỏng"
+  },
+  {
+    "role": "manager",
+    "route": "/manager/support",
+    "file": "40_manager_support.png",
+    "status": "OK",
+    "finalPath": "/manager/support",
+    "heading": "Yêu cầu hỗ trợ"
+  },
+  {
+    "role": "admin",
+    "route": "/admin",
+    "file": "41_admin_overview.png",
+    "status": "OK",
+    "finalPath": "/admin",
+    "heading": "Tổng quan"
+  },
+  {
+    "role": "admin",
+    "route": "/admin/users",
+    "file": "42_admin_directory.png",
+    "status": "OK",
+    "finalPath": "/admin/users",
+    "heading": "Tài khoản người dùng"
+  }
+]

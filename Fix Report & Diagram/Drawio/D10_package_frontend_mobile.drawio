@@ -1,0 +1,98 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="Electron" modified="2026-11-28T02:35:00.000Z" agent="PhysLive Draw.io Generator" version="24.7.17" type="device">
+  <diagram id="diag1" name="D10_Frontend_Mobile_Packages">
+    <mxGraphModel dx="1422" dy="820" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1160" pageHeight="740" background="#FFFFFF" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="w_root" value="react-client/src (React 19 + TypeScript + Vite 7)" style="shape=folder;fontStyle=1;tabWidth=130;tabHeight=22;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=top;spacingTop=26;fillColor=#B3E5FC;strokeColor=#0F172A;strokeWidth=1.5;fontFamily=Arial;fontSize=13;fontColor=#0F172A;" vertex="1" parent="1">
+          <mxGeometry x="30" y="30" width="630" height="570" as="geometry" />
+        </mxCell>
+        <mxCell id="w_l1" value="Application Shell Layer" style="shape=folder;fontStyle=1;tabWidth=85;tabHeight=18;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=top;spacingTop=22;fillColor=#81D4FA;strokeColor=#0F172A;strokeWidth=1.3;fontFamily=Arial;fontSize=12;fontColor=#0F172A;" vertex="1" parent="w_root">
+          <mxGeometry x="25" y="60" width="580" height="115" as="geometry" />
+        </mxCell>
+        <mxCell id="w_app" value="app (AppRoutes, hooks)" style="shape=folder;fontStyle=0;tabWidth=36;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#E1F5FE;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="w_l1">
+          <mxGeometry x="25" y="46" width="240" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="w_cfg" value="config &amp; styles" style="shape=folder;fontStyle=0;tabWidth=36;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#E1F5FE;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="w_l1">
+          <mxGeometry x="315" y="46" width="240" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="w_l2" value="Feature Packages (features/*)" style="shape=folder;fontStyle=1;tabWidth=85;tabHeight=18;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=top;spacingTop=22;fillColor=#81D4FA;strokeColor=#0F172A;strokeWidth=1.3;fontFamily=Arial;fontSize=12;fontColor=#0F172A;" vertex="1" parent="w_root">
+          <mxGeometry x="25" y="210" width="580" height="180" as="geometry" />
+        </mxCell>
+        <mxCell id="w_f1" value="public, auth &amp; account" style="shape=folder;fontStyle=0;tabWidth=36;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#E1F5FE;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="w_l2">
+          <mxGeometry x="20" y="46" width="170" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="w_f2" value="simulation (PixiJS v8) &amp; curriculum" style="shape=folder;fontStyle=0;tabWidth=36;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#E1F5FE;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="w_l2">
+          <mxGeometry x="205" y="46" width="175" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="w_f3" value="assignments &amp; library" style="shape=folder;fontStyle=0;tabWidth=36;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#E1F5FE;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="w_l2">
+          <mxGeometry x="395" y="46" width="165" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="w_f4" value="school &amp; billing (VNPAY)" style="shape=folder;fontStyle=0;tabWidth=36;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#E1F5FE;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="w_l2">
+          <mxGeometry x="95" y="112" width="185" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="w_f5" value="reviewer, management &amp; support" style="shape=folder;fontStyle=0;tabWidth=36;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#E1F5FE;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="w_l2">
+          <mxGeometry x="305" y="112" width="195" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="w_l3" value="Cross-Cutting Shared Layer (shared/*)" style="shape=folder;fontStyle=1;tabWidth=85;tabHeight=18;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=top;spacingTop=22;fillColor=#81D4FA;strokeColor=#0F172A;strokeWidth=1.3;fontFamily=Arial;fontSize=12;fontColor=#0F172A;" vertex="1" parent="w_root">
+          <mxGeometry x="25" y="425" width="580" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="w_s1" value="shared/api &amp; shared/auth" style="shape=folder;fontStyle=0;tabWidth=36;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#E1F5FE;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="w_l3">
+          <mxGeometry x="20" y="48" width="170" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="w_s2" value="shared/ui, layout &amp; theme" style="shape=folder;fontStyle=0;tabWidth=36;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#E1F5FE;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="w_l3">
+          <mxGeometry x="205" y="48" width="175" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="w_s3" value="shared/hooks, types &amp; lib" style="shape=folder;fontStyle=0;tabWidth=36;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#E1F5FE;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="w_l3">
+          <mxGeometry x="395" y="48" width="165" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="e_w1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;endSize=8;strokeColor=#0F172A;strokeWidth=1.3;fontFamily=Arial;fontSize=10;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="w_l1" target="w_l2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_w2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;endSize=8;strokeColor=#0F172A;strokeWidth=1.3;fontFamily=Arial;fontSize=10;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="w_l2" target="w_l3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="m_root" value="mobile-app/lib (Flutter v2.0.0 / Dart)" style="shape=folder;fontStyle=1;tabWidth=130;tabHeight=22;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=top;spacingTop=26;fillColor=#B3E5FC;strokeColor=#0F172A;strokeWidth=1.5;fontFamily=Arial;fontSize=13;fontColor=#0F172A;" vertex="1" parent="1">
+          <mxGeometry x="700" y="30" width="410" height="570" as="geometry" />
+        </mxCell>
+        <mxCell id="m_l1" value="Mobile Feature Packages (features/*)" style="shape=folder;fontStyle=1;tabWidth=85;tabHeight=18;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=top;spacingTop=22;fillColor=#81D4FA;strokeColor=#0F172A;strokeWidth=1.3;fontFamily=Arial;fontSize=12;fontColor=#0F172A;" vertex="1" parent="m_root">
+          <mxGeometry x="25" y="60" width="360" height="295" as="geometry" />
+        </mxCell>
+        <mxCell id="m_f1" value="auth, home &amp; account" style="shape=folder;fontStyle=0;tabWidth=36;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#E1F5FE;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="m_l1">
+          <mxGeometry x="25" y="48" width="310" height="52" as="geometry" />
+        </mxCell>
+        <mxCell id="m_f2" value="student, teacher &amp; library" style="shape=folder;fontStyle=0;tabWidth=36;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#E1F5FE;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="m_l1">
+          <mxGeometry x="25" y="110" width="310" height="52" as="geometry" />
+        </mxCell>
+        <mxCell id="m_f3" value="simulation (assets/player/player.html)" style="shape=folder;fontStyle=0;tabWidth=36;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#E1F5FE;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="m_l1">
+          <mxGeometry x="25" y="172" width="310" height="52" as="geometry" />
+        </mxCell>
+        <mxCell id="m_f4" value="school &amp; manager" style="shape=folder;fontStyle=0;tabWidth=36;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#E1F5FE;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="m_l1">
+          <mxGeometry x="25" y="234" width="310" height="52" as="geometry" />
+        </mxCell>
+        <mxCell id="m_l2" value="Mobile Core &amp; UI Layer" style="shape=folder;fontStyle=1;tabWidth=85;tabHeight=18;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=top;spacingTop=22;fillColor=#81D4FA;strokeColor=#0F172A;strokeWidth=1.3;fontFamily=Arial;fontSize=12;fontColor=#0F172A;" vertex="1" parent="m_root">
+          <mxGeometry x="25" y="425" width="360" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="m_c1" value="core (API, JWT, Server)" style="shape=folder;fontStyle=0;tabWidth=36;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#E1F5FE;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="m_l2">
+          <mxGeometry x="20" y="48" width="155" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="m_c2" value="ui (Theme &amp; Widgets)" style="shape=folder;fontStyle=0;tabWidth=36;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#E1F5FE;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="m_l2">
+          <mxGeometry x="190" y="48" width="150" height="56" as="geometry" />
+        </mxCell>
+        <mxCell id="e_m1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;endSize=8;strokeColor=#0F172A;strokeWidth=1.3;fontFamily=Arial;fontSize=10;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="m_l1" target="m_l2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="be_api" value="PhysLive Backend REST API &amp; SSE (HTTPS / TLS 1.3)" style="shape=folder;fontStyle=1;tabWidth=44;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#E2E8F0;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="1">
+          <mxGeometry x="340" y="645" width="460" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="e_w_be" value="REST JSON / SSE" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;endSize=8;strokeColor=#0F172A;strokeWidth=1.3;fontFamily=Arial;fontSize=10;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.25;entryY=0;" edge="1" parent="1" source="w_s1" target="be_api">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_m_be" value="REST JSON" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;endSize=8;strokeColor=#0F172A;strokeWidth=1.3;fontFamily=Arial;fontSize=10;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.75;entryY=0;" edge="1" parent="1" source="m_c1" target="be_api">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
