@@ -31,7 +31,7 @@ globalThis.addEventListener("physlive:session-reset", () => {
   teacherLibraryStore.setState({ session: null, folders: emptyFolders, items: emptyItems, loading: false, error: "", loadedAt: 0 });
 });
 
-export function loadTeacherLibrary(force = false): Promise<void> {
+function loadTeacherLibrary(force = false): Promise<void> {
   const session = librarySession();
   if (!session) return Promise.resolve();
   if (pending?.session === session) return pending.promise;

@@ -299,14 +299,6 @@ h3:where(:not(.rt-Heading)) {
   margin-top: 3px;
   color: var(--muted);
 }
-.ambiguity {
-  margin: 12px 0;
-  padding: 14px;
-  border: 1px solid var(--warning-line);
-  border-radius: var(--radius);
-  background: var(--warning-soft);
-  color: var(--ink);
-}
 
 /* A link that starts the page's main task looks like the primary button. */
 a.primary {
@@ -391,24 +383,6 @@ th:where(:not(.rt-TableCell)) {
 .chart line {
   stroke: var(--line);
 }
-.physics-scene {
-  position: relative;
-  margin: 4px 0 28px;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--surface-2);
-}
-.physics-scene-canvas {
-  display: block;
-  width: 100%;
-  height: clamp(340px, 34vw, 460px);
-}
-.canvas-physics-scene {
-  min-height: 340px;
-}
-
-
 
 /* ---- License banner ---- */
 .license-notice {
@@ -483,9 +457,6 @@ th:where(:not(.rt-TableCell)) {
   .notice {
     align-items: flex-start;
     flex-direction: column;
-  }
-  .physics-scene-canvas {
-    height: clamp(250px, 72vw, 340px);
   }
 }
 @media (max-width: 480px) {
@@ -697,9 +668,6 @@ th:where(:not(.rt-TableCell)) {
   transform-style: preserve-3d;
   will-change: transform;
 }
-.rotating-text__phrase {
-  display: inline-block;
-}
 
 /* Animated conic border (react-bits "star border" idea), used on hero CTAs and the demo frame. */
 @property --glow-angle {
@@ -755,13 +723,7 @@ th:where(:not(.rt-TableCell)) {
   border-radius: inherit;
   pointer-events: none;
 }
-.learn-journey a,
-.admin-nav-item {
-  position: relative;
-  isolation: isolate;
-}
-.learn-journey a > span:not(.active-pill),
-.admin-nav-item > :not(.active-pill) {
+.learn-journey a > span:not(.active-pill) {
   position: relative;
   z-index: 1;
 }
@@ -773,6 +735,8 @@ th:where(:not(.rt-TableCell)) {
   background: var(--surface-2);
 }
 .learn-journey a {
+  position: relative;
+  isolation: isolate;
   padding: 6px 14px;
   border-radius: 999px;
   font-size: 13px;
@@ -789,10 +753,6 @@ th:where(:not(.rt-TableCell)) {
 .learn-journey .active-pill {
   background: var(--surface);
   box-shadow: var(--shadow-xs), 0 0 0 1px var(--line);
-}
-.admin-nav-item .active-pill {
-  border-radius: 10px;
-  background: var(--accent-soft);
 }
 
 /* ---- Button polish (native + Radix) ---- */

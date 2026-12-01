@@ -1,6 +1,6 @@
 import type { Simulation } from "../../../shared/types/physlive";
 
-export type LearningSeries = { key: string; label: string; symbol: string; unit: string; color: string; data: number[] };
+type LearningSeries = { key: string; label: string; symbol: string; unit: string; color: string; data: number[] };
 export type LearningControl = { key: string; label: string; symbol: string; unit: string; min: number; max: number; step: number };
 
 export function hasValidControlBounds(control: LearningControl): boolean {

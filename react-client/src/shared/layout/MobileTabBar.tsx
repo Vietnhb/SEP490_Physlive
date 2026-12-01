@@ -4,7 +4,7 @@ import "./MobileTabBar.css";
 
 type IconName = Parameters<typeof LearningIcon>[0]["name"];
 
-export type TabItem = { to: string; label: string; icon: IconName; active: boolean; badge?: number };
+type TabItem = { to: string; label: string; icon: IconName; active: boolean; badge?: number };
 
 const count = (value?: number) => {
   if (!value || value <= 0) return null;

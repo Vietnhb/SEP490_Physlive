@@ -1,12 +1,5 @@
 
 
-.simulation-panel-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 24px;
-}
-
 .simulation-muted {
   color: var(--muted);
   margin-top: 7px !important;
@@ -215,7 +208,6 @@
 }
 
 .simulation-actions button,
-.simulation-panel-heading button,
 .simulation-revision-form button {
   min-height: 40px;
   padding: 9px 15px;
@@ -545,13 +537,6 @@
 
 /* 3-area workspace layout integration */
 
-.simulation-stage-container .simulation-panel-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-shrink: 0;
-}
-
 .simulation-restart-button {
   display: inline-flex;
   align-items: center;
@@ -643,20 +628,6 @@
   --sim-warn-soft: rgba(251, 191, 36, 0.12);
 }
 .sim-player__toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.sim-segmented { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--sim-grid); gap: 2px; }
-.sim-segmented button {
-  border: 0; background: transparent; color: var(--sim-muted); font: inherit; font-size: 13px; font-weight: 600;
-  padding: 6px 12px; border-radius: 8px; cursor: pointer; transition: background .15s, color .15s;
-}
-.sim-segmented button[aria-selected="true"] { background: var(--sim-surface); color: var(--sim-ink); box-shadow: 0 1px 3px rgba(15, 23, 42, .12); }
-.sim-segmented button:disabled { opacity: .45; cursor: not-allowed; }
-
-.sim-notice {
-  font-size: 13px; line-height: 1.5; padding: 10px 12px; border-radius: 10px;
-  background: var(--sim-warn-soft); color: var(--sim-ink); border: 1px solid color-mix(in srgb, var(--sim-warn) 30%, transparent);
-}
-.sim-notice details { margin-top: 4px; color: var(--sim-muted); }
-.sim-notice code { display: block; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; margin-top: 4px; }
 .sim-stage {
   position: relative; width: 100%; height: clamp(320px, 52vh, 540px);
   border-radius: 14px; overflow: hidden; background: var(--sim-stage);
@@ -796,40 +767,6 @@
 .simulation-empty p {
   margin: 0 0 16px;
 }
-.simulation-examples {
-  display: grid;
-  gap: 8px;
-  margin-top: 8px;
-}
-.simulation-examples button.simulation-example,
-.simulation-examples button.simulation-example:hover:not(:disabled) {
-  display: grid;
-  gap: 4px;
-  width: 100%;
-  min-height: 0;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface-2);
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 400;
-  line-height: 1.4;
-  text-align: left;
-  cursor: pointer;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
-}
-.simulation-examples button.simulation-example:hover:not(:disabled) {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-.simulation-example strong {
-  font-weight: 600;
-}
-.simulation-example span {
-  color: var(--muted);
-  font-size: 12px;
-}
 
 /* Shown over the scene while new parameters are being recomputed. */
 .simulation-scene-frame {
@@ -905,13 +842,6 @@
 .sim-player--cover .sim-stage__frame { inset: auto; top: 0; left: 0; width: 250%; height: 250%; transform: scale(.4); transform-origin: 0 0; pointer-events: none; }
 
 /* sliders grouped by participant */
-.simulation-control-group { display: grid; gap: 2px; padding: 6px 0 2px; border-bottom: 1px solid var(--line); }
-.simulation-control-group:last-child { border-bottom: 0; }
-.simulation-control-group > h4,
-.simulation-control-group > summary { margin: 0; padding: 6px 0 2px; font-size: 12px; font-weight: 700; letter-spacing: 0.02em; color: var(--muted, inherit); }
-.simulation-control-group > summary { cursor: pointer; }
-.simulation-control-group .simulation-control:last-child { border-bottom: 0; }
-.simulation-control-mode { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: 13px; cursor: pointer; }
 
 .sim-readouts {
   display: grid; gap: 2px; margin: 0; padding: 8px 12px; border-radius: 12px;
@@ -986,8 +916,6 @@
   background: var(--surface); box-shadow: 0 10px 30px rgb(15 23 42 / 0.14); }
 .sim-export-menu__item { padding: 8px 10px; border-radius: 6px; font-size: 14px; color: var(--ink); cursor: pointer; outline: none; user-select: none; }
 .sim-export-menu__item[data-highlighted] { background: var(--accent-soft); color: var(--accent); }
-
-.simulation-validation__curriculum { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
 .simulation-validation__source { margin: 8px 0 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .simulation-validation__source a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 

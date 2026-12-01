@@ -4,7 +4,7 @@ import { useCallback, useRef, useState } from "react";
 import axios from "axios";
 import api from "../api/client";
 
-export function message(error: unknown) {
+function message(error: unknown) {
   if (axios.isAxiosError<{ message?: string }>(error)) return error.response?.data?.message || "Không thể kết nối máy chủ. Vui lòng thử lại.";
   if (error instanceof Error) return error.message;
   return "Thao tác chưa hoàn tất.";

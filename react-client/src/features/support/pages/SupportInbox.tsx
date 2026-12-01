@@ -13,7 +13,7 @@ import "../styles/support-pages.css";
 import RefreshButton from "../../../shared/ui/RefreshButton";
 import LearningIcon from "../../../shared/ui/LearningIcon";
 import filters from "../styles/SupportFilters.module.css";
-import styles from "./SchoolUnlockRequests.module.css";
+import styles from "../styles/SchoolUnlockRequests.module.css";
 import ms from "./ManagerSupport.module.css";
 import { UnlockStatistics, UnlockMonthlyChart, type SchoolAppealStatistics } from "../components/SchoolUnlockAnalytics";
 import UnlockRequestsArt from "../components/UnlockRequestsArt";

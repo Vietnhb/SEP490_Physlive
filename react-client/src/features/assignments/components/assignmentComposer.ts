@@ -74,7 +74,7 @@ export function assignmentChecks(p: Pick<TeacherAssignmentFormProps, "selectedLi
   return { typeConfigValid, contentValid, dueInPast, recipientsValid };
 }
 
-export type MeasurableSeries = { source: string; label: string; unit: string };
+type MeasurableSeries = { source: string; label: string; unit: string };
 type StoredScene = { presentation?: { scene?: SceneDescriptor }; simulationSpec?: { solverTimeline?: SolverTimeline } };
 
 /** The stored solver timeline of a scene built by the new pipeline (its run carries no `time` series of its own). */

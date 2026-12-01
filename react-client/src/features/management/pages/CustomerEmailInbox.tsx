@@ -5,10 +5,9 @@ import { EnvelopeClosedIcon, MagnifyingGlassIcon } from "@radix-ui/react-icons";
 import { useResource } from "../../../shared/hooks/operationsData";
 import RefreshButton from "../../../shared/ui/RefreshButton";
 import { Delivery, EmailThread } from "../components/CustomerEmailPanel";
+import type { InboxItem, MailNotifications } from "../model/customerEmail";
 import s from "./CustomerEmailInbox.module.css";
-export type InboxItem={id:string;schoolId:string;schoolName:string;recipient:string;subject:string;preview:string;status:string;actorName:string;createdAt:string;activityAt:string;replyCount:number;unreadCount:number;latestReplyId:string|null};
 type InboxPage={items:InboxItem[];totalElements:number;page:number;size:number;totalPages:number};
-export type MailNotifications={unreadCount:number;items:InboxItem[]};
 const format=(date:string)=>new Date(date).toLocaleString("vi-VN",{timeZone:"Asia/Ho_Chi_Minh",dateStyle:"short",timeStyle:"short"});
 function Choice({label,value,options,onChange}:Readonly<{label:string;value:string;options:[string,string][];onChange:(value:string)=>void}>){
  return <label className={s.field}><span>{label}</span><Select.Root value={value||"ALL"} onValueChange={value=>onChange(value==="ALL"?"":value)}><Select.Trigger aria-label={label}/><Select.Content position="popper">{options.map(([key,text])=><Select.Item key={key} value={key}>{text}</Select.Item>)}</Select.Content></Select.Root></label>;

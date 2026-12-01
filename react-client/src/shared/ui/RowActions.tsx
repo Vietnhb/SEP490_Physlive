@@ -1,7 +1,7 @@
 import { Button, DropdownMenu, IconButton } from "@radix-ui/themes";
 import { DotsHorizontalIcon } from "@radix-ui/react-icons";
 
-export type RowAction = {
+type RowAction = {
   label: string;
   onSelect: () => void;
   /** Ends or removes something: shown in red, after the other actions. */

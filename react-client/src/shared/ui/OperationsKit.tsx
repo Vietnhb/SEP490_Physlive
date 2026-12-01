@@ -1,5 +1,3 @@
-import "../../styles/operations.css";
-
 import { CardLoadingSkeleton, TableLoadingSkeleton } from "./LoadingSkeleton";
 
 export function LoadState({ loading, error, refresh, headers }: Readonly<{ loading: boolean; error?: string; refresh: () => void; headers?: readonly string[] }>) {

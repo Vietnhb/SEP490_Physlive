@@ -634,5 +634,3 @@ function RoleDictionary({ value, allRoles, laws, onChange }: Readonly<{ value: C
       <button type="button" className="lawbook-button" disabled={!name.trim()} onClick={add}>+ Thêm đại lượng</button></div>}
   </details>;
 }
-
-export const LawCatalogueEditor = LawBook;

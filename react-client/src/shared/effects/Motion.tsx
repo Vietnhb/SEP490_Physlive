@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
-import { AnimatePresence, motion, useMotionValue, useReducedMotion, useScroll, useSpring } from "motion/react";
+import { useRef, type CSSProperties, type PointerEvent, type ReactNode } from "react";
+import { motion, useMotionValue, useReducedMotion, useScroll, useSpring } from "motion/react";
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
@@ -85,40 +85,6 @@ export function Marquee({ items, className = "" }: Readonly<{ items: string[]; c
   );
 }
 
-/** Cycles through phrases with a per-letter roll (react-bits style "rotating text"). */
-export function RotatingText({ phrases, interval = 2600, className = "", letterClassName }: Readonly<{ phrases: string[]; interval?: number; className?: string; letterClassName?: string }>) {
-  const reduced = useReducedMotion();
-  const [index, setIndex] = useState(0);
-  useEffect(() => {
-    if (reduced || phrases.length < 2) return;
-    const timer = globalThis.setInterval(() => setIndex(value => (value + 1) % phrases.length), interval);
-    return () => globalThis.clearInterval(timer);
-  }, [reduced, phrases.length, interval]);
-  const phrase = phrases[index];
-  return (
-    <span className={`rotating-text ${className}`}>
-      <span className="sr-only">{phrases[0]}</span>
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.span key={phrase} aria-hidden="true" className="rotating-text__phrase">
-          {Array.from(phrase).map((char, i) => (
-            <motion.span
-              key={`${char}-${i}`}
-              className={letterClassName}
-              style={{ display: "inline-block", whiteSpace: "pre" }}
-              initial={{ y: "100%", opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              exit={{ y: "-110%", opacity: 0 }}
-              transition={{ type: "spring", damping: 26, stiffness: 380, delay: i * 0.018 }}
-            >
-              {char}
-            </motion.span>
-          ))}
-        </motion.span>
-      </AnimatePresence>
-    </span>
-  );
-}
-
 /** Tilts toward the pointer in 3D and lifts slightly; resets on leave. */
 export function TiltCard({ children, className = "", max = 8 }: Readonly<{ children: ReactNode; className?: string; max?: number }>) {
   const reduced = useReducedMotion();
@@ -148,7 +114,6 @@ export function ActivePill({ id, className = "" }: Readonly<{ id: string; classN
   return <motion.span layoutId={id} className={`active-pill ${className}`} aria-hidden="true"
     transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 34 }} />;
 }
-
 
 /** Thin reading-progress bar pinned under the header, linked to page scroll (Motion useScroll + useSpring). */
 export function ScrollProgress({ className = "" }: Readonly<{ className?: string }>) {

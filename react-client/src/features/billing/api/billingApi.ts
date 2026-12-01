@@ -44,9 +44,9 @@ export type LicensePlan = {
 export const getRegistrationPlans = () =>
     axios.get<LicensePlan[]>(`${API_URL}/auth/plans`).then(response => response.data);
 
-export type SchoolCheckout = { planCode: string; schoolName: string; schoolCode: string; address: string; fullName: string; email: string; phoneNumber: string; password: string };
+type SchoolCheckout = { planCode: string; schoolName: string; schoolCode: string; address: string; fullName: string; email: string; phoneNumber: string; password: string };
 
-export type CheckoutResult = { paymentId: string; paymentUrl: string | null };
+type CheckoutResult = { paymentId: string; paymentUrl: string | null };
 
 export const createSchoolCheckout = (payload: SchoolCheckout) =>
     axios.post<CheckoutResult>(`${API_URL}/auth/school-checkout`, payload).then(response => response.data);

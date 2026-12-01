@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react";
-import { AlertDialog, Badge, Button, Callout, Dialog, Flex, IconButton, Select, Table, Text, TextField } from "@radix-ui/themes";
-import { CheckCircledIcon, Cross2Icon, DownloadIcon, FileTextIcon, ReloadIcon, TrashIcon, UploadIcon } from "@radix-ui/react-icons";
+import { Badge, Button, Callout, IconButton, Select, Table, Text, TextField } from "@radix-ui/themes";
+import { CheckCircledIcon, DownloadIcon, FileTextIcon, ReloadIcon, TrashIcon, UploadIcon } from "@radix-ui/react-icons";
 import { apiMessage } from "../../../../shared/lib/apiError";
 import {
   commitImport,
@@ -248,46 +248,4 @@ export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChan
       <div className={s.actions}><Button variant="soft" color="gray" disabled={busy} onClick={() => setStep(2)}>Quay lại</Button><Button size="3" disabled={busy || dirty || !preview.canCommit || !preview.rows.length} loading={busy} onClick={() => void commit()}><CheckCircledIcon />Xác nhận nhập {preview.rows.length} dòng</Button></div>
     </section>}
   </div>;
-}
-
-export default function SchoolBulkImport({ schoolId, kind, label = "Nhập CSV", disabled, onImported }: Readonly<Props>) {
-  const [open, setOpen] = useState(false);
-  const [pending, setPending] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [confirmClose, setConfirmClose] = useState(false);
-  const changeOpen = (next: boolean) => {
-    if (next) { setOpen(true); return; }
-    if (busy) return;
-    if (pending) {
-      setConfirmClose(true);
-      return;
-    }
-    setOpen(false);
-  };
-  const discardAndClose = () => {
-    setPending(false);
-    setConfirmClose(false);
-    setOpen(false);
-  };
-  return <>
-    <Dialog.Root open={open} onOpenChange={changeOpen}>
-      <Dialog.Trigger><Button variant="soft" disabled={disabled}><UploadIcon />{label}</Button></Dialog.Trigger>
-      <Dialog.Content maxWidth="1200px" size="3" className={s.dialog} onEscapeKeyDown={event => { if (busy) event.preventDefault(); }} onPointerDownOutside={event => { if (busy) event.preventDefault(); }}>
-        <Flex justify="between" align="start" gap="3" mb="4"><div><Dialog.Title>Nhập CSV · {IMPORT_LABELS[kind]}</Dialog.Title><Dialog.Description size="2">Kiểm tra dữ liệu an toàn trước khi xác nhận ghi vào hệ thống.</Dialog.Description></div><IconButton type="button" variant="soft" color="gray" aria-label="Đóng" disabled={busy} onClick={() => changeOpen(false)}><Cross2Icon /></IconButton></Flex>
-        {open && <SchoolImportWorkflow schoolId={schoolId} kind={kind} onImported={onImported} onPendingChange={setPending} onBusyChange={setBusy} />}
-      </Dialog.Content>
-    </Dialog.Root>
-    <AlertDialog.Root open={confirmClose} onOpenChange={setConfirmClose}>
-      <AlertDialog.Content maxWidth="460px">
-        <AlertDialog.Title>Đóng và hủy phiên nhập?</AlertDialog.Title>
-        <AlertDialog.Description size="2">
-          Tệp và kết quả xem trước chưa xác nhận sẽ bị xóa khỏi phiên nhập hiện tại.
-        </AlertDialog.Description>
-        <Flex gap="3" mt="4" justify="end">
-          <AlertDialog.Cancel><Button variant="soft" color="gray">Tiếp tục nhập</Button></AlertDialog.Cancel>
-          <AlertDialog.Action><Button color="red" onClick={discardAndClose}>Hủy và đóng</Button></AlertDialog.Action>
-        </Flex>
-      </AlertDialog.Content>
-    </AlertDialog.Root>
-  </>;
 }

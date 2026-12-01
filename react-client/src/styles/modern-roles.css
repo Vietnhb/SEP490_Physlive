@@ -99,13 +99,6 @@
   padding: 0;
   overflow: hidden;
 }
-
-.assignment-inspector-content { min-width: 0; }
-.assignment-inspector-content .modern-modal-header { align-items: flex-start; }
-.assignment-inspector-content .modern-modal-header h3 { overflow-wrap: anywhere; }
-.assignment-inspector-content .modern-table-wrapper { overflow-x: auto; }
-.assignment-inspector-content table { min-width: 520px; }
-.assignment-history-card.selected { border-color: var(--role-teacher); box-shadow: 0 0 0 2px color-mix(in srgb, var(--role-teacher) 12%, transparent); }
 .assignment-workspace-content .assignment-flow-body {
   flex: 1 1 auto;
   min-height: 0;
@@ -220,29 +213,6 @@
   transition: box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
-.modern-card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 18px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.modern-card-header h2,
-.modern-card-header h3 {
-  font-size: 17px;
-  font-weight: 700;
-  color: var(--text-primary);
-  margin: 0;
-}
-
-.modern-card-header p {
-  font-size: 13px;
-  color: var(--text-muted);
-  margin: 2px 0 0 0;
-}
-
 /* Assignment history: keep card information legible in the narrow workspace pane. */
 .assignment-history-panel {
   display: flex;
@@ -250,251 +220,12 @@
   gap: 14px;
 }
 
-.assignment-history-panel > .assignment-history-header {
-  align-items: flex-start;
-  gap: 16px;
-  margin: 0;
-}
-
-.assignment-history-header > div {
-  min-width: 0;
-}
-
-.assignment-history-header h2 {
-  line-height: 1.35;
-}
-
-.assignment-history-header p {
-  line-height: 1.5;
-}
-
-.assignment-history-header .modern-tab-btn {
-  flex: 0 0 auto;
-  min-height: 40px;
-  padding-inline: 14px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
-}
-
 .assignment-history-list {
   display: grid;
   gap: 12px;
 }
 
-.assignment-history-card {
-  min-width: 0;
-  padding: 16px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  background: var(--bg-surface);
-  box-shadow: var(--shadow-sm);
-}
-
-.assignment-history-card-heading {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 10px;
-}
-
-.assignment-history-card-heading h3 {
-  min-width: 0;
-  margin: 0;
-  color: var(--text-primary);
-  font-size: 16px;
-  font-weight: 650;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-
-.assignment-history-card-heading .status-pill {
-  white-space: nowrap;
-  text-transform: none;
-}
-
-.assignment-history-prompt {
-  margin: 8px 0 14px;
-  color: var(--text-secondary);
-  font-size: 13px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-
-.assignment-history-card-footer {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 14px;
-}
-
-.assignment-history-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 5px 8px;
-  min-width: 0;
-  color: var(--text-muted);
-  font-size: 12px;
-  line-height: 1.45;
-}
-
-.assignment-history-meta svg {
-  width: 17px;
-  height: 17px;
-  flex: 0 0 auto;
-}
-
-.assignment-history-meta > span:last-child:not(:first-of-type) {
-  flex-basis: 100%;
-  margin-left: 25px;
-}
-
-.assignment-history-open-btn {
-  display: inline-flex;
-  min-height: 40px;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 8px 12px;
-  border: 1px solid var(--role-teacher);
-  border-radius: var(--radius-md);
-  background: var(--role-teacher);
-  color: var(--text-inverse);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 650;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
-}
-
-.assignment-history-open-btn:hover {
-  border-color: var(--accent);
-  background: var(--accent);
-}
-
-.assignment-history-open-btn:focus-visible,
-.assignment-history-header .modern-tab-btn:focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--role-teacher) 30%, transparent);
-  outline-offset: 2px;
-}
-
-.assignment-history-open-btn svg {
-  width: 16px;
-  height: 16px;
-}
-
-.assignment-history-message,
-.assignment-history-empty {
-  margin: 0;
-  padding: 24px 12px;
-  color: var(--text-muted);
-  text-align: center;
-  line-height: 1.5;
-}
-
-:root[data-theme-effective="dark"] .assignment-history-card {
-  background: var(--bg-surface-elevated);
-}
-
-@media (max-width: 600px) {
-  .assignment-history-card {
-    padding: 14px;
-  }
-
-  .assignment-history-card-heading {
-    gap: 8px;
-  }
-
-  .assignment-history-card-heading h3 {
-    font-size: 15px;
-  }
-
-  .assignment-history-card-footer {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
-  }
-
-  .assignment-history-open-btn {
-    width: 100%;
-  }
-}
-
-@media (max-width: 420px) {
-  .assignment-history-panel > .assignment-history-header {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .assignment-history-header .modern-tab-btn {
-    align-self: flex-start;
-  }
-}
-
 /* Reviewer page: a stable left review navigation and a full-width content area. */
-
-.reviewer-resolution-form {
-  width: 100%;
-  height: 100%;
-  min-height: 100%;
-  padding: 22px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 10px;
-  background: var(--bg-surface);
-}
-
-.reviewer-extraction-details {
-  margin-bottom: 16px;
-  font-size: 13px;
-}
-
-.reviewer-extraction-details summary {
-  cursor: pointer;
-  color: var(--role-reviewer);
-  font-weight: 600;
-}
-
-.reviewer-extraction-details pre {
-  max-width: 100%;
-  margin-top: 8px;
-  padding: 12px;
-  overflow-x: auto;
-  border-radius: 8px;
-  background: var(--code-bg);
-  color: var(--code-ink);
-  font-size: 12px;
-  white-space: pre;
-}
-
-.reviewer-suggestions {
-  margin-bottom: 14px;
-}
-
-.reviewer-resolution-form > form > button[type="submit"] {
-  background: var(--role-reviewer);
-}
-
-@media (max-width: 700px) {
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  
-
-  .reviewer-resolution-form {
-    padding: 16px;
-  }
-}
 
 /* Modern KPI Metrics */
 
@@ -622,38 +353,6 @@
   margin-bottom: 16px;
 }
 
-.form-group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.form-group label {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.form-group input,
-.form-group select,
-.form-group textarea {
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  padding: 9px 12px;
-  font-size: 13.5px;
-  color: var(--text-primary);
-  background: var(--surface);
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.form-group input:focus,
-.form-group select:focus,
-.form-group textarea:focus {
-  border-color: var(--border-focus);
-  outline: none;
-  box-shadow: 0 0 0 3px rgb(37 99 235 / 15%);
-}
-
 /* Quick Role Switcher Bar */
 
 .role-switch-pill {
@@ -679,84 +378,6 @@
 }
 
 /* Modern Modal */
-.modern-modal-overlay {
-  box-sizing: border-box;
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  max-width: none;
-  max-height: none;
-  margin: 0;
-  border: 0;
-  overflow-y: auto;
-  background: var(--scrim);
-  backdrop-filter: blur(4px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-  padding: 20px;
-  color: var(--text-primary);
-  animation: fadeIn 0.15s ease;
-}
-
-.modern-modal-content {
-  box-sizing: border-box;
-  background: var(--surface);
-  border-radius: var(--radius-lg);
-  width: 100%;
-  max-width: 760px;
-  max-height: calc(100dvh - 40px);
-  margin: auto;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  box-shadow: var(--shadow-lg);
-  padding: 24px;
-  border: 1px solid var(--border-subtle);
-  animation: slideUp 0.18s ease;
-}
-
-.modern-modal-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 20px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.modern-modal-header h3 {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--text-primary);
-}
-
-.modern-modal-close {
-  background: transparent;
-  border: 0;
-  color: var(--text-muted);
-  font-size: 20px;
-  cursor: pointer;
-  padding: 4px 8px;
-  border-radius: var(--radius-sm);
-}
-
-.modern-modal-close:hover {
-  background: var(--bg);
-  color: var(--text-primary);
-}
-
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@keyframes slideUp {
-  from { transform: translateY(8px); opacity: 0; }
-  to { transform: translateY(0); opacity: 1; }
-}
 
 /* ==========================================================================
    Admin Dashboard Styles
@@ -805,15 +426,6 @@
   width: 100%;
 }
 
-.student-layout-library .modern-card > .modern-card-header {
-  align-items: flex-start;
-}
-
-.student-layout-library .modern-card > .modern-card-header > div:last-child {
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-
 .student-empty-icon {
   display: grid;
   width: 48px;
@@ -843,28 +455,6 @@
 }
 
 /* Responsive */
-@media (max-width: 768px) {
-  .modern-modal-overlay {
-    padding: 12px;
-  }
-
-  .modern-modal-content {
-    max-height: calc(100dvh - 24px);
-    padding: 18px;
-  }
-
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-}
 
 @media (max-width: 1100px) and (min-width: 769px) {
   .assignment-workspace-main { grid-template-columns: 200px minmax(300px, 1fr) 330px; }

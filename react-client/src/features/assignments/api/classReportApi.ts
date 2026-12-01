@@ -1,7 +1,7 @@
 import api from "../../../shared/api/client";
 import { saveFile } from "../../../shared/lib/saveFile";
-export type ClassReportTotals = { assignments:number; recipients:number; submitted:number; notSubmitted:number; late:number; awaitingGrade:number; confirmed:number; missedDeadline:number; average10:number|null; submissionRate:number|null };
-export type ClassReportRow = Omit<ClassReportTotals,"assignments"|"submissionRate"> & { id:string; title:string; assignedBy:string; status:string; assignedAt:string; dueAt:string|null };
+type ClassReportTotals = { assignments:number; recipients:number; submitted:number; notSubmitted:number; late:number; awaitingGrade:number; confirmed:number; missedDeadline:number; average10:number|null; submissionRate:number|null };
+type ClassReportRow = Omit<ClassReportTotals,"assignments"|"submissionRate"> & { id:string; title:string; assignedBy:string; status:string; assignedAt:string; dueAt:string|null };
 export type ClassReport = { classId:string; className:string; schoolYear:string; asOf:string; summary:ClassReportTotals; items:ClassReportRow[]; page:number; size:number; totalPages:number; totalElements:number };
 export type ClassReportFilters = { query:string; status:string; from:string; to:string };
 export function classReportUrl(classId:string, filters:ClassReportFilters, page=0, size=10, csv=false) {

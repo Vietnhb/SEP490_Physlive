@@ -35,7 +35,7 @@ export function AdvancedJson({ value, onChange, label = "Chỉnh sửa nâng cao
 }
 
 /** Generic editable table for arrays of flat objects, preserving fields the form does not show. */
-export type ColumnSpec = { key: string; label: string; placeholder?: string; type?: "text" | "number" | "list" | "flag"; width?: string };
+type ColumnSpec = { key: string; label: string; placeholder?: string; type?: "text" | "number" | "list" | "flag"; width?: string };
 
 export function RowsEditor({ rows, columns, onChange, addLabel, empty }: Readonly<{ rows: JsonObject[]; columns: ColumnSpec[]; onChange: (rows: JsonObject[]) => void; addLabel: string; empty: string }>) {
   // The cell being typed in keeps its raw text, so "m/s, " or "0." are not reformatted mid-typing.

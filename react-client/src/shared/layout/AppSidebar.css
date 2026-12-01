@@ -45,8 +45,7 @@
   color: var(--ink);
   text-decoration: none;
 }
-.app-sidebar__brand-copy,
-.app-sidebar__user-copy {
+.app-sidebar__brand-copy {
   display: grid;
   min-width: 0;
   line-height: 1.25;
@@ -56,8 +55,7 @@
   font-weight: 700;
   letter-spacing: -0.02em;
 }
-.app-sidebar__brand-copy small,
-.app-sidebar__user-copy small {
+.app-sidebar__brand-copy small {
   overflow: hidden;
   color: var(--muted);
   font-size: 12px;
@@ -153,9 +151,7 @@
 }
 .app-sidebar__item:focus-visible,
 .app-sidebar__brand:focus-visible,
-.app-shell button.app-sidebar__user:focus-visible,
-.app-shell button.app-topbar__toggle:focus-visible,
-.app-user-menu__item:focus-visible {
+.app-shell button.app-topbar__toggle:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -166,149 +162,15 @@
   padding: 8px 10px;
   border-top: 1px solid var(--line);
 }
-.app-shell button.app-sidebar__user,
-.app-shell button.app-sidebar__user:hover:not(:disabled) {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 10px;
-  width: 100%;
-  min-height: 48px;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  box-shadow: none;
-  color: var(--ink);
-  text-align: left;
-  cursor: pointer;
-}
-.app-shell button.app-sidebar__user:hover:not(:disabled),
-.app-shell button.app-sidebar__user[aria-expanded="true"] {
-  background: var(--surface-3);
-}
-.app-sidebar__avatar {
-  display: grid;
-  flex: 0 0 auto;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  overflow: hidden;
-  border-radius: 9px;
-  background: var(--accent-soft);
-  color: var(--accent-strong);
-  font-size: 13px;
-  font-weight: 700;
-}
-.app-sidebar__avatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.app-sidebar__user-copy {
-  flex: 1;
-}
-.app-sidebar__user-copy strong {
-  overflow: hidden;
-  font-size: 13px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.app-sidebar__caret {
-  flex: 0 0 auto;
-  color: var(--subtle);
-}
-.app-user-menu {
-  position: absolute;
-  right: 10px;
-  bottom: calc(100% - 2px);
-  left: 10px;
-  z-index: 60;
-  display: grid;
-  gap: 2px;
-  min-width: 232px;
-  padding: 6px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
-  box-shadow: var(--shadow-lg);
-  transform-origin: bottom left;
-}
-.app-user-menu__who {
-  display: grid;
-  gap: 1px;
-  padding: 8px 10px 10px;
-  margin-bottom: 4px;
-  border-bottom: 1px solid var(--line);
-  line-height: 1.35;
-}
-.app-user-menu__who strong {
-  font-size: 13px;
-}
-.app-user-menu__who small {
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 12px;
-  text-overflow: ellipsis;
-}
-.app-user-menu__item,
-.app-shell button.app-user-menu__item,
-.app-shell button.app-user-menu__item:hover:not(:disabled) {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 10px;
-  width: 100%;
-  min-height: 36px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  box-shadow: none;
-  color: var(--ink-2);
-  font-size: 14px;
-  font-weight: 500;
-  text-decoration: none;
-  cursor: pointer;
-}
-.app-user-menu__item:hover,
-.app-shell button.app-user-menu__item:hover:not(:disabled) {
-  background: var(--surface-3);
-  color: var(--ink);
-}
-.app-user-menu__item .learn-icon {
-  width: 16px;
-  height: 16px;
-}
-.app-shell button.app-user-menu__item--danger,
-.app-shell button.app-user-menu__item--danger:hover:not(:disabled) {
-  color: var(--danger);
-}
-.app-shell button.app-user-menu__item--danger:hover:not(:disabled) {
-  background: var(--danger-soft);
-}
-.app-user-menu__theme {
-  display: grid;
-  gap: 6px;
-  padding: 8px 10px 10px;
-  margin: 4px 0;
-  border-block: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 12px;
-}
 
 /* ---- Collapsed rail ---- */
 .app-shell[data-collapsed] .app-sidebar__brand-copy,
 .app-shell[data-collapsed] .app-sidebar__label,
-.app-shell[data-collapsed] .app-sidebar__text,
-.app-shell[data-collapsed] .app-sidebar__user-copy,
-.app-shell[data-collapsed] .app-sidebar__caret {
+.app-shell[data-collapsed] .app-sidebar__text {
   display: none;
 }
 .app-shell[data-collapsed] .app-sidebar__head,
-.app-shell[data-collapsed] .app-sidebar__item,
-.app-shell[data-collapsed] button.app-sidebar__user {
+.app-shell[data-collapsed] .app-sidebar__item {
   justify-content: center;
   padding-inline: 0;
 }
@@ -330,9 +192,6 @@
   overflow: hidden;
   color: transparent;
   box-shadow: 0 0 0 2px var(--surface);
-}
-.app-shell[data-collapsed] .app-user-menu {
-  right: auto;
 }
 .app-shell[data-collapsed] .account-menu--sidebar .account-menu__trigger-copy,
 .app-shell[data-collapsed] .account-menu--sidebar button.account-menu__trigger > .learn-icon {
@@ -482,16 +341,13 @@
   }
   /* The drawer always shows the full menu, even if the rail was chosen on desktop. */
   .app-shell[data-collapsed] .app-sidebar__brand-copy,
-  .app-shell[data-collapsed] .app-sidebar__user-copy,
-  .app-shell[data-collapsed] .account-menu--sidebar .account-menu__trigger-copy { display: grid; }
+.app-shell[data-collapsed] .account-menu--sidebar .account-menu__trigger-copy { display: grid; }
   .app-shell[data-collapsed] .app-sidebar__label,
-  .app-shell[data-collapsed] .app-sidebar__text,
-  .app-shell[data-collapsed] .app-sidebar__caret,
-  .app-shell[data-collapsed] .account-menu--sidebar button.account-menu__trigger > .learn-icon { display: block; }
+.app-shell[data-collapsed] .app-sidebar__text,
+.app-shell[data-collapsed] .account-menu--sidebar button.account-menu__trigger > .learn-icon { display: block; }
   .app-shell[data-collapsed] .app-sidebar__head,
-  .app-shell[data-collapsed] .app-sidebar__item,
-  .app-shell[data-collapsed] button.app-sidebar__user,
-  .app-shell[data-collapsed] .account-menu--sidebar button.account-menu__trigger { justify-content: flex-start; padding-inline: 8px; }
+.app-shell[data-collapsed] .app-sidebar__item,
+.app-shell[data-collapsed] .account-menu--sidebar button.account-menu__trigger { justify-content: flex-start; padding-inline: 8px; }
   .app-shell[data-collapsed] .account-menu--sidebar .account-menu__panel { right: 0; width: auto; }
   .app-shell[data-collapsed] .app-sidebar__badge { position: static; width: auto; height: auto; min-width: 20px; padding: 1px 6px; color: #fff; box-shadow: none; }
   .app-shell button.app-topbar__toggle--desktop { display: none; }

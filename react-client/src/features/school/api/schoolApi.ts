@@ -36,7 +36,7 @@ export type SchoolReportSummary = { schoolId: string; schoolName: string; studen
 
 export type SchoolReportClass = { id: string; name: string; gradeLevel: number; schoolYear: string; teachers: number; students: number };
 
-export type SchoolTokenAudit = { userEmail: string; tokens: number; operation: string; usageMonth: string; recordedAt: string };
+type SchoolTokenAudit = { userEmail: string; tokens: number; operation: string; usageMonth: string; recordedAt: string };
 
 const reportPath = (schoolId: string) => `/schools/${schoolId}/reports`;
 
@@ -53,7 +53,7 @@ export type ManagedSchool = { id: string; code: string; name: string; address?: 
 export type SchoolSubscription = { school: ManagedSchool; planName: string | null; managers: { id: number; fullName: string; email: string; active: boolean }[]; studentsUsed: number; tokensUsed: number; usageMonth: string };
 export const schoolSubscription = (id: string) => axiosClient.get<SchoolSubscription>(`/admin/schools/${id}/subscription`).then(r => r.data);
 
-export type SchoolRequest = { code: string; name: string; address?: string; active: boolean; licenseStart?: string | null; licenseEnd?: string | null; monthlyTokenQuota?: number | null };
+type SchoolRequest = { code: string; name: string; address?: string; active: boolean; licenseStart?: string | null; licenseEnd?: string | null; monthlyTokenQuota?: number | null };
 
 export const adminSchools = () => axiosClient.get<ManagedSchool[]>("/admin/schools").then(r => r.data);
 

@@ -1,9 +1,9 @@
 import axiosClient from "../../../shared/api/client";
 
-export type SupportKind = "FEEDBACK" | "MESSAGE" | "COMPLAINT";
+type SupportKind = "FEEDBACK" | "MESSAGE" | "COMPLAINT";
 export type SupportStatus = "OPEN" | "READ" | "RESOLVED";
 /** Where the law gap raised from a complaint stands. */
-export type LawGapStatus = "OPEN" | "RESOLVED" | "DISMISSED";
+type LawGapStatus = "OPEN" | "RESOLVED" | "DISMISSED";
 export type SupportItem = { id: string; kind: SupportKind; senderId: number; senderName: string; senderEmail: string; subject: string; content: string; status: SupportStatus; adminResponse?: string | null; createdAt: string; respondedAt?: string | null; reviewerReferred?: boolean; responderName?: string | null };
 export type ComplaintCounts = {
   open: number;

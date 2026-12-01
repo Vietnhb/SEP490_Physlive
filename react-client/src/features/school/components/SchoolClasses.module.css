@@ -9,14 +9,6 @@
   grid-template-columns: minmax(220px, 1fr) 140px 170px 180px;
 }
 
-.pageToolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin: -6px 0 16px;
-}
-
 .feedbackToast {
   position: fixed;
   z-index: 1000;

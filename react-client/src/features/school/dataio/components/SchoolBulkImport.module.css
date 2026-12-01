@@ -1,5 +1,4 @@
 .dialog { max-height: min(92vh, 960px); overflow-y: auto; }
-:global(.school-bulk-tools) { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .workflow { display: grid; gap: 20px; min-width: 0; }
 .stepper { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; margin: 0; padding: 0; list-style: none; }
 .stepper li { position: relative; display: flex; align-items: center; gap: 10px; min-width: 0; color: var(--gray-10); }

@@ -1,5 +1,5 @@
 import { BarChartIcon, CheckIcon, ClockIcon, ExclamationTriangleIcon } from "@radix-ui/react-icons";
-import s from "../pages/SchoolUnlockRequests.module.css";
+import s from "../styles/SchoolUnlockRequests.module.css";
 export type SchoolAppealStatistics = {
   pending: number; oldestPendingDays: number | null; approved30Days: number; rejected30Days: number;
   averageResolutionDays: number | null; months: { month: string; count: number }[];

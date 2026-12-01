@@ -4,7 +4,7 @@ import type { Version } from "../model/reviewerTypes";
 
 /** Vietnamese names for topic codes (KINEMATICS) and quantity keys (initial_velocity),
  *  read from the topic catalogue every signed-in role may read. */
-export type ReviewerCatalog = { topics: string[]; topicName: (code?: string | null) => string; quantityLabel: (key?: string | null) => string; humanize: (text?: string | null) => string };
+type ReviewerCatalog = { topics: string[]; topicName: (code?: string | null) => string; quantityLabel: (key?: string | null) => string; humanize: (text?: string | null) => string };
 
 type Maps = { topics: Map<string, string>; quantities: Map<string, string> };
 

@@ -1,6 +1,6 @@
 import { useId } from "react";
 import "./analytics-surfaces.css";
-export type ChartDatum = { label: string; value: number | null | undefined };
+type ChartDatum = { label: string; value: number | null | undefined };
 const number = (value: number) => value.toLocaleString("vi-VN", { maximumFractionDigits: 1 });
 export default function ReportChart({ title, description, items, variant = "bars", unit = "", max }: Readonly<{ title: string; description: string; items: ChartDatum[]; variant?: "bars" | "donut"; unit?: string; max?: number }>) {
   const id = useId();

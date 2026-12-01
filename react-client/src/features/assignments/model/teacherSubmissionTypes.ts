@@ -1,6 +1,6 @@
 import type { Assignment, AssignmentSubmission, StudentOption } from "../../../shared/types/physlive";
 
-export type AssignmentRecord = {
+type AssignmentRecord = {
   assignment: Assignment;
   submissions: AssignmentSubmission[];
 };

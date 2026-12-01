@@ -1,10 +1,3 @@
-export function formatDate(value: string | undefined) {
-  if (!value) return "Chưa đặt hạn";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? "Chưa đặt hạn"
-    : date.toLocaleDateString("vi-VN");
-}
 
 export function formatDateTime(value: string) {
   const date = new Date(value);
@@ -23,12 +16,4 @@ export function predictionDetails(predictions: unknown) {
     conclusion: typeof value.conclusion === "string" ? value.conclusion : "",
     estimatedValue: typeof value.estimatedValue === "number" ? value.estimatedValue : undefined,
   };
-}
-
-export function initials(name: string, studentId: number) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return `HS${studentId}`.slice(0, 3).toUpperCase();
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  const [last] = parts.slice(-1);
-  return `${parts[0][0]}${last[0]}`.toUpperCase();
 }

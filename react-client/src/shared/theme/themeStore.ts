@@ -3,7 +3,7 @@ import { create } from "zustand";
 /** One theme for the whole app. The choice is stored under the same key the
  *  workspace settings always used, so existing preferences carry over. */
 export type ThemeMode = "light" | "dark" | "system";
-export type EffectiveTheme = "light" | "dark";
+type EffectiveTheme = "light" | "dark";
 
 const STORAGE_KEY = "physlive.theme";
 const media = () => globalThis.matchMedia?.("(prefers-color-scheme: dark)");

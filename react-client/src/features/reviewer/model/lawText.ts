@@ -3,7 +3,7 @@ import { textOf } from "../../../shared/lib/textOf";
    One printer serves both the page and the edit box, so what a reviewer reads is exactly what they can type. */
 
 export type Ast = number | string | [string, ...Ast[]];
-export type Relation = { sign: "=" | "≤"; left: Ast; right: Ast };
+type Relation = { sign: "=" | "≤"; left: Ast; right: Ast };
 
 const BINARY: Record<string, [string, number]> = { add: [" + ", 1], sub: [" − ", 1], mul: ["·", 2], div: ["/", 2], pow: ["^", 4] };
 const FUNCTIONS: Record<string, string> = { sum: "sum", "Σ": "sum", sqrt: "sqrt", "√": "sqrt", abs: "abs", sin: "sin", cos: "cos", exp: "exp", log: "log", ln: "log", max: "max", min: "min", ddt: "ddt" };
@@ -72,7 +72,7 @@ const LAW_NAME = /[\p{L}_][\p{L}\p{N}_]*/u;
 const LAW_TOKEN = new RegExp(String.raw`${LAW_NUMBER.source}|${LAW_NAME.source}|\S`, "gu");
 
 /** Reads one side of a law. Throws Unreadable with a sentence the reviewer can act on. */
-export function parse(text: string): Ast {
+function parse(text: string): Ast {
   const tokens = Array.from(text.replaceAll("²", "^2").replaceAll("³", "^3").matchAll(LAW_TOKEN), match => match[0]);
   let at = 0;
   const peek = () => tokens[at];

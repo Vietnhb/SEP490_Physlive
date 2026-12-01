@@ -676,41 +676,6 @@ button.ghostBtn:hover:not(:disabled) {
   padding-top: 12px;
 }
 
-.vbarCol {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 6px;
-}
-
-.vbarVal {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--gray-11);
-  font-variant-numeric: tabular-nums;
-}
-
-.vbarFill {
-  width: 100%;
-  border-radius: 6px 6px 2px 2px;
-  background: #6B8FCB;
-  min-height: 4px;
-}
-
-.vbarFillHl {
-  background: #147B84;
-}
-
-.vbarLabel {
-  font-size: 11px;
-  color: var(--gray-10);
-  white-space: nowrap;
-}
-
 .emptyCard {
   padding: 36px 20px;
   text-align: center;

@@ -143,12 +143,7 @@ public class AdminService {
         return userRepository.findBySchoolId(schoolId).stream().map(this::toUser).toList();
     }
 
-    @Transactional(readOnly = true)
-    public void requireUserInSchool(java.util.UUID schoolId, Integer userId) {
-        findUserInSchool(schoolId, userId);
-    }
-
-    private void findUserInSchool(java.util.UUID schoolId, Integer userId) {
+    private void requireUserInSchool(java.util.UUID schoolId, Integer userId) {
         requireSchoolAccess(schoolId);
         userRepository.findById(userId)
                 .filter(user -> user.getSchool() != null && schoolId.equals(user.getSchool().getId()))
@@ -157,7 +152,7 @@ public class AdminService {
 
     @Transactional
     public UserStatusResponse suspendForSchool(java.util.UUID schoolId, Integer userId, String reason) {
-        findUserInSchool(schoolId, userId);
+        requireUserInSchool(schoolId, userId);
         return changeActive(userId, false, reason);
     }
 
@@ -170,20 +165,20 @@ public class AdminService {
 
     @Transactional
     public UserStatusResponse updateUserForSchool(java.util.UUID schoolId, Integer userId, UpdateManagedUserRequest request) {
-        findUserInSchool(schoolId, userId);
+        requireUserInSchool(schoolId, userId);
         return applyUserUpdate(userId, new UpdateManagedUserRequest(request.fullName(), request.role(), schoolId.toString(),
                 request.dateOfBirth(), request.avatarUrl(), request.permissions()));
     }
 
     @Transactional
     public UserStatusResponse resetPasswordForSchool(java.util.UUID schoolId, Integer userId, String password) {
-        findUserInSchool(schoolId, userId);
+        requireUserInSchool(schoolId, userId);
         return applyPasswordReset(userId, password);
     }
 
     @Transactional
     public UserStatusResponse setActiveForSchool(java.util.UUID schoolId, Integer userId, boolean active) {
-        findUserInSchool(schoolId, userId);
+        requireUserInSchool(schoolId, userId);
         return changeActive(userId, active);
     }
 

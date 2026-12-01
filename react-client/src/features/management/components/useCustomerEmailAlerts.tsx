@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useResource } from "../../../shared/hooks/operationsData";
-import type { InboxItem, MailNotifications } from "../pages/CustomerEmailInbox";
+import type { InboxItem, MailNotifications } from "../model/customerEmail";
 export const threadUrl=(item:InboxItem)=>"/manager/emails?thread="+item.id+"&threadSchool="+item.schoolId;
 export function useCustomerEmailAlerts(){
  const resource=useResource<MailNotifications>("/reports/customer-usage/email-inbox/notifications",true,15000);

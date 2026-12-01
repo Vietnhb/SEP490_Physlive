@@ -31,7 +31,7 @@ const PATHS = {
   chevron: "M9 6l6 6-6 6",
   trash: "M3 6h18 M9 6V3h6v3 M5 6l1 15h12l1-15",
 };
-export type ReviewerIconName = keyof typeof PATHS;
+type ReviewerIconName = keyof typeof PATHS;
 
 export function ReviewerIcon({ name, size = 20 }: Readonly<{ name: ReviewerIconName; size?: number }>) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={PATHS[name]} /></svg>;

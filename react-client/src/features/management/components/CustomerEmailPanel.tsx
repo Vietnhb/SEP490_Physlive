@@ -36,7 +36,7 @@ export function EmailThread({schoolId,emailId,onClose}:Readonly<{schoolId:string
  };
  return <section className={s.thread} aria-label="Cuộc trao đổi email"><header><h3>Chi tiết email và phản hồi</h3><Button size="1" variant="ghost" onClick={onClose}>Đóng chi tiết</Button></header>{renderError() }</section>;
 }
-export function ReplyBody({body}:Readonly<{body:string}>){
+function ReplyBody({body}:Readonly<{body:string}>){
  const match=/^(?:On .+wrote:|Vào .+(?:viết|wrote):|From:|>)/m.exec(body);
  if(!match)return <p className={s.body}>{body}</p>;
  const cut=match.index;

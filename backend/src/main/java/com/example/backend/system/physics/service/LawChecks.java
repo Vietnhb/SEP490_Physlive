@@ -86,11 +86,6 @@ public final class LawChecks {
 
     private double[] noiseOf(Symbol symbol, int count) { double[] own = noise.get(symbol.id()); return own == null ? new double[count] : own; }
 
-    /** How far apart the two sides of a law may drift, as a share of their size, before the law counts as broken. */
-    public static double tolerance() {
-        return RELATIVE;
-    }
-
     /**
      * Adds the evidence to law checks saved before runs carried it: the relation from the catalogue (looked up by the
      * law's id) and, where each of the law's names has its own role, which of the run's quantities it stood for.

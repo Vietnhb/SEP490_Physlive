@@ -45,6 +45,7 @@ export default function SchoolReports() {
   const [tokenPage, setTokenPage] = useState(0);
   const [tokenSize, setTokenSize] = useState(10);
   const now = new Date();
+  const currentYear = now.getFullYear();
   const [periodMode, setPeriodMode] = useState<"MONTH" | "YEAR">("MONTH");
   const [reportYear, setReportYear] = useState(now.getFullYear());
   const [reportMonth, setReportMonth] = useState(now.getMonth() + 1);
@@ -75,13 +76,13 @@ export default function SchoolReports() {
   const load = () => { setActionError(""); return Promise.all([summaryResource.refresh(), classesResource.refresh(), optionsResource.refresh()]); };
 
   const reportYears = useMemo(() => {
-    const set = new Set<number>([now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1]);
+    const set = new Set<number>([currentYear - 1, currentYear, currentYear + 1]);
     for (const m of options.months) {
       const y = Number(m.slice(0, 4));
       if (Number.isFinite(y)) set.add(y);
     }
     return [...set].sort((a, b) => b - a);
-  }, [options.months, now]);
+  }, [options.months, currentYear]);
   const periodLabel = periodMode === "YEAR" ? `Năm ${reportYear}` : `Tháng ${reportMonth}/${reportYear}`;
 
   const years = useMemo(() => [...new Set(classes.map(item => item.schoolYear))].sort(compareCodeUnits).reverse(), [classes]);

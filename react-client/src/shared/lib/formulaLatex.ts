@@ -12,7 +12,7 @@ const MAX_DEPTH = 64;
 const UNDERSCORE = String.raw`\_`;
 const THIN_SPACE = String.raw`\,`;
 const PRIME = String.raw`\prime `;
-export function symbolLatex(name: string): string {
+function symbolLatex(name: string): string {
   if (!/^[A-Za-z_]\w*$/.test(name)) throw new FormulaError("Tên đại lượng không hợp lệ");
   const atom = (part: string): string => {
     if (GREEK.has(part)) return `\\${part}`;

@@ -207,12 +207,6 @@ button.quickChip[aria-pressed="true"] {
   color: #7FD0D6; /* NOSONAR: dark theme only; on the dark surface this tint gives at least 5.3:1 */
 }
 
-.searchRow {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .searchWrap {
   position: relative;
   flex: 1;
@@ -568,28 +562,6 @@ button.queueItem[aria-current="true"]:hover {
   font-size: 12.5px;
   color: var(--gray-11);
   line-height: 1.45;
-}
-
-.takeoverBox {
-  margin: 12px 22px 0;
-  padding: 12px 14px;
-  border-radius: 10px;
-  border: 1px solid #FDE68A;
-  background: #FFFBEB;
-  color: #92400E;
-  font-size: 13px;
-}
-
-:global(.dark) .takeoverBox {
-  background: rgba(251, 191, 36, 0.12);
-  border-color: rgba(251, 191, 36, 0.3);
-  color: #FCD34D; /* NOSONAR: dark theme only; on the dark surface this tint gives at least 5.3:1 */
-}
-
-.takeoverActions {
-  display: flex;
-  gap: 8px;
-  margin-top: 8px;
 }
 
 /* Preview stage wrapper */

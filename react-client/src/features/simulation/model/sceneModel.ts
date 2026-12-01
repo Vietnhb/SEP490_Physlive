@@ -19,7 +19,7 @@ export const prettyUnit = (unit: string) => unit.trim() === "1" ? "" : unit
   .replaceAll("*", "·");
 export type SimulationModelRef = { id: string; label?: string; capabilityId?: string; inputs?: Record<string, string | number> };
 
-export type SceneParticipant = {
+type SceneParticipant = {
   id: string;
   label: string;
   colorIndex: number;
@@ -119,7 +119,7 @@ export function describeScene(timeline: SolverTimeline, models: readonly Simulat
 }
 
 /** Participant colours — validated for contrast on both workspace themes. */
-export const SERIES_COLORS = {
+const SERIES_COLORS = {
   LIGHT: ["#2563eb", "#dc2626", "#059669", "#d97706", "#7c3aed", "#db2777", "#0891b2", "#65a30d"],
   DARK: ["#60a5fa", "#f87171", "#34d399", "#fbbf24", "#a78bfa", "#f472b6", "#22d3ee", "#a3e635"],
 } as const;
@@ -166,7 +166,7 @@ const TIME_UNITS: Array<[number, string]> = [[31557600, "năm"], [86400, "ngày"
   [1e-3, "ms"], [1e-6, "µs"], [1e-9, "ns"]];
 const [SMALLEST_TIME_UNIT] = TIME_UNITS.slice(-1);
 /** Unit that suits a whole run (e.g. 6000 s → h, 1.3e-7 s → ns). */
-export function timeUnitFor(durationSeconds: number): [number, string] {
+function timeUnitFor(durationSeconds: number): [number, string] {
   return TIME_UNITS.find(([size]) => durationSeconds / size >= 1) ?? SMALLEST_TIME_UNIT;
 }
 export function formatTime(seconds: number, durationSeconds: number, digits = 2) {

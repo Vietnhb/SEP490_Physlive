@@ -19,11 +19,11 @@ export type SimulationFormulaBinding = {
   /** source OUTPUT: the result of another participant's law feeds this input. */
   participant?: string; participantLabel?: string; output?: string; outputLabel?: string;
 };
-export type SimulationFormula = {
+type SimulationFormula = {
   modelId: string; label?: string; capabilityId: string; canonical: string[]; derived?: string[]; assumptions?: string[];
   bindings?: SimulationFormulaBinding[];
 };
-export type SimulationSpec = {
+type SimulationSpec = {
   durationSeconds: number; durationParameter?: string; parameters: SimulationParameter[];
   physicsCoverage: "COMPLETE" | "PARTIAL" | "NONE";
   /** The physics written for this description: its objects and the quantities the backend computes and checks. */

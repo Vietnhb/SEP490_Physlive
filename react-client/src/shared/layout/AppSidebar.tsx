@@ -12,7 +12,7 @@ import { PageActionsSlot } from "./PageActionsContext";
 
 type IconName = Parameters<typeof LearningIcon>[0]["name"];
 
-export type SidebarItem = {
+type SidebarItem = {
   to: string;
   label: string;
   icon: IconName;

@@ -79,7 +79,7 @@ export default function Assignments({
   const assignmentsResource = useResource<Assignment[]>("/assignments/mine/teacher", teacherData);
   const studentsResource = useResource<StudentOption[]>("/user/students", teacherData);
   const classesResource = useResource<TeacherClassOption[]>("/assignments/mine/teacher/classes", teacherData);
-  const items = assignmentsResource.data ?? [];
+  const items = useMemo(() => assignmentsResource.data ?? [], [assignmentsResource.data]);
   const setItems = assignmentsResource.setData;
   const students = studentsResource.data ?? [];
   const classes = useMemo(() => classesResource.data ?? [], [classesResource.data]);

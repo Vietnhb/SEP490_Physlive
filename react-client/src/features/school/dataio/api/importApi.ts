@@ -8,8 +8,8 @@ export const IMPORT_LABELS: Record<ImportKind, string> = {
   ENROLLMENTS: "Xếp lớp học sinh",
   TEACHER_ASSIGNMENTS: "Phân công giáo viên",
 };
-export type ImportRow = { row: number; data: Record<string, string> };
-export type PreviewRow = ImportRow & { errors: string[]; warnings: string[]; matches: { id: number; email: string; fullName: string; dateOfBirth: string }[] };
+type ImportRow = { row: number; data: Record<string, string> };
+type PreviewRow = ImportRow & { errors: string[]; warnings: string[]; matches: { id: number; email: string; fullName: string; dateOfBirth: string }[] };
 export type ImportPreview = { kind: ImportKind; columns: string[]; rows: PreviewRow[]; validRows: number; invalidRows: number; canCommit: boolean; previewToken: string | null };
 export type ImportCredential = { fullName: string; dateOfBirth: string; email: string; initialPassword: string; role: string; classCode: string; schoolYear: string };
 export type ImportResult = { kind: ImportKind; imported: number; credentials: ImportCredential[] };

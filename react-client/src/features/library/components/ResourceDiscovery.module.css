@@ -63,8 +63,6 @@
 .resource:hover, .resource:focus-within { border-color: var(--line-strong); box-shadow: var(--shadow-md); }
 .cover[data-accent="cyan"] { --cover-ink: var(--success); }
 .cover[data-accent="amber"] { --cover-ink: var(--warning); }
-.coverDiagram { width: 132px; height: 92px; transition: transform .35s cubic-bezier(.22, 1, .36, 1); }
-.resource:hover .coverDiagram { transform: scale(1.06) rotate(-2deg); }
 .featured { position: absolute; top: 10px; left: 10px; display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border: 1px solid var(--warning-line); border-radius: 999px; background: var(--warning-soft); color: var(--warning); font-size: 12px; font-weight: 600; }
 .resourceBody { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 16px; }
 .eyebrow { margin: 0 0 6px; color: var(--muted); font-size: 12.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -116,7 +114,7 @@
   .filterRow > :global(.rt-SegmentedControlRoot .rt-SegmentedControlItemLabel) { padding-inline:6px; font-size:12.5px; white-space:nowrap; }
   .filterRow > :global(.rt-SelectTrigger) { margin-left:0; }
 }
-@media (prefers-reduced-motion: reduce) { .loading span { animation: none; } .navChevron, .coverDiagram { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .loading span { animation: none; } .navChevron { transition: none; } }
 
 /* Table of contents as a panel: chapters with simulations first, counts as pills, empty chapters folded away. */
 .catalog::-webkit-scrollbar { display: none; }

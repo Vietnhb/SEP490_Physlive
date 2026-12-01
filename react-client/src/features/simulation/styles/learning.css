@@ -162,28 +162,6 @@
   color: var(--muted);
   font-size: 13px;
 }
-.learn-settings-segmented {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 2px;
-  padding: 3px;
-  border-radius: 15px;
-  background: var(--surface-3);
-  margin: 0;
-  min-inline-size: 0;
-}
-.learn-settings-segmented button {
-  min-height: 34px !important;
-  padding: 6px 8px !important;
-  border-radius: 11px !important;
-  color: var(--ink-2) !important;
-  font-size: 12px !important;
-}
-.learn-settings-segmented button.active {
-  color: var(--learn-ink) !important;
-  background: var(--surface) !important;
-  box-shadow: 0 1px 3px rgb(23 32 51 / 14%) !important;
-}
 .learn-settings-popover select {
   width: 100%;
   min-height: 38px;
@@ -712,10 +690,6 @@
 
 /* Canvas viewport container - Contains canvas + overlay controls */
 
-@keyframes learn-simulation-spin {
-  to { transform: rotate(360deg); }
-}
-
 /* NEW: Wrapper cho toàn bộ canvas + controls - Desmos/PhET style */
 
 /* Tool formula section - Formula hero bar */
@@ -864,32 +838,10 @@
   width: 13px;
   height: 13px;
 }
-.learn-small-label {
-  display: block;
-  color: var(--muted);
-  font-size: 11px;
-  margin-bottom: 8px;
-}
 
 /* CALCULATION STEP CARDS (Thầy Phương's requirement) */
 
 /* EXPORT ACTION BUTTONS */
-
-.learn-blocked {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 20px;
-  text-align: center;
-  background: var(--warning-soft);
-}
-.learn-blocked p {
-  color: var(--learn-muted);
-  font-size: 12px;
-}
 .learn-empty {
   display: flex;
   align-items: center;
@@ -1132,26 +1084,12 @@
 :root[data-theme-effective="dark"] .learning-app .learn-settings-popover label {
   color: #aab6c6;
 }
-:root[data-theme-effective="dark"] .learning-app .learn-settings-segmented,
 :root[data-theme-effective="dark"]
   .learning-app
   .learn-settings-popover
   select {
   background: #2c3542;
   color: #dce4ee;
-}
-:root[data-theme-effective="dark"]
-  .learning-app
-  .learn-settings-segmented
-  button {
-  color: #bdc8d5 !important;
-}
-:root[data-theme-effective="dark"]
-  .learning-app
-  .learn-settings-segmented
-  button.active {
-  color: #f3f6fb !important;
-  background: #202733 !important;
 }
 :root[data-theme-effective="dark"] .learning-app .learn-workspace {
   background: #10151d;
@@ -1300,114 +1238,7 @@
   opacity: 0.6;
 }
 
-
 /* Account menu in the workspace header (the site nav is hidden on full-page workspaces). */
-.learn-account-anchor {
-  position: relative;
-  display: flex;
-  align-items: center;
-  margin-left: 4px;
-}
-.learning-app button.learn-account,
-.learning-app button.learn-account:hover:not(:disabled) {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  min-width: 32px;
-  height: 32px;
-  min-height: 32px;
-  padding: 0;
-  overflow: hidden;
-  border: 0;
-  border-radius: 50%;
-  background: var(--accent-soft);
-  color: var(--accent-strong, var(--accent));
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-}
-.learning-app button.learn-account:hover:not(:disabled),
-.learning-app button.learn-account[aria-expanded="true"] {
-  box-shadow: 0 0 0 3px var(--surface-3);
-}
-.learn-account img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.learn-account-menu {
-  position: absolute;
-  z-index: 120;
-  top: calc(100% + 10px);
-  right: 0;
-  display: grid;
-  gap: 2px;
-  width: 240px;
-  padding: 6px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--surface);
-  box-shadow: var(--shadow-md);
-}
-.learn-account-who {
-  display: grid;
-  gap: 1px;
-  margin-bottom: 4px;
-  padding: 8px 10px 10px;
-  border-bottom: 1px solid var(--line);
-  line-height: 1.4;
-}
-.learn-account-who strong {
-  overflow: hidden;
-  color: var(--ink);
-  font-size: 14px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.learn-account-who small {
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.learn-account-menu > a,
-.learning-app .learn-account-menu > button,
-.learning-app .learn-account-menu > button:hover:not(:disabled) {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 10px;
-  width: 100%;
-  min-height: 36px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--ink-2);
-  font-size: 13.5px;
-  font-weight: 500;
-  text-align: left;
-  text-decoration: none;
-  cursor: pointer;
-}
-.learn-account-menu > a:hover,
-.learning-app .learn-account-menu > button:hover:not(:disabled) {
-  background: var(--surface-3);
-  color: var(--ink);
-}
-.learning-app .learn-account-menu > button.learn-account-logout,
-.learning-app .learn-account-menu > button.learn-account-logout:hover:not(:disabled) {
-  color: var(--danger);
-}
-.learning-app .learn-account-menu > button.learn-account-logout:hover:not(:disabled) {
-  background: var(--danger-soft);
-}
-.learn-account-menu .learn-icon {
-  width: 16px;
-  height: 16px;
-  flex: 0 0 auto;
-}
 .learn-header-action .learn-icon {
   width: 14px;
   height: 14px;
@@ -1473,8 +1304,7 @@
 
 /* Phones: the bottom tab bar takes the last strip of the screen, so the viewport-sized workspace ends above it. */
 @media (max-width: 900px) {
-  .learning-app,
-  .learning-app.lab-page {
+  .learning-app {
     height: calc(100dvh - var(--mobile-tabbar-h, 0px));
     min-height: 0;
   }

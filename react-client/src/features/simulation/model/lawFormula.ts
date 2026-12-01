@@ -14,7 +14,7 @@ const SUPERSCRIPT: Record<string, string> = { "0": "⁰", "1": "¹", "2": "²", 
 const FRACTIONS: Record<string, string> = { "0.5": "½", "0.25": "¼", "0.75": "¾", "0.3333333333333333": "⅓" };
 
 /** A law's letter as printed: Greek where the catalogue spells it out, a trailing part as a subscript (Ts → Tₛ stays readable). */
-export function letter(name: string): string {
+function letter(name: string): string {
   return GREEK[name] ?? name;
 }
 
@@ -27,7 +27,7 @@ const RANK: Record<string, number> = { add: 1, sub: 1, neg: 2, mul: 3, div: 3, p
 const rank = (node: LawNode) => Array.isArray(node) && typeof node[0] === "string" ? RANK[node[0]] ?? 5 : 5;
 const wrap = (node: LawNode, below: number) => rank(node) < below ? `(${render(node)})` : render(node);
 
-export function render(node: LawNode): string {
+function render(node: LawNode): string {
   if (typeof node === "number") return number(node);
   if (typeof node === "string") return letter(node);
   const [op, ...args] = node as [string, ...LawNode[]];
@@ -89,7 +89,7 @@ const texNumber = (value: number) => TEX_FRACTIONS[value] ?? String(value);
 const texWrap = (node: LawNode, below: number) => rank(node) < below ? String.raw`\left(${tex(node)}\right)` : tex(node);
 
 /** The same relation as LaTeX, for the formula renderer the rest of the app uses. */
-export function tex(node: LawNode): string {
+function tex(node: LawNode): string {
   if (typeof node === "number") return texNumber(node);
   if (typeof node === "string") return letterTex(node);
   const [op, ...args] = node as [string, ...LawNode[]];

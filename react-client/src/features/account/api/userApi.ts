@@ -30,7 +30,7 @@ export type LicenseStatus = {
 
 const usersPath = (schoolId?: string) => schoolId ? `/schools/${schoolId}/users` : "/admin/users";
 
-export type ManagedUserDetails = { fullName: string; role: string; institutionId?: string; dateOfBirth?: string | null; avatarUrl?: string | null; permissions?: PermissionCode[] };
+type ManagedUserDetails = { fullName: string; role: string; institutionId?: string; dateOfBirth?: string | null; avatarUrl?: string | null; permissions?: PermissionCode[] };
 
 export const createManagedUser = (payload: ManagedUserDetails & { email: string; password: string }, schoolId?: string) =>
   axiosClient.post<User>(usersPath(schoolId), payload).then(r => r.data);
@@ -47,21 +47,21 @@ export const setManagedUserActive = (id: number, active: boolean, schoolId?: str
   return axiosClient.put<User>(path, active ? undefined : { reason }).then(r => r.data);
 };
 
-export type PostStats = {
+type PostStats = {
   periodTotalPosts: number;
   publicPosts: number;
   privatePosts: number;
   deletedOrHiddenPosts: number;
 };
 
-export type PostBreakdown = {
+type PostBreakdown = {
   totalCumulativePosts: number;
   cumulative: PostStats;
   weekly: PostStats;
   monthly: PostStats;
 };
 
-export type OperationStats = { simulationRuns: number; submissions: number; gradedSubmissions: number };
+type OperationStats = { simulationRuns: number; submissions: number; gradedSubmissions: number };
 
 export type AdminAnalytics = {
   postsThisWeek: number;
