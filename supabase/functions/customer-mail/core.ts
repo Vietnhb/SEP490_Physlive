@@ -15,7 +15,7 @@ function isMailbox(text: string) {
 
 /** Line feed, carriage return, line and paragraph separators: the characters "." in a pattern never matches. */
 const LINE_BREAKS = new Set([0x0a, 0x0d, 0x2028, 0x2029]);
-const breaksLine = (text: string) => Array.from(text).some(c => LINE_BREAKS.has(c.charCodeAt(0)));
+const breaksLine = (text: string) => Array.from(text).some(c => LINE_BREAKS.has(c.codePointAt(0) ?? 0));
 
 /** "Name <local@domain.tld>" split into the name before the last "<" and the address inside the brackets. */
 function angleAddress(text: string): [string, string] | null {
@@ -51,6 +51,46 @@ function withoutElement(html: string, tag: string) {
     out += html.slice(from, at);
     from = stop + close.length;
     at = lower.indexOf(open, from);
+  }
+  return out + html.slice(from);
+}
+
+/** Replaces every <br>, <br/>, <BR /> (any spacing) with a line break, scanning once. */
+function breaksToLines(html: string) {
+  const lower = Array.from(html, c => (c >= "A" && c <= "Z" ? c.toLowerCase() : c)).join("");
+  const blank = (c: string) => c !== "" && c.trim() === "";
+  let out = "";
+  let from = 0;
+  let at = lower.indexOf("<br");
+  while (at >= 0) {
+    let end = at + 3;
+    while (blank(lower.charAt(end))) end++;
+    if (lower.charAt(end) === "/") {
+      end++;
+      while (blank(lower.charAt(end))) end++;
+    }
+    if (lower.charAt(end) === ">") {
+      out += html.slice(from, at) + String.fromCharCode(10);
+      from = end + 1;
+      at = lower.indexOf("<br", from);
+    } else {
+      at = lower.indexOf("<br", at + 1);
+    }
+  }
+  return out + html.slice(from);
+}
+
+/** Drops every "<...>" tag: from a "<" to the next ">", scanning once. */
+function withoutTags(html: string) {
+  let out = "";
+  let from = 0;
+  let open = html.indexOf("<");
+  while (open >= 0) {
+    const close = html.indexOf(">", open + 1);
+    if (close < 0) break;
+    out += html.slice(from, open);
+    from = close + 1;
+    open = html.indexOf("<", from);
   }
   return out + html.slice(from);
 }
@@ -117,10 +157,8 @@ async function messageUuid(rawId: string): Promise<string> {
 
 // Plain-text fallback only. HTML is never sent to the browser for execution/rendering.
 export function plainText(html: string) {
-  return withoutElement(withoutElement(html, "script"), "style")
-    .replace(/<br\s*\/?\s*>/gi, "\n")
-    .replace(/<\/(p|div|li|tr)>/gi, "\n")
-    .replace(/<[^>]*>/g, "")
+  return withoutTags(breaksToLines(withoutElement(withoutElement(html, "script"), "style"))
+    .replace(/<\/(p|div|li|tr)>/gi, "\n"))
     .replaceAll("&nbsp;", " ")
     .replaceAll("&lt;", "<")
     .replaceAll("&gt;", ">")
