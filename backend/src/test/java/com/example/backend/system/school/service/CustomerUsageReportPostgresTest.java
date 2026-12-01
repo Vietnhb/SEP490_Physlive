@@ -25,6 +25,9 @@ class CustomerUsageReportPostgresTest {
   db.execute("CREATE TABLE assignments(id uuid,school_class_id uuid,teacher_id int,assigned_at timestamptz)");
   db.execute("CREATE TABLE assignment_submissions(assignment_id uuid,student_id int,completed_at timestamptz)");
   db.execute("CREATE TABLE school_payments(school_id uuid,status text,paid_at timestamptz,amount_vnd bigint,created_at timestamptz)");
+  db.execute("CREATE TABLE school_customer_contacts(id uuid,school_id uuid,outcome text,contacted_at timestamptz,next_follow_up_at timestamptz,created_at timestamptz)");
+  db.execute("CREATE TABLE school_customer_emails(id uuid,school_id uuid,status text,sent_at timestamptz,created_at timestamptz)");
+  db.execute("CREATE TABLE school_customer_email_replies(id uuid,email_id uuid,received_at timestamptz)");
   LocalDate today=LocalDate.now(CustomerUsageReportService.ZONE);
   db.update("INSERT INTO schools VALUES (?,'School A','A','STARTER',true,?,10000)",A,today.plusDays(10));
   db.update("INSERT INTO schools VALUES (?,'School B','B','ENTERPRISE',true,?,100)",B,today.plusYears(1));
