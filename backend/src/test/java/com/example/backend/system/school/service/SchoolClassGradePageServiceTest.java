@@ -41,7 +41,7 @@ class SchoolClassGradePageServiceTest {
         when(assignments.findAllById(List.of(lessonId))).thenReturn(List.of(lesson));
         User student = new User(); student.setId(9); student.setFullName("Student"); when(users.findAllById(List.of(9))).thenReturn(List.of(student));
         when(submissions.findByAssignmentIdInAndStudentIdIn(List.of(lessonId), List.of(9))).thenReturn(List.of());
-        var page = service.get(schoolId, classId, 2, 3, 1, 10, "ALL", "  PHYSICS  ", "  Student ", "CURRENT", LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30));
+        var page = service.get(schoolId, classId, new SchoolClassGradePageService.Query(2, 3, 1, 10, "ALL", "  PHYSICS  ", "  Student ", "CURRENT", LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30)));
         assertEquals(1000, page.totalAssignments()); assertEquals(334, page.assignmentPages()); assertEquals(2, page.assignmentPage());
         assertEquals(32, page.totalStudents()); assertEquals(4, page.studentPages()); assertEquals(1, page.studentPage());
         assertEquals(1, page.assignments().size()); assertEquals(1, page.students().size());
@@ -56,18 +56,18 @@ class SchoolClassGradePageServiceTest {
     }
     @Test void deniedClassNeverQueriesTheMatrix() {
         when(grades.authorize(schoolId, classId)).thenThrow(ApiException.forbidden("denied"));
-        assertThrows(ApiException.class, () -> service.get(schoolId, classId, 0, 5, 0, 5, "ALL", "", "", "CURRENT", null, null)); verifyNoInteractions(jdbc);
+        assertThrows(ApiException.class, () -> service.get(schoolId, classId, new SchoolClassGradePageService.Query(0, 5, 0, 5, "ALL", "", "", "CURRENT", null, null))); verifyNoInteractions(jdbc);
     }
     @Test @SuppressWarnings("unchecked") void emptyFilterResultClampsPagesAndSkipsStudentAndSubmissionLoads() {
         when(jdbc.queryForObject(anyString(), anyMap(), eq(Long.class))).thenReturn(0L);
         when(jdbc.query(anyString(), anyMap(), any(RowMapper.class))).thenReturn(List.of());
-        var page = service.get(schoolId, classId, 999, 1000, 999, 1000, "ALL", "missing", "", "ALL", null, null);
+        var page = service.get(schoolId, classId, new SchoolClassGradePageService.Query(999, 1000, 999, 1000, "ALL", "missing", "", "ALL", null, null));
         assertEquals(0, page.assignmentPage()); assertEquals(0, page.studentPage()); assertEquals(5, page.assignmentSize()); assertEquals(50, page.studentSize());
         assertTrue(page.students().isEmpty()); verifyNoInteractions(assignments, users, submissions);
     }
     @Test void invalidDateRangeMembershipAndAssignmentRejectedBeforeDatabaseReads() {
-        assertThrows(ApiException.class, () -> service.get(schoolId, classId, 0, 5, 0, 5, "ALL", "", "", "CURRENT", LocalDate.of(2026, 11, 30), LocalDate.of(2026, 11, 1)));
-        assertThrows(ApiException.class, () -> service.get(schoolId, classId, 0, 5, 0, 5, "ALL", "", "", "INVALID", null, null));
-        assertThrows(ApiException.class, () -> service.get(schoolId, classId, 0, 5, 0, 5, "invalid", "", "", "ALL", null, null)); verifyNoInteractions(jdbc);
+        assertThrows(ApiException.class, () -> service.get(schoolId, classId, new SchoolClassGradePageService.Query(0, 5, 0, 5, "ALL", "", "", "CURRENT", LocalDate.of(2026, 11, 30), LocalDate.of(2026, 11, 1))));
+        assertThrows(ApiException.class, () -> service.get(schoolId, classId, new SchoolClassGradePageService.Query(0, 5, 0, 5, "ALL", "", "", "INVALID", null, null)));
+        assertThrows(ApiException.class, () -> service.get(schoolId, classId, new SchoolClassGradePageService.Query(0, 5, 0, 5, "invalid", "", "", "ALL", null, null))); verifyNoInteractions(jdbc);
     }
 }

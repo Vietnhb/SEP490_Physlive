@@ -38,7 +38,7 @@ class SupportInboxDatesTest {
 
     @Test void schoolDatesAreBoundBeforePaginationAndIncludeTheWholeLastVietnameseDay() {
         setup("SCHOOL");
-        var page = service.page(1, 10, "ACCOUNT", "ALL", "TODO", "teacher", LocalDate.of(2026, 11, 13), LocalDate.of(2026, 11, 14));
+        var page = service.page(1, 10, new SupportInboxService.InboxFilter("ACCOUNT", "ALL", "TODO", "teacher", LocalDate.of(2026, 11, 13), LocalDate.of(2026, 11, 14)));
         assertEquals(21, page.totalElements()); assertEquals(3, page.totalPages()); assertEquals(1, page.page());
         for (Query query : List.of(count, rows)) {
             verify(query).setParameter("fromInstant", Instant.parse("2026-11-12T17:00:00Z"));
@@ -51,7 +51,7 @@ class SupportInboxDatesTest {
 
     @Test void managerDatesCoverBothSupportAndAppealsWithTheSameBounds() {
         setup("MANAGER");
-        service.page(0, 10, "ALL", "ALL", "ALL", "", null, LocalDate.of(2026, 11, 14));
+        service.page(0, 10, new SupportInboxService.InboxFilter("ALL", "ALL", "ALL", "", null, LocalDate.of(2026, 11, 14)));
         verify(em).createNativeQuery(argThat(sql -> sql.startsWith("select id, kind") && sql.contains("union all") && sql.contains("created_at < :untilInstant")));
         verify(count).setParameter("fromInstant", Instant.parse("1900-01-01T00:00:00Z"));
         verify(rows).setParameter("untilInstant", Instant.parse("2026-11-14T17:00:00Z"));
@@ -59,7 +59,7 @@ class SupportInboxDatesTest {
     }
 
     @Test void invalidDateRangeDoesNotReadInboxData() {
-        assertThrows(ApiException.class, () -> service.page(0, 10, "ALL", "ALL", "ALL", "", LocalDate.of(2026, 11, 15), LocalDate.of(2026, 11, 14)));
+        assertThrows(ApiException.class, () -> service.page(0, 10, new SupportInboxService.InboxFilter("ALL", "ALL", "ALL", "", LocalDate.of(2026, 11, 15), LocalDate.of(2026, 11, 14))));
         verifyNoInteractions(em, current, appeals);
     }
 }

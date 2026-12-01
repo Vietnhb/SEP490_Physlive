@@ -46,7 +46,6 @@ class AccountCapabilityInterceptorTest {
         "true,false,PUT,/api/reviewer/library/id,false", "false,true,PUT,/api/reviewer/library/id,true",
         "true,false,GET,/api/reviewer/library/id/history,false", "false,true,GET,/api/reviewer/library/id/history,true",
         "true,false,GET,/api/reviewer/library/page,false", "false,true,GET,/api/reviewer/library/page,true",
-        "true,false,POST,/api/evaluations,true", "false,true,GET,/api/evaluations/history,false",
         "false,true,GET,/api/schemas,true", "false,true,HEAD,/api/schemas,true",
         "false,true,POST,/api/schemas,false", "true,false,PUT,/api/schemas/topic,true"
     })

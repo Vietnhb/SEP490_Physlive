@@ -20,8 +20,8 @@ class CustomerUsageReportServiceTest {
  @BeforeEach void setup(){when(current.requireCurrentUser()).thenReturn(user);role("MANAGER");when(user.getActive()).thenReturn(true);}
  void role(String name){Role role=new Role();role.setName(name);when(user.getRole()).thenReturn(role);}
  @Test void otherRolesAndSuspendedManagersCannotReadOrExport(){
-  for(String role:List.of("ADMIN","SCHOOL","STAFF","STUDENT","REVIEWER")){role(role);assertThrows(ApiException.class,()->service.report(2026,null,"","","aiCalls","ALL",null,0,10));assertThrows(ApiException.class,()->service.csv(2026,null,"","","aiCalls","ALL"));}
-  role("MANAGER");when(user.isSuspendedReadOnly()).thenReturn(true);assertThrows(ApiException.class,()->service.report(2026,null,"","","aiCalls","ALL",null,0,10));verifyNoInteractions(jdbc);
+  for(String role:List.of("ADMIN","SCHOOL","STAFF","STUDENT","REVIEWER")){role(role);assertThrows(ApiException.class,()->service.report(new CustomerUsageReportService.ReportQuery(2026,null,"","","aiCalls","ALL",null),0,10));assertThrows(ApiException.class,()->service.csv(2026,null,"","","aiCalls","ALL"));}
+  role("MANAGER");when(user.isSuspendedReadOnly()).thenReturn(true);assertThrows(ApiException.class,()->service.report(new CustomerUsageReportService.ReportQuery(2026,null,"","","aiCalls","ALL",null),0,10));verifyNoInteractions(jdbc);
  }
  @Test void dateBoundsUseVietnamTimeAndRejectInvalidInput(){
   var ctx=service.prepare(2024,2," A ","","aiCalls","ALL",null);
@@ -40,7 +40,7 @@ class CustomerUsageReportServiceTest {
   when(jdbc.queryForMap(anyString(),anyMap())).thenReturn(Map.of("users",3L,"first",Timestamp.from(Instant.parse("2026-01-01T00:00:00Z"))));
   when(jdbc.queryForList(anyString(),anyMap())).thenReturn(List.of());
   when(jdbc.queryForList(anyString(),anyMap(),eq(String.class))).thenReturn(List.of("STARTER"));
-  var report=service.report(2026,null,"","","aiCalls","IDLE",null,99,1);
+  var report=service.report(new CustomerUsageReportService.ReportQuery(2026,null,"","","aiCalls","IDLE",null),99,1);
   assertEquals(2,report.summary().schools());assertEquals(80,report.summary().aiCalls());assertEquals(3,report.summary().activeUsers());
   assertEquals(2,report.totalElements());assertEquals(1,report.page());assertEquals("C",report.items().getFirst().name());assertEquals("B",report.ranking().getFirst().name());assertEquals(12,report.trend().size());
   assertEquals(2,report.attention().stream().filter(g->g.key().equals("IDLE")).findFirst().orElseThrow().count());
@@ -48,7 +48,7 @@ class CustomerUsageReportServiceTest {
  @Test void emptyLeapMonthHas29BucketsAndCsvEscapesFormulas(){
   when(jdbc.query(anyString(),anyMap(),eq(CustomerUsageReportService.ROW))).thenReturn(List.of());
   when(jdbc.queryForList(anyString(),anyMap(),eq(String.class))).thenReturn(List.of());
-  var empty=service.report(2024,2,"","","aiCalls","ALL",null,10,0);assertEquals(29,empty.trend().size());assertEquals(1,empty.size());assertEquals(0,empty.page());assertNull(empty.firstRecordedAt());verify(jdbc,never()).queryForMap(anyString(),anyMap());
+  var empty=service.report(new CustomerUsageReportService.ReportQuery(2024,2,"","","aiCalls","ALL",null),10,0);assertEquals(29,empty.trend().size());assertEquals(1,empty.size());assertEquals(0,empty.page());assertNull(empty.firstRecordedAt());verify(jdbc,never()).queryForMap(anyString(),anyMap());
   when(jdbc.query(anyString(),anyMap(),eq(CustomerUsageReportService.ROW))).thenReturn(List.of(row(1,1,"NONE","=1+1")));
   String csv=new String(service.csv(2026,null,"","","revenue","ALL"),StandardCharsets.UTF_8);assertTrue(csv.startsWith("\uFEFF"));assertTrue(csv.contains("'=1+1"));assertTrue(csv.contains("Doanh thu đã thanh toán"));
  }
