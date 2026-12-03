@@ -1,6 +1,6 @@
 import { Fragment, useState } from "react";
 import { useResource } from "../../../shared/hooks/operationsData";
-import { Button, Callout, Select, TextField } from "@radix-ui/themes";
+import { Button, Select, TextField } from "@radix-ui/themes";
 import { ChevronDownIcon, ChevronRightIcon, MagnifyingGlassIcon } from "@radix-ui/react-icons";
 import { toggleCurriculum, type CurriculumTree, type CurriculumTopic, type CurriculumModule } from "../api/curriculumApi";
 import { apiMessage } from "../../../shared/lib/apiError";
@@ -14,6 +14,7 @@ import RefreshButton from "../../../shared/ui/RefreshButton";
 import LearningIcon from "../../../shared/ui/LearningIcon";
 import CurriculumArt from "../components/CurriculumArt";
 import s from "./CurriculumView.module.css";
+import { NoticeToast } from "../../../shared/ui/NoticeToast";
 
 const normalize = (value: string) =>
   value.toLocaleLowerCase("vi").normalize("NFD").replaceAll(/[\u0300-\u036f]/g, "").replaceAll("đ", "d");
@@ -326,7 +327,7 @@ export function CurriculumView() {
       </header>
 
       {error && <ErrorNotice error={error} onRetry={() => void load()} />}
-      {notice && <Callout.Root color="green" aria-live="polite" aria-atomic="true"><Callout.Text>{notice}</Callout.Text></Callout.Root>}
+      <NoticeToast message={notice} onDismiss={() => setNotice("")} />
 
       <section className={s.stats} aria-label="Chỉ số chương trình học">
         <article className={`${s.stat} ${s.plum}`}>

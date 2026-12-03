@@ -19,6 +19,7 @@ import { UnlockStatistics, UnlockMonthlyChart, type SchoolAppealStatistics } fro
 import UnlockRequestsArt from "../components/UnlockRequestsArt";
 import ManagerSupportArt from "../components/ManagerSupportArt";
 import { MagnifyingGlassIcon, ArrowRightIcon, PersonIcon } from "@radix-ui/react-icons";
+import { NoticeToast } from "../../../shared/ui/NoticeToast";
 
 const KINDS = { COMPLAINT: "Báo lỗi mô phỏng", MESSAGE: "Yêu cầu hỗ trợ", FEEDBACK: "Góp ý", ACCOUNT: "Yêu cầu mở khóa" };
 const STATUS: Record<string, string> = { OPEN: "Chờ xử lý", READ: "Đang xử lý", RESOLVED: "Đã hoàn tất", PENDING: "Chờ xử lý", APPROVED: "Đã duyệt mở khóa", REJECTED: "Đã từ chối" };
@@ -359,7 +360,7 @@ export default function SupportInbox({ schoolOnly = false }: Readonly<{ schoolOn
         <UnlockRequestsArt className={styles.art} />
       </header>
 
-      {notice && <p aria-live="polite" aria-atomic="true" className="support-success">{notice}</p>}
+      <NoticeToast message={notice} onDismiss={() => setNotice("")} />
       {(error || resource.error) && !selected && <p role="alert" className="admin-error-banner">{error || resource.error}</p>}
       <UnlockStatistics data={statistics.data ?? undefined} loading={statistics.loading} />
       {statistics.error && <div role="alert" className="admin-error-banner">Không thể tải thống kê yêu cầu.<Button variant="soft" onClick={() => void statistics.refresh()}>Thử lại</Button></div>}
@@ -509,7 +510,7 @@ export default function SupportInbox({ schoolOnly = false }: Readonly<{ schoolOn
         </div>
       </header>
 
-      {notice && <p aria-live="polite" aria-atomic="true" className="support-success">{notice}</p>}
+      <NoticeToast message={notice} onDismiss={() => setNotice("")} />
       {(error || resource.error) && !selected && <p role="alert" className="admin-error-banner">{error || resource.error}</p>}
 
       {renderStats()}
@@ -605,7 +606,7 @@ export default function SupportInbox({ schoolOnly = false }: Readonly<{ schoolOn
                     <th scope="col">Người gửi</th>
                     <th scope="col">Trạng thái</th>
                     <th scope="col">Ngày gửi</th>
-                    <th scope="col"><span className="sr-only">Thao tác</span></th>
+                    <th scope="col">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>

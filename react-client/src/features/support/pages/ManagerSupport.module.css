@@ -250,7 +250,7 @@
   display: block;
   width: 100%;
   min-width: 0;
-  max-height: clamp(360px, 56vh, 540px);
+  max-height: none;
   overflow: auto;
   scrollbar-width: thin;
 }

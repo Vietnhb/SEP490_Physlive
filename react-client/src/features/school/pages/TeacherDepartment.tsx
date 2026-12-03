@@ -18,6 +18,7 @@ import { timeAgo } from "../../reviewer/model/reviewerUtils";
 import type { SchoolClassSummary } from "../types";
 import SchoolAssignmentDialog from "../components/SchoolAssignmentDialog";
 import LoadedContent, { LoadedValue } from "../../../shared/ui/LoadedContent";
+import { NoticeToast } from "../../../shared/ui/NoticeToast";
 
 type Assignment = { id: string; title: string; classId: string | null; className: string | null; schoolYear: string | null; teacherId: number; teacherName: string; studentCount: number; status: string; assignedAt: string; dueAt: string | null };
 type AssignmentPage = { content: Assignment[]; totalElements: number; totalPages: number; number: number };
@@ -214,7 +215,7 @@ function Moderation({ schoolId, portal, onChanged }: Readonly<{ schoolId: string
     <PageActions><button type="button" className="btn btn-sm btn-ghost" disabled={resource.refreshing} onClick={() => { void resource.refresh(); onChanged(); }}>{icon("refresh")}Làm mới</button></PageActions>
     <div className="toolbar"><label className="search"><span className="sr">Tìm nội dung chia sẻ</span>{icon("search")}<input className="input" type="search" placeholder="Tìm tiêu đề, chủ đề hoặc người chia sẻ" value={query} onChange={event => setQuery(event.target.value)} /></label>
       <fieldset className="seg" data-ui="group" aria-label="Lọc trạng thái nội dung">{["PENDING", "APPROVED", "REJECTED", "REMOVED"].map(value => <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>{MODERATION[value]}</button>)}</fieldset></div>
-    {notice && <p className="badge b-success" aria-live="polite" aria-atomic="true" style={{ margin: "12px 16px 0" }}>{notice}</p>}
+    <NoticeToast message={notice} onDismiss={() => setNotice("")} />
     {(error && !decision || resource.error) && <p className="badge b-danger" role="alert" style={{ margin: "12px 16px 0" }}>{error || resource.error}</p>}
     <LoadedContent loading={resource.loading} empty={!rows.length} loadingView={<StudioTableSkeleton headers={["Nội dung", "Người chia sẻ", "Trạng thái", ""]} label="Đang tải nội dung…" />}
       emptyView={<p className="muted" style={{ padding: 20, margin: 0 }}>{moderationEmpty(query, filter)}</p>}>{() => <div className="table-scroll"><table className="table">

@@ -16,6 +16,7 @@ import "../styles/assignment-flow.css";
 import TeacherComposerForm from "../components/TeacherComposerForm";
 import { measurableSeries, simulationEnd } from "../components/assignmentComposer";
 import { withoutLastWord } from "../../../shared/lib/textEdges";
+import { NoticeToast } from "../../../shared/ui/NoticeToast";
 
 
 type Props = {
@@ -359,7 +360,7 @@ export default function Assignments({
     <main className="page">
       <div className="ph"><div><p className="eyebrow">Giao bài mới</p><h1 className="h1">Thiết kế bài tập mô phỏng</h1><p className="sub">Chọn mô phỏng, đặt câu hỏi và giao cho lớp của bạn.</p></div>
         {queryClassId && classes.some(item => item.id === queryClassId) && <Link className="btn btn-ghost" to={"/lab/classes/" + encodeURIComponent(queryClassId)}>Quay lại lớp {classes.find(item => item.id === queryClassId)?.name}</Link>}</div>
-      {notice && <p className="badge b-success" aria-live="polite" aria-atomic="true" style={{ alignSelf: "flex-start", margin: 0 }}>{notice}</p>}
+      <NoticeToast message={notice} onDismiss={() => setNotice("")} />
       {error && <p className="badge b-danger" role="alert" style={{ alignSelf: "flex-start", margin: 0 }}>{error}</p>}
       {libraryLoading || (loading && saved.length === 0)
         ? <section className="card" aria-live="polite" aria-atomic="true" aria-busy="true" aria-label="Đang tải dữ liệu bài tập"><div className="card-b form">
@@ -396,13 +397,7 @@ export default function Assignments({
       >
         <div className={workspaceLayout ? "assignment-workspace-content" : "assignment-workspace-content-standard"}>
         {queryClassId && classes.some(item => item.id === queryClassId) && <p><Link to={"/lab/classes/" + encodeURIComponent(queryClassId)}>← Quay lại lớp {classes.find(item => item.id === queryClassId)?.name}</Link></p>}
-        {notice && (
-          <div
-            className="status-pill pass assignment-banner" aria-live="polite" aria-atomic="true"
-          >
-            {notice}
-          </div>
-        )}
+        <NoticeToast message={notice} onDismiss={() => setNotice("")} />
         {error && (
           <div
             className="status-pill fail assignment-banner" role="alert"

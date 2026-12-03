@@ -14,6 +14,7 @@ import { CardLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
 import LearningIcon from "../../../shared/ui/LearningIcon";
 import s from "./MySupport.module.css";
 import RefreshButton from "../../../shared/ui/RefreshButton";
+import { NoticeToast } from "../../../shared/ui/NoticeToast";
 
 type Category = "ALL" | "ACCOUNT" | "SUPPORT";
 type Phase = "ALL" | "WAITING" | "PROCESSING" | "DONE";
@@ -148,7 +149,7 @@ export default function MySupport() {
       <header className={s.banner}><span className={s.bannerIcon}><LearningIcon name="message" /></span><div><h1>Hỗ trợ & khiếu nại của tôi</h1><p>Theo dõi yêu cầu, tra cứu kết quả và phản hồi từ bộ phận hỗ trợ.</p></div></header>
       <div className={s.toolbar}><span>{loading ? "Đang tải yêu cầu…" : `${cases.length} yêu cầu đã gửi`}</span><div><RefreshButton onClick={() => void load()} disabled={loading} />{!internalAdmin && <Button disabled={loading || (suspended && pendingAppeal)} onClick={() => { setFormError(""); setCreateOpen(true); }}><PlusIcon />{suspended ? "Gửi khiếu nại" : "Gửi yêu cầu"}</Button>}</div></div>
       {suspended && <p className={s.info}>{renderInternalAdmin()}</p>}
-      {error && <p className={s.error} role="alert">{error}</p>}{notice && <p className={s.success} aria-live="polite" aria-atomic="true">{notice}</p>}
+      {error && <p className={s.error} role="alert">{error}</p>}<NoticeToast message={notice} onDismiss={() => setNotice("")} />
       <form className={s.filters} onSubmit={event => { event.preventDefault(); setApplied({ query: query.trim(), phase }); setPage(1); }}>
         <label>Tên hoặc mã yêu cầu<TextField.Root size="3" value={query} onChange={e => setQuery(e.target.value)} placeholder="Nhập mã tham chiếu / tiêu đề yêu cầu"><TextField.Slot><MagnifyingGlassIcon /></TextField.Slot></TextField.Root></label>
         <label>Trạng thái yêu cầu<Select.Root size="3" value={phase} onValueChange={value => setPhase(value as Phase)}><Select.Trigger /><Select.Content position="popper"><Select.Item value="ALL">Tất cả trạng thái</Select.Item><Select.Item value="WAITING">Chờ xử lý</Select.Item><Select.Item value="PROCESSING">Đang xử lý</Select.Item><Select.Item value="DONE">Đã hoàn tất</Select.Item></Select.Content></Select.Root></label>

@@ -3,6 +3,7 @@ import { apiKey, queryClient, sessionScope } from "../api/queryClient";
 import { useCallback, useRef, useState } from "react";
 import axios from "axios";
 import api from "../api/client";
+import { NoticeToast } from "../ui/NoticeToast";
 
 function message(error: unknown) {
   if (axios.isAxiosError<{ message?: string }>(error)) return error.response?.data?.message || "Không thể kết nối máy chủ. Vui lòng thử lại.";
@@ -42,5 +43,5 @@ export function useAction() {
     catch (exception) { setError(message(exception)); return false; }
     finally { lock.current = false; setBusy(false); }
   };
-  return { busy, run, feedback: <>{error && <div className="ops-alert" role="alert">{error}</div>}{notice && <output className="ops-success">{notice}</output>}</> };
+  return { busy, run, feedback: <>{error && <div className="ops-alert" role="alert">{error}</div>}<NoticeToast message={notice} onDismiss={() => setNotice("")} /></> };
 }

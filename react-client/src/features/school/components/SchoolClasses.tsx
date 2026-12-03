@@ -6,7 +6,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { AlertDialog, Badge, Button, Callout, Card, Dialog, Flex, Select, Table, TextField } from "@radix-ui/themes";
 import { MagnifyingGlassIcon, PlusIcon, DashboardIcon, ExclamationTriangleIcon, PersonIcon, CheckCircledIcon } from "@radix-ui/react-icons";
 import { motion, useReducedMotion } from "motion/react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { archiveSchoolClass, createSchoolClass, restoreSchoolClass } from "../api/schoolApi";
 import type { SchoolClassRequest, SchoolClassSummary } from "../types";
 import { apiMessage } from "../../../shared/lib/apiError";
@@ -17,6 +17,7 @@ import { ClassTableLoading } from "./SchoolLoading";
 import { FormField } from "../../../shared/ui/ManagementUI";
 import modal from "../../../shared/ui/ModalScroll.module.css";
 import LoadedContent from "../../../shared/ui/LoadedContent";
+import { NoticeToast } from "../../../shared/ui/NoticeToast";
 
 type ClassStatistics = {
   activeClasses: number; unassignedClasses: number; averageSize: number; minimumSize: number; maximumSize: number;
@@ -142,7 +143,7 @@ export default function SchoolClasses() {
       </div>
       <ClassManagementArt className={s.featureArt} />
     </header>
-    {notice && <Callout.Root color="green" aria-live="polite" aria-atomic="true" mb="4"><Callout.Text>{notice}</Callout.Text></Callout.Root>}
+    <NoticeToast message={notice} onDismiss={() => setNotice("")} />
     {(error || resource.error) && <div className="admin-error-banner" role="alert">{error || resource.error}<Button variant="soft" color="red" onClick={load}>Tải lại</Button></div>}
 
     <section className={s.statistics} aria-label="Thống kê lớp đang hoạt động" aria-busy={statistics.loading}>
@@ -177,11 +178,10 @@ export default function SchoolClasses() {
           </Select.Root>
         </div>
 
-        {loading ? <ClassTableLoading headers={["Lớp", "Khối", "Năm học", "Môn học", "Giáo viên", "Học sinh", "Trạng thái", "Thao tác"]} /> : <>
+        {loading ? <ClassTableLoading headers={["Lớp", "Năm học", "Môn học", "Giáo viên", "Học sinh", "Trạng thái", "Thao tác"]} /> : <>
           <div className={`admin-table-scroll ${s.classTable}`}><Table.Root size="2" variant="surface">
             <Table.Header><Table.Row>
               <Table.ColumnHeaderCell>Lớp</Table.ColumnHeaderCell>
-              <Table.ColumnHeaderCell>Khối</Table.ColumnHeaderCell>
               <Table.ColumnHeaderCell>Năm học</Table.ColumnHeaderCell>
               <Table.ColumnHeaderCell>Môn học</Table.ColumnHeaderCell>
               <Table.ColumnHeaderCell>Giáo viên</Table.ColumnHeaderCell>
@@ -190,9 +190,8 @@ export default function SchoolClasses() {
               <Table.ColumnHeaderCell>Thao tác</Table.ColumnHeaderCell>
             </Table.Row></Table.Header>
             <Table.Body>
-              {visibleClasses.length === 0 ? <Table.Row><Table.Cell colSpan={8}><div className={s.empty}>Không tìm thấy lớp phù hợp với bộ lọc.</div></Table.Cell></Table.Row> : visibleClasses.map(item => <Table.Row key={item.id}>
-                <Table.RowHeaderCell><div className={s.classIdentity}><span className={s.classSymbol} aria-hidden="true">{item.gradeLevel}</span><span>{item.name}</span></div></Table.RowHeaderCell>
-                <Table.Cell><Badge color="indigo" variant="soft">{item.gradeLevel}</Badge></Table.Cell>
+              {visibleClasses.length === 0 ? <Table.Row><Table.Cell colSpan={7}><div className={s.empty}>Không tìm thấy lớp phù hợp với bộ lọc.</div></Table.Cell></Table.Row> : visibleClasses.map(item => <Table.Row key={item.id}>
+                <Table.RowHeaderCell><div className={s.classIdentity}><span className={s.classSymbol} title={`Khối ${item.gradeLevel}`} aria-label={`Khối ${item.gradeLevel}`}>{item.gradeLevel}</span>{actorRole === "SCHOOL" && item.active ? <Link className={s.classLink} to={`/school/classes/${item.id}`}>{item.name}</Link> : <span>{item.name}</span>}</div></Table.RowHeaderCell>
                 <Table.Cell>{item.schoolYear}</Table.Cell>
                 <Table.Cell>{item.subject || "—"}</Table.Cell>
                 <Table.Cell>{item.teacherNames?.filter(Boolean).join(", ") || "Chưa phân công"}</Table.Cell>
@@ -242,9 +241,9 @@ export default function SchoolClasses() {
   </div>;
 }
 
-function Pagination({ start, pageSize, total, page, pageCount, onPageChange, onPageSizeChange, compact = false }: Readonly<{ start: number; pageSize: number; total: number; page: number; pageCount: number; onPageChange: (page: number) => void; onPageSizeChange?: (size: number) => void; compact?: boolean }>) {
+export function Pagination({ start, pageSize, total, page, pageCount, onPageChange, onPageSizeChange, compact = false, sizes = [5, 10, 20, 50], sizeLabel = "Số lớp mỗi trang" }: Readonly<{ start: number; pageSize: number; total: number; page: number; pageCount: number; onPageChange: (page: number) => void; onPageSizeChange?: (size: number) => void; compact?: boolean; sizes?: number[]; sizeLabel?: string }>) {
   return <div className={`${s.pagination} ${compact ? s.compactPagination : ""}`}>
-    <span>Hiển thị {start + 1}–{Math.min(start + pageSize, total)} / {total}</span>
-    <div>{onPageSizeChange && <label className={s.pageSize}>Số dòng/trang<select aria-label="Số lớp mỗi trang" value={pageSize} onChange={event => onPageSizeChange(Number(event.target.value))}>{[5, 10, 20, 50].map(size => <option key={size} value={size}>{size}</option>)}</select></label>}<Button type="button" size="1" variant="soft" color="gray" disabled={page <= 1} onClick={() => onPageChange(Math.max(1, page - 1))}>Trước</Button><span>Trang {page}/{pageCount}</span><Button type="button" size="1" variant="soft" color="gray" disabled={page >= pageCount} onClick={() => onPageChange(Math.min(pageCount, page + 1))}>Sau</Button></div>
+    <span>Hiển thị {total ? start + 1 : 0}–{Math.min(start + pageSize, total)} / {total}</span>
+    <div>{onPageSizeChange && <label className={s.pageSize}>Số dòng/trang<select aria-label={sizeLabel} value={pageSize} onChange={event => onPageSizeChange(Number(event.target.value))}>{sizes.map(size => <option key={size} value={size}>{size}</option>)}</select></label>}<Button type="button" size="1" variant="soft" color="gray" disabled={page <= 1} onClick={() => onPageChange(Math.max(1, page - 1))}>Trước</Button><span>Trang {page}/{pageCount}</span><Button type="button" size="1" variant="soft" color="gray" disabled={page >= pageCount} onClick={() => onPageChange(Math.min(pageCount, page + 1))}>Sau</Button></div>
   </div>;
 }

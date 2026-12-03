@@ -336,7 +336,7 @@ export function PlansView() {
                     <Table.ColumnHeaderCell className={styles.num}>Học sinh</Table.ColumnHeaderCell>
                     <Table.ColumnHeaderCell className={styles.num}>Token / tháng</Table.ColumnHeaderCell>
                     <Table.ColumnHeaderCell>Trạng thái</Table.ColumnHeaderCell>
-                    <Table.ColumnHeaderCell className={styles.num}><span className="sr-only">Thao tác</span></Table.ColumnHeaderCell>
+                    <Table.ColumnHeaderCell className={styles.num}>Thao tác</Table.ColumnHeaderCell>
                   </Table.Row>
                 </Table.Header>
                 <Table.Body>

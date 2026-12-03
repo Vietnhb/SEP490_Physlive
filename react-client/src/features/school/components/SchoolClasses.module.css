@@ -9,47 +9,6 @@
   grid-template-columns: minmax(220px, 1fr) 140px 170px 180px;
 }
 
-.feedbackToast {
-  position: fixed;
-  z-index: 1000;
-  top: 72px;
-  right: 24px;
-  min-width: 260px;
-  max-width: min(420px, calc(100vw - 32px));
-  padding: 12px 16px;
-  border: 1px solid;
-  border-radius: 10px;
-  box-shadow: 0 12px 32px rgb(15 23 42 / 16%);
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.45;
-  animation: feedback-enter 180ms ease-out;
-}
-
-.feedbackSuccess {
-  border-color: var(--success-line);
-  background: var(--success-soft);
-  color: var(--success);
-}
-
-.feedbackError {
-  border-color: var(--danger-line);
-  background: var(--danger-soft);
-  color: var(--danger);
-}
-
-@keyframes feedback-enter {
-  from {
-    opacity: 0;
-    transform: translateY(-8px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 .actions {
   display: flex;
   align-items: center;
@@ -299,11 +258,10 @@
   width: 126px;
 }
 
+/* the list is paged, so it grows with its rows instead of scrolling inside the card */
 .studentTableScroll {
-  max-height: min(420px, 50dvh);
-  overflow: auto;
+  overflow-x: auto;
   border-radius: 12px;
-  scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: var(--gray-8) var(--gray-3);
 }
@@ -512,12 +470,23 @@ button.profileName:focus-visible { outline: 2px solid var(--accent-8); outline-o
 .listHeading > span { font-size: 12px; color: var(--admin-muted); }
 .managementPage .classFilters { grid-template-columns: minmax(200px, 1fr) 140px 160px 170px; padding: 12px; background: var(--admin-surface-muted); border: 1px solid var(--admin-border); border-radius: 10px; gap: 10px; }
 .classFilters > * { min-width: 0; width: 100%; }
-.classTable { max-height: 560px; overflow: auto; border: 1px solid var(--admin-border); border-radius: 11px; }
-.classTable :global(.rt-TableRoot) { min-width: 950px; width: 100%; }
-.classTable :global(.rt-TableCell) { vertical-align: middle; padding: 14px 12px; font-size: 13px; }
+.classTable { overflow-x: auto; border: 1px solid var(--admin-border); border-radius: 11px; container: class-table / inline-size; }
+.classTable :global(.rt-TableRoot) { width: 100%; }
+.classTable :global(.rt-TableCell) { vertical-align: middle; padding: 14px 10px; font-size: 13px; }
+.classTable :global(.rt-TableColumnHeaderCell) { white-space: nowrap; padding-inline: 10px; }
+/* actions column: header and the row menu buttons share one centred axis */
+.classTable :global(.rt-TableRow) > :last-child { width: 1%; text-align: center; }
+.classTable :global(.rt-TableRow) > :last-child > * { margin-inline: auto; }
+/* short values stay on one line, only the teacher names wrap */
+.classTable :global(.rt-TableRow) > :is(:nth-child(2), :nth-child(3), :nth-child(5), :nth-child(6), :nth-child(7)) { white-space: nowrap; }
+/* the table fits its panel on desktop; only narrow screens scroll it sideways */
+@media (max-width: 720px) { .classTable :global(.rt-TableRoot) { min-width: 640px; } }
 .classTable :global(.rt-TableHeader) { background: var(--admin-surface-muted); }
 .classTable :global(.rt-TableBody .rt-TableRow:hover) { background: var(--teal-2); }
 .classIdentity { display: flex; align-items: center; gap: 10px; font-weight: 400; white-space: nowrap; }
+.classLink { color: inherit; font-weight: 500; text-decoration: none; }
+.classLink:hover { color: var(--teal-11); text-decoration: underline; text-underline-offset: 3px; }
+.classLink:focus-visible { outline: 2px solid var(--teal-8); outline-offset: 2px; border-radius: 4px; }
 .classSymbol { display: grid; place-items: center; flex: 0 0 34px; width: 34px; height: 34px; border-radius: 9px; background: var(--teal-3); color: var(--teal-11); font-size: 12px; font-weight: 600; }
 .pageSize select { padding: 5px 8px; border: 1px solid var(--admin-border); border-radius: 6px; background: var(--admin-surface); color: var(--admin-heading); }
 @media (max-width: 1100px) { .managementPage .classFilters { grid-template-columns: minmax(180px, 1fr) 140px; } }
@@ -566,3 +535,6 @@ button.profileName:focus-visible { outline: 2px solid var(--accent-8); outline-o
 .directoryLayout .classFilters > :first-child { grid-column: 1 / -1; }
 .pageSize { display: flex; align-items: center; gap: 8px; white-space: nowrap; flex-shrink: 0; }
 @media (max-width: 640px) { .directoryLayout .classFilters { grid-template-columns: 1fr; } }
+
+/* in a narrow panel drop the subject column (always physics) so every other column, the actions included, stays in view */
+@container class-table (max-width: 720px) { .classTable :global(.rt-TableRow) > :nth-child(3) { display: none; } }

@@ -12,6 +12,7 @@ import { useStudioPortal } from "../../assignments/components/useStudioPortal";
 import { assignClassTeacher, enrollClassStudent, removeClassStudent, removeClassTeacher, replaceClassTeacher, transferClassStudent } from "../api/schoolApi";
 import type { SchoolClassDetail, SchoolClassSummary } from "../types";
 import { LoadedValue } from "../../../shared/ui/LoadedContent";
+import { NoticeToast } from "../../../shared/ui/NoticeToast";
 
 type Member = { id: number; fullName: string; email: string; avatarUrl?: string | null };
 type Action =
@@ -81,7 +82,7 @@ export default function DepartmentClassPage() {
           <h1 className="h1">{room.name}</h1>
           <p className="sub">Khối {room.gradeLevel} · {room.schoolYear} · {room.subject || "Vật lý"}</p></div></div>
         {!editable && <p className="badge b-warn" aria-live="polite" aria-atomic="true" style={{ alignSelf: "flex-start" }}>Lớp đã bị xóa. Tài khoản trường cần mở lại lớp trước khi phân công.</p>}
-        {notice && <p className="badge b-success" aria-live="polite" aria-atomic="true" style={{ alignSelf: "flex-start" }}>{notice}</p>}
+        <NoticeToast message={notice} onDismiss={() => setNotice("")} />
         {(users.error || classes.error) && <p className="badge b-danger" role="alert" style={{ alignSelf: "flex-start" }}>{users.error || classes.error}</p>}
 
         <section className="card" aria-labelledby="class-teacher-heading">

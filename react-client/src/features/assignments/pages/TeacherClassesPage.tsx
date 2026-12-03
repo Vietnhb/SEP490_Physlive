@@ -14,6 +14,7 @@ import type { SubmissionFilter } from "../model/teacherSubmissionTypes";
 import TeacherGradebook from "../components/TeacherGradebook";
 import { ClassReportPanel } from "./TeacherClassReport";
 import { apiMessage } from "../../../shared/lib/apiError";
+import { NoticeToast } from "../../../shared/ui/NoticeToast";
 
 type Progress = { assignmentId: string; recipients: number; submitted: number; awaitingGrade: number; confirmed: number };
 const icon = (name: string) => <svg className="icon" aria-hidden="true"><use href={`#i-${name}`} /></svg>;
@@ -227,7 +228,7 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
               {selected.dueAt && <span>{selected.allowLateSubmission === false ? "Không nhận bài trễ · Quá hạn chưa nộp: 0 điểm" : "Nhận bài trễ"}</span>}{selected.assignedByName && <span>Người giao {selected.assignedByName}</span>}</div>
             <div style={{ display: "flex", alignItems: "center", gap: 12 }}><span className="sr">Tiến độ nộp bài</span><span className="bar" style={{ flex: 1 }}><i style={{ width: pct(submittedCount, selected.studentIds.length) + "%" }}></i></span><span style={{ fontSize: 13 }}>{submissions.loading || submissions.error ? "—" : submittedCount}/{selected.studentIds.length} đã nộp</span></div>
             {exportError && <p className="badge b-danger" role="alert" style={{ alignSelf: "flex-start", margin: 0 }}>{exportError}</p>}
-            {exportNotice && <p className="badge b-success" aria-live="polite" aria-atomic="true" style={{ alignSelf: "flex-start", margin: 0 }}>{exportNotice}</p>}
+            <NoticeToast message={exportNotice} onDismiss={() => setExportNotice("")} />
           </div>
           <div className="toolbar" style={{ borderTop: "1px solid var(--border)" }}>
             <fieldset className="seg" data-ui="group" aria-label="Lọc bài nộp của lớp">{filters.map(([value, label, count]) => <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>{label} {submissions.loading || submissions.error ? "" : count}</button>)}</fieldset>
