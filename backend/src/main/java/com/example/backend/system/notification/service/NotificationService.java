@@ -70,7 +70,14 @@ public class NotificationService {
 
     @Transactional(readOnly = true)
     public Feed feed() {
-        User user = currentUser.requireCurrentUser();
+        List<Item> items = items(currentUser.requireCurrentUser());
+        long unread = items.stream().filter(Item::unread).count();
+        return new Feed(unread, items.subList(0, Math.min(SHOWN, items.size())));
+    }
+
+    /** Every notice of one account, newest first, with its read state; the bell shows the first ones, Web Push sends the new ones. */
+    @Transactional(readOnly = true)
+    public List<Item> items(User user) {
         List<Draft> drafts = drafts(user, Instant.now());
         Set<String> read = readKeys(user.getId(), drafts.stream().filter(draft -> draft.unread() == null).map(Draft::key).toList());
         List<Item> items = drafts.stream()
@@ -78,8 +85,7 @@ public class NotificationService {
                         draft.unread() != null ? draft.unread() : !read.contains(draft.key()), ref(draft.key())))
                 .sorted(Comparator.comparing(Item::at, Comparator.nullsLast(Comparator.reverseOrder())))
                 .toList();
-        long unread = items.stream().filter(Item::unread).count();
-        return new Feed(unread, items.subList(0, Math.min(SHOWN, items.size())));
+        return items;
     }
 
     /** Marks the given notices read; keys the account cannot see are ignored, so a stale client does no harm. */
@@ -139,6 +145,7 @@ public class NotificationService {
         if (access.canTeach(user)) {
             drafts.addAll(gradingQueue(p));
             drafts.addAll(libraryDecisions(p));
+            drafts.addAll(labelChanges(p));
         }
         if (RoleName.SCHOOL.matches(role) && user.getSchool() != null) drafts.addAll(school(user, p, now));
         if (RoleName.REVIEWER.matches(role)) drafts.addAll(reviewer(user));
@@ -267,6 +274,28 @@ public class NotificationService {
             return new Draft("library:" + r.getObject("id") + ":" + at.toEpochMilli(), "LIBRARY_DECIDED",
                     approved ? "Mô phỏng được duyệt lên cộng đồng" : "Mô phỏng chưa được duyệt",
                     quote(r.getString("title"), r.getString("moderation_comment")), "/lab/library", at);
+        });
+    }
+
+    private static final Map<String, String> LABELS = Map.of(
+            "VERIFIED_BY_LAWS", "Đã đối chiếu định luật", "VERIFIED_PARTLY", "Đã đối chiếu một phần",
+            "ILLUSTRATIVE", "Minh hoạ", "FLAGGED", "Cần kiểm tra lại");
+    private static final List<String> RANK = List.of("FLAGGED", "ILLUSTRATIVE", "VERIFIED_PARTLY", "VERIFIED_BY_LAWS");
+
+    /** A saved simulation checked again after a reviewer's decision, whose label changed either way. */
+    private List<Draft> labelChanges(Map<String, Object> p) {
+        return jdbc.query("""
+                SELECT id,simulation_id,title,from_status,to_status,reason,changed_at FROM simulation_label_changes
+                WHERE owner_id=:me AND changed_at>=:since ORDER BY changed_at DESC LIMIT 20
+                """, p, (r, i) -> {
+            String from = r.getString("from_status");
+            String to = r.getString("to_status");
+            String link = "/workspace?simulationId=" + r.getObject("simulation_id");
+            boolean better = RANK.indexOf(to) > RANK.indexOf(from);
+            String title = (better ? "Mô phỏng được nâng nhãn: " : "Mô phỏng cần xem lại: ") + LABELS.getOrDefault(to, to);
+            return new Draft("label:" + r.getObject("id"), "SIMULATION_LABEL", title,
+                    "Trước đây: " + LABELS.getOrDefault(from, from) + " · " + quote(r.getString("title"), ""),
+                    link, time(r, "changed_at"));
         });
     }
 

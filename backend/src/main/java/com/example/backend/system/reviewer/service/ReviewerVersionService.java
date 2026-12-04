@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,6 +31,13 @@ public class ReviewerVersionService {
     private final SchemaDefinitionService schemaDefinitions;
     private final SchemaVersionRepository schemaVersions;
     private final LawGapRepository lawGaps;
+    private ApplicationEventPublisher events;
+
+    /** Saved runs are checked again when a topic version is approved or retired; absent in plain unit tests. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setEvents(ApplicationEventPublisher events) {
+        this.events = events;
+    }
 
     public record DryRunGapMatch(UUID id, String kind, String label, int occurrences, boolean covered) { }
     public record DryRunResult(boolean valid, List<String> errors, int openGapsTotal, int coveredCount, List<DryRunGapMatch> gaps) { }
@@ -73,7 +81,12 @@ public class ReviewerVersionService {
     }
 
     public SchemaVersion schemaLifecycle(UUID id, LifecycleStatus status) {
-        return schemaService.changeVersionLifecycle(id, status);
+        SchemaVersion changed = schemaService.changeVersionLifecycle(id, status);
+        // the laws saved runs are checked against have changed: check them again
+        if (events != null && (status == LifecycleStatus.APPROVED || status == LifecycleStatus.RETIRED))
+            events.publishEvent(new com.example.backend.system.simulation.service.CatalogueDecision(
+                    "Chủ đề " + changed.getName() + " " + changed.getVersion() + (status == LifecycleStatus.APPROVED ? " được duyệt" : " ngừng dùng")));
+        return changed;
     }
 
     /** Dry-run a topic draft: validate schema/laws and check coverage against OPEN law gaps for this topic. */

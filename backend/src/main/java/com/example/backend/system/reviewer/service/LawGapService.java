@@ -9,6 +9,8 @@ import com.example.backend.system.reviewer.model.entity.LawGap;
 import com.example.backend.system.reviewer.model.entity.LawGapAudit;
 import com.example.backend.system.reviewer.repository.LawGapAuditRepository;
 import com.example.backend.system.reviewer.repository.LawGapRepository;
+import com.example.backend.system.simulation.service.CatalogueDecision;
+import com.example.backend.system.simulation.service.GapKeys;
 import com.example.backend.system.simulation.service.LawGapSink;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.time.Instant;
@@ -18,6 +20,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,6 +36,7 @@ public class LawGapService implements LawGapSink {
     private final LawGapAuditRepository audits;
     private final UserRepository users;
     private final CurrentUserService currentUser;
+    private ApplicationEventPublisher events;
 
     @Autowired
     public LawGapService(LawGapRepository gaps, LawGapAuditRepository audits, UserRepository users, CurrentUserService currentUser) {
@@ -48,6 +52,20 @@ public class LawGapService implements LawGapSink {
 
     public LawGapService(LawGapRepository gaps) {
         this(gaps, null, null, null);
+    }
+
+    /** Saved runs are checked again after a reviewer's decision commits; absent in plain unit tests. */
+    @Autowired(required = false)
+    void setEvents(ApplicationEventPublisher events) {
+        this.events = events;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<String> dismissedKeys() {
+        Set<String> keys = new java.util.HashSet<>();
+        for (LawGap gap : gaps.findTop300ByStatusOrderByOccurrencesDescUpdatedAtDesc(STATUS_DISMISSED)) keys.add(gap.getGapKey());
+        return keys;
     }
 
     @Override
@@ -79,9 +97,8 @@ public class LawGapService implements LawGapSink {
             if (quantity == null) continue;
             String role = quantity.path("role").asText("other");
             String unit = quantity.path("unit").asText("");
-            boolean named = !role.equals("other");
-            // a named role is one gap wherever it is met; a quantity no role fitted is told apart by topic and unit
-            String key = named ? "UNCHECKED|" + role + "|" + unit : "NO_ROLE|" + schemaId + "|" + unit;
+            boolean named = GapKeys.named(quantity);
+            String key = GapKeys.unchecked(quantity, schemaId);
             found.computeIfAbsent(key, ignored -> draft(key, named ? "UNCHECKED" : "NO_ROLE", seen, named ? role : null, unit,
                     quantity.path("label").asText(id.asText()), formula(quantity)));
         }
@@ -89,7 +106,7 @@ public class LawGapService implements LawGapSink {
 
     private static void collectAmbiguous(Map<String, LawGap> found, JsonNode validation, Seen seen) {
         for (JsonNode law : validation.path("ambiguousLaws")) {
-            String key = "AMBIGUOUS|" + law.path("law").asText();
+            String key = GapKeys.ambiguous(law.path("law").asText());
             found.computeIfAbsent(key, ignored -> draft(key, "AMBIGUOUS", seen, null, null, law.path("title").asText(law.path("law").asText()),
                     "Các đại lượng cùng khớp: " + law.path("quantities")));
         }
@@ -100,7 +117,7 @@ public class LawGapService implements LawGapSink {
         if ("FLAGGED".equals(validation.path("status").asText()))
             for (JsonNode check : validation.path("lawChecks")) {
                 if (!"FAILED".equals(check.path("status").asText())) continue;
-                String key = "VIOLATION|" + check.path("law").asText();
+                String key = GapKeys.violation(check.path("law").asText());
                 found.computeIfAbsent(key, ignored -> draft(key, "VIOLATION", seen, null, null,
                         check.path("title").asText(check.path("law").asText()), check.path("message").asText("")));
             }
@@ -291,6 +308,9 @@ public class LawGapService implements LawGapSink {
         }
         LawGap saved = gaps.save(gap);
         recordAudit(saved, actor, auditAction(status), fromStatus, status, cleanNote);
+        // a law added, or a decision that none is needed (or taking either back), changes how saved runs read
+        if (events != null && !status.equals(fromStatus) && (!"OPEN".equals(status) || !"OPEN".equals(fromStatus)))
+            events.publishEvent(new CatalogueDecision("Lỗ hổng định luật \"" + saved.getLabel() + "\" được xử lý"));
         return saved;
     }
 

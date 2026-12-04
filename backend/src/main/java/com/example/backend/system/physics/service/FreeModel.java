@@ -965,7 +965,7 @@ public final class FreeModel {
     }
 
     /** The status and what it covers: flagged, illustrative only, verified, or verified in part. */
-    private static String[] outcome(boolean flagged, int passed, int unchecked) {
+    public static String[] outcome(boolean flagged, int passed, int unchecked) {
         if (flagged) return new String[]{FLAGGED, "Mô hình vi phạm định luật hoặc chưa tính ổn định; xem các ghi chú"};
         if (passed == 0) return new String[]{ILLUSTRATIVE, "Không có định luật nào của chương trình áp dụng cho các đại lượng này; hình chỉ mang tính minh hoạ"};
         if (unchecked == 0) return new String[]{VERIFIED, "Mọi đại lượng của mô hình đều được đối chiếu với định luật của chương trình"};
