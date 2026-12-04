@@ -65,6 +65,8 @@ export type SimulationValidation = {
   }>;
   /** Ids of the model's quantities that no law checked. */
   uncheckedQuantities?: string[];
+  /** Quantities no law speaks of that the run itself confirms (another name, a sum, an instant, a value reached), each with how. */
+  derivedQuantities?: Array<{ id: string; how: string }>;
   executionMethod?: string; solverMethod?: string; verificationMethod?: string; verificationScope?: string;
   formulaSource?: string; capabilityId?: string; topicVersion?: string; solverVersion?: string;
   referenceSolverVersion?: string; absoluteError?: number | null; relativeError?: number | null;

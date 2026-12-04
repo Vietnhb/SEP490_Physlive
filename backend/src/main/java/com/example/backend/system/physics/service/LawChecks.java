@@ -186,12 +186,70 @@ public final class LawChecks {
         for (Symbol symbol : symbols) measureWorth(symbol, time, span);
         // on by default; switched off only to measure what it changes (research ablation)
         Set<String> evolving = Boolean.parseBoolean(System.getProperty(ROLE_DISAMBIGUATION, "true")) ? evolvingRoles(catalogue) : null;
+        JsonNode tiltedWeight = tiltedWeight();
+        Set<String> tilted = new LinkedHashSet<>();
         for (JsonNode law : catalogue.path("laws")) {
             List<String> scope = new ArrayList<>();
             law.path(SCOPE).forEach(attribute -> scope.add(attribute.asText()));
-            for (Map<String, String> where : scopes(scope, symbols)) checkScope(law, scope, where, symbols, evolving, time, results);
+            boolean upright = upright(law);
+            for (Map<String, String> where : scopes(scope, symbols)) {
+                if (upright && tilted(where.get("of"), symbols) && weighable(tiltedWeight, where.get("of"), symbols, evolving)) {
+                    tilted.add(where.get("of"));
+                    continue;
+                }
+                checkScope(law, scope, where, symbols, evolving, time, results);
+            }
         }
+        for (String of : tilted) checkScope(tiltedWeight, List.of("of"), Map.of("of", of), symbols, evolving, time, results);
         return results;
+    }
+
+    /**
+     * Gravity told by its direction on a named axis (straight down on y, nothing on x) assumes the upright axes of
+     * the catalogue. An object whose weight the model splits along a slope (one part along it, one across) chose
+     * tilted axes, which is just as right: there the weight is checked by its size, its parts together being m·g.
+     */
+    private JsonNode tiltedWeight() {
+        ObjectNode law = json.createObjectNode().put("id", "weight_magnitude_tilted_axes")
+                .put(TITLE, "Trọng lực có độ lớn P = m·g (trục chọn nghiêng theo mặt phẳng)")
+                .put("curriculum", "Động lực học – Ba định luật Newton, phân tích lực");
+        law.putArray(SCOPE).add("of");
+        ObjectNode bind = law.putObject("bind");
+        bind.putObject("m").put("role", "mass");
+        bind.putObject("g").put("role", "gravitational_acceleration");
+        bind.putObject("P").put("role", "force").put("many", true).put("min", 2).putObject("where").put("kind", "gravity").put("axis", "*");
+        ArrayNode equal = law.putArray(EQUAL);
+        equal.addArray().add("sum").addArray().add("pow").add("P").add(2);
+        equal.addArray().add("pow").add(json.createArrayNode().add("mul").add("m").add("g")).add(2);
+        return law;
+    }
+
+    /** Whether a law speaks of gravity on one named axis: true only with the catalogue's upright axes. */
+    private static boolean upright(JsonNode law) {
+        for (JsonNode variable : law.path("bind")) {
+            JsonNode filter = variable.path("where");
+            String axis = filter.path("axis").asText("");
+            if ("gravity".equals(filter.path("kind").asText()) && !axis.isEmpty() && !axis.equals("*") && !axis.startsWith("$")) return true;
+        }
+        return false;
+    }
+
+    /** Whether the model splits the object's weight over two or more axes, each part of real size. */
+    private static boolean tilted(String of, List<Symbol> symbols) {
+        if (of == null) return false;
+        Map<String, Double> parts = new LinkedHashMap<>();
+        for (Symbol symbol : symbols) {
+            if (!"force".equals(symbol.get("role")) || !"gravity".equals(symbol.get("kind")) || !of.equals(symbol.get("of")) || symbol.get("axis") == null) continue;
+            parts.merge(symbol.get("axis"), largest(symbol.values()), Math::max);
+        }
+        double total = parts.values().stream().mapToDouble(Double::doubleValue).sum();
+        return total > 0 && parts.values().stream().filter(size -> size > 1e-6 * total).count() >= 2;
+    }
+
+    /** Whether the size of the object's weight can be checked here: its mass, g and the parts of its weight are all known. */
+    private static boolean weighable(JsonNode law, String of, List<Symbol> symbols, Set<String> evolving) {
+        java.util.Optional<Map<String, List<Symbol>>> binding = bind(law, List.of("of"), Map.of("of", of), symbols, evolving);
+        return binding.isPresent() && !binding.get().containsKey(AMBIGUOUS);
     }
 
     /** The first frame of each stage. */
@@ -215,11 +273,31 @@ public final class LawChecks {
     private void measureWorth(Symbol symbol, double[] time, double span) {
         double[] values = symbol.values();
         String rate = RATE_PREFIX + symbol.unit() + "@" + symbol.get("of");
+        double low = Double.POSITIVE_INFINITY;
+        double high = Double.NEGATIVE_INFINITY;
         for (int i = 0; i < values.length; i++) {
             worth.merge("own " + symbol.id(), Math.abs(values[i]), Math::max);
-            if (span > 0) worth.merge(rate, Math.abs(values[i]) / span, Math::max);
-            if (i > 0 && time[i] > time[i - 1]) worth.merge(rate, Math.abs(values[i] - values[i - 1]) / (time[i] - time[i - 1]), Math::max);
+            if (!Double.isNaN(values[i])) { low = Math.min(low, values[i]); high = Math.max(high, values[i]); }
+            // a step across a jump (a bounce, a new stage) is no rate: counted, it makes the yardstick so large that no law of rates can fail
+            if (i > 0 && time[i] > time[i - 1] && !starts[i] && !jumpsBetween(time[i - 1], time[i]))
+                worth.merge(rate, Math.abs(values[i] - values[i - 1]) / (time[i] - time[i - 1]), Math::max);
         }
+        // how far the quantity moved over the run, not how far from zero it sits: a car a kilometre from the origin
+        // watched for one second (or a gas at 300 K warming by a tenth of a kelvin) must not make every rate of its
+        // unit look negligible; the distance from zero only allows for rounding
+        if (span > 0 && high >= low)
+            worth.merge(rate, (high - low) / span + ROUNDING * Math.max(Math.abs(low), Math.abs(high)) / span, Math::max);
+    }
+
+    /** The share of a value's size that rounding may move it by, as a rate over the run. */
+    private static final double ROUNDING = 1e-6;
+
+    /** Whether some quantity jumps at an instant from one frame to the next (both ends included). */
+    private boolean jumpsBetween(double from, double to) {
+        for (double at : impacts.keySet()) {
+            if (at >= from && at <= to) return true;
+        }
+        return false;
     }
 
     /** Checks one law within one scope (one object, or one pair of objects) and adds what it found to the results. */
@@ -236,6 +314,15 @@ public final class LawChecks {
         // that does not name the kind never relates two parts, so check it per part, or not at all.
         if (!bound.containsKey(AMBIGUOUS) && !scope.contains("kind") && !namesKinds(law) && mixesKinds(law, bound)) {
             splitByKind(law, scope, where, symbols, evolving, time, results);
+            return;
+        }
+        // A law about one quantity alone (a resistance is never negative) holds for each candidate on its own.
+        if (bound.containsKey(AMBIGUOUS) && law.path("bind").size() == 1) {
+            String variable = law.path("bind").fieldNames().next();
+            for (Symbol each : bound.get(AMBIGUOUS)) {
+                ObjectNode result = evaluate(law, where, Map.of(variable, List.of(each)), time);
+                if (result != null) results.add(result);
+            }
             return;
         }
         if (bound.containsKey(AMBIGUOUS)) {
@@ -366,8 +453,21 @@ public final class LawChecks {
     private static List<Symbol> withoutStartingValues(List<Symbol> found, boolean many, Set<String> evolving) {
         List<Symbol> computed = found.stream().filter(symbol -> !symbol.given()).toList();
         if (!many) return found.size() > 1 && computed.size() == 1 ? computed : found;
-        return found.stream().filter(symbol -> !symbol.given() || !evolving.contains(symbol.get("role")) || computed.stream()
-                .noneMatch(other -> other.attributes().entrySet().containsAll(symbol.attributes().entrySet()))).toList();
+        return found.stream().filter(symbol -> {
+            if (!symbol.given()) return true;
+            List<Symbol> beside = computed.stream().filter(other -> other.attributes().entrySet().containsAll(symbol.attributes().entrySet())).toList();
+            if (beside.isEmpty()) return true;
+            if (evolving.contains(symbol.get("role"))) return false;
+            // a set value the model also writes as its own quantity, equal at every instant (F_x = F), is one force, not two
+            return beside.stream().noneMatch(other -> sameSeries(other.values(), symbol.values()));
+        }).toList();
+    }
+
+    private static boolean sameSeries(double[] a, double[] b) {
+        if (a.length != b.length) return false;
+        for (int i = 0; i < a.length; i++)
+            if (Math.abs(a[i] - b[i]) > 1e-9 * Math.max(1, Math.max(Math.abs(a[i]), Math.abs(b[i])))) return false;
+        return true;
     }
 
     /** The law's exceptions ("unless"), however many were written. */
@@ -406,10 +506,27 @@ public final class LawChecks {
     private static boolean excepted(JsonNode law, List<String> scope, Map<String, String> where, List<Symbol> symbols) {
         for (JsonNode exception : exceptions(law)) {
             for (Symbol symbol : symbols) {
-                if (matches(symbol, exception, scope, where) && scope.stream().allMatch(a -> symbol.get(a) != null)) return true;
+                if (matches(symbol, exception, scope, where) && placed(symbol, scope, symbols)) return true;
             }
         }
         return false;
+    }
+
+    /**
+     * Whether a quantity that meets an exception belongs to this scope: it names every attribute of the scope, or
+     * leaves one out that no other computed quantity of its role on its object uses (a car's velocity written without
+     * an axis, where the car moves along one line, is still the velocity on that line). It always names its object.
+     */
+    private static boolean placed(Symbol symbol, List<String> scope, List<Symbol> symbols) {
+        for (String attribute : scope) {
+            if (symbol.get(attribute) != null) continue;
+            if (attribute.equals("of")) return false;
+            boolean split = symbols.stream().anyMatch(other -> other != symbol && !other.given()
+                    && java.util.Objects.equals(symbol.get("role"), other.get("role"))
+                    && java.util.Objects.equals(symbol.get("of"), other.get("of")) && other.get(attribute) != null);
+            if (split) return false;
+        }
+        return true;
     }
 
     /** The quantities that can stand for one variable of a law. */
@@ -710,9 +827,15 @@ public final class LawChecks {
     /**
      * The other list's quantities on the item's axis. A product of two directed quantities needs their directions:
      * a magnitude given without an axis cannot be paired, and the law then says nothing about this model (NaN).
+     * Quantities that have no direction at all (a latent heat and the mass that melts) pair as they are.
      */
     private static double[] partnerOf(Symbol item, List<Symbol> candidates, int count) {
         double[] partner = new double[count];
+        if (item.get("axis") == null && candidates.stream().allMatch(candidate -> candidate.get("axis") == null)) {
+            for (Symbol candidate : candidates)
+                for (int i = 0; i < count; i++) partner[i] += candidate.values()[i];
+            return partner;
+        }
         boolean directed = item.get("axis") != null;
         for (Symbol candidate : candidates) {
             directed &= candidate.get("axis") != null;

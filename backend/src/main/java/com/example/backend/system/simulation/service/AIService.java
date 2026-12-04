@@ -189,6 +189,7 @@ public class AIService {
         // back stands if it is a program at all, so this never keeps a teacher from a simulation.
         java.util.List<String> slips = drawingSlips(program.path("code").asText(), brief, computed.path(SOLVER_TIMELINE));
         if (!slips.isEmpty() && diagnostics.isMissingNode()) {
+            log.info("VISUAL_REPAIR slips={}", slips);
             try {
                 ObjectNode again = input.deepCopy();
                 again.putObject(RENDER_DIAGNOSTICS).put("code", program.path("code").asText()).put(MESSAGE, String.join(" ", slips));
@@ -871,6 +872,7 @@ public class AIService {
         Attempt best = first;
         Attempt latest = first;
         for (int round = 0; round < MAX_MODEL_REPAIRS && !latest.problems().isEmpty(); round++) {
+            log.info("MODEL_REPAIR round={} problems={}", round + 1, latest.problems());
             java.util.Optional<JsonNode> answer = correctedAnswer(description, selected, latest);
             if (answer.isEmpty())
                 break;

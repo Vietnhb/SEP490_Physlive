@@ -33,6 +33,18 @@ const savedAt = (iso: string) => new Date(iso).toLocaleString("vi-VN", { hour: "
 
 export default function SimulationInspector({ experiment, explanation, save, library, onSelectExample, readoutsRef }: Readonly<Pick<SimulationWorkspaceModel, "experiment" | "explanation" | "save" | "library"> & { onSelectExample: (description: string) => void; readoutsRef?: Ref<HTMLDivElement> }>) {
   const { simulation, values, validation, updateParameter, resetParameters } = experiment;
+  // A law the run could not bind (several quantities of the same kind) was never checked: it is neither passed nor
+  // failed, so it stays out of the list and the count, and only the technical details mention it.
+  const checks = validation?.lawChecks ?? [];
+  const decidedChecks = checks.filter(check => check.status !== "AMBIGUOUS");
+  const lawCount = (list: typeof checks) => new Set(list.map(check => check.title)).size;
+  const checkedLaws = lawCount(decidedChecks);
+  const failedLaws = lawCount(decidedChecks.filter(check => check.status === "FAILED"));
+  const decidedTitles = new Set(decidedChecks.map(check => check.title));
+  const unclearLaws = lawCount(checks.filter(check => check.status === "AMBIGUOUS" && !decidedTitles.has(check.title)));
+  const lawSummary = failedLaws > 0
+    ? `Đã đối chiếu ${checkedLaws} định luật — ${failedLaws} định luật không thoả`
+    : `Đã đối chiếu ${checkedLaws} định luật — tất cả đều thoả`;
   const { intent, revision, setRevision, handleRevision } = explanation;
   const { busy, saveOpen, savedMessage, dismissSaved, renderError, currentSimulationId, canManageLearningContent,
     folders, onBusyChange, onFolder, onSaved, onClose, onOpen } = save;
@@ -164,12 +176,16 @@ export default function SimulationInspector({ experiment, explanation, save, lib
             <div className={`simulation-validation is-${readVerification(validation?.status).tone}`} aria-atomic="true" aria-live="polite" style={{ marginTop: 20 }}>
               <span className="simulation-validation__badge">{readVerification(validation?.status).badge}</span>
               <strong>{readVerification(validation?.status).sentence}</strong>
-              {!!validation?.lawChecks?.length && (
+              {decidedChecks.length > 0 && (
                 <details>
-                  <summary>Đã đối chiếu {validation.lawChecks.filter(check => check.status === "PASSED").length}/{validation.lawChecks.length} định luật</summary>
-                  <LawCheckList checks={validation.lawChecks} labelOf={id => simulation?.simulationSpec?.model?.quantities.find(quantity => quantity.id === id)?.label} />
+                  <summary>{lawSummary}</summary>
+                  <LawCheckList checks={decidedChecks} labelOf={id => simulation?.simulationSpec?.model?.quantities.find(quantity => quantity.id === id)?.label} />
                   <p className="simulation-validation__source">Nguồn: <a href={CURRICULUM_SOURCE.url} target="_blank" rel="noopener noreferrer">{CURRICULUM_SOURCE.label}</a></p>
                 </details>
+              )}
+              {!!validation?.derivedQuantities?.length && (
+                <p>Đối chiếu với kết quả mô phỏng: {validation.derivedQuantities.map(item =>
+                  `${simulation?.simulationSpec?.model?.quantities.find(quantity => quantity.id === item.id)?.label || item.id} ${item.how}`).join("; ")}</p>
               )}
               {!!validation?.uncheckedQuantities?.length && (
                 <p>Chưa có định luật để đối chiếu: {validation.uncheckedQuantities.map(id =>
@@ -178,10 +194,11 @@ export default function SimulationInspector({ experiment, explanation, save, lib
               {!!validation?.assumptions?.length && (
                 <p>Giả định: {validation.assumptions.join("; ")}</p>
               )}
-              {(validation?.verificationScope || validation?.verificationMethod || validation?.absoluteError != null || !!validation?.flags?.length) && (
+              {(validation?.verificationScope || validation?.verificationMethod || validation?.absoluteError != null || !!validation?.flags?.length || unclearLaws > 0) && (
                 <details className="simulation-validation__technical">
                   <summary>Chi tiết kiểm tra</summary>
                   {validation?.verificationScope && <p>Phạm vi: {validation.verificationScope}</p>}
+                  {unclearLaws > 0 && <p>Không áp dụng: {unclearLaws} định luật khác vì tình huống có nhiều đại lượng cùng loại, chưa chọn được đại lượng ứng với định luật.</p>}
                   {validation?.verificationMethod && <p>Phương pháp: {METHODS[validation.verificationMethod] ?? validation.verificationMethod}</p>}
                   {validation?.absoluteError != null && <p>Sai số số học lớn nhất: {tiny(validation.absoluteError)}{validation.relativeError != null && Math.abs(Number(validation.absoluteError)) >= 1e-9 && <> (tương đối {tiny(validation.relativeError)})</>}</p>}
                   {validation?.flags?.map((flag, index) => <p key={index} /* NOSONAR: read-only list rebuilt from the same data on every render and never reordered; its position is its identity */>{flag}</p>)}
