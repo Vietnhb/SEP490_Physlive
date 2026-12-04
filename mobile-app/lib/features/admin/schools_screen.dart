@@ -165,7 +165,7 @@ class _SchoolsScreenState extends State<SchoolsScreen> {
     : s.licenseActive
     ? ('Đang hiệu lực', Tone.success)
     : (s.licenseEnd == null
-          ? ('Chưa có gói', Tone.neutral)
+          ? ('Chưa mua gói', Tone.neutral)
           : ('Hết hạn', Tone.warning));
 
 String _date(DateTime? d) => d == null
@@ -175,6 +175,8 @@ String _date(DateTime? d) => d == null
 String _isoDate(DateTime? d) => d == null
     ? ''
     : '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+bool _hasPlan(String? code) => code != null && code.isNotEmpty;
 
 String _plan(String? code) => switch (code) {
   'STARTER' => 'Starter',
@@ -207,7 +209,7 @@ class _SchoolCard extends StatelessWidget {
       footer: MetaLine(
         icon: Icons.workspace_premium_rounded,
         text:
-            '${_plan(s.planCode)}${s.licenseEnd == null ? '' : ' · đến ${_date(s.licenseEnd)}'}'
+            '${_hasPlan(s.planCode) ? _plan(s.planCode) : 'Chưa có hạn sử dụng'}${s.licenseEnd == null ? '' : ' · đến ${_date(s.licenseEnd)}'}'
             '${days != null && days >= 0 && days <= 30 && s.licenseActive ? ' (còn $days ngày)' : ''}',
         color: days != null && days >= 0 && days <= 30 && s.licenseActive
             ? p.warning
@@ -255,7 +257,8 @@ void _show(
                 spacing: 6,
                 children: [
                   Pill(label, tone: tone),
-                  Pill(_plan(s.planCode), tone: Tone.accent),
+                  // a school without a plan already says so in its status
+                  if (_hasPlan(s.planCode)) Pill(_plan(s.planCode), tone: Tone.accent),
                 ],
               ),
               const SizedBox(height: 8),
