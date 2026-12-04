@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode, useRef } from "react";
-import NotificationBell from "../notifications/NotificationBell";
+import NotificationBell from "../ui/NotificationBell";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { motion, useReducedMotion } from "motion/react";
 import LearningIcon from "../ui/LearningIcon";

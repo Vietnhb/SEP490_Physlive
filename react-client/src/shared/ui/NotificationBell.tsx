@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../api/client";
 import { useResource } from "../hooks/operationsData";
-import LearningIcon from "../ui/LearningIcon";
+import LearningIcon from "./LearningIcon";
 import s from "./NotificationBell.module.css";
 
 export type NotificationItem = { key: string; kind: string; title: string; body: string; link: string; at: string; unread: boolean; ref?: string | null };

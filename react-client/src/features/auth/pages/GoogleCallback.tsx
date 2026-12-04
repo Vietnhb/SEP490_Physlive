@@ -4,7 +4,7 @@ import axios from "axios";
 import { linkGoogle, loginWithGoogle, takeGoogleIntent } from "../api/googleAuth";
 import { setToken } from "../../../shared/lib/token";
 import { useSessionStore } from "../../../shared/auth/sessionStore";
-import { landingPath } from "../landing";
+import { landingPath } from "../model/landing";
 import "../styles/account.css";
 
 function failure(err: unknown, fallback: string) {

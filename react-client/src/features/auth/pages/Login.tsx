@@ -5,7 +5,7 @@ import { LOGIN_TIMEOUT_SECONDS, login } from "../api/authApi";
 import { getRememberedEmail, setRememberedEmail, setToken } from "../../../shared/lib/token";
 import { useSessionStore } from "../../../shared/auth/sessionStore";
 import LearningIcon from "../../../shared/ui/LearningIcon";
-import { landingPath } from "../landing";
+import { landingPath } from "../model/landing";
 import { startGoogle } from "../api/googleAuth";
 import GoogleMark from "../components/GoogleMark";
 import TrajectoryFigure from "../components/TrajectoryFigure";

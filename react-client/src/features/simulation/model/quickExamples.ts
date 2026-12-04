@@ -1,4 +1,5 @@
-import type { GlyphKind } from "../components/PhysicsGlyph";
+/** The built-in drawings of the workspace (PhysicsGlyph). */
+export type GlyphKind = "projectile" | "pendulum" | "braking" | "circuit";
 
 /** One quick example of the workspace, as the admin keeps it ("Ví dụ mô tả nhanh"). */
 export type QuickExample = {
