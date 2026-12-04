@@ -114,6 +114,7 @@ export default function LibraryItemActions({ item, folders }: Readonly<{ item: L
         <dl className="library-info">
           <div><dt>Tên</dt><dd>{item.title}</dd></div>
           <div><dt>Chủ đề</dt><dd>{topicName(item.topic) || "Chưa xác định"}</dd></div>
+          {item.originAuthorName && <div><dt>Tác giả gốc</dt><dd>{[item.originAuthorName, item.originSchoolName].filter(Boolean).join(" · ")}</dd></div>}
           <div><dt>Thư mục</dt><dd>{folders.find(folder => folder.id === item.folderId)?.name ?? "Chưa phân loại"}</dd></div>
           <div><dt>Ngày lưu</dt><dd>{new Date(item.createdAt).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}</dd></div>
           <div><dt>Kiểm tra kết quả</dt><dd>{renderValidationStatus()}</dd></div>
