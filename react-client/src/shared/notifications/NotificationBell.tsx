@@ -22,7 +22,7 @@ const ago = (at: string) => {
  * so the web and the mobile app agree. `studio` matches the teacher workspace's own top bar.
  */
 export default function NotificationBell({ variant = "app" }: Readonly<{ variant?: "app" | "studio" }>) {
-  const feed = useResource<NotificationFeed>("/notifications", true, 30000);
+  const feed = useResource<NotificationFeed>("/notifications");
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);

@@ -12,13 +12,12 @@ import 'package:physlive_mobile/ui/widgets.dart';
 import 'package:physlive_mobile/features/manager/manager_modules_screen.dart';
 import 'package:physlive_mobile/features/student/student_assignment_screen.dart';
 
-/// Refreshes the bell from the server: on sign-in, after reading an email, and every minute while signed in.
+/// Refreshes the bell from the server: on sign-in, when the app comes back to the foreground, and after reading an email.
 Future<void> syncNotifications(Session session) async {
   if (session.user == null) {
-    _NotifStore.stop();
+    _NotifStore.unreadCount.value = 0;
     return;
   }
-  _NotifStore.keepFresh(session);
   try {
     await _NotifStore.fetchAll(session);
   } catch (_) {
@@ -30,29 +29,6 @@ Future<void> syncNotifications(Session session) async {
 /// on the server too, so the web and this app agree.
 class _NotifStore {
   static final ValueNotifier<int> unreadCount = ValueNotifier<int>(0);
-  static Timer? _timer;
-  static int? _timerUser;
-
-  static void keepFresh(Session session) {
-    final userId = session.user?.id;
-    if (_timer != null && _timerUser == userId) return;
-    _timer?.cancel();
-    _timerUser = userId;
-    _timer = Timer.periodic(const Duration(seconds: 60), (_) {
-      if (session.user?.id != userId) {
-        stop();
-        return;
-      }
-      fetchAll(session).ignore();
-    });
-  }
-
-  static void stop() {
-    _timer?.cancel();
-    _timer = null;
-    _timerUser = null;
-    unreadCount.value = 0;
-  }
 
   static Future<List<_NotifItem>> fetchAll(Session session) async {
     final feed = asJson(await session.api.get('/notifications'));
