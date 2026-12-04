@@ -20,7 +20,7 @@ class CustomerEmailInboxServiceTest {
   assertThrows(ApiException.class,()->service.list(new CustomerEmailInboxService.MailFilter("","ALL","INVALID",null,null,null),0,10));
   assertThrows(ApiException.class,()->service.list(new CustomerEmailInboxService.MailFilter("","ALL","",null,LocalDate.of(2026,12,1),LocalDate.of(2026,1,1)),0,10));verifyNoInteractions(jdbc);
  }
- @Test void permissionIsCheckedBeforeReadingAnyMail(){when(contacts.manager()).thenThrow(ApiException.forbidden("Denied"));assertThrows(ApiException.class,()->service.notifications());verifyNoInteractions(jdbc);}
+ @Test void permissionIsCheckedBeforeReadingAnyMail(){when(contacts.manager()).thenThrow(ApiException.forbidden("Denied"));assertThrows(ApiException.class,()->service.list(new CustomerEmailInboxService.MailFilter("","ALL","",null,null,null),0,10));verifyNoInteractions(jdbc);}
  @Test void readIsRestrictedToOriginalSenderOrSystemMailAndOnlyDisplayedReplyIds(){
   UUID email=UUID.randomUUID(),reply=UUID.randomUUID();when(jdbc.update(anyString(),anyMap())).thenReturn(1);
   service.read(email,new CustomerEmailInboxService.Read(List.of(reply)));

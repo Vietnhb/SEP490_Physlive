@@ -78,7 +78,6 @@
 
 .page [data-usage-ranking] .panelHeading { display:grid; grid-template-columns:minmax(0,1fr); }.page [data-usage-ranking] .panelHeading .field { flex:none; min-width:0; width:100%; }.page [data-usage-ranking] .field :global(.rt-SelectTrigger) { width:100%; }
 
-.page .tableScroll .overdue { color:var(--orange-11); font-weight:600; }
 
 .page .tableScroll .rowActions{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-height:32px}
 .page .tableScroll .rowActions :global(.rt-Button){display:inline-flex;align-items:center;justify-content:center;height:32px;min-height:32px;padding:0 12px;margin:0;border-radius:8px;line-height:1;white-space:nowrap;flex-shrink:0}

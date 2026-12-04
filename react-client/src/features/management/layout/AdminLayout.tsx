@@ -1,4 +1,4 @@
-import { useCustomerEmailAlerts, threadUrl } from "../components/useCustomerEmailAlerts";
+import { useCustomerEmailAlerts } from "../components/useCustomerEmailAlerts";
 import s from "./EmailAlerts.module.css";
 import { usePendingSupport } from "../../../shared/hooks/usePendingSupport";
 import { useEffect, useState } from "react";
@@ -12,7 +12,7 @@ export default function AdminLayout() {
   const [notifications, setNotifications] = useState<PaymentNotification[]>([]);
   const pendingSupport = usePendingSupport();
   const emailAlerts = useCustomerEmailAlerts();
-  const unreadEmails = emailAlerts.data?.unreadCount ?? 0;
+  const unreadEmails = emailAlerts.unreadCount;
   useEffect(() => {
     let active = true;
     const load = () => void paymentNotifications().then(items => { if (active) setNotifications(items); }).catch(() => { /* the payments badge keeps its last count; the bell shows payments too */ });
@@ -40,5 +40,5 @@ export default function AdminLayout() {
     ] },
   ];
 
-  return <>{emailAlerts.notice&&<div className={s.toast} aria-live="polite" aria-atomic="true"><div><strong>Trường vừa phản hồi email</strong><span>{emailAlerts.notice.schoolName}</span></div><button onClick={()=>{navigate(threadUrl(emailAlerts.notice!));emailAlerts.dismiss();}}>Xem thư</button><button aria-label="Đóng thông báo email" onClick={emailAlerts.dismiss}>×</button></div>}<AppSidebarLayout id="manager" subtitle="Vận hành" home="/manager" groups={groups} contentClassName="admin-shell" /></>;
+  return <>{emailAlerts.notice&&<div className={s.toast} aria-live="polite" aria-atomic="true"><div><strong>{emailAlerts.notice.title}</strong><span>{emailAlerts.notice.body}</span></div><button onClick={()=>{navigate(emailAlerts.notice!.link);emailAlerts.dismiss();}}>Xem thư</button><button aria-label="Đóng thông báo email" onClick={emailAlerts.dismiss}>×</button></div>}<AppSidebarLayout id="manager" subtitle="Vận hành" home="/manager" groups={groups} contentClassName="admin-shell" /></>;
 }
