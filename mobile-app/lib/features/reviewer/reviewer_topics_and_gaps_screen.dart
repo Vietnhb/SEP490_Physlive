@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:physlive_mobile/ui/web_feature.dart';
 
 import 'package:physlive_mobile/core/api.dart';
 import 'package:physlive_mobile/core/format.dart';
@@ -26,10 +27,10 @@ class ReviewerMoreScreen extends StatelessWidget {
           Text(
             'Không gian kiểm duyệt',
             style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  color: p.brand,
-                ),
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              color: p.brand,
+            ),
           ),
           const SizedBox(height: 14),
           if (canEdit) ...[
@@ -42,25 +43,33 @@ class ReviewerMoreScreen extends StatelessWidget {
                     title: 'Chủ đề vật lý',
                     subtitle: 'Phiên bản đang dùng, bản nháp và ngừng dùng',
                     onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const ReviewerTopicsScreen()),
+                      MaterialPageRoute(
+                        builder: (_) => const ReviewerTopicsScreen(),
+                      ),
                     ),
                   ),
                   Divider(height: 1, indent: 68, color: p.line),
                   _MoreTile(
                     icon: Icons.functions_rounded,
                     title: 'Định luật cần rà soát',
-                    subtitle: 'Các trường hợp mô phỏng chưa có định luật đối chiếu',
+                    subtitle:
+                        'Các trường hợp mô phỏng chưa có định luật đối chiếu',
                     onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const ReviewerLawGapsScreen()),
+                      MaterialPageRoute(
+                        builder: (_) => const ReviewerLawGapsScreen(),
+                      ),
                     ),
                   ),
                   Divider(height: 1, indent: 68, color: p.line),
                   _MoreTile(
                     icon: Icons.history_rounded,
                     title: 'Lịch sử thay đổi chủ đề',
-                    subtitle: 'Nhật ký tạo mới, chỉnh sửa, phê duyệt và ngừng dùng',
+                    subtitle:
+                        'Nhật ký tạo mới, chỉnh sửa, phê duyệt và ngừng dùng',
                     onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const ReviewerSchemaHistoryScreen()),
+                      MaterialPageRoute(
+                        builder: (_) => const ReviewerSchemaHistoryScreen(),
+                      ),
                     ),
                   ),
                 ],
@@ -108,7 +117,9 @@ class ReviewerTopicsScreen extends StatefulWidget {
 }
 
 class _ReviewerTopicsScreenState extends State<ReviewerTopicsScreen> {
-  late String _status = widget.initialStatus == 'DEPRECATED' ? 'RETIRED' : widget.initialStatus;
+  late String _status = widget.initialStatus == 'DEPRECATED'
+      ? 'RETIRED'
+      : widget.initialStatus;
   String _query = '';
   int _reload = 0;
 
@@ -120,12 +131,22 @@ class _ReviewerTopicsScreenState extends State<ReviewerTopicsScreen> {
     final versionUuid = asString(schema['id']) ?? '';
     final schemaId = asString(schema['schemaId']) ?? versionUuid;
     final status = _normLifecycle(asString(schema['lifecycleStatus']));
-    final def = schema['definition'] is Map ? asJson(schema['definition']) : const <String, dynamic>{};
+    final def = schema['definition'] is Map
+        ? asJson(schema['definition'])
+        : const <String, dynamic>{};
     final grade = asString(def['grade']);
-    final cat = def['lawCatalogue'] is Map ? asJson(def['lawCatalogue']) : const <String, dynamic>{};
-    final laws = cat['laws'] is List ? (cat['laws'] as List).map(asJson).toList() : const <Json>[];
-    final roles = cat['roles'] is Map ? asJson(cat['roles']) : const <String, dynamic>{};
-    final objects = def['objectTypes'] is List ? (def['objectTypes'] as List).length : 0;
+    final cat = def['lawCatalogue'] is Map
+        ? asJson(def['lawCatalogue'])
+        : const <String, dynamic>{};
+    final laws = cat['laws'] is List
+        ? (cat['laws'] as List).map(asJson).toList()
+        : const <Json>[];
+    final roles = cat['roles'] is Map
+        ? asJson(cat['roles'])
+        : const <String, dynamic>{};
+    final objects = def['objectTypes'] is List
+        ? (def['objectTypes'] as List).length
+        : 0;
 
     final changed = await showModalBottomSheet<bool>(
       context: context,
@@ -142,7 +163,9 @@ class _ReviewerTopicsScreenState extends State<ReviewerTopicsScreen> {
                 children: [
                   Expanded(
                     child: Text(
-                      asString(schema['name']) ?? asString(schema['topic']) ?? schemaId,
+                      asString(schema['name']) ??
+                          asString(schema['topic']) ??
+                          schemaId,
                       style: Theme.of(ctx).textTheme.titleLarge,
                     ),
                   ),
@@ -153,32 +176,71 @@ class _ReviewerTopicsScreenState extends State<ReviewerTopicsScreen> {
               const SizedBox(height: 8),
               InfoRow(label: 'Mã định danh', value: schemaId),
               InfoRow(label: 'Chủ đề', value: asString(schema['topic']) ?? '—'),
-              if (grade != null && grade.isNotEmpty) InfoRow(label: 'Khối lớp', value: 'Lớp $grade'),
-              InfoRow(label: 'Phiên bản', value: 'v${asString(schema['version']) ?? '1.0'}'),
-              InfoRow(label: 'Cấu trúc', value: '${laws.length} định luật · ${roles.length} đại lượng · $objects đối tượng'),
+              if (grade != null && grade.isNotEmpty)
+                InfoRow(label: 'Khối lớp', value: 'Lớp $grade'),
+              InfoRow(
+                label: 'Phiên bản',
+                value: 'v${asString(schema['version']) ?? '1.0'}',
+              ),
+              InfoRow(
+                label: 'Cấu trúc',
+                value:
+                    '${laws.length} định luật · ${roles.length} đại lượng · $objects đối tượng',
+              ),
               if ((asString(schema['description']) ?? '').isNotEmpty) ...[
                 const SizedBox(height: 8),
-                Text(asString(schema['description'])!, style: TextStyle(color: p.muted, height: 1.45)),
+                Text(
+                  asString(schema['description'])!,
+                  style: TextStyle(color: p.muted, height: 1.45),
+                ),
               ],
               if (laws.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 ExpansionTile(
                   tilePadding: EdgeInsets.zero,
-                  title: Text('Sổ tay định luật (${laws.length})', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                  title: Text(
+                    'Sổ tay định luật (${laws.length})',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13.5,
+                    ),
+                  ),
                   children: [
                     for (final law in laws.take(20))
                       ListTile(
                         dense: true,
                         contentPadding: EdgeInsets.zero,
-                        title: Text(asString(law['title']) ?? asString(law['id']) ?? 'Định luật', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                        subtitle: (asString(law['equation']) ?? asString(law['formula']) ?? '').isNotEmpty
-                            ? Text(asString(law['equation']) ?? asString(law['formula'])!, style: const TextStyle(fontFamily: 'monospace', fontSize: 12))
+                        title: Text(
+                          asString(law['title']) ??
+                              asString(law['id']) ??
+                              'Định luật',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                          ),
+                        ),
+                        subtitle:
+                            (asString(law['equation']) ??
+                                    asString(law['formula']) ??
+                                    '')
+                                .isNotEmpty
+                            ? Text(
+                                asString(law['equation']) ??
+                                    asString(law['formula'])!,
+                                style: const TextStyle(
+                                  fontFamily: 'monospace',
+                                  fontSize: 12,
+                                ),
+                              )
                             : null,
                       ),
                     if (laws.length > 20)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 8),
-                        child: Text('... và ${laws.length - 20} định luật khác (xem chi tiết trên Web).', style: TextStyle(color: p.muted, fontSize: 12)),
+                        child: Text(
+                          '... và ${laws.length - 20} định luật khác (xem chi tiết trên Web).',
+                          style: TextStyle(color: p.muted, fontSize: 12),
+                        ),
                       ),
                   ],
                 ),
@@ -189,58 +251,19 @@ class _ReviewerTopicsScreenState extends State<ReviewerTopicsScreen> {
                 style: TextStyle(color: p.muted, fontSize: 12),
               ),
               const SizedBox(height: 14),
-              if (status == 'DRAFT' && versionUuid.isNotEmpty)
-                FilledButton.icon(
-                  onPressed: () async {
-                    final api = SessionScope.api(context);
-                    final ok = await confirm(
-                      ctx,
-                      title: 'Phê duyệt phiên bản v${asString(schema['version']) ?? ''}?',
-                      message: 'Phiên bản đang dùng trước đó của cùng chủ đề sẽ tự chuyển sang Ngừng dùng. Sau khi phê duyệt sẽ không thể sửa nội dung.',
-                      action: 'Phê duyệt',
-                    );
-                    if (!ok || !ctx.mounted) return;
-                    try {
-                      await api.put(
-                        '/reviewer/schema-versions/$versionUuid/lifecycle',
-                        null,
-                        {'status': 'APPROVED'},
-                      );
-                      if (ctx.mounted) Navigator.of(ctx).pop(true);
-                    } catch (e) {
-                      if (ctx.mounted) showMessage(ctx, errorText(e), error: true);
-                    }
-                  },
-                  icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
-                  label: const Text('Phê duyệt đưa vào sử dụng'),
-                )
-              else if (status == 'APPROVED' && versionUuid.isNotEmpty)
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(foregroundColor: p.danger, side: BorderSide(color: p.danger.withValues(alpha: 0.4))),
-                  onPressed: () async {
-                    final api = SessionScope.api(context);
-                    final ok = await confirm(
-                      ctx,
-                      title: 'Ngừng sử dụng phiên bản này?',
-                      message: 'Mô phỏng mới sẽ không dùng phiên bản này nữa. Các mô phỏng và bài tập đã tạo trước đó vẫn hoạt động bình thường.',
-                      action: 'Ngừng sử dụng',
-                      danger: true,
-                    );
-                    if (!ok || !ctx.mounted) return;
-                    try {
-                      await api.put(
-                        '/reviewer/schema-versions/$versionUuid/lifecycle',
-                        null,
-                        {'status': 'RETIRED'},
-                      );
-                      if (ctx.mounted) Navigator.of(ctx).pop(true);
-                    } catch (e) {
-                      if (ctx.mounted) showMessage(ctx, errorText(e), error: true);
-                    }
-                  },
-                  icon: const Icon(Icons.archive_outlined, size: 18),
-                  label: const Text('Ngừng sử dụng phiên bản này'),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.push(
+                  ctx,
+                  MaterialPageRoute(
+                    builder: (_) => const WebFeatureScreen(
+                      title: 'Biên soạn chủ đề vật lý',
+                      route: '/reviewer/topics',
+                    ),
+                  ),
                 ),
+                icon: const Icon(Icons.open_in_browser),
+                label: const Text('Biên soạn trên website'),
+              ),
             ],
           ),
         ),
@@ -261,21 +284,41 @@ class _ReviewerTopicsScreenState extends State<ReviewerTopicsScreen> {
         load: _load,
         reloadKey: _reload,
         builder: (context, items, reload) {
-          final approved = items.where((s) => _normLifecycle(asString(s['lifecycleStatus'])) == 'APPROVED').toList();
-          final draft = items.where((s) => _normLifecycle(asString(s['lifecycleStatus'])) == 'DRAFT').toList();
-          final retired = items.where((s) => _normLifecycle(asString(s['lifecycleStatus'])) == 'RETIRED').toList();
-          final q = _query.trim().toLowerCase();
-          final shown = switch (_status) {
-            'DRAFT' => draft,
-            'RETIRED' => retired,
-            'ALL' => items,
-            _ => approved,
-          }
-              .where((s) => q.isEmpty ||
-                  '${asString(s['name']) ?? ''} ${asString(s['topic']) ?? ''} ${asString(s['schemaId']) ?? ''}'
-                      .toLowerCase()
-                      .contains(q))
+          final approved = items
+              .where(
+                (s) =>
+                    _normLifecycle(asString(s['lifecycleStatus'])) ==
+                    'APPROVED',
+              )
               .toList();
+          final draft = items
+              .where(
+                (s) =>
+                    _normLifecycle(asString(s['lifecycleStatus'])) == 'DRAFT',
+              )
+              .toList();
+          final retired = items
+              .where(
+                (s) =>
+                    _normLifecycle(asString(s['lifecycleStatus'])) == 'RETIRED',
+              )
+              .toList();
+          final q = _query.trim().toLowerCase();
+          final shown =
+              switch (_status) {
+                    'DRAFT' => draft,
+                    'RETIRED' => retired,
+                    'ALL' => items,
+                    _ => approved,
+                  }
+                  .where(
+                    (s) =>
+                        q.isEmpty ||
+                        '${asString(s['name']) ?? ''} ${asString(s['topic']) ?? ''} ${asString(s['schemaId']) ?? ''}'
+                            .toLowerCase()
+                            .contains(q),
+                  )
+                  .toList();
 
           return RefreshIndicator(
             onRefresh: reload,
@@ -290,16 +333,26 @@ class _ReviewerTopicsScreenState extends State<ReviewerTopicsScreen> {
                         children: [
                           Text(
                             'Chủ đề vật lý',
-                            style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontSize: 22, fontWeight: FontWeight.w800, color: p.brand),
+                            style: Theme.of(context).textTheme.headlineSmall
+                                ?.copyWith(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w800,
+                                  color: p.brand,
+                                ),
                           ),
                           const SizedBox(height: 4),
-                          Text('Mỗi chủ đề chỉ có một phiên bản đang dùng.', style: TextStyle(color: p.muted, fontSize: 13)),
+                          Text(
+                            'Mỗi chủ đề chỉ có một phiên bản đang dùng.',
+                            style: TextStyle(color: p.muted, fontSize: 13),
+                          ),
                         ],
                       ),
                     ),
                     OutlinedButton.icon(
                       onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const ReviewerSchemaHistoryScreen()),
+                        MaterialPageRoute(
+                          builder: (_) => const ReviewerSchemaHistoryScreen(),
+                        ),
                       ),
                       icon: const Icon(Icons.history_rounded, size: 17),
                       label: const Text('Lịch sử'),
@@ -307,7 +360,10 @@ class _ReviewerTopicsScreenState extends State<ReviewerTopicsScreen> {
                   ],
                 ),
                 const SizedBox(height: 12),
-                SearchBox(hint: 'Tìm tên hoặc mã chủ đề...', onChanged: (v) => setState(() => _query = v)),
+                SearchBox(
+                  hint: 'Tìm tên hoặc mã chủ đề...',
+                  onChanged: (v) => setState(() => _query = v),
+                ),
                 const SizedBox(height: 10),
                 ChoiceRow<String>(
                   selected: _status,
@@ -321,47 +377,78 @@ class _ReviewerTopicsScreenState extends State<ReviewerTopicsScreen> {
                 ),
                 const SizedBox(height: 12),
                 if (shown.isEmpty)
-                  const EmptyState(art: Art.library, title: 'Không có chủ đề nào trong mục này')
+                  const EmptyState(
+                    art: Art.library,
+                    title: 'Không có chủ đề nào trong mục này',
+                  )
                 else
                   Card(
                     clipBehavior: Clip.antiAlias,
                     child: Column(
                       children: [
                         for (var i = 0; i < shown.length; i++) ...[
-                          if (i > 0) Divider(height: 1, indent: 68, color: p.line),
-                          Builder(builder: (context) {
-                            final item = shown[i];
-                            final def = item['definition'] is Map ? asJson(item['definition']) : const <String, dynamic>{};
-                            final grade = asString(def['grade']);
-                            final cat = def['lawCatalogue'] is Map ? asJson(def['lawCatalogue']) : const <String, dynamic>{};
-                            final lawCount = cat['laws'] is List ? (cat['laws'] as List).length : 0;
-                            final st = _normLifecycle(asString(item['lifecycleStatus']));
-                            return ListTile(
-                              onTap: () => _openTopic(item),
-                              leading: Container(
-                                width: 40,
-                                height: 40,
-                                decoration: BoxDecoration(color: p.blue.bg, shape: BoxShape.circle),
-                                child: Icon(Icons.science_outlined, color: p.blue.fg, size: 20),
-                              ),
-                              title: Text(
-                                asString(item['name']) ?? asString(item['topic']) ?? 'Chủ đề',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontWeight: FontWeight.w600),
-                              ),
-                              subtitle: Text(
-                                [
-                                  asString(item['schemaId']) ?? asString(item['topic']) ?? '',
-                                  if (grade != null && grade.isNotEmpty) 'Lớp $grade',
-                                  'v${asString(item['version']) ?? '1.0'}',
-                                  if (lawCount > 0) '$lawCount định luật',
-                                ].where((s) => s.isNotEmpty).join(' · '),
-                                style: TextStyle(color: p.muted, fontSize: 12),
-                              ),
-                              trailing: _lifecyclePill(st),
-                            );
-                          }),
+                          if (i > 0)
+                            Divider(height: 1, indent: 68, color: p.line),
+                          Builder(
+                            builder: (context) {
+                              final item = shown[i];
+                              final def = item['definition'] is Map
+                                  ? asJson(item['definition'])
+                                  : const <String, dynamic>{};
+                              final grade = asString(def['grade']);
+                              final cat = def['lawCatalogue'] is Map
+                                  ? asJson(def['lawCatalogue'])
+                                  : const <String, dynamic>{};
+                              final lawCount = cat['laws'] is List
+                                  ? (cat['laws'] as List).length
+                                  : 0;
+                              final st = _normLifecycle(
+                                asString(item['lifecycleStatus']),
+                              );
+                              return ListTile(
+                                onTap: () => _openTopic(item),
+                                leading: Container(
+                                  width: 40,
+                                  height: 40,
+                                  decoration: BoxDecoration(
+                                    color: p.blue.bg,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Icon(
+                                    Icons.science_outlined,
+                                    color: p.blue.fg,
+                                    size: 20,
+                                  ),
+                                ),
+                                title: Text(
+                                  asString(item['name']) ??
+                                      asString(item['topic']) ??
+                                      'Chủ đề',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  [
+                                    asString(item['schemaId']) ??
+                                        asString(item['topic']) ??
+                                        '',
+                                    if (grade != null && grade.isNotEmpty)
+                                      'Lớp $grade',
+                                    'v${asString(item['version']) ?? '1.0'}',
+                                    if (lawCount > 0) '$lawCount định luật',
+                                  ].where((s) => s.isNotEmpty).join(' · '),
+                                  style: TextStyle(
+                                    color: p.muted,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                                trailing: _lifecyclePill(st),
+                              );
+                            },
+                          ),
                         ],
                       ],
                     ),
@@ -382,33 +469,36 @@ String _normLifecycle(String? raw) {
 }
 
 Pill _lifecyclePill(String status) => switch (_normLifecycle(status)) {
-      'APPROVED' => const Pill('Đang dùng', tone: Tone.success),
-      'DRAFT' => const Pill('Bản nháp', tone: Tone.warning),
-      _ => const Pill('Ngừng dùng'),
-    };
+  'APPROVED' => const Pill('Đang dùng', tone: Tone.success),
+  'DRAFT' => const Pill('Bản nháp', tone: Tone.warning),
+  _ => const Pill('Ngừng dùng'),
+};
 
 /// Lịch sử thay đổi phiên bản chủ đề thật từ GET /reviewer/schemas/history.
 class ReviewerSchemaHistoryScreen extends StatefulWidget {
   const ReviewerSchemaHistoryScreen({super.key});
 
   @override
-  State<ReviewerSchemaHistoryScreen> createState() => _ReviewerSchemaHistoryScreenState();
+  State<ReviewerSchemaHistoryScreen> createState() =>
+      _ReviewerSchemaHistoryScreenState();
 }
 
-class _ReviewerSchemaHistoryScreenState extends State<ReviewerSchemaHistoryScreen> {
+class _ReviewerSchemaHistoryScreenState
+    extends State<ReviewerSchemaHistoryScreen> {
   String _action = 'ALL'; // ALL, CREATE, UPDATE, APPROVE, RETIRE
   String _query = '';
 
-  Future<List<Json>> _load() async =>
-      asJsonList(await SessionScope.api(context).get('/reviewer/schemas/history'));
+  Future<List<Json>> _load() async => asJsonList(
+    await SessionScope.api(context).get('/reviewer/schemas/history'),
+  );
 
   bool _matchesAction(String action) => switch (_action) {
-        'CREATE' => action == 'CREATE_DRAFT',
-        'UPDATE' => action == 'UPDATE_DRAFT',
-        'APPROVE' => action == 'APPROVE',
-        'RETIRE' => action == 'RETIRE' || action == 'AUTO_RETIRE',
-        _ => true,
-      };
+    'CREATE' => action == 'CREATE_DRAFT',
+    'UPDATE' => action == 'UPDATE_DRAFT',
+    'APPROVE' => action == 'APPROVE',
+    'RETIRE' => action == 'RETIRE' || action == 'AUTO_RETIRE',
+    _ => true,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -435,12 +525,22 @@ class _ReviewerSchemaHistoryScreenState extends State<ReviewerSchemaHistoryScree
               children: [
                 Text(
                   'Lịch sử thay đổi chủ đề',
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontSize: 22, fontWeight: FontWeight.w800, color: p.brand),
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: p.brand,
+                  ),
                 ),
                 const SizedBox(height: 4),
-                Text('Ghi nhận người tạo, người sửa và người phê duyệt từng phiên bản chủ đề.', style: TextStyle(color: p.muted, fontSize: 13)),
+                Text(
+                  'Ghi nhận người tạo, người sửa và người phê duyệt từng phiên bản chủ đề.',
+                  style: TextStyle(color: p.muted, fontSize: 13),
+                ),
                 const SizedBox(height: 12),
-                SearchBox(hint: 'Tìm chủ đề, phiên bản, người thực hiện...', onChanged: (v) => setState(() => _query = v)),
+                SearchBox(
+                  hint: 'Tìm chủ đề, phiên bản, người thực hiện...',
+                  onChanged: (v) => setState(() => _query = v),
+                ),
                 const SizedBox(height: 10),
                 ChoiceRow<String>(
                   selected: _action,
@@ -455,30 +555,40 @@ class _ReviewerSchemaHistoryScreenState extends State<ReviewerSchemaHistoryScree
                 ),
                 const SizedBox(height: 12),
                 if (shown.isEmpty)
-                  const EmptyState(art: Art.empty, title: 'Chưa có lịch sử thay đổi phù hợp')
+                  const EmptyState(
+                    art: Art.empty,
+                    title: 'Chưa có lịch sử thay đổi phù hợp',
+                  )
                 else
                   for (final entry in shown) ...[
-                    Builder(builder: (context) {
-                      final act = (asString(entry['action']) ?? '').toUpperCase();
-                      final actor = asString(entry['actorName']) ?? asString(entry['actorEmail']) ?? 'Hệ thống';
-                      final fromSt = asString(entry['fromStatus']);
-                      final toSt = asString(entry['toStatus']);
-                      final note = asString(entry['note']);
-                      return ListCard(
-                        title: '${asString(entry['topicName']) ?? asString(entry['schemaId']) ?? 'Chủ đề'} · v${asString(entry['version']) ?? ''}',
-                        subtitle: [
-                          actor,
-                          if (fromSt != null || toSt != null)
-                            '${fromSt != null ? '${_lifecycleText(fromSt)} → ' : ''}${_lifecycleText(toSt)}',
-                          if (note != null && note.isNotEmpty) note,
-                        ].join(' · '),
-                        trailing: _auditActionPill(act),
-                        footer: MetaLine(
-                          icon: Icons.schedule_rounded,
-                          text: formatDateTime(asDate(entry['createdAt'])),
-                        ),
-                      );
-                    }),
+                    Builder(
+                      builder: (context) {
+                        final act = (asString(entry['action']) ?? '')
+                            .toUpperCase();
+                        final actor =
+                            asString(entry['actorName']) ??
+                            asString(entry['actorEmail']) ??
+                            'Hệ thống';
+                        final fromSt = asString(entry['fromStatus']);
+                        final toSt = asString(entry['toStatus']);
+                        final note = asString(entry['note']);
+                        return ListCard(
+                          title:
+                              '${asString(entry['topicName']) ?? asString(entry['schemaId']) ?? 'Chủ đề'} · v${asString(entry['version']) ?? ''}',
+                          subtitle: [
+                            actor,
+                            if (fromSt != null || toSt != null)
+                              '${fromSt != null ? '${_lifecycleText(fromSt)} → ' : ''}${_lifecycleText(toSt)}',
+                            if (note != null && note.isNotEmpty) note,
+                          ].join(' · '),
+                          trailing: _auditActionPill(act),
+                          footer: MetaLine(
+                            icon: Icons.schedule_rounded,
+                            text: formatDateTime(asDate(entry['createdAt'])),
+                          ),
+                        );
+                      },
+                    ),
                     const SizedBox(height: 10),
                   ],
               ],
@@ -491,20 +601,20 @@ class _ReviewerSchemaHistoryScreenState extends State<ReviewerSchemaHistoryScree
 }
 
 String _lifecycleText(String? status) => switch (_normLifecycle(status)) {
-      'APPROVED' => 'Đang dùng',
-      'DRAFT' => 'Bản nháp',
-      'RETIRED' => 'Ngừng dùng',
-      _ => status ?? '—',
-    };
+  'APPROVED' => 'Đang dùng',
+  'DRAFT' => 'Bản nháp',
+  'RETIRED' => 'Ngừng dùng',
+  _ => status ?? '—',
+};
 
 Pill _auditActionPill(String action) => switch (action) {
-      'CREATE_DRAFT' => const Pill('Tạo bản nháp', tone: Tone.warning),
-      'UPDATE_DRAFT' => const Pill('Cập nhật nháp', tone: Tone.info),
-      'APPROVE' => const Pill('Phê duyệt', tone: Tone.success),
-      'RETIRE' => const Pill('Ngừng dùng'),
-      'AUTO_RETIRE' => const Pill('Tự ngừng dùng'),
-      _ => Pill(action),
-    };
+  'CREATE_DRAFT' => const Pill('Tạo bản nháp', tone: Tone.warning),
+  'UPDATE_DRAFT' => const Pill('Cập nhật nháp', tone: Tone.info),
+  'APPROVE' => const Pill('Phê duyệt', tone: Tone.success),
+  'RETIRE' => const Pill('Ngừng dùng'),
+  'AUTO_RETIRE' => const Pill('Tự ngừng dùng'),
+  _ => Pill(action),
+};
 
 const _gapKinds = <String, ({String short, String todo})>{
   'UNCHECKED': (
@@ -513,19 +623,23 @@ const _gapKinds = <String, ({String short, String todo})>{
   ),
   'NO_ROLE': (
     short: 'Đại lượng chưa có trong danh mục',
-    todo: 'Bổ sung đại lượng này vào danh mục của chủ đề, rồi thêm định luật tương ứng.',
+    todo:
+        'Bổ sung đại lượng này vào danh mục của chủ đề, rồi thêm định luật tương ứng.',
   ),
   'AMBIGUOUS': (
     short: 'Chưa phân biệt được đại lượng áp dụng',
-    todo: 'Bổ sung điều kiện áp dụng và phạm vi cho định luật để hệ thống chọn đúng một đại lượng.',
+    todo:
+        'Bổ sung điều kiện áp dụng và phạm vi cho định luật để hệ thống chọn đúng một đại lượng.',
   ),
   'VIOLATION': (
     short: 'Kết quả không thỏa mãn định luật',
-    todo: 'Kiểm tra xem mô hình AI tính sai hay định luật đang viết quá chặt, rồi điều chỉnh nếu cần.',
+    todo:
+        'Kiểm tra xem mô hình AI tính sai hay định luật đang viết quá chặt, rồi điều chỉnh nếu cần.',
   ),
   'COMPLAINT': (
     short: 'Chuyển từ khiếu nại mô phỏng',
-    todo: 'Kiểm tra lại định luật và dữ liệu chuẩn của chủ đề liên quan; nếu mô phỏng đúng thì chọn Không cần bổ sung.',
+    todo:
+        'Kiểm tra lại định luật và dữ liệu chuẩn của chủ đề liên quan; nếu mô phỏng đúng thì chọn Không cần bổ sung.',
   ),
 };
 
@@ -556,9 +670,15 @@ class _ReviewerLawGapsScreenState extends State<ReviewerLawGapsScreen> {
   Future<_LawGapsBundle> _load() async {
     final api = SessionScope.api(context);
     final results = await Future.wait([
-      api.get('/reviewer/law-gaps', query: {'status': _status}).then<List<Json>>(asJsonList),
-      api.get('/reviewer/law-gaps/counts').then<Json>(asJson, onError: (_) => <String, dynamic>{}),
-      api.get('/schemas/topic-names').then<List<Json>>(asJsonList, onError: (_) => const <Json>[]),
+      api
+          .get('/reviewer/law-gaps', query: {'status': _status})
+          .then<List<Json>>(asJsonList),
+      api
+          .get('/reviewer/law-gaps/counts')
+          .then<Json>(asJson, onError: (_) => <String, dynamic>{}),
+      api
+          .get('/schemas/topic-names')
+          .then<List<Json>>(asJsonList, onError: (_) => const <Json>[]),
     ]);
     final topicMap = <String, String>{};
     for (final row in results[2] as List<Json>) {
@@ -568,7 +688,11 @@ class _ReviewerLawGapsScreenState extends State<ReviewerLawGapsScreen> {
         topicMap.putIfAbsent(code, () => name);
       }
     }
-    return _LawGapsBundle(results[0] as List<Json>, results[1] as Json, topicMap);
+    return _LawGapsBundle(
+      results[0] as List<Json>,
+      results[1] as Json,
+      topicMap,
+    );
   }
 
   Future<void> _openGap(Json gap, Map<String, String> topicNames) async {
@@ -593,32 +717,43 @@ class _ReviewerLawGapsScreenState extends State<ReviewerLawGapsScreen> {
         builder: (context, bundle, reload) {
           final counts = bundle.counts;
           final topicNames = bundle.topicNames;
-          String topicLabel(String? code) => (code != null && topicNames[code] != null) ? topicNames[code]! : (code ?? 'Chưa gắn chủ đề');
+          String topicLabel(String? code) =>
+              (code != null && topicNames[code] != null)
+              ? topicNames[code]!
+              : (code ?? 'Chưa gắn chủ đề');
 
           final visibleByClaim = _status == 'OPEN'
               ? bundle.items.where((g) {
                   final assignedId = asInt(g['assignedToId']);
-                  return assignedId == null || (me != null && assignedId == me.id);
+                  return assignedId == null ||
+                      (me != null && assignedId == me.id);
                 }).toList()
               : bundle.items;
 
           final availableTopics = <String>{
             for (final g in visibleByClaim)
-              if ((asString(g['topic']) ?? '').isNotEmpty) asString(g['topic'])!,
-          }.toList()
-            ..sort((a, b) => topicLabel(a).compareTo(topicLabel(b)));
-          final effectiveTopic = _topicFilter != 'ALL' && availableTopics.contains(_topicFilter) ? _topicFilter : 'ALL';
+              if ((asString(g['topic']) ?? '').isNotEmpty)
+                asString(g['topic'])!,
+          }.toList()..sort((a, b) => topicLabel(a).compareTo(topicLabel(b)));
+          final effectiveTopic =
+              _topicFilter != 'ALL' && availableTopics.contains(_topicFilter)
+              ? _topicFilter
+              : 'ALL';
 
           final q = _query.trim().toLowerCase();
           final shown = visibleByClaim.where((g) {
             if (_status == 'OPEN' && _claimFilter != 'ALL') {
               final assignedId = asInt(g['assignedToId']);
-              if (_claimFilter == 'MINE' && (me == null || assignedId != me.id)) return false;
-              if (_claimFilter == 'UNASSIGNED' && assignedId != null) return false;
+              if (_claimFilter == 'MINE' && (me == null || assignedId != me.id))
+                return false;
+              if (_claimFilter == 'UNASSIGNED' && assignedId != null)
+                return false;
             }
             final kind = (asString(g['kind']) ?? '').toUpperCase();
             if (_kindFilter != 'ALL' && kind != _kindFilter) return false;
-            if (effectiveTopic != 'ALL' && asString(g['topic']) != effectiveTopic) return false;
+            if (effectiveTopic != 'ALL' &&
+                asString(g['topic']) != effectiveTopic)
+              return false;
             if (q.isEmpty) return true;
             final kindText = _gapKinds[kind]?.short ?? kind;
             return '${asString(g['label']) ?? ''} ${asString(g['role']) ?? ''} ${asString(g['unit']) ?? ''} ${topicLabel(asString(g['topic']))} ${asString(g['exampleDescription']) ?? ''} ${asString(g['exampleFormula']) ?? ''} $kindText'
@@ -633,12 +768,22 @@ class _ReviewerLawGapsScreenState extends State<ReviewerLawGapsScreen> {
               children: [
                 Text(
                   'Định luật cần rà soát',
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontSize: 22, fontWeight: FontWeight.w800, color: p.brand),
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: p.brand,
+                  ),
                 ),
                 const SizedBox(height: 4),
-                Text('Các trường hợp định luật chưa kiểm được mô phỏng. Mục "Đã bổ sung" tự mở lại nếu lỗi tái diễn.', style: TextStyle(color: p.muted, fontSize: 13)),
+                Text(
+                  'Các trường hợp định luật chưa kiểm được mô phỏng. Mục "Đã bổ sung" tự mở lại nếu lỗi tái diễn.',
+                  style: TextStyle(color: p.muted, fontSize: 13),
+                ),
                 const SizedBox(height: 12),
-                SearchBox(hint: 'Tìm đại lượng, đơn vị, công thức, chủ đề...', onChanged: (v) => setState(() => _query = v)),
+                SearchBox(
+                  hint: 'Tìm đại lượng, đơn vị, công thức, chủ đề...',
+                  onChanged: (v) => setState(() => _query = v),
+                ),
                 const SizedBox(height: 10),
                 ChoiceRow<String>(
                   selected: _status,
@@ -651,7 +796,11 @@ class _ReviewerLawGapsScreenState extends State<ReviewerLawGapsScreen> {
                   options: [
                     ('OPEN', 'Cần xử lý', asInt(counts['OPEN'])),
                     ('RESOLVED', 'Đã bổ sung', asInt(counts['RESOLVED'])),
-                    ('DISMISSED', 'Không cần bổ sung', asInt(counts['DISMISSED'])),
+                    (
+                      'DISMISSED',
+                      'Không cần bổ sung',
+                      asInt(counts['DISMISSED']),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 10),
@@ -661,12 +810,24 @@ class _ReviewerLawGapsScreenState extends State<ReviewerLawGapsScreen> {
                   decoration: const InputDecoration(
                     labelText: 'Lọc theo loại khoảng trống',
                     isDense: true,
-                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
                   ),
                   items: [
-                    const DropdownMenuItem(value: 'ALL', child: Text('Tất cả loại')),
+                    const DropdownMenuItem(
+                      value: 'ALL',
+                      child: Text('Tất cả loại'),
+                    ),
                     for (final entry in _gapKinds.entries)
-                      DropdownMenuItem(value: entry.key, child: Text(entry.value.short, overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(
+                        value: entry.key,
+                        child: Text(
+                          entry.value.short,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
                   ],
                   onChanged: (v) => setState(() => _kindFilter = v ?? 'ALL'),
                 ),
@@ -678,12 +839,24 @@ class _ReviewerLawGapsScreenState extends State<ReviewerLawGapsScreen> {
                     decoration: const InputDecoration(
                       labelText: 'Lọc theo chủ đề vật lý',
                       isDense: true,
-                      contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
                     ),
                     items: [
-                      const DropdownMenuItem(value: 'ALL', child: Text('Tất cả chủ đề')),
+                      const DropdownMenuItem(
+                        value: 'ALL',
+                        child: Text('Tất cả chủ đề'),
+                      ),
                       for (final t in availableTopics)
-                        DropdownMenuItem(value: t, child: Text(topicLabel(t), overflow: TextOverflow.ellipsis)),
+                        DropdownMenuItem(
+                          value: t,
+                          child: Text(
+                            topicLabel(t),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
                     ],
                     onChanged: (v) => setState(() => _topicFilter = v ?? 'ALL'),
                   ),
@@ -703,47 +876,76 @@ class _ReviewerLawGapsScreenState extends State<ReviewerLawGapsScreen> {
                 const SizedBox(height: 12),
                 if (shown.isEmpty)
                   EmptyState(
-                    art: _status == 'OPEN' && _kindFilter == 'ALL' && effectiveTopic == 'ALL' && _claimFilter == 'ALL' && q.isEmpty
+                    art:
+                        _status == 'OPEN' &&
+                            _kindFilter == 'ALL' &&
+                            effectiveTopic == 'ALL' &&
+                            _claimFilter == 'ALL' &&
+                            q.isEmpty
                         ? Art.success
                         : Art.empty,
-                    title: _kindFilter != 'ALL' || effectiveTopic != 'ALL' || _claimFilter != 'ALL' || q.isNotEmpty
+                    title:
+                        _kindFilter != 'ALL' ||
+                            effectiveTopic != 'ALL' ||
+                            _claimFilter != 'ALL' ||
+                            q.isNotEmpty
                         ? 'Không có mục nào khớp bộ lọc'
-                        : (_status == 'OPEN' ? 'Không còn mục cần xử lý' : 'Chưa có mục nào'),
+                        : (_status == 'OPEN'
+                              ? 'Không còn mục cần xử lý'
+                              : 'Chưa có mục nào'),
                   )
                 else
                   for (final g in shown) ...[
-                    Builder(builder: (context) {
-                      final kind = (asString(g['kind']) ?? '').toUpperCase();
-                      final kindLabel = _gapKinds[kind]?.short ?? kind;
-                      final roleOrLabel = kind == 'UNCHECKED'
-                          ? (asString(g['role']) ?? asString(g['label']) ?? '')
-                          : (asString(g['label']) ?? asString(g['role']) ?? '');
-                      final unit = asString(g['unit']);
-                      final assignedId = asInt(g['assignedToId']);
-                      final claimedByMe = assignedId != null && me != null && assignedId == me.id;
-                      final claimLabel = _status == 'OPEN'
-                          ? (claimedByMe ? ' · Bạn đang nhận' : ' · Chưa ai nhận')
-                          : '';
-                      return ListCard(
-                        onTap: () => _openGap(g, topicNames),
-                        title: [
-                          kindLabel,
-                          if (roleOrLabel.isNotEmpty) roleOrLabel,
-                          if (unit != null && unit.isNotEmpty) '($unit)',
-                        ].join(' · '),
-                        subtitle: '${topicLabel(asString(g['topic']))} · gặp ${g['occurrences'] ?? 1} lần$claimLabel',
-                        trailing: _status == 'OPEN'
-                            ? const Pill('Cần xử lý', tone: Tone.warning)
-                            : _status == 'RESOLVED'
-                                ? const Pill('Đã bổ sung', tone: Tone.success)
-                                : const Pill('Không cần bổ sung'),
-                        footer: MetaLine(
-                          icon: Icons.schedule_rounded,
-                          text: formatDateTime(asDate(g['updatedAt']) ?? asDate(g['createdAt'])),
-                          trailing: Icon(Icons.chevron_right_rounded, color: p.muted, size: 18),
-                        ),
-                      );
-                    }),
+                    Builder(
+                      builder: (context) {
+                        final kind = (asString(g['kind']) ?? '').toUpperCase();
+                        final kindLabel = _gapKinds[kind]?.short ?? kind;
+                        final roleOrLabel = kind == 'UNCHECKED'
+                            ? (asString(g['role']) ??
+                                  asString(g['label']) ??
+                                  '')
+                            : (asString(g['label']) ??
+                                  asString(g['role']) ??
+                                  '');
+                        final unit = asString(g['unit']);
+                        final assignedId = asInt(g['assignedToId']);
+                        final claimedByMe =
+                            assignedId != null &&
+                            me != null &&
+                            assignedId == me.id;
+                        final claimLabel = _status == 'OPEN'
+                            ? (claimedByMe
+                                  ? ' · Bạn đang nhận'
+                                  : ' · Chưa ai nhận')
+                            : '';
+                        return ListCard(
+                          onTap: () => _openGap(g, topicNames),
+                          title: [
+                            kindLabel,
+                            if (roleOrLabel.isNotEmpty) roleOrLabel,
+                            if (unit != null && unit.isNotEmpty) '($unit)',
+                          ].join(' · '),
+                          subtitle:
+                              '${topicLabel(asString(g['topic']))} · gặp ${g['occurrences'] ?? 1} lần$claimLabel',
+                          trailing: _status == 'OPEN'
+                              ? const Pill('Cần xử lý', tone: Tone.warning)
+                              : _status == 'RESOLVED'
+                              ? const Pill('Đã bổ sung', tone: Tone.success)
+                              : const Pill('Không cần bổ sung'),
+                          footer: MetaLine(
+                            icon: Icons.schedule_rounded,
+                            text: formatDateTime(
+                              asDate(g['updatedAt']) ?? asDate(g['createdAt']),
+                            ),
+                            trailing: Icon(
+                              Icons.chevron_right_rounded,
+                              color: p.muted,
+                              size: 18,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
                     const SizedBox(height: 10),
                   ],
               ],
@@ -766,7 +968,9 @@ class _LawGapSheet extends StatefulWidget {
 
 class _LawGapSheetState extends State<_LawGapSheet> {
   late Json _gap = Map<String, dynamic>.from(widget.gap);
-  late final _note = TextEditingController(text: asString(widget.gap['note']) ?? '');
+  late final _note = TextEditingController(
+    text: asString(widget.gap['note']) ?? '',
+  );
   bool _busy = false;
 
   @override
@@ -779,15 +983,20 @@ class _LawGapSheetState extends State<_LawGapSheet> {
     final id = asString(_gap['id']) ?? '';
     setState(() => _busy = true);
     try {
-      final updated = asJson(await SessionScope.api(context).post(
-        '/reviewer/law-gaps/$id/claim',
-        null,
-        const Duration(seconds: 20),
-        {'release': '$release', 'force': 'false'},
-      ));
+      final updated = asJson(
+        await SessionScope.api(context).post(
+          '/reviewer/law-gaps/$id/claim',
+          null,
+          const Duration(seconds: 20),
+          {'release': '$release', 'force': 'false'},
+        ),
+      );
       if (!mounted) return;
       setState(() => _gap = updated);
-      showMessage(context, release ? 'Đã bỏ nhận xử lý.' : 'Đã nhận xử lý mục rà soát.');
+      showMessage(
+        context,
+        release ? 'Đã bỏ nhận xử lý.' : 'Đã nhận xử lý mục rà soát.',
+      );
     } catch (e) {
       if (!mounted) return;
       showMessage(context, errorText(e), error: true);
@@ -836,7 +1045,10 @@ class _LawGapSheetState extends State<_LawGapSheet> {
     final kind = (asString(g['kind']) ?? '').toUpperCase();
     final kindMeta = _gapKinds[kind];
     final topicCode = asString(g['topic']);
-    final topicLabel = (topicCode != null && widget.topicNames[topicCode] != null) ? widget.topicNames[topicCode]! : (topicCode ?? 'Chưa gắn chủ đề');
+    final topicLabel =
+        (topicCode != null && widget.topicNames[topicCode] != null)
+        ? widget.topicNames[topicCode]!
+        : (topicCode ?? 'Chưa gắn chủ đề');
     final unit = asString(g['unit']);
     final role = asString(g['role']);
     final label = asString(g['label']);
@@ -845,45 +1057,89 @@ class _LawGapSheetState extends State<_LawGapSheet> {
     final claimedByMe = assignedId != null && me != null && assignedId == me.id;
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(20, 4, 20, MediaQuery.of(context).viewInsets.bottom + 24),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        4,
+        20,
+        MediaQuery.of(context).viewInsets.bottom + 24,
+      ),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(kindMeta?.short ?? 'Định luật cần rà soát', style: Theme.of(context).textTheme.titleLarge),
+            Text(
+              kindMeta?.short ?? 'Định luật cần rà soát',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
             const SizedBox(height: 6),
-            Wrap(spacing: 6, runSpacing: 6, children: [
-              Pill('Gặp ${g['occurrences'] ?? 1} lần', tone: Tone.warning),
-              if (status == 'OPEN')
-                Pill(claimedByMe ? 'Bạn đang nhận xử lý' : 'Chưa ai nhận', tone: claimedByMe ? Tone.info : Tone.neutral),
-              if (complaintId != null && complaintId.isNotEmpty)
-                Pill('Từ khiếu nại KN-${complaintId.length >= 8 ? complaintId.substring(0, 8).toUpperCase() : complaintId.toUpperCase()}', tone: Tone.accent),
-            ]),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                Pill('Gặp ${g['occurrences'] ?? 1} lần', tone: Tone.warning),
+                if (status == 'OPEN')
+                  Pill(
+                    claimedByMe ? 'Bạn đang nhận xử lý' : 'Chưa ai nhận',
+                    tone: claimedByMe ? Tone.info : Tone.neutral,
+                  ),
+                if (complaintId != null && complaintId.isNotEmpty)
+                  Pill(
+                    'Từ khiếu nại KN-${complaintId.length >= 8 ? complaintId.substring(0, 8).toUpperCase() : complaintId.toUpperCase()}',
+                    tone: Tone.accent,
+                  ),
+              ],
+            ),
             const SizedBox(height: 8),
             InfoRow(label: 'Chủ đề', value: topicLabel),
-            if ((label ?? role ?? '').isNotEmpty) InfoRow(label: 'Đại lượng', value: '${label ?? role}${unit != null && unit.isNotEmpty ? ' ($unit)' : ''}'),
+            if ((label ?? role ?? '').isNotEmpty)
+              InfoRow(
+                label: 'Đại lượng',
+                value:
+                    '${label ?? role}${unit != null && unit.isNotEmpty ? ' ($unit)' : ''}',
+              ),
             if (kindMeta != null) ...[
               const SizedBox(height: 8),
-              Text('Việc cần làm: ${kindMeta.todo}', style: TextStyle(color: p.muted, fontSize: 13, height: 1.4)),
+              Text(
+                'Việc cần làm: ${kindMeta.todo}',
+                style: TextStyle(color: p.muted, fontSize: 13, height: 1.4),
+              ),
             ],
             if ((asString(g['exampleDescription']) ?? '').isNotEmpty) ...[
               const SizedBox(height: 12),
               Text(
-                kind == 'COMPLAINT' ? 'Nội dung khiếu nại' : 'Mô tả của giáo viên (ví dụ gần nhất)',
-                style: TextStyle(color: p.muted, fontSize: 12, fontWeight: FontWeight.w600),
+                kind == 'COMPLAINT'
+                    ? 'Nội dung khiếu nại'
+                    : 'Mô tả của giáo viên (ví dụ gần nhất)',
+                style: TextStyle(
+                  color: p.muted,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               const SizedBox(height: 4),
-              SelectableText(asString(g['exampleDescription'])!, style: const TextStyle(height: 1.45)),
+              SelectableText(
+                asString(g['exampleDescription'])!,
+                style: const TextStyle(height: 1.45),
+              ),
             ],
             if ((asString(g['exampleFormula']) ?? '').isNotEmpty) ...[
               const SizedBox(height: 10),
               Text(
-                kind == 'COMPLAINT' ? 'Ghi chú từ người kiểm duyệt' : 'Công thức AI đã viết',
-                style: TextStyle(color: p.muted, fontSize: 12, fontWeight: FontWeight.w600),
+                kind == 'COMPLAINT'
+                    ? 'Ghi chú từ người kiểm duyệt'
+                    : 'Công thức AI đã viết',
+                style: TextStyle(
+                  color: p.muted,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               const SizedBox(height: 4),
-              SelectableText(asString(g['exampleFormula'])!, style: const TextStyle(fontFamily: 'monospace')),
+              SelectableText(
+                asString(g['exampleFormula'])!,
+                style: const TextStyle(fontFamily: 'monospace'),
+              ),
             ],
             if (status == 'OPEN') ...[
               const SizedBox(height: 12),
@@ -925,12 +1181,17 @@ class _LawGapSheetState extends State<_LawGapSheet> {
                 const SizedBox(height: 10),
                 InfoRow(
                   label: 'Người xử lý',
-                  value: '${asString(g['decidedByName'])}${asDate(g['decidedAt']) != null ? ' · ${formatDateTime(asDate(g['decidedAt']))}' : ''}',
+                  value:
+                      '${asString(g['decidedByName'])}${asDate(g['decidedAt']) != null ? ' · ${formatDateTime(asDate(g['decidedAt']))}' : ''}',
                   strong: false,
                 ),
               ],
               if ((asString(g['note']) ?? '').isNotEmpty)
-                InfoRow(label: 'Ghi chú xử lý', value: asString(g['note'])!, strong: false),
+                InfoRow(
+                  label: 'Ghi chú xử lý',
+                  value: asString(g['note'])!,
+                  strong: false,
+                ),
               const SizedBox(height: 14),
               OutlinedButton.icon(
                 onPressed: _busy ? null : () => _decide('OPEN'),
@@ -969,7 +1230,10 @@ class _MoreTile extends StatelessWidget {
             Container(
               width: 40,
               height: 40,
-              decoration: BoxDecoration(color: p.blue.bg, shape: BoxShape.circle),
+              decoration: BoxDecoration(
+                color: p.blue.bg,
+                shape: BoxShape.circle,
+              ),
               child: Icon(icon, color: p.blue.fg, size: 20),
             ),
             const SizedBox(width: 12),
@@ -977,9 +1241,18 @@ class _MoreTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14.5,
+                    ),
+                  ),
                   const SizedBox(height: 2),
-                  Text(subtitle, style: TextStyle(color: p.muted, fontSize: 12)),
+                  Text(
+                    subtitle,
+                    style: TextStyle(color: p.muted, fontSize: 12),
+                  ),
                 ],
               ),
             ),

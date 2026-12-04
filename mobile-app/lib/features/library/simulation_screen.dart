@@ -20,29 +20,43 @@ class SimulationScreen extends StatelessWidget {
     if (initialScene != null) return initialScene!;
     Object? data;
     try {
-      data = await api.get('/simulations/shared/${item.simulationId}', query: {'view': 'generated'},
-          timeout: const Duration(seconds: 30));
+      data = await api.get(
+        '/simulations/shared/${item.simulationId}',
+        query: {'view': 'generated'},
+        timeout: const Duration(seconds: 30),
+      );
     } on ApiException catch (error) {
       // the owner's private copy is read from their own saves
       if (error.status != 403 && error.status != 404) rethrow;
-      data = await api.get('/simulation/saved/${item.simulationId}', timeout: const Duration(seconds: 30));
+      data = await api.get(
+        '/simulation/saved/${item.simulationId}',
+        timeout: const Duration(seconds: 30),
+      );
     }
     if (!SimulationScene.hasScene(data)) {
-      throw ApiException('Mô phỏng này dùng bản lưu cũ chưa có hình minh hoạ. Hãy mở trên bản web.');
+      throw ApiException(
+        'Mô phỏng này dùng bản lưu cũ chưa có hình minh hoạ. Hãy mở trên bản web.',
+      );
     }
     return SimulationScene(asJson(data));
   }
 
-  static Future<Json> _recompute(ApiClient api, SimulationScene scene, Map<String, double> parameters) async {
+  static Future<Json> _recompute(
+    ApiClient api,
+    SimulationScene scene,
+    Map<String, double> parameters,
+  ) async {
     final result = scene.result;
-    return asJson(await api.post('/simulation/compute', {
-      'schemaId': result['schemaId'],
-      'schemaVersion': result['schemaVersion'],
-      'description': result['description'],
-      'planSignature': result['planSignature'],
-      'simulationSpec': result['simulationSpec'],
-      'parameters': parameters,
-    }, const Duration(seconds: 45)));
+    return asJson(
+      await api.post('/simulation/compute', {
+        'schemaId': result['schemaId'],
+        'schemaVersion': result['schemaVersion'],
+        'description': result['description'],
+        'planSignature': result['planSignature'],
+        'simulationSpec': result['simulationSpec'],
+        'parameters': parameters,
+      }, const Duration(seconds: 45)),
+    );
   }
 
   @override
@@ -51,33 +65,51 @@ class SimulationScreen extends StatelessWidget {
     final api = session.api;
     final p = context.palette;
     return Scaffold(
-      appBar: AppBar(title: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis)),
+      appBar: AppBar(
+        title: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      ),
       body: Loader<SimulationScene>(
         load: () => _load(api),
-        builder: (context, scene, _) => ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 32), children: [
-          SimulationPlayer(
-            scene: scene,
-            recompute: (session.user?.isTeacher ?? false) ? (scene, values) => _recompute(api, scene, values) : null,
-          ),
-          const SizedBox(height: 12),
-          _ExportBar(scene: scene, title: item.title),
-          if (scene.description.trim().isNotEmpty) ...[
-            const SizedBox(height: 16),
-            Section(
-              title: 'Mô tả',
-              icon: Icons.notes_rounded,
-              child: Text(scene.description, style: TextStyle(height: 1.45, color: p.ink)),
+        builder: (context, scene, _) => ListView(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+          children: [
+            SimulationPlayer(
+              scene: scene,
+              recompute: (session.user?.isTeacher ?? false)
+                  ? (scene, values) => _recompute(api, scene, values)
+                  : null,
             ),
-          ],
-          if (asString(scene.result['explanation'])?.trim().isNotEmpty ?? false) ...[
             const SizedBox(height: 12),
-            Section(
-              title: 'Giải thích',
-              icon: Icons.lightbulb_outline_rounded,
-              child: Text(scene.result['explanation'].toString(), style: const TextStyle(height: 1.45)),
-            ),
+            _ExportBar(scene: scene, title: item.title),
+            if (session.user?.isTeacher == true) ...[
+              const SizedBox(height: 12),
+              _TeacherSimulationActions(item: item, scene: scene),
+            ],
+            if (scene.description.trim().isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Section(
+                title: 'Mô tả',
+                icon: Icons.notes_rounded,
+                child: Text(
+                  scene.description,
+                  style: TextStyle(height: 1.45, color: p.ink),
+                ),
+              ),
+            ],
+            if (asString(scene.result['explanation'])?.trim().isNotEmpty ??
+                false) ...[
+              const SizedBox(height: 12),
+              Section(
+                title: 'Giải thích',
+                icon: Icons.lightbulb_outline_rounded,
+                child: Text(
+                  scene.result['explanation'].toString(),
+                  style: const TextStyle(height: 1.45),
+                ),
+              ),
+            ],
           ],
-        ]),
+        ),
       ),
     );
   }
@@ -93,6 +125,138 @@ class _ExportBar extends StatefulWidget {
   State<_ExportBar> createState() => _ExportBarState();
 }
 
+class _TeacherSimulationActions extends StatefulWidget {
+  const _TeacherSimulationActions({required this.item, required this.scene});
+  final LibraryItem item;
+  final SimulationScene scene;
+  @override
+  State<_TeacherSimulationActions> createState() =>
+      _TeacherSimulationActionsState();
+}
+
+class _TeacherSimulationActionsState extends State<_TeacherSimulationActions> {
+  bool _busy = false;
+  Future<void> _clone() async {
+    setState(() => _busy = true);
+    try {
+      final api = SessionScope.api(context);
+      final folders = asJsonList(await api.get('/library/folders'));
+      if (!mounted) return;
+      if (folders.isEmpty) {
+        showMessage(
+          context,
+          'Tạo một thư mục trong thư viện trên web trước khi sao chép.',
+          error: true,
+        );
+        return;
+      }
+      final folder = await showDialog<String>(
+        context: context,
+        builder: (ctx) => SimpleDialog(
+          title: const Text('Chọn thư mục lưu bản sao'),
+          children: [
+            for (final f in folders)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(ctx, asString(f['id'])),
+                child: Text(asString(f['name']) ?? 'Thư mục'),
+              ),
+          ],
+        ),
+      );
+      if (folder == null || !mounted) return;
+      await api.post('/library/${widget.item.id}/clone', {'folderId': folder});
+      if (mounted) showMessage(context, 'Đã sao chép vào thư viện cá nhân.');
+    } catch (e) {
+      if (mounted) showMessage(context, errorText(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _report() async {
+    final subject = TextEditingController(text: 'Báo lỗi mô phỏng');
+    final content = TextEditingController();
+    final submitted = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Báo lỗi cho Reviewer'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: subject,
+                maxLength: 180,
+                decoration: const InputDecoration(labelText: 'Tiêu đề'),
+              ),
+              TextField(
+                controller: content,
+                minLines: 3,
+                maxLines: 8,
+                maxLength: 10000,
+                decoration: const InputDecoration(labelText: 'Mô tả lỗi'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (subject.text.trim().isNotEmpty &&
+                  content.text.trim().isNotEmpty)
+                Navigator.pop(ctx, true);
+            },
+            child: const Text('Gửi báo lỗi'),
+          ),
+        ],
+      ),
+    );
+    final title = subject.text.trim(), body = content.text.trim();
+    // Dialog route animations can still reference these controllers on pop.
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    subject.dispose();
+    content.dispose();
+    if (submitted != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await SessionScope.api(context).post('/support/complaints', {
+        'subject': title,
+        'content': body,
+        if (widget.item.simulationId.isNotEmpty)
+          'simulationId': widget.item.simulationId,
+        'simulationSnapshot': widget.scene.result,
+      });
+      if (mounted) showMessage(context, 'Đã gửi báo lỗi đến Reviewer.');
+    } catch (e) {
+      if (mounted) showMessage(context, errorText(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 8,
+    runSpacing: 8,
+    children: [
+      OutlinedButton.icon(
+        onPressed: _busy ? null : _clone,
+        icon: const Icon(Icons.copy),
+        label: const Text('Sao chép vào thư viện'),
+      ),
+      OutlinedButton.icon(
+        onPressed: _busy ? null : _report,
+        icon: const Icon(Icons.bug_report_outlined),
+        label: const Text('Báo lỗi mô phỏng'),
+      ),
+    ],
+  );
+}
+
 class _ExportBarState extends State<_ExportBar> {
   bool _busy = false;
 
@@ -101,7 +265,12 @@ class _ExportBarState extends State<_ExportBar> {
     try {
       await action();
     } catch (error) {
-      if (mounted) showMessage(context, 'Chưa xuất được: ${errorText(error)}', error: true);
+      if (mounted)
+        showMessage(
+          context,
+          'Chưa xuất được: ${errorText(error)}',
+          error: true,
+        );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -114,20 +283,40 @@ class _ExportBarState extends State<_ExportBar> {
     return Section(
       title: 'Xuất mô phỏng',
       icon: Icons.ios_share_rounded,
-      child: Wrap(spacing: 10, runSpacing: 8, children: [
-        OutlinedButton.icon(
-          onPressed: _busy ? null : () => _run(() => SimulationExport.share(
-              '$stem.csv', SimulationExport.csv(scene), 'text/csv', subject: widget.title)),
-          icon: const Icon(Icons.table_chart_outlined),
-          label: const Text('Số liệu (CSV)'),
-        ),
-        OutlinedButton.icon(
-          onPressed: _busy || !scene.playable ? null : () => _run(() async => SimulationExport.share(
-              '$stem-phat-lai.html', await SimulationExport.replayPage(scene), 'text/html', subject: widget.title)),
-          icon: const Icon(Icons.play_circle_outline_rounded),
-          label: const Text('Trang phát lại (HTML)'),
-        ),
-      ]),
+      child: Wrap(
+        spacing: 10,
+        runSpacing: 8,
+        children: [
+          OutlinedButton.icon(
+            onPressed: _busy
+                ? null
+                : () => _run(
+                    () => SimulationExport.share(
+                      '$stem.csv',
+                      SimulationExport.csv(scene),
+                      'text/csv',
+                      subject: widget.title,
+                    ),
+                  ),
+            icon: const Icon(Icons.table_chart_outlined),
+            label: const Text('Số liệu (CSV)'),
+          ),
+          OutlinedButton.icon(
+            onPressed: _busy || !scene.playable
+                ? null
+                : () => _run(
+                    () async => SimulationExport.share(
+                      '$stem-phat-lai.html',
+                      await SimulationExport.replayPage(scene),
+                      'text/html',
+                      subject: widget.title,
+                    ),
+                  ),
+            icon: const Icon(Icons.play_circle_outline_rounded),
+            label: const Text('Trang phát lại (HTML)'),
+          ),
+        ],
+      ),
     );
   }
 }

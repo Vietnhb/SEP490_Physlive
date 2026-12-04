@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'package:physlive_mobile/features/account/appeal_screens.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'package:physlive_mobile/core/format.dart';
+import 'package:physlive_mobile/core/live_updates.dart';
 import 'package:physlive_mobile/core/models.dart';
 import 'package:physlive_mobile/core/session.dart';
 import 'package:physlive_mobile/ui/theme.dart';
@@ -48,7 +50,9 @@ class _NotifStore {
 
   static Future<void> markRead(Session session, _NotifItem item) async {
     if (!item.unread) return;
-    await session.api.post('/notifications/read', {'keys': [item.key]});
+    await session.api.post('/notifications/read', {
+      'keys': [item.key],
+    });
     item.unread = false;
     if (unreadCount.value > 0) unreadCount.value = unreadCount.value - 1;
   }
@@ -92,8 +96,14 @@ class _AccountScreenState extends State<AccountScreen> {
         title: const Text('Đăng xuất?'),
         content: const Text('Bạn sẽ cần đăng nhập lại để dùng ứng dụng.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Huỷ')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Đăng xuất')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Huỷ'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Đăng xuất'),
+          ),
         ],
       ),
     );
@@ -113,12 +123,12 @@ class _AccountScreenState extends State<AccountScreen> {
     return Scaffold(
       appBar: _AccountTopBar(
         subtitle: user.roleLabel,
-        onOpenNotifications: () => Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => const NotificationsScreen()),
-        ),
-        onOpenProfile: () => Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => const ProfileEditScreen()),
-        ),
+        onOpenNotifications: () => Navigator.of(
+          context,
+        ).push(MaterialPageRoute(builder: (_) => const NotificationsScreen())),
+        onOpenProfile: () => Navigator.of(
+          context,
+        ).push(MaterialPageRoute(builder: (_) => const ProfileEditScreen())),
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
@@ -153,7 +163,9 @@ class _AccountScreenState extends State<AccountScreen> {
                   ),
                   const SizedBox(height: 12),
                   Pill(
-                    user.suspended ? 'Tài khoản đang tạm khóa' : 'Tài khoản đang hoạt động',
+                    user.suspended
+                        ? 'Tài khoản đang tạm khóa'
+                        : 'Tài khoản đang hoạt động',
                     tone: user.suspended ? Tone.danger : Tone.success,
                   ),
                 ],
@@ -172,7 +184,9 @@ class _AccountScreenState extends State<AccountScreen> {
                   title: 'Thông tin cá nhân',
                   subtitle: 'Ảnh đại diện, tên, ngày sinh',
                   onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const ProfileEditScreen()),
+                    MaterialPageRoute(
+                      builder: (_) => const ProfileEditScreen(),
+                    ),
                   ),
                 ),
                 Divider(height: 1, indent: 68, color: p.line),
@@ -181,7 +195,9 @@ class _AccountScreenState extends State<AccountScreen> {
                   title: 'Đổi mật khẩu',
                   subtitle: 'Bảo vệ tài khoản của bạn',
                   onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const ChangePasswordScreen()),
+                    MaterialPageRoute(
+                      builder: (_) => const ChangePasswordScreen(),
+                    ),
                   ),
                 ),
                 Divider(height: 1, indent: 68, color: p.line),
@@ -190,7 +206,9 @@ class _AccountScreenState extends State<AccountScreen> {
                   title: 'Thông báo',
                   subtitle: _noticeSummary(user),
                   onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+                    MaterialPageRoute(
+                      builder: (_) => const NotificationsScreen(),
+                    ),
                   ),
                 ),
                 Divider(height: 1, indent: 68, color: p.line),
@@ -214,11 +232,16 @@ class _AccountScreenState extends State<AccountScreen> {
               backgroundColor: p.dangerSoft,
               foregroundColor: p.danger,
               side: BorderSide(color: p.danger.withValues(alpha: 0.28)),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
             ),
             onPressed: () => _signOut(context),
             icon: const Icon(Icons.arrow_forward_rounded, size: 18),
-            label: const Text('Đăng xuất', style: TextStyle(fontWeight: FontWeight.w700)),
+            label: const Text(
+              'Đăng xuất',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
           ),
           const SizedBox(height: 18),
 
@@ -229,16 +252,35 @@ class _AccountScreenState extends State<AccountScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('Giao diện ứng dụng', style: TextStyle(color: p.muted, fontSize: 12, fontWeight: FontWeight.w600)),
+                  Text(
+                    'Giao diện ứng dụng',
+                    style: TextStyle(
+                      color: p.muted,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                   const SizedBox(height: 10),
                   ValueListenableBuilder<ThemeMode>(
                     valueListenable: appTheme,
                     builder: (context, mode, _) => SegmentedButton<ThemeMode>(
                       showSelectedIcon: false,
                       segments: const [
-                        ButtonSegment(value: ThemeMode.light, icon: Icon(Icons.light_mode_rounded, size: 16), label: Text('Sáng')),
-                        ButtonSegment(value: ThemeMode.dark, icon: Icon(Icons.dark_mode_rounded, size: 16), label: Text('Tối')),
-                        ButtonSegment(value: ThemeMode.system, icon: Icon(Icons.phone_android_rounded, size: 16), label: Text('Hệ thống')),
+                        ButtonSegment(
+                          value: ThemeMode.light,
+                          icon: Icon(Icons.light_mode_rounded, size: 16),
+                          label: Text('Sáng'),
+                        ),
+                        ButtonSegment(
+                          value: ThemeMode.dark,
+                          icon: Icon(Icons.dark_mode_rounded, size: 16),
+                          label: Text('Tối'),
+                        ),
+                        ButtonSegment(
+                          value: ThemeMode.system,
+                          icon: Icon(Icons.phone_android_rounded, size: 16),
+                          label: Text('Hệ thống'),
+                        ),
                       ],
                       selected: {mode},
                       onSelectionChanged: (value) => appTheme.set(value.first),
@@ -263,7 +305,8 @@ class _AccountScreenState extends State<AccountScreen> {
 /// Public top bar reused across roles (PhysLive logo, subtitle, live unread bell badge, profile icon).
 class RoleTopBar extends StatelessWidget implements PreferredSizeWidget {
   const RoleTopBar({
-    required this.subtitle, super.key,
+    required this.subtitle,
+    super.key,
     this.showBack = false,
     this.showNotifications = true,
     this.showProfile = true,
@@ -280,20 +323,20 @@ class RoleTopBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) => _AccountTopBar(
-      subtitle: subtitle,
-      showBack: showBack,
-      extraAction: extraAction,
-      onOpenNotifications: showNotifications
-          ? () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const NotificationsScreen()),
-              )
-          : null,
-      onOpenProfile: showProfile
-          ? () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const AccountScreen()),
-              )
-          : null,
-    );
+    subtitle: subtitle,
+    showBack: showBack,
+    extraAction: extraAction,
+    onOpenNotifications: showNotifications
+        ? () => Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const NotificationsScreen()))
+        : null,
+    onOpenProfile: showProfile
+        ? () => Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const AccountScreen()))
+        : null,
+  );
 }
 
 class _AccountTopBar extends StatelessWidget implements PreferredSizeWidget {
@@ -324,7 +367,9 @@ class _AccountTopBar extends StatelessWidget implements PreferredSizeWidget {
         child: Container(
           height: 62,
           padding: const EdgeInsets.symmetric(horizontal: 14),
-          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.line))),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: p.line)),
+          ),
           child: Row(
             children: [
               if (canPop) ...[
@@ -360,7 +405,14 @@ class _AccountTopBar extends StatelessWidget implements PreferredSizeWidget {
                         height: 1.15,
                       ),
                     ),
-                    Text(subtitle, style: TextStyle(color: p.muted, fontSize: 11, height: 1.2)),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        color: p.muted,
+                        fontSize: 11,
+                        height: 1.2,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -369,23 +421,38 @@ class _AccountTopBar extends StatelessWidget implements PreferredSizeWidget {
                 ValueListenableBuilder<int>(
                   valueListenable: _NotifStore.unreadCount,
                   builder: (context, count, _) => IconButton(
-                    tooltip: count > 0 ? 'Thông báo ($count chưa đọc)' : 'Thông báo',
+                    tooltip: count > 0
+                        ? 'Thông báo ($count chưa đọc)'
+                        : 'Thông báo',
                     onPressed: onOpenNotifications,
                     icon: Stack(
                       clipBehavior: Clip.none,
                       children: [
-                        Icon(Icons.notifications_none_rounded, color: p.ink, size: 23),
+                        Icon(
+                          Icons.notifications_none_rounded,
+                          color: p.ink,
+                          size: 23,
+                        ),
                         if (count > 0)
                           Positioned(
                             right: -6,
                             top: -5,
                             child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                              constraints: const BoxConstraints(minWidth: 17, minHeight: 17),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 1,
+                              ),
+                              constraints: const BoxConstraints(
+                                minWidth: 17,
+                                minHeight: 17,
+                              ),
                               decoration: BoxDecoration(
                                 color: p.danger,
                                 borderRadius: BorderRadius.circular(99),
-                                border: Border.all(color: p.surface, width: 1.5),
+                                border: Border.all(
+                                  color: p.surface,
+                                  width: 1.5,
+                                ),
                               ),
                               alignment: Alignment.center,
                               child: Text(
@@ -410,8 +477,15 @@ class _AccountTopBar extends StatelessWidget implements PreferredSizeWidget {
                   icon: Container(
                     width: 34,
                     height: 34,
-                    decoration: BoxDecoration(color: p.blue.bg, shape: BoxShape.circle),
-                    child: Icon(Icons.person_outline_rounded, color: p.blue.fg, size: 19),
+                    decoration: BoxDecoration(
+                      color: p.blue.bg,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.person_outline_rounded,
+                      color: p.blue.fg,
+                      size: 19,
+                    ),
                   ),
                 ),
             ],
@@ -446,7 +520,10 @@ class _MenuTile extends StatelessWidget {
             Container(
               width: 40,
               height: 40,
-              decoration: BoxDecoration(color: p.blue.bg, shape: BoxShape.circle),
+              decoration: BoxDecoration(
+                color: p.blue.bg,
+                shape: BoxShape.circle,
+              ),
               child: Icon(icon, color: p.blue.fg, size: 20),
             ),
             const SizedBox(width: 12),
@@ -454,9 +531,17 @@ class _MenuTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: Theme.of(context).textTheme.titleSmall?.copyWith(fontSize: 14.5)),
+                  Text(
+                    title,
+                    style: Theme.of(
+                      context,
+                    ).textTheme.titleSmall?.copyWith(fontSize: 14.5),
+                  ),
                   const SizedBox(height: 2),
-                  Text(subtitle, style: TextStyle(color: p.muted, fontSize: 12)),
+                  Text(
+                    subtitle,
+                    style: TextStyle(color: p.muted, fontSize: 12),
+                  ),
                 ],
               ),
             ),
@@ -524,8 +609,14 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
             ),
             if (_avatarUrl != null && _avatarUrl!.isNotEmpty)
               ListTile(
-                leading: Icon(Icons.delete_outline_rounded, color: ctx.palette.danger),
-                title: Text('Xóa ảnh đại diện', style: TextStyle(color: ctx.palette.danger)),
+                leading: Icon(
+                  Icons.delete_outline_rounded,
+                  color: ctx.palette.danger,
+                ),
+                title: Text(
+                  'Xóa ảnh đại diện',
+                  style: TextStyle(color: ctx.palette.danger),
+                ),
                 onTap: () => Navigator.of(ctx).pop('clear'),
               ),
           ],
@@ -546,12 +637,19 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       );
       if (picked == null || !mounted) return;
       final bytes = await picked.readAsBytes();
-      final mime = picked.path.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+      final mime = picked.path.toLowerCase().endsWith('.png')
+          ? 'image/png'
+          : 'image/jpeg';
       if (mounted) {
         setState(() => _avatarUrl = 'data:$mime;base64,${base64Encode(bytes)}');
       }
     } catch (error) {
-      if (mounted) showMessage(context, 'Không thể chọn ảnh: ${errorText(error)}', error: true);
+      if (mounted)
+        showMessage(
+          context,
+          'Không thể chọn ảnh: ${errorText(error)}',
+          error: true,
+        );
     }
   }
 
@@ -601,7 +699,17 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     if (user == null) return const Scaffold();
 
     return Scaffold(
-      appBar: _AccountTopBar(subtitle: user.roleLabel, showBack: true),
+      appBar: user.suspended
+          ? AppBar(
+              title: const Text('Tài khoản tạm khóa'),
+              actions: [
+                TextButton(
+                  onPressed: () => SessionScope.read(context).signOut(),
+                  child: const Text('Đăng xuất'),
+                ),
+              ],
+            )
+          : _AccountTopBar(subtitle: user.roleLabel, showBack: true),
       body: Form(
         key: _form,
         child: ListView(
@@ -642,7 +750,9 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                       controller: _name,
                       enabled: !_busy,
                       decoration: const InputDecoration(labelText: 'Họ và tên'),
-                      validator: (v) => v == null || v.trim().isEmpty ? 'Nhập họ và tên.' : null,
+                      validator: (v) => v == null || v.trim().isEmpty
+                          ? 'Nhập họ và tên.'
+                          : null,
                     ),
                     const SizedBox(height: 14),
                     TextFormField(
@@ -653,7 +763,10 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                       decoration: const InputDecoration(
                         labelText: 'Ngày sinh',
                         hintText: 'YYYY-MM-DD',
-                        suffixIcon: Icon(Icons.calendar_today_outlined, size: 18),
+                        suffixIcon: Icon(
+                          Icons.calendar_today_outlined,
+                          size: 18,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 14),
@@ -664,13 +777,22 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                     ),
                     if (_error != null) ...[
                       const SizedBox(height: 12),
-                      Text(_error!, style: TextStyle(color: p.danger, fontSize: 13)),
+                      Text(
+                        _error!,
+                        style: TextStyle(color: p.danger, fontSize: 13),
+                      ),
                     ],
                     const SizedBox(height: 20),
                     FilledButton(
                       onPressed: _busy ? null : _save,
                       child: _busy
-                          ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.4))
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.4,
+                              ),
+                            )
                           : const Text('Lưu thay đổi'),
                     ),
                   ],
@@ -686,13 +808,13 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
 
 class _NotifItem {
   _NotifItem.fromJson(Json json)
-      : key = asString(json['key']) ?? '',
-        kind = asString(json['kind']) ?? '',
-        title = asString(json['title']) ?? 'Thông báo',
-        subtitle = asString(json['body']) ?? '',
-        ref = asString(json['ref']),
-        at = DateTime.tryParse(asString(json['at']) ?? '')?.toLocal(),
-        unread = json['unread'] == true;
+    : key = asString(json['key']) ?? '',
+      kind = asString(json['kind']) ?? '',
+      title = asString(json['title']) ?? 'Thông báo',
+      subtitle = asString(json['body']) ?? '',
+      ref = asString(json['ref']),
+      at = DateTime.tryParse(asString(json['at']) ?? '')?.toLocal(),
+      unread = json['unread'] == true;
   final String key;
   final String kind;
   final String title;
@@ -702,41 +824,65 @@ class _NotifItem {
   bool unread;
 
   IconData get icon => switch (kind) {
-        'SUBMISSION_GRADED' => Icons.check_rounded,
-        'ASSIGNMENT_DUE' || 'ASSIGNMENT_OVERDUE' => Icons.schedule_rounded,
-        'ASSIGNMENT_NEW' || 'SUBMISSION_RETURNED' => Icons.assignment_outlined,
-        'EMAIL_REPLY' => Icons.mark_email_unread_outlined,
-        'SUPPORT_ANSWER' || 'SUPPORT_WAITING' => Icons.chat_bubble_outline_rounded,
-        'PAYMENT_PAID' || 'PAYMENT_REVIEW' => Icons.payments_outlined,
-        'LICENSE' || 'AI_QUOTA' => Icons.warning_amber_rounded,
-        _ => Icons.notifications_none_rounded,
-      };
+    'SUBMISSION_GRADED' => Icons.check_rounded,
+    'ASSIGNMENT_DUE' || 'ASSIGNMENT_OVERDUE' => Icons.schedule_rounded,
+    'ASSIGNMENT_NEW' || 'SUBMISSION_RETURNED' => Icons.assignment_outlined,
+    'EMAIL_REPLY' => Icons.mark_email_unread_outlined,
+    'SUPPORT_ANSWER' || 'SUPPORT_WAITING' => Icons.chat_bubble_outline_rounded,
+    'PAYMENT_PAID' || 'PAYMENT_REVIEW' => Icons.payments_outlined,
+    'LICENSE' || 'AI_QUOTA' => Icons.warning_amber_rounded,
+    _ => Icons.notifications_none_rounded,
+  };
 
   /// Whether this app has a screen for it; the others are handled on the web.
   bool get opensHere => switch (kind) {
-        'SUBMISSION_GRADED' || 'SUBMISSION_RETURNED' || 'ASSIGNMENT_DUE' || 'ASSIGNMENT_OVERDUE' || 'ASSIGNMENT_NEW' => ref != null,
-        'SUPPORT_ANSWER' => ref != null,
-        'EMAIL_REPLY' => true,
-        _ => false,
-      };
+    'SUBMISSION_GRADED' ||
+    'SUBMISSION_RETURNED' ||
+    'ASSIGNMENT_DUE' ||
+    'ASSIGNMENT_OVERDUE' ||
+    'ASSIGNMENT_NEW' => ref != null,
+    'SUPPORT_ANSWER' => ref != null,
+    'EMAIL_REPLY' => true,
+    _ => false,
+  };
 
   /// Opens what the notice is about, looking it up fresh so the screen shows its current state.
   Future<void> open(BuildContext context) async {
     final api = SessionScope.api(context);
     final navigator = Navigator.of(context);
     switch (kind) {
-      case 'SUBMISSION_GRADED' || 'SUBMISSION_RETURNED' || 'ASSIGNMENT_DUE' || 'ASSIGNMENT_OVERDUE' || 'ASSIGNMENT_NEW':
-        final assignments = asJsonList(await api.get('/assignments/mine/student')).map(Assignment.new);
+      case 'SUBMISSION_GRADED' ||
+          'SUBMISSION_RETURNED' ||
+          'ASSIGNMENT_DUE' ||
+          'ASSIGNMENT_OVERDUE' ||
+          'ASSIGNMENT_NEW':
+        final assignments = asJsonList(
+          await api.get('/assignments/mine/student'),
+        ).map(Assignment.new);
         final match = assignments.where((a) => a.id == ref).firstOrNull;
-        if (match == null) throw const FormatException('Bài tập này không còn hiển thị với bạn.');
-        await navigator.push(MaterialPageRoute(builder: (_) => StudentAssignmentScreen(assignment: match)));
+        if (match == null)
+          throw const FormatException(
+            'Bài tập này không còn hiển thị với bạn.',
+          );
+        await navigator.push(
+          MaterialPageRoute(
+            builder: (_) => StudentAssignmentScreen(assignment: match),
+          ),
+        );
       case 'SUPPORT_ANSWER':
         final mine = asJsonList(await api.get('/support/mine'));
-        final match = mine.where((raw) => asString(raw['id']) == ref).firstOrNull;
-        if (match == null) throw const FormatException('Không tìm thấy yêu cầu hỗ trợ này.');
-        await navigator.push(MaterialPageRoute(builder: (_) => MySupportDetailScreen(item: match)));
+        final match = mine
+            .where((raw) => asString(raw['id']) == ref)
+            .firstOrNull;
+        if (match == null)
+          throw const FormatException('Không tìm thấy yêu cầu hỗ trợ này.');
+        await navigator.push(
+          MaterialPageRoute(builder: (_) => MySupportDetailScreen(item: match)),
+        );
       case 'EMAIL_REPLY':
-        await navigator.push(MaterialPageRoute(builder: (_) => const ManagerEmailsScreen()));
+        await navigator.push(
+          MaterialPageRoute(builder: (_) => const ManagerEmailsScreen()),
+        );
     }
   }
 }
@@ -752,7 +898,8 @@ class NotificationsScreen extends StatefulWidget {
 class _NotificationsScreenState extends State<NotificationsScreen> {
   bool _unreadOnly = false;
 
-  Future<List<_NotifItem>> _load() => _NotifStore.fetchAll(SessionScope.read(context));
+  Future<List<_NotifItem>> _load() =>
+      _NotifStore.fetchAll(SessionScope.read(context));
 
   @override
   Widget build(BuildContext context) {
@@ -766,7 +913,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         load: _load,
         builder: (context, items, reload) {
           final unreadTotal = items.where((item) => item.unread).length;
-          final shown = _unreadOnly ? items.where((item) => item.unread).toList() : items;
+          final shown = _unreadOnly
+              ? items.where((item) => item.unread).toList()
+              : items;
 
           return RefreshIndicator(
             onRefresh: reload,
@@ -781,14 +930,18 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         children: [
                           Text(
                             'Thông báo',
-                            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                              fontSize: 24,
-                              fontWeight: FontWeight.w700,
-                              color: p.brand,
-                            ),
+                            style: Theme.of(context).textTheme.headlineSmall
+                                ?.copyWith(
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.w700,
+                                  color: p.brand,
+                                ),
                           ),
                           const SizedBox(height: 4),
-                          Text('Thông tin mới dành cho bạn.', style: TextStyle(color: p.muted, fontSize: 13)),
+                          Text(
+                            'Thông tin mới dành cho bạn.',
+                            style: TextStyle(color: p.muted, fontSize: 13),
+                          ),
                         ],
                       ),
                     ),
@@ -796,9 +949,16 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       TextButton(
                         onPressed: () async {
                           try {
-                            await _NotifStore.markAllRead(SessionScope.read(context), items);
+                            await _NotifStore.markAllRead(
+                              SessionScope.read(context),
+                              items,
+                            );
                           } catch (_) {
-                            if (context.mounted) _notifError(context, 'Chưa lưu được trạng thái đã đọc. Thử lại sau.');
+                            if (context.mounted)
+                              _notifError(
+                                context,
+                                'Chưa lưu được trạng thái đã đọc. Thử lại sau.',
+                              );
                           }
                           if (mounted) setState(() {});
                         },
@@ -824,10 +984,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 ),
                 const SizedBox(height: 16),
                 if (shown.isEmpty)
-                  const EmptyState(
+                  EmptyState(
                     art: Art.empty,
                     title: 'Không có thông báo mới',
-                    message: 'Bài được chấm, hạn nộp, phản hồi hỗ trợ và việc cần xử lý của bạn sẽ hiện tại đây.',
+                    message:
+                        'Bài được chấm, hạn nộp, phản hồi hỗ trợ và việc cần xử lý của bạn sẽ hiện tại đây.',
                   )
                 else
                   Card(
@@ -835,59 +996,119 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     child: Column(
                       children: [
                         for (var i = 0; i < shown.length; i++) ...[
-                          if (i > 0) Divider(height: 1, indent: 68, color: p.line),
+                          if (i > 0)
+                            Divider(height: 1, indent: 68, color: p.line),
                           InkWell(
                             onTap: () async {
                               final item = shown[i];
                               try {
-                                await _NotifStore.markRead(SessionScope.read(context), item);
+                                await _NotifStore.markRead(
+                                  SessionScope.read(context),
+                                  item,
+                                );
                               } catch (_) {
-                                if (context.mounted) _notifError(context, 'Chưa lưu được trạng thái đã đọc.');
+                                if (context.mounted)
+                                  _notifError(
+                                    context,
+                                    'Chưa lưu được trạng thái đã đọc.',
+                                  );
                               }
                               if (!context.mounted) return;
                               setState(() {});
                               if (!item.opensHere) {
-                                _notifError(context, 'Mở PhysLive trên web để xem và xử lý mục này.');
+                                _notifError(
+                                  context,
+                                  'Mở PhysLive trên web để xem và xử lý mục này.',
+                                );
                                 return;
                               }
                               try {
                                 await item.open(context);
                               } catch (error) {
                                 if (context.mounted) {
-                                  _notifError(context, error is FormatException ? error.message : 'Không mở được mục này. Thử lại sau.');
+                                  _notifError(
+                                    context,
+                                    error is FormatException
+                                        ? error.message
+                                        : 'Không mở được mục này. Thử lại sau.',
+                                  );
                                 }
                               }
                               if (context.mounted) await reload();
                             },
                             child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 14,
+                              ),
                               child: Row(
                                 children: [
                                   Container(
                                     width: 40,
                                     height: 40,
-                                    decoration: BoxDecoration(color: p.blue.bg, shape: BoxShape.circle),
-                                    child: Icon(shown[i].icon, color: p.blue.fg, size: 19),
+                                    decoration: BoxDecoration(
+                                      color: p.blue.bg,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: Icon(
+                                      shown[i].icon,
+                                      color: p.blue.fg,
+                                      size: 19,
+                                    ),
                                   ),
                                   const SizedBox(width: 12),
                                   Expanded(
                                     child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
-                                        Text(
-                                          shown[i].title,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: Theme.of(context).textTheme.titleSmall,
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                shown[i].title,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .titleSmall
+                                                    ?.copyWith(
+                                                      fontWeight:
+                                                          shown[i].unread
+                                                          ? FontWeight.w800
+                                                          : FontWeight.w600,
+                                                    ),
+                                              ),
+                                            ),
+                                            if (shown[i].unread)
+                                              Container(
+                                                width: 8,
+                                                height: 8,
+                                                margin: const EdgeInsets.only(
+                                                  left: 6,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: p.accent,
+                                                  shape: BoxShape.circle,
+                                                ),
+                                              ),
+                                          ],
                                         ),
                                         const SizedBox(height: 2),
                                         Text(
-                                          [shown[i].subtitle, if (shown[i].at != null) formatDateTime(shown[i].at)]
+                                          [
+                                                shown[i].subtitle,
+                                                if (shown[i].at != null)
+                                                  formatDateTime(shown[i].at),
+                                              ]
                                               .where((part) => part.isNotEmpty)
                                               .join(' · '),
                                           maxLines: 2,
                                           overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(color: p.muted, fontSize: 12),
+                                          style: TextStyle(
+                                            color: p.muted,
+                                            fontSize: 12,
+                                          ),
                                         ),
                                       ],
                                     ),
@@ -897,7 +1118,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                     const Pill('Mới', tone: Tone.danger),
                                   ],
                                   const SizedBox(width: 4),
-                                  Icon(Icons.chevron_right_rounded, color: p.muted, size: 19),
+                                  Icon(
+                                    Icons.chevron_right_rounded,
+                                    color: p.muted,
+                                    size: 19,
+                                  ),
                                 ],
                               ),
                             ),
@@ -920,7 +1145,11 @@ void _notifError(BuildContext context, String message) {
 }
 
 class _DarkFilterPill extends StatelessWidget {
-  const _DarkFilterPill({required this.label, required this.selected, required this.onTap});
+  const _DarkFilterPill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
   final String label;
   final bool selected;
   final VoidCallback onTap;
@@ -966,11 +1195,70 @@ class _MySupportScreenState extends State<MySupportScreen> {
   String _status = 'ALL';
   int _reload = 0;
 
-  Future<List<Json>> _load() async => asJsonList(
-        await SessionScope.api(context).get('/support/mine'),
-      );
+  bool _refreshingStatus = false;
+
+  @override
+  void initState() {
+    super.initState();
+    dataRevision.addListener(_refreshStatus);
+  }
+
+  /// A suspended account learns that its appeal was decided from the realtime change signal, not from a timer.
+  Future<void> _refreshStatus() async {
+    if (!mounted || _refreshingStatus || SessionScope.read(context).user?.suspended != true) return;
+    _refreshingStatus = true;
+    final session = SessionScope.read(context);
+    try {
+      await session.refreshUser();
+      if (mounted) setState(() => _reload++);
+    } catch (_) {
+      /* The visible list retains its retry action. */
+    } finally {
+      _refreshingStatus = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    dataRevision.removeListener(_refreshStatus);
+    super.dispose();
+  }
+
+  Future<List<Json>> _load() async {
+    final api = SessionScope.api(context);
+    final user = SessionScope.read(context).user;
+    final appeals =
+        (user?.isManager == true || user?.isAdmin == true
+                ? <Json>[]
+                : asJsonList(await api.get('/appeals/my')))
+            .map(
+              (a) => <String, dynamic>{
+                ...a,
+                '_appeal': a,
+                'subject': a['reason'],
+                'adminResponse': a['resolutionNote'],
+                'status': a['status'] == 'PENDING' ? 'OPEN' : 'RESOLVED',
+              },
+            );
+    final support = SessionScope.read(context).user?.suspended == true
+        ? <Json>[]
+        : asJsonList(await api.get('/support/mine'));
+    return [...support, ...appeals]..sort(
+      (a, b) => (asDate(b['createdAt']) ?? DateTime(0)).compareTo(
+        asDate(a['createdAt']) ?? DateTime(0),
+      ),
+    );
+  }
 
   Future<void> _openCreateSheet() async {
+    if (SessionScope.read(context).user?.suspended == true) {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const AppealComposeScreen()),
+      );
+      if (mounted) setState(() => _reload++);
+      return;
+    }
     final subject = TextEditingController();
     final content = TextEditingController();
     var kind = 'MESSAGE';
@@ -982,46 +1270,72 @@ class _MySupportScreenState extends State<MySupportScreen> {
       isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheet) => Padding(
-          padding: EdgeInsets.fromLTRB(20, 4, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
+          padding: EdgeInsets.fromLTRB(
+            20,
+            4,
+            20,
+            MediaQuery.of(ctx).viewInsets.bottom + 24,
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Gửi yêu cầu hỗ trợ', style: Theme.of(ctx).textTheme.titleLarge),
+              Text(
+                'Gửi yêu cầu hỗ trợ',
+                style: Theme.of(ctx).textTheme.titleLarge,
+              ),
               const SizedBox(height: 12),
               SegmentedButton<String>(
                 showSelectedIcon: false,
                 segments: const [
-                  ButtonSegment(value: 'MESSAGE', label: Text('Yêu cầu hỗ trợ')),
+                  ButtonSegment(
+                    value: 'MESSAGE',
+                    label: Text('Yêu cầu hỗ trợ'),
+                  ),
                   ButtonSegment(value: 'FEEDBACK', label: Text('Góp ý')),
                 ],
                 selected: {kind},
-                onSelectionChanged: busy ? null : (v) => setSheet(() => kind = v.first),
+                onSelectionChanged: busy
+                    ? null
+                    : (v) => setSheet(() => kind = v.first),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: subject,
                 enabled: !busy,
-                decoration: const InputDecoration(labelText: 'Tiêu đề', hintText: 'Tóm tắt vấn đề bạn gặp phải'),
+                decoration: const InputDecoration(
+                  labelText: 'Tiêu đề',
+                  hintText: 'Tóm tắt vấn đề bạn gặp phải',
+                ),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: content,
                 enabled: !busy,
                 maxLines: 4,
-                decoration: const InputDecoration(labelText: 'Nội dung chi tiết', hintText: 'Mô tả rõ để đội ngũ hỗ trợ nhanh hơn'),
+                decoration: const InputDecoration(
+                  labelText: 'Nội dung chi tiết',
+                  hintText: 'Mô tả rõ để đội ngũ hỗ trợ nhanh hơn',
+                ),
               ),
               if (error != null) ...[
                 const SizedBox(height: 8),
-                Text(error!, style: TextStyle(color: ctx.palette.danger, fontSize: 12.5)),
+                Text(
+                  error!,
+                  style: TextStyle(color: ctx.palette.danger, fontSize: 12.5),
+                ),
               ],
               const SizedBox(height: 16),
               FilledButton(
                 onPressed: busy
                     ? null
                     : () async {
-                        if (subject.text.trim().isEmpty || content.text.trim().isEmpty) {
-                          setSheet(() => error = 'Vui lòng nhập đầy đủ tiêu đề và nội dung.');
+                        if (subject.text.trim().isEmpty ||
+                            content.text.trim().isEmpty) {
+                          setSheet(
+                            () => error =
+                                'Vui lòng nhập đầy đủ tiêu đề và nội dung.',
+                          );
                           return;
                         }
                         setSheet(() {
@@ -1030,8 +1344,13 @@ class _MySupportScreenState extends State<MySupportScreen> {
                         });
                         try {
                           await SessionScope.api(context).post(
-                            kind == 'MESSAGE' ? '/support/messages' : '/support/feedback',
-                            {'subject': subject.text.trim(), 'content': content.text.trim()},
+                            kind == 'MESSAGE'
+                                ? '/support/messages'
+                                : '/support/feedback',
+                            {
+                              'subject': subject.text.trim(),
+                              'content': content.text.trim(),
+                            },
                           );
                           if (ctx.mounted) Navigator.of(ctx).pop(true);
                         } catch (e) {
@@ -1042,7 +1361,11 @@ class _MySupportScreenState extends State<MySupportScreen> {
                         }
                       },
                 child: busy
-                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.2))
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2.2),
+                      )
                     : const Text('Gửi yêu cầu'),
               ),
             ],
@@ -1059,40 +1382,45 @@ class _MySupportScreenState extends State<MySupportScreen> {
   }
 
   void _openFilterSheet() {
-    unawaited(showModalBottomSheet<void>(
-      context: context,
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('Lọc theo trạng thái', style: Theme.of(ctx).textTheme.titleLarge),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final entry in const [
-                  ('ALL', 'Tất cả'),
-                  ('OPEN', 'Chờ xử lý'),
-                  ('READ', 'Đang xem xét'),
-                  ('RESOLVED', 'Đã giải quyết'),
-                ])
-                  ChoiceChip(
-                    label: Text(entry.$2),
-                    selected: _status == entry.$1,
-                    onSelected: (_) {
-                      setState(() => _status = entry.$1);
-                      Navigator.of(ctx).pop();
-                    },
-                  ),
-              ],
-            ),
-          ],
+    unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        builder: (ctx) => Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Lọc theo trạng thái',
+                style: Theme.of(ctx).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final entry in const [
+                    ('ALL', 'Tất cả'),
+                    ('OPEN', 'Chờ xử lý'),
+                    ('READ', 'Đang xem xét'),
+                    ('RESOLVED', 'Đã giải quyết'),
+                  ])
+                    ChoiceChip(
+                      label: Text(entry.$2),
+                      selected: _status == entry.$1,
+                      onSelected: (_) {
+                        setState(() => _status = entry.$1);
+                        Navigator.of(ctx).pop();
+                      },
+                    ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
-    ));
+    );
   }
 
   @override
@@ -1129,14 +1457,18 @@ class _MySupportScreenState extends State<MySupportScreen> {
                         children: [
                           Text(
                             'Hỗ trợ & khiếu nại',
-                            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                              fontSize: 24,
-                              fontWeight: FontWeight.w700,
-                              color: p.brand,
-                            ),
+                            style: Theme.of(context).textTheme.headlineSmall
+                                ?.copyWith(
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.w700,
+                                  color: p.brand,
+                                ),
                           ),
                           const SizedBox(height: 4),
-                          Text('Gửi yêu cầu và theo dõi kết quả.', style: TextStyle(color: p.muted, fontSize: 13)),
+                          Text(
+                            'Gửi yêu cầu và theo dõi kết quả.',
+                            style: TextStyle(color: p.muted, fontSize: 13),
+                          ),
                         ],
                       ),
                     ),
@@ -1155,7 +1487,8 @@ class _MySupportScreenState extends State<MySupportScreen> {
                     Expanded(
                       child: SearchBox(
                         hint: 'Tìm mã hoặc tiêu đề...',
-                        onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
+                        onChanged: (v) =>
+                            setState(() => _query = v.trim().toLowerCase()),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -1163,12 +1496,17 @@ class _MySupportScreenState extends State<MySupportScreen> {
                       color: _status != 'ALL' ? p.accentSoft : p.surface,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
-                        side: BorderSide(color: _status != 'ALL' ? p.accent : p.line),
+                        side: BorderSide(
+                          color: _status != 'ALL' ? p.accent : p.line,
+                        ),
                       ),
                       child: IconButton(
                         tooltip: 'Bộ lọc trạng thái',
                         onPressed: _openFilterSheet,
-                        icon: Icon(Icons.filter_list_rounded, color: _status != 'ALL' ? p.accent : p.ink),
+                        icon: Icon(
+                          Icons.filter_list_rounded,
+                          color: _status != 'ALL' ? p.accent : p.ink,
+                        ),
                       ),
                     ),
                   ],
@@ -1178,14 +1516,22 @@ class _MySupportScreenState extends State<MySupportScreen> {
                   EmptyState(
                     art: Art.complaint,
                     title: 'Chưa có yêu cầu nào',
-                    message: _query.isEmpty ? 'Bấm "Gửi yêu cầu" khi bạn cần hỗ trợ hoặc góp ý.' : 'Không tìm thấy yêu cầu phù hợp.',
+                    message: _query.isEmpty
+                        ? 'Bấm "Gửi yêu cầu" khi bạn cần hỗ trợ hoặc góp ý.'
+                        : 'Không tìm thấy yêu cầu phù hợp.',
                   )
                 else
                   for (final item in shown) ...[
                     _SupportCard(
                       item: item,
                       onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => MySupportDetailScreen(item: item)),
+                        MaterialPageRoute(
+                          builder: (_) => item['_appeal'] != null
+                              ? AppealDetailScreen(
+                                  appeal: asJson(item['_appeal']),
+                                )
+                              : MySupportDetailScreen(item: item),
+                        ),
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -1231,7 +1577,9 @@ class _SupportCard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       asString(item['subject']) ?? 'Yêu cầu hỗ trợ',
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(fontSize: 15),
+                      style: Theme.of(
+                        context,
+                      ).textTheme.titleSmall?.copyWith(fontSize: 15),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -1240,7 +1588,10 @@ class _SupportCard extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                [if (id.isNotEmpty) '#$id', if (created != null) formatDateTime(created)].join(' · '),
+                [
+                  if (id.isNotEmpty) '#$id',
+                  if (created != null) formatDateTime(created),
+                ].join(' · '),
                 style: TextStyle(color: p.muted, fontSize: 12),
               ),
               const SizedBox(height: 10),
@@ -1308,7 +1659,10 @@ class MySupportDetailScreen extends StatelessWidget {
                   ),
                   if (created != null) ...[
                     const SizedBox(height: 6),
-                    Text('Gửi lúc ${formatDateTime(created)}', style: TextStyle(color: p.muted, fontSize: 12)),
+                    Text(
+                      'Gửi lúc ${formatDateTime(created)}',
+                      style: TextStyle(color: p.muted, fontSize: 12),
+                    ),
                   ],
                   const Divider(height: 24),
                   Text(
@@ -1326,10 +1680,16 @@ class MySupportDetailScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Phản hồi từ hệ thống', style: Theme.of(context).textTheme.titleMedium),
+                  Text(
+                    'Phản hồi từ hệ thống',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
                   const SizedBox(height: 10),
                   if (response == null || response.trim().isEmpty)
-                    Text('Yêu cầu đang được xem xét. Phản hồi sẽ hiện tại đây.', style: TextStyle(color: p.muted))
+                    Text(
+                      'Yêu cầu đang được xem xét. Phản hồi sẽ hiện tại đây.',
+                      style: TextStyle(color: p.muted),
+                    )
                   else ...[
                     Container(
                       width: double.infinity,
@@ -1337,14 +1697,22 @@ class MySupportDetailScreen extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: p.surface2,
                         borderRadius: BorderRadius.circular(12),
-                        border: Border(left: BorderSide(color: p.accent, width: 3)),
+                        border: Border(
+                          left: BorderSide(color: p.accent, width: 3),
+                        ),
                       ),
-                      child: Text(response.trim(), style: const TextStyle(fontSize: 14, height: 1.55)),
+                      child: Text(
+                        response.trim(),
+                        style: const TextStyle(fontSize: 14, height: 1.55),
+                      ),
                     ),
                     if (responder != null || respondedAt != null) ...[
                       const SizedBox(height: 8),
                       Text(
-                        [if (responder != null) responder, if (respondedAt != null) formatDateTime(respondedAt)].join(' · '),
+                        [
+                          if (responder != null) responder,
+                          if (respondedAt != null) formatDateTime(respondedAt),
+                        ].join(' · '),
                         style: TextStyle(color: p.muted, fontSize: 12),
                       ),
                     ],
@@ -1411,7 +1779,10 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
         automaticallyImplyLeading: !widget.forced,
         actions: [
           if (widget.forced)
-            TextButton(onPressed: () => SessionScope.read(context).signOut(), child: const Text('Đăng xuất')),
+            TextButton(
+              onPressed: () => SessionScope.read(context).signOut(),
+              child: const Text('Đăng xuất'),
+            ),
         ],
       ),
       body: Form(
@@ -1420,28 +1791,40 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
           padding: const EdgeInsets.all(20),
           children: [
             if (widget.forced) ...[
-              Text('Hãy đặt mật khẩu mới trước khi tiếp tục.', style: TextStyle(color: p.muted)),
+              Text(
+                'Hãy đặt mật khẩu mới trước khi tiếp tục.',
+                style: TextStyle(color: p.muted),
+              ),
               const SizedBox(height: 16),
             ],
             TextFormField(
               controller: _current,
               obscureText: true,
               decoration: const InputDecoration(labelText: 'Mật khẩu hiện tại'),
-              validator: (v) => v == null || v.isEmpty ? 'Nhập mật khẩu hiện tại.' : null,
+              validator: (v) =>
+                  v == null || v.isEmpty ? 'Nhập mật khẩu hiện tại.' : null,
             ),
             const SizedBox(height: 14),
             TextFormField(
               controller: _next,
               obscureText: true,
-              decoration: const InputDecoration(labelText: 'Mật khẩu mới', helperText: 'Ít nhất 8 ký tự.'),
-              validator: (v) => v == null || v.length < 8 ? 'Mật khẩu mới cần ít nhất 8 ký tự.' : null,
+              decoration: const InputDecoration(
+                labelText: 'Mật khẩu mới',
+                helperText: 'Ít nhất 8 ký tự.',
+              ),
+              validator: (v) => v == null || v.length < 8
+                  ? 'Mật khẩu mới cần ít nhất 8 ký tự.'
+                  : null,
             ),
             const SizedBox(height: 14),
             TextFormField(
               controller: _again,
               obscureText: true,
-              decoration: const InputDecoration(labelText: 'Nhập lại mật khẩu mới'),
-              validator: (v) => v != _next.text ? 'Hai mật khẩu chưa khớp.' : null,
+              decoration: const InputDecoration(
+                labelText: 'Nhập lại mật khẩu mới',
+              ),
+              validator: (v) =>
+                  v != _next.text ? 'Hai mật khẩu chưa khớp.' : null,
             ),
             if (_error != null) ...[
               const SizedBox(height: 12),
@@ -1451,7 +1834,11 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
             FilledButton(
               onPressed: _busy ? null : _save,
               child: _busy
-                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.4))
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2.4),
+                    )
                   : const Text('Lưu mật khẩu'),
             ),
           ],
@@ -1475,9 +1862,13 @@ class WebOnlyScreen extends StatelessWidget {
         child: EmptyState(
           art: Art.web,
           title: 'Tài khoản ${user.roleLabel.toLowerCase()} dùng trên bản web',
-          message: 'Công cụ của vai trò này cần màn hình lớn. '
+          message:
+              'Công cụ của vai trò này cần màn hình lớn. '
               'Hãy mở PhysLive trên trình duyệt máy tính.',
-          action: OutlinedButton(onPressed: session.signOut, child: const Text('Đăng xuất')),
+          action: OutlinedButton(
+            onPressed: session.signOut,
+            child: const Text('Đăng xuất'),
+          ),
         ),
       ),
     );

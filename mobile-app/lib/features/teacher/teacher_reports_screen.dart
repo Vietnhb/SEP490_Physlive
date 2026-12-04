@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:physlive_mobile/core/live_updates.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -43,14 +44,18 @@ class _TeacherReportsScreenState extends State<TeacherReportsScreen> {
       _classError = null;
     });
     try {
-      final list = asJsonList(await SessionScope.api(context).get('/assignments/mine/teacher/classes'))
-          .map(TeacherClass.new)
-          .toList()
-        ..sort((a, b) => a.name.compareTo(b.name));
+      final list =
+          asJsonList(
+              await SessionScope.api(
+                context,
+              ).get('/assignments/mine/teacher/classes'),
+            ).map(TeacherClass.new).toList()
+            ..sort((a, b) => a.name.compareTo(b.name));
       if (!mounted) return;
       setState(() {
         _classes = list;
-        _classId = widget.initialClassId ?? (list.isNotEmpty ? list.first.id : null);
+        _classId =
+            widget.initialClassId ?? (list.isNotEmpty ? list.first.id : null);
         _loadingClasses = false;
       });
     } catch (error) {
@@ -73,7 +78,19 @@ class _TeacherReportsScreenState extends State<TeacherReportsScreen> {
       if (_from != null) 'from': _isoDate(_from!),
       if (_to != null) 'to': _isoDate(_to!),
     };
-    return asJson(await SessionScope.api(context).get('/assignments/mine/teacher/classes/$id/report', query: query));
+    final api = SessionScope.api(context);
+    final first = asJson(
+      await api.get(
+        '/assignments/mine/teacher/classes/$id/report',
+        query: query,
+      ),
+    );
+    final rows = await api.allPages(
+      '/assignments/mine/teacher/classes/$id/report',
+      'items',
+      query: query,
+    );
+    return {...first, 'items': rows};
   }
 
   Future<void> _pickDate(bool isFrom) async {
@@ -98,7 +115,14 @@ class _TeacherReportsScreenState extends State<TeacherReportsScreen> {
   Future<void> _exportCsv(String className, List<Json> rows) async {
     String cell(Object? v) => '"${'${v ?? ''}'.replaceAll('"', '""')}"';
     final lines = <String>[
-      ['Bai tap', 'Trang thai', 'Da nop', 'Tong HS', 'Cho cham', 'Diem TB'].map(cell).join(','),
+      [
+        'Bai tap',
+        'Trang thai',
+        'Da nop',
+        'Tong HS',
+        'Cho cham',
+        'Diem TB',
+      ].map(cell).join(','),
       for (final r in rows)
         [
           r['title'],
@@ -125,315 +149,440 @@ class _TeacherReportsScreenState extends State<TeacherReportsScreen> {
       body: _loadingClasses
           ? const SkeletonList(withStats: true)
           : _classError != null
-              ? EmptyState(
-                  art: Art.empty,
-                  title: 'Không tải được danh sách lớp',
-                  message: _classError,
-                  action: FilledButton(onPressed: _loadClasses, child: const Text('Thử lại')),
-                )
-              : _classes.isEmpty
-                  ? const EmptyState(art: Art.classes, title: 'Chưa có lớp phụ trách')
-                  : Loader<Json>(
-                      load: _loadReport,
-                      reloadKey: _reload,
-                      skeleton: const SkeletonList(withStats: true),
-                      builder: (context, report, reload) {
-                        final summary = asJson(report['summary']);
-                        final items = asJsonList(report['items']);
-                        final className = asString(report['className']) ??
-                            _classes.firstWhere((c) => c.id == _classId, orElse: () => _classes.first).name;
-                        final recipients = asInt(summary['recipients']) ?? 0;
-                        final submitted = asInt(summary['submitted']) ?? 0;
-                        final notSubmitted = asInt(summary['notSubmitted']) ?? (recipients - submitted).clamp(0, recipients);
-                        final awaiting = asInt(summary['awaitingGrade']) ?? 0;
-                        final avg10 = asDouble(summary['average10']);
-                        final rate = asDouble(summary['submissionRate']) ??
-                            (recipients == 0 ? 0.0 : (submitted / recipients) * 100.0);
+          ? EmptyState(
+              art: Art.empty,
+              title: 'Không tải được danh sách lớp',
+              message: _classError,
+              action: FilledButton(
+                onPressed: _loadClasses,
+                child: const Text('Thử lại'),
+              ),
+            )
+          : _classes.isEmpty
+          ? const EmptyState(art: Art.classes, title: 'Chưa có lớp phụ trách')
+          : Loader<Json>(
+              load: _loadReport,
+              reloadKey: _reload,
+              skeleton: const SkeletonList(withStats: true),
+              builder: (context, report, reload) {
+                final summary = asJson(report['summary']);
+                final items = asJsonList(report['items']);
+                final className =
+                    asString(report['className']) ??
+                    _classes
+                        .firstWhere(
+                          (c) => c.id == _classId,
+                          orElse: () => _classes.first,
+                        )
+                        .name;
+                final recipients = asInt(summary['recipients']) ?? 0;
+                final submitted = asInt(summary['submitted']) ?? 0;
+                final notSubmitted =
+                    asInt(summary['notSubmitted']) ??
+                    (recipients - submitted).clamp(0, recipients);
+                final awaiting = asInt(summary['awaitingGrade']) ?? 0;
+                final avg10 = asDouble(summary['average10']);
+                final rate =
+                    asDouble(summary['submissionRate']) ??
+                    (recipients == 0 ? 0.0 : (submitted / recipients) * 100.0);
 
-                        final scorePoints = <({String label, double value})>[
-                          for (var i = 0; i < items.length; i++)
-                            if (asDouble(items[i]['average10']) != null)
-                              (label: 'Bài ${i + 1}', value: asDouble(items[i]['average10'])!),
-                        ];
+                final scorePoints = <({String label, double value})>[
+                  for (var i = 0; i < items.length; i++)
+                    if (asDouble(items[i]['average10']) != null)
+                      (
+                        label: 'Bài ${i + 1}',
+                        value: asDouble(items[i]['average10'])!,
+                      ),
+                ];
 
-                        return RefreshIndicator(
-                          onRefresh: reload,
-                          child: ListView(
-                            padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+                return RefreshIndicator(
+                  onRefresh: reload,
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+                    children: [
+                      Text(
+                        'Kết quả bài tập theo lớp',
+                        style: Theme.of(context).textTheme.headlineSmall
+                            ?.copyWith(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w800,
+                              color: p.brand,
+                            ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Lọc theo lớp và ngày giao bài.',
+                        style: TextStyle(color: p.muted, fontSize: 13),
+                      ),
+                      const SizedBox(height: 14),
+
+                      // Filter card
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Text(
-                                'Kết quả bài tập theo lớp',
-                                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w800,
-                                  color: p.brand,
+                              DropdownButtonFormField<String>(
+                                initialValue: _classId,
+                                borderRadius: BorderRadius.circular(14),
+                                dropdownColor: p.surface,
+                                elevation: 4,
+                                menuMaxHeight: 320,
+                                decoration: const InputDecoration(
+                                  labelText: 'Lớp báo cáo',
                                 ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text('Lọc theo lớp và ngày giao bài.', style: TextStyle(color: p.muted, fontSize: 13)),
-                              const SizedBox(height: 14),
-
-                              // Filter card
-                              Card(
-                                child: Padding(
-                                  padding: const EdgeInsets.all(14),
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                                    children: [
-                                      DropdownButtonFormField<String>(
-                                        initialValue: _classId,
-                                        borderRadius: BorderRadius.circular(14),
-                                        dropdownColor: p.surface,
-                                        elevation: 4,
-                                        menuMaxHeight: 320,
-                                        decoration: const InputDecoration(labelText: 'Lớp báo cáo'),
-                                        items: [
-                                          for (final c in _classes)
-                                            DropdownMenuItem(value: c.id, child: Text('Lớp ${c.name}')),
-                                        ],
-                                        onChanged: (v) {
-                                          if (v == null || v == _classId) return;
-                                          setState(() {
-                                            _classId = v;
-                                            _reload++;
-                                          });
-                                        },
-                                      ),
-                                      const SizedBox(height: 10),
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                            child: OutlinedButton.icon(
-                                              onPressed: () => _pickDate(true),
-                                              icon: const Icon(Icons.date_range_rounded, size: 16),
-                                              label: Text(_from == null ? 'Từ ngày' : _isoDate(_from!), overflow: TextOverflow.ellipsis),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Expanded(
-                                            child: OutlinedButton.icon(
-                                              onPressed: () => _pickDate(false),
-                                              icon: const Icon(Icons.date_range_rounded, size: 16),
-                                              label: Text(_to == null ? 'Đến ngày' : _isoDate(_to!), overflow: TextOverflow.ellipsis),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 14),
-
-                              // 4 KPI cards
-                              Pair(
-                                StatTile(
-                                  label: 'Lượt được giao',
-                                  value: '$recipients',
-                                  detail: '${asInt(summary['assignments']) ?? items.length} bài thực hành',
-                                  icon: Icons.assignment_outlined,
-                                  tint: p.blue,
-                                ),
-                                StatTile(
-                                  label: 'Đã nộp',
-                                  value: '$submitted',
-                                  detail: '${rate.round()}% đã hoàn thành',
-                                  icon: Icons.check_circle_outline_rounded,
-                                  tint: p.green,
-                                ),
+                                items: [
+                                  for (final c in _classes)
+                                    DropdownMenuItem(
+                                      value: c.id,
+                                      child: Text('Lớp ${c.name}'),
+                                    ),
+                                ],
+                                onChanged: (v) {
+                                  if (v == null || v == _classId) return;
+                                  setState(() {
+                                    _classId = v;
+                                    _reload++;
+                                  });
+                                },
                               ),
                               const SizedBox(height: 10),
-                              Pair(
-                                StatTile(
-                                  label: 'Chờ chấm',
-                                  value: '$awaiting',
-                                  detail: 'Cần giáo viên xem xét',
-                                  icon: Icons.schedule_rounded,
-                                  tint: awaiting > 0 ? p.amber : p.teal,
-                                ),
-                                StatTile(
-                                  label: 'Điểm trung bình',
-                                  value: avg10 == null ? '—' : formatScore(avg10),
-                                  detail: 'Điểm đã xác nhận / 10',
-                                  icon: Icons.show_chart_rounded,
-                                  tint: p.violet,
-                                ),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: OutlinedButton.icon(
+                                      onPressed: () => _pickDate(true),
+                                      icon: const Icon(
+                                        Icons.date_range_rounded,
+                                        size: 16,
+                                      ),
+                                      label: Text(
+                                        _from == null
+                                            ? 'Từ ngày'
+                                            : _isoDate(_from!),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: OutlinedButton.icon(
+                                      onPressed: () => _pickDate(false),
+                                      icon: const Icon(
+                                        Icons.date_range_rounded,
+                                        size: 16,
+                                      ),
+                                      label: Text(
+                                        _to == null
+                                            ? 'Đến ngày'
+                                            : _isoDate(_to!),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+
+                      // 4 KPI cards
+                      Pair(
+                        StatTile(
+                          label: 'Lượt được giao',
+                          value: '$recipients',
+                          detail:
+                              '${asInt(summary['assignments']) ?? items.length} bài thực hành',
+                          icon: Icons.assignment_outlined,
+                          tint: p.blue,
+                        ),
+                        StatTile(
+                          label: 'Đã nộp',
+                          value: '$submitted',
+                          detail: '${rate.round()}% đã hoàn thành',
+                          icon: Icons.check_circle_outline_rounded,
+                          tint: p.green,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Pair(
+                        StatTile(
+                          label: 'Chờ chấm',
+                          value: '$awaiting',
+                          detail: 'Cần giáo viên xem xét',
+                          icon: Icons.schedule_rounded,
+                          tint: awaiting > 0 ? p.amber : p.teal,
+                        ),
+                        StatTile(
+                          label: 'Điểm trung bình',
+                          value: avg10 == null ? '—' : formatScore(avg10),
+                          detail: 'Điểm đã xác nhận / 10',
+                          icon: Icons.show_chart_rounded,
+                          tint: p.violet,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+
+                      // Donut chart
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Tiến độ nộp bài',
+                                style: Theme.of(context).textTheme.titleMedium
+                                    ?.copyWith(fontWeight: FontWeight.w700),
                               ),
                               const SizedBox(height: 14),
-
-                              // Donut chart
-                              Card(
-                                child: Padding(
-                                  padding: const EdgeInsets.all(16),
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text('Tiến độ nộp bài', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-                                      const SizedBox(height: 14),
-                                      Row(
-                                        children: [
-                                          SizedBox(
-                                            width: 96,
-                                            height: 96,
-                                            child: CustomPaint(
-                                              painter: _DonutPainter(
-                                                ratio: (rate / 100.0).clamp(0.0, 1.0),
-                                                color: p.accent,
-                                                track: p.surface2,
-                                              ),
-                                              child: Center(
-                                                child: Column(
-                                                  mainAxisSize: MainAxisSize.min,
-                                                  children: [
-                                                    Text('${rate.round()}%', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-                                                    Text('đã nộp', style: TextStyle(fontSize: 11, color: p.muted)),
-                                                  ],
-                                                ),
+                              Row(
+                                children: [
+                                  SizedBox(
+                                    width: 96,
+                                    height: 96,
+                                    child: CustomPaint(
+                                      painter: _DonutPainter(
+                                        ratio: (rate / 100.0).clamp(0.0, 1.0),
+                                        color: p.accent,
+                                        track: p.surface2,
+                                      ),
+                                      child: Center(
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              '${rate.round()}%',
+                                              style: const TextStyle(
+                                                fontSize: 18,
+                                                fontWeight: FontWeight.w800,
                                               ),
                                             ),
-                                          ),
-                                          const SizedBox(width: 18),
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                              children: [
-                                                _KvRow('Đã nộp', '$submitted'),
-                                                const SizedBox(height: 6),
-                                                _KvRow('Chưa nộp', '$notSubmitted'),
-                                                if (awaiting > 0) ...[
-                                                  const SizedBox(height: 10),
-                                                  Pill('$awaiting bài chờ chấm', tone: Tone.warning),
-                                                ],
-                                              ],
+                                            Text(
+                                              'đã nộp',
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                color: p.muted,
+                                              ),
                                             ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 18),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        _KvRow('Đã nộp', '$submitted'),
+                                        const SizedBox(height: 6),
+                                        _KvRow('Chưa nộp', '$notSubmitted'),
+                                        if (awaiting > 0) ...[
+                                          const SizedBox(height: 10),
+                                          Pill(
+                                            '$awaiting bài chờ chấm',
+                                            tone: Tone.warning,
                                           ),
                                         ],
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-
-                              // Line chart
-                              if (scorePoints.isNotEmpty) ...[
-                                const SizedBox(height: 14),
-                                Card(
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(16),
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text('Điểm qua các bài thực hành', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-                                        const SizedBox(height: 12),
-                                        SizedBox(
-                                          height: 164,
-                                          width: double.infinity,
-                                          child: CustomPaint(
-                                            painter: _ScoreLinePainter(
-                                              points: scorePoints,
-                                              lineColor: p.accent,
-                                              gridColor: p.line,
-                                              labelColor: p.muted,
-                                              valueColor: p.ink,
-                                            ),
-                                          ),
-                                        ),
                                       ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+
+                      // Line chart
+                      if (scorePoints.isNotEmpty) ...[
+                        const SizedBox(height: 14),
+                        Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Điểm qua các bài thực hành',
+                                  style: Theme.of(context).textTheme.titleMedium
+                                      ?.copyWith(fontWeight: FontWeight.w700),
+                                ),
+                                const SizedBox(height: 12),
+                                SizedBox(
+                                  height: 164,
+                                  width: double.infinity,
+                                  child: CustomPaint(
+                                    painter: _ScoreLinePainter(
+                                      points: scorePoints,
+                                      lineColor: p.accent,
+                                      gridColor: p.line,
+                                      labelColor: p.muted,
+                                      valueColor: p.ink,
                                     ),
                                   ),
                                 ),
                               ],
+                            ),
+                          ),
+                        ),
+                      ],
 
-                              // Per-assignment breakdown + CSV export
-                              const SizedBox(height: 14),
-                              Card(
-                                clipBehavior: Clip.antiAlias,
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                                  children: [
-                                    Padding(
-                                      padding: const EdgeInsets.fromLTRB(16, 12, 10, 6),
-                                      child: Row(
-                                        children: [
-                                          Expanded(
-                                            child: Text(
-                                              'Chi tiết từng bài (${items.length})',
-                                              style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-                                            ),
+                      // Per-assignment breakdown + CSV export
+                      const SizedBox(height: 14),
+                      Card(
+                        clipBehavior: Clip.antiAlias,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 12, 10, 6),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      'Chi tiết từng bài (${items.length})',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w700,
                                           ),
-                                          if (items.length > 4)
-                                            TextButton(
-                                              onPressed: () => setState(() => _showAllItems = !_showAllItems),
-                                              child: Text(_showAllItems ? 'Thu gọn' : 'Hiện tất cả'),
-                                            ),
-                                        ],
+                                    ),
+                                  ),
+                                  if (items.length > 4)
+                                    TextButton(
+                                      onPressed: () => setState(
+                                        () => _showAllItems = !_showAllItems,
+                                      ),
+                                      child: Text(
+                                        _showAllItems
+                                            ? 'Thu gọn'
+                                            : 'Hiện tất cả',
                                       ),
                                     ),
-                                    if (items.isEmpty)
-                                      Padding(
-                                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                                        child: Text('Chưa có bài tập nào trong khoảng thời gian này.', style: TextStyle(color: p.muted, fontSize: 13)),
-                                      )
-                                    else ...[
-                                      () {
-                                        final visible = _showAllItems ? items : items.take(4).toList();
-                                        return Column(
-                                          children: [
-                                            for (var i = 0; i < visible.length; i++) ...[
-                                              if (i > 0) Divider(height: 1, indent: 16, endIndent: 16, color: p.line),
-                                              ListTile(
-                                                title: Text(
-                                                  asString(visible[i]['title']) ?? 'Bài tập',
-                                                  maxLines: 1,
-                                                  overflow: TextOverflow.ellipsis,
-                                                  style: const TextStyle(fontWeight: FontWeight.w600),
-                                                ),
-                                                subtitle: Text(
-                                                  '${visible[i]['submitted'] ?? 0}/${visible[i]['recipients'] ?? 0} đã nộp'
-                                                  '${asDouble(visible[i]['average10']) != null ? ' · TB ${formatScore(asDouble(visible[i]['average10'])!)} / 10' : ''}',
-                                                  style: TextStyle(color: p.muted, fontSize: 12),
-                                                ),
-                                                trailing: (asInt(visible[i]['awaitingGrade']) ?? 0) > 0
-                                                    ? Pill('${visible[i]['awaitingGrade']} chờ chấm', tone: Tone.warning)
-                                                    : null,
-                                              ),
-                                            ],
-                                          ],
-                                        );
-                                      }(),
-                                      if (items.length > 4)
-                                        Padding(
-                                          padding: const EdgeInsets.fromLTRB(14, 4, 14, 0),
-                                          child: TextButton.icon(
-                                            onPressed: () => setState(() => _showAllItems = !_showAllItems),
-                                            icon: Icon(
-                                              _showAllItems ? Icons.expand_less_rounded : Icons.expand_more_rounded,
-                                              size: 18,
-                                            ),
-                                            label: Text(
-                                              _showAllItems
-                                                  ? 'Ẩn bớt (chỉ hiện 4 bài)'
-                                                  : 'Xem thêm ${items.length - 4} bài nữa',
-                                            ),
+                                ],
+                              ),
+                            ),
+                            if (items.isEmpty)
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  4,
+                                  16,
+                                  16,
+                                ),
+                                child: Text(
+                                  'Chưa có bài tập nào trong khoảng thời gian này.',
+                                  style: TextStyle(
+                                    color: p.muted,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              )
+                            else ...[
+                              () {
+                                final visible = _showAllItems
+                                    ? items
+                                    : items.take(4).toList();
+                                return Column(
+                                  children: [
+                                    for (
+                                      var i = 0;
+                                      i < visible.length;
+                                      i++
+                                    ) ...[
+                                      if (i > 0)
+                                        Divider(
+                                          height: 1,
+                                          indent: 16,
+                                          endIndent: 16,
+                                          color: p.line,
+                                        ),
+                                      ListTile(
+                                        title: Text(
+                                          asString(visible[i]['title']) ??
+                                              'Bài tập',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w600,
                                           ),
                                         ),
-                                    ],
-                                    Padding(
-                                      padding: const EdgeInsets.all(14),
-                                      child: OutlinedButton.icon(
-                                        onPressed: items.isEmpty ? null : () => _exportCsv(className, items),
-                                        icon: const Icon(Icons.download_rounded, size: 18),
-                                        label: const Text('Xuất báo cáo CSV'),
+                                        subtitle: Text(
+                                          '${visible[i]['submitted'] ?? 0}/${visible[i]['recipients'] ?? 0} đã nộp'
+                                          '${asDouble(visible[i]['average10']) != null ? ' · TB ${formatScore(asDouble(visible[i]['average10'])!)} / 10' : ''}',
+                                          style: TextStyle(
+                                            color: p.muted,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                        trailing:
+                                            (asInt(visible[i]['awaitingGrade']) ??
+                                                    0) >
+                                                0
+                                            ? Pill(
+                                                '${visible[i]['awaitingGrade']} chờ chấm',
+                                                tone: Tone.warning,
+                                              )
+                                            : null,
                                       ),
-                                    ),
+                                    ],
                                   ],
+                                );
+                              }(),
+                              if (items.length > 4)
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    14,
+                                    4,
+                                    14,
+                                    0,
+                                  ),
+                                  child: TextButton.icon(
+                                    onPressed: () => setState(
+                                      () => _showAllItems = !_showAllItems,
+                                    ),
+                                    icon: Icon(
+                                      _showAllItems
+                                          ? Icons.expand_less_rounded
+                                          : Icons.expand_more_rounded,
+                                      size: 18,
+                                    ),
+                                    label: Text(
+                                      _showAllItems
+                                          ? 'Ẩn bớt (chỉ hiện 4 bài)'
+                                          : 'Xem thêm ${items.length - 4} bài nữa',
+                                    ),
+                                  ),
                                 ),
-                              ),
                             ],
-                          ),
-                        );
-                      },
-                    ),
+                            Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: OutlinedButton.icon(
+                                onPressed: items.isEmpty
+                                    ? null
+                                    : () => _exportCsv(className, items),
+                                icon: const Icon(
+                                  Icons.download_rounded,
+                                  size: 18,
+                                ),
+                                label: const Text('Xuất báo cáo CSV'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
     );
   }
 }
@@ -441,13 +590,16 @@ class _TeacherReportsScreenState extends State<TeacherReportsScreen> {
 /// MTeacherStudent — Hồ sơ học sinh trong lớp của giáo viên.
 class TeacherStudentProfileScreen extends StatefulWidget {
   const TeacherStudentProfileScreen({
-    required this.classItem, required this.student, super.key,
+    required this.classItem,
+    required this.student,
+    super.key,
   });
   final TeacherClass classItem;
   final Json student;
 
   @override
-  State<TeacherStudentProfileScreen> createState() => _TeacherStudentProfileScreenState();
+  State<TeacherStudentProfileScreen> createState() =>
+      _TeacherStudentProfileScreenState();
 }
 
 class _StudentProfileData {
@@ -456,26 +608,40 @@ class _StudentProfileData {
   final List<({Assignment assignment, Submission? submission})> results;
 }
 
-class _TeacherStudentProfileScreenState extends State<TeacherStudentProfileScreen> {
+class _TeacherStudentProfileScreenState
+    extends State<TeacherStudentProfileScreen> {
   Future<_StudentProfileData> _load() async {
     final api = SessionScope.api(context);
     final studentId = asInt(widget.student['id']) ?? 0;
     final profileFuture = api
-        .get('/assignments/mine/teacher/classes/${widget.classItem.id}/students/$studentId/profile')
-        .then<Object?>((v) => v, onError: (_) => widget.student);
-    final assignsFuture = api.get('/assignments/mine/teacher').then<Object?>((v) => v, onError: (_) => null);
+        .get(
+          '/assignments/mine/teacher/classes/${widget.classItem.id}/students/$studentId/profile',
+        )
+        .then<Object?>((v) => v);
+    final assignsFuture = api
+        .get('/assignments/mine/teacher')
+        .then<Object?>((v) => v);
     final res = await Future.wait([profileFuture, assignsFuture]);
     final profile = asJson(res[0]);
-    final classAssigns = asJsonList(res[1])
-        .map(Assignment.new)
-        .where((a) => a.className == widget.classItem.name)
-        .toList()
-      ..sort((a, b) => (b.assignedAt ?? DateTime(0)).compareTo(a.assignedAt ?? DateTime(0)));
+    final classAssigns =
+        asJsonList(res[1])
+            .map(Assignment.new)
+            .where((a) => a.classId == widget.classItem.id)
+            .toList()
+          ..sort(
+            (a, b) => (b.assignedAt ?? DateTime(0)).compareTo(
+              a.assignedAt ?? DateTime(0),
+            ),
+          );
 
     final results = <({Assignment assignment, Submission? submission})>[];
-    for (final a in classAssigns.take(15)) {
+    for (final a in classAssigns.where(
+      (a) => a.studentIds.contains(studentId),
+    )) {
       try {
-        final subs = asJsonList(await api.get('/assignments/${a.id}/submissions')).map(Submission.new);
+        final subs = asJsonList(
+          await api.get('/assignments/${a.id}/submissions'),
+        ).map(Submission.new);
         Submission? match;
         for (final s in subs) {
           if (asInt(s.json['studentId']) == studentId) {
@@ -485,7 +651,7 @@ class _TeacherStudentProfileScreenState extends State<TeacherStudentProfileScree
         }
         results.add((assignment: a, submission: match));
       } catch (_) {
-        results.add((assignment: a, submission: null));
+        rethrow;
       }
     }
     return _StudentProfileData(profile, results);
@@ -504,16 +670,26 @@ class _TeacherStudentProfileScreenState extends State<TeacherStudentProfileScree
         builder: (context, data, reload) {
           final name = asString(data.profile['fullName']) ?? fallbackName;
           final email = asString(data.profile['email']) ?? fallbackEmail;
-          final avatarUrl = asString(data.profile['avatarUrl']) ?? asString(widget.student['avatarUrl']);
+          final avatarUrl =
+              asString(data.profile['avatarUrl']) ??
+              asString(widget.student['avatarUrl']);
           final dob = asString(data.profile['dateOfBirth']);
           final school = asString(data.profile['schoolName']);
           final total = data.results.length;
-          final submitted = data.results.where((r) => r.submission?.completed == true).length;
+          final submitted = data.results
+              .where((r) => r.submission?.completed == true)
+              .length;
           final scores = data.results
-              .where((r) => r.submission?.gradingStatus == 'TEACHER_CONFIRMED' && r.submission?.score != null)
+              .where(
+                (r) =>
+                    r.submission?.gradingStatus == 'TEACHER_CONFIRMED' &&
+                    r.submission?.score != null,
+              )
               .map((r) => r.submission!.score!)
               .toList();
-          final avg = scores.isEmpty ? null : scores.reduce((a, b) => a + b) / scores.length;
+          final avg = scores.isEmpty
+              ? null
+              : scores.reduce((a, b) => a + b) / scores.length;
 
           return RefreshIndicator(
             onRefresh: reload,
@@ -527,9 +703,19 @@ class _TeacherStudentProfileScreenState extends State<TeacherStudentProfileScree
                       children: [
                         Avatar(name: name, url: avatarUrl, size: 68),
                         const SizedBox(height: 12),
-                        Text(name, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800, color: p.brand)),
+                        Text(
+                          name,
+                          style: Theme.of(context).textTheme.titleLarge
+                              ?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: p.brand,
+                              ),
+                        ),
                         const SizedBox(height: 4),
-                        Text('$email · Lớp ${widget.classItem.name}', style: TextStyle(color: p.muted, fontSize: 13)),
+                        Text(
+                          '$email · Lớp ${widget.classItem.name}',
+                          style: TextStyle(color: p.muted, fontSize: 13),
+                        ),
                         const SizedBox(height: 10),
                         const Pill('Đang học', tone: Tone.success),
                         if (dob != null || school != null) ...[
@@ -571,21 +757,38 @@ class _TeacherStudentProfileScreenState extends State<TeacherStudentProfileScree
                     children: [
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-                        child: Text('Kết quả thực hành', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                        child: Text(
+                          'Kết quả thực hành',
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                        ),
                       ),
                       if (data.results.isEmpty)
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                          child: Text('Chưa có bài tập nào của lớp.', style: TextStyle(color: p.muted, fontSize: 13)),
+                          child: Text(
+                            'Chưa có bài tập nào của lớp.',
+                            style: TextStyle(color: p.muted, fontSize: 13),
+                          ),
                         )
                       else
                         for (var i = 0; i < data.results.length; i++) ...[
-                          if (i > 0) Divider(height: 1, indent: 16, endIndent: 16, color: p.line),
+                          if (i > 0)
+                            Divider(
+                              height: 1,
+                              indent: 16,
+                              endIndent: 16,
+                              color: p.line,
+                            ),
                           _StudentResultTile(
                             assignment: data.results[i].assignment,
                             submission: data.results[i].submission,
                             onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(builder: (_) => TeacherAssignmentScreen(assignment: data.results[i].assignment)),
+                              MaterialPageRoute(
+                                builder: (_) => TeacherAssignmentScreen(
+                                  assignment: data.results[i].assignment,
+                                ),
+                              ),
                             ),
                           ),
                         ],
@@ -602,7 +805,11 @@ class _TeacherStudentProfileScreenState extends State<TeacherStudentProfileScree
 }
 
 class _StudentResultTile extends StatelessWidget {
-  const _StudentResultTile({required this.assignment, required this.submission, required this.onTap});
+  const _StudentResultTile({
+    required this.assignment,
+    required this.submission,
+    required this.onTap,
+  });
   final Assignment assignment;
   final Submission? submission;
   final VoidCallback onTap;
@@ -626,9 +833,16 @@ class _StudentResultTile extends StatelessWidget {
 
     return ListTile(
       onTap: onTap,
-      title: Text(assignment.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+      title: Text(
+        assignment.title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontWeight: FontWeight.w600),
+      ),
       subtitle: Text(
-        s?.completed == true ? 'Nộp ${formatDateTime(s!.completedAt)}' : 'Chưa hoàn thành',
+        s?.completed == true
+            ? 'Nộp ${formatDateTime(s!.completedAt)}'
+            : 'Chưa hoàn thành',
         style: TextStyle(color: p.muted, fontSize: 12),
       ),
       trailing: Pill(statusText, tone: tone),
@@ -642,7 +856,8 @@ class TeacherClassGradebookTab extends StatefulWidget {
   final TeacherClass classItem;
 
   @override
-  State<TeacherClassGradebookTab> createState() => _TeacherClassGradebookTabState();
+  State<TeacherClassGradebookTab> createState() =>
+      _TeacherClassGradebookTabState();
 }
 
 class _TeacherClassGradebookTabState extends State<TeacherClassGradebookTab> {
@@ -652,27 +867,54 @@ class _TeacherClassGradebookTabState extends State<TeacherClassGradebookTab> {
   String _query = '';
   bool _loading = true;
   bool _loadingSubs = false;
+  List<Json> _gradeStudents = const [];
+  String _membership = 'CURRENT';
+  int _studentPage = 0;
+  int _pageSize = 10;
   String? _error;
 
   @override
   void initState() {
     super.initState();
+    dataRevision.addListener(_refreshData);
     unawaited(_loadAssignments());
+  }
+
+  void _refreshData() {
+    if (mounted) unawaited(_loadAssignments());
+  }
+
+  @override
+  void dispose() {
+    dataRevision.removeListener(_refreshData);
+    super.dispose();
   }
 
   Future<void> _loadAssignments() async {
     setState(() {
-      _loading = true;
+      _loading = _assignments.isEmpty;
       _error = null;
     });
     try {
-      final all = asJsonList(await SessionScope.api(context).get('/assignments/mine/teacher')).map(Assignment.new);
-      final mine = all.where((a) => a.className == widget.classItem.name).toList()
-        ..sort((a, b) => (b.assignedAt ?? DateTime(0)).compareTo(a.assignedAt ?? DateTime(0)));
+      final all = asJsonList(
+        await SessionScope.api(context).get('/assignments/mine/teacher'),
+      ).map(Assignment.new);
+      final mine = all.where((a) => a.classId == widget.classItem.id).toList()
+        ..sort(
+          (a, b) => (b.assignedAt ?? DateTime(0)).compareTo(
+            a.assignedAt ?? DateTime(0),
+          ),
+        );
       if (!mounted) return;
       setState(() {
         _assignments = mine;
-        _selected = mine.isNotEmpty ? mine.first : null;
+        _selected =
+            mine.where((a) => a.id == _selected?.id).firstOrNull ??
+            mine.firstOrNull;
+        if (_selected == null) {
+          _gradeStudents = [];
+          _submissions = [];
+        }
         _loading = false;
       });
       if (_selected != null) await _loadSubs(_selected!);
@@ -689,32 +931,60 @@ class _TeacherClassGradebookTabState extends State<TeacherClassGradebookTab> {
   Future<void> _loadSubs(Assignment a) async {
     setState(() => _loadingSubs = true);
     try {
-      final list = asJsonList(await SessionScope.api(context).get('/assignments/${a.id}/submissions'))
-          .map(Submission.new)
+      final list = asJsonList(
+        await SessionScope.api(context).get('/assignments/${a.id}/submissions'),
+      ).map(Submission.new).toList();
+      final book = asJson(
+        await SessionScope.api(context).get(
+          '/assignments/mine/teacher/classes/${widget.classItem.id}/grades',
+        ),
+      );
+      final recipients = a.studentIds.toSet();
+      final students = asJsonList(book['students'])
+          .where(
+            (st) =>
+                recipients.contains(asInt(st['id'])) ||
+                list.any((s) => asInt(s.json['studentId']) == asInt(st['id'])),
+          )
           .toList();
-      if (mounted) setState(() => _submissions = list);
-    } catch (_) {
-      if (mounted) setState(() => _submissions = const []);
+      if (mounted && _selected?.id == a.id)
+        setState(() {
+          _submissions = list;
+          _gradeStudents = students;
+          _error = null;
+        });
+    } catch (error) {
+      if (mounted && _selected?.id == a.id)
+        setState(() => _error = errorText(error));
     } finally {
-      if (mounted) setState(() => _loadingSubs = false);
+      if (mounted && _selected?.id == a.id)
+        setState(() => _loadingSubs = false);
     }
   }
 
   Future<void> _exportCsv() async {
     final a = _selected;
     if (a == null) return;
-    final subByStudent = {for (final s in _submissions) asInt(s.json['studentId']): s};
+    final subByStudent = {
+      for (final s in _submissions) asInt(s.json['studentId']): s,
+    };
     String cell(Object? v) => '"${'${v ?? ''}'.replaceAll('"', '""')}"';
     final lines = <String>[
-      ['Ho va ten', 'Email', 'Trang thai', 'Diem', 'Diem toi da'].map(cell).join(','),
-      for (final st in widget.classItem.students)
+      [
+        'Ho va ten',
+        'Email',
+        'Trang thai',
+        'Diem',
+        'Diem toi da',
+      ].map(cell).join(','),
+      for (final st in _gradeStudents)
         () {
           final sub = subByStudent[asInt(st['id'])];
           final status = sub == null || !sub.completed
               ? 'Chua nop'
               : sub.gradingStatus == 'TEACHER_CONFIRMED'
-                  ? 'Da cham'
-                  : 'Cho cham';
+              ? 'Da cham'
+              : 'Cho cham';
           return [
             asString(st['fullName']) ?? '',
             asString(st['email']) ?? '',
@@ -732,7 +1002,10 @@ class _TeacherClassGradebookTabState extends State<TeacherClassGradebookTab> {
     );
   }
 
-  ({String? scoreText, String statusLabel, Tone tone}) _gradeStatus(Assignment a, Submission? sub) {
+  ({String? scoreText, String statusLabel, Tone tone}) _gradeStatus(
+    Assignment a,
+    Submission? sub,
+  ) {
     final max = formatScore(sub?.maxScore ?? a.maxScore);
     if (sub == null) {
       return (scoreText: null, statusLabel: 'Chưa làm', tone: Tone.neutral);
@@ -763,7 +1036,11 @@ class _TeacherClassGradebookTabState extends State<TeacherClassGradebookTab> {
     return (scoreText: null, statusLabel: 'Chưa chấm', tone: Tone.warning);
   }
 
-  Future<void> _openResultDetail(Assignment a, Json student, Submission? sub) async {
+  Future<void> _openResultDetail(
+    Assignment a,
+    Json student,
+    Submission? sub,
+  ) async {
     final status = _gradeStatus(a, sub);
     final studentName = asString(student['fullName']) ?? 'Học sinh';
     await showModalBottomSheet<void>(
@@ -781,7 +1058,12 @@ class _TeacherClassGradebookTabState extends State<TeacherClassGradebookTab> {
         onOpenGrading: () async {
           Navigator.of(context).pop();
           await Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => TeacherAssignmentScreen(assignment: a)),
+            MaterialPageRoute(
+              builder: (_) => TeacherAssignmentScreen(
+                assignment: a,
+                initialStudentId: asInt(student['id']),
+              ),
+            ),
           );
           if (mounted) await _loadSubs(a);
         },
@@ -798,19 +1080,47 @@ class _TeacherClassGradebookTabState extends State<TeacherClassGradebookTab> {
         art: Art.empty,
         title: 'Không tải được bảng điểm',
         message: _error,
-        action: FilledButton(onPressed: _loadAssignments, child: const Text('Thử lại')),
+        action: FilledButton(
+          onPressed: _loadAssignments,
+          child: const Text('Thử lại'),
+        ),
       );
     }
     if (_assignments.isEmpty) {
-      return const EmptyState(art: Art.assign, title: 'Chưa có bài tập nào cho lớp này');
+      return const EmptyState(
+        art: Art.assign,
+        title: 'Chưa có bài tập nào cho lớp này',
+      );
     }
 
-    final subByStudent = {for (final s in _submissions) asInt(s.json['studentId']): s};
+    final subByStudent = {
+      for (final s in _submissions) asInt(s.json['studentId']): s,
+    };
     final q = _query.toLowerCase();
-    final students = widget.classItem.students
-        .where((s) => q.isEmpty || '${asString(s['fullName']) ?? ''} ${asString(s['email']) ?? ''}'.toLowerCase().contains(q))
+    final filteredStudents = _gradeStudents
+        .where(
+          (s) =>
+              _membership == 'ALL' ||
+              (_membership == 'CURRENT') == (s['current'] == true),
+        )
+        .where(
+          (s) =>
+              q.isEmpty ||
+              '${asString(s['fullName']) ?? ''} ${asString(s['email']) ?? ''}'
+                  .toLowerCase()
+                  .contains(q),
+        )
         .toList();
 
+    final studentPages = (filteredStudents.length / _pageSize).ceil();
+    final currentPage = _studentPage.clamp(
+      0,
+      studentPages == 0 ? 0 : studentPages - 1,
+    );
+    final students = filteredStudents
+        .skip(currentPage * _pageSize)
+        .take(_pageSize)
+        .toList();
     return RefreshIndicator(
       onRefresh: () async {
         if (_selected != null) await _loadSubs(_selected!);
@@ -828,7 +1138,14 @@ class _TeacherClassGradebookTabState extends State<TeacherClassGradebookTab> {
             decoration: const InputDecoration(labelText: 'Bài tập'),
             items: [
               for (final a in _assignments)
-                DropdownMenuItem(value: a, child: Text(a.title, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                DropdownMenuItem(
+                  value: a,
+                  child: Text(
+                    a.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
             ],
             onChanged: (a) {
               if (a == null) return;
@@ -837,10 +1154,30 @@ class _TeacherClassGradebookTabState extends State<TeacherClassGradebookTab> {
             },
           ),
           const SizedBox(height: 12),
-          SearchBox(hint: 'Tìm học sinh...', onChanged: (v) => setState(() => _query = v)),
+          DropdownButtonFormField<String>(
+            initialValue: _membership,
+            decoration: const InputDecoration(labelText: 'Thành viên'),
+            items: const [
+              DropdownMenuItem(value: 'CURRENT', child: Text('Đang học')),
+              DropdownMenuItem(value: 'LEFT', child: Text('Đã rời lớp')),
+              DropdownMenuItem(
+                value: 'ALL',
+                child: Text('Tất cả người nhận bài'),
+              ),
+            ],
+            onChanged: (v) => setState(() => _membership = v ?? 'CURRENT'),
+          ),
+          const SizedBox(height: 12),
+          SearchBox(
+            hint: 'Tìm học sinh...',
+            onChanged: (v) => setState(() => _query = v),
+          ),
           const SizedBox(height: 12),
           if (_loadingSubs)
-            const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: CircularProgressIndicator()),
+            )
           else
             Card(
               clipBehavior: Clip.antiAlias,
@@ -853,30 +1190,81 @@ class _TeacherClassGradebookTabState extends State<TeacherClassGradebookTab> {
                       final sub = subByStudent[asInt(st['id'])];
                       final info = _gradeStatus(_selected!, sub);
                       return ListTile(
-                        leading: Avatar(name: asString(st['fullName']) ?? '?', url: asString(st['avatarUrl'])),
-                        title: Text(asString(st['fullName']) ?? 'Học sinh', style: const TextStyle(fontWeight: FontWeight.w600)),
-                        subtitle: Text(asString(st['email']) ?? '', style: TextStyle(color: p.muted, fontSize: 12)),
+                        leading: Avatar(
+                          name: asString(st['fullName']) ?? '?',
+                          url: asString(st['avatarUrl']),
+                        ),
+                        title: Text(
+                          asString(st['fullName']) ?? 'Học sinh',
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: Text(
+                          asString(st['email']) ?? '',
+                          style: TextStyle(color: p.muted, fontSize: 12),
+                        ),
                         trailing: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             if (info.scoreText != null) ...[
-                              Text(info.scoreText!, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: p.ink)),
+                              Text(
+                                info.scoreText!,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 13.5,
+                                  color: p.ink,
+                                ),
+                              ),
                               const SizedBox(height: 3),
                             ],
                             Pill(info.statusLabel, tone: info.tone),
                           ],
                         ),
-                        onTap: _selected == null ? null : () => _openResultDetail(_selected!, st, sub),
+                        onTap: _selected == null
+                            ? null
+                            : () => _openResultDetail(_selected!, st, sub),
                       );
                     }(),
                   ],
                 ],
               ),
             ),
+          Row(
+            children: [
+              DropdownButton<int>(
+                value: _pageSize,
+                items: [5, 10, 20, 50]
+                    .map(
+                      (n) =>
+                          DropdownMenuItem(value: n, child: Text('$n / trang')),
+                    )
+                    .toList(),
+                onChanged: (v) => setState(() {
+                  _pageSize = v!;
+                  _studentPage = 0;
+                }),
+              ),
+              const Spacer(),
+              IconButton(
+                onPressed: currentPage > 0
+                    ? () => setState(() => _studentPage = currentPage - 1)
+                    : null,
+                icon: const Icon(Icons.chevron_left),
+              ),
+              Text(
+                '${currentPage + 1} / ${studentPages == 0 ? 1 : studentPages}',
+              ),
+              IconButton(
+                onPressed: currentPage + 1 < studentPages
+                    ? () => setState(() => _studentPage = currentPage + 1)
+                    : null,
+                icon: const Icon(Icons.chevron_right),
+              ),
+            ],
+          ),
           const SizedBox(height: 14),
           OutlinedButton.icon(
-            onPressed: _exportCsv,
+            onPressed: _loadingSubs ? null : _exportCsv,
             icon: const Icon(Icons.download_rounded, size: 18),
             label: const Text('Xuất điểm CSV'),
           ),
@@ -907,12 +1295,14 @@ class _GradeResultDetailSheet extends StatefulWidget {
   final VoidCallback onOpenGrading;
 
   @override
-  State<_GradeResultDetailSheet> createState() => _GradeResultDetailSheetState();
+  State<_GradeResultDetailSheet> createState() =>
+      _GradeResultDetailSheetState();
 }
 
 class _GradeResultDetailSheetState extends State<_GradeResultDetailSheet> {
   List<Json> _history = const [];
   bool _loadingHistory = false;
+  String? _historyError;
 
   @override
   void initState() {
@@ -925,15 +1315,18 @@ class _GradeResultDetailSheetState extends State<_GradeResultDetailSheet> {
     if (sub == null || sub.id.isEmpty) return;
     setState(() => _loadingHistory = true);
     try {
-      final res = asJson(await SessionScope.api(context).get(
+      final rows = await SessionScope.api(context).allPages(
         '/assignments/${widget.assignment.id}/submissions/${sub.id}/grade-history',
-        query: {'page': '0', 'size': '10'},
-      ));
+        'items',
+      );
       if (mounted) {
-        setState(() => _history = asJsonList(res['items'] ?? res['content']));
+        setState(() {
+          _history = rows;
+          _historyError = null;
+        });
       }
-    } catch (_) {
-      if (mounted) setState(() => _history = const []);
+    } catch (error) {
+      if (mounted) setState(() => _historyError = errorText(error));
     } finally {
       if (mounted) setState(() => _loadingHistory = false);
     }
@@ -953,9 +1346,17 @@ class _GradeResultDetailSheetState extends State<_GradeResultDetailSheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Chi tiết kết quả', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+            Text(
+              'Chi tiết kết quả',
+              style: Theme.of(
+                context,
+              ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+            ),
             const SizedBox(height: 2),
-            Text('${widget.studentName} · ${a.title}', style: TextStyle(color: p.muted, fontSize: 13)),
+            Text(
+              '${widget.studentName} · ${a.title}',
+              style: TextStyle(color: p.muted, fontSize: 13),
+            ),
             const SizedBox(height: 16),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -964,11 +1365,18 @@ class _GradeResultDetailSheetState extends State<_GradeResultDetailSheet> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Điểm', style: TextStyle(color: p.muted, fontSize: 12)),
+                      Text(
+                        'Điểm',
+                        style: TextStyle(color: p.muted, fontSize: 12),
+                      ),
                       const SizedBox(height: 4),
                       Text(
                         widget.scoreText ?? '—',
-                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: p.ink),
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: p.ink,
+                        ),
                       ),
                     ],
                   ),
@@ -977,7 +1385,10 @@ class _GradeResultDetailSheetState extends State<_GradeResultDetailSheet> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Trạng thái', style: TextStyle(color: p.muted, fontSize: 12)),
+                      Text(
+                        'Trạng thái',
+                        style: TextStyle(color: p.muted, fontSize: 12),
+                      ),
                       const SizedBox(height: 4),
                       Pill(widget.statusLabel, tone: widget.tone),
                     ],
@@ -993,9 +1404,18 @@ class _GradeResultDetailSheetState extends State<_GradeResultDetailSheet> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Người giao bài', style: TextStyle(color: p.muted, fontSize: 12)),
+                      Text(
+                        'Người giao bài',
+                        style: TextStyle(color: p.muted, fontSize: 12),
+                      ),
                       const SizedBox(height: 3),
-                      Text(a.assignedByName ?? '—', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
+                      Text(
+                        a.assignedByName ?? '—',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13.5,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -1003,9 +1423,18 @@ class _GradeResultDetailSheetState extends State<_GradeResultDetailSheet> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Người chấm', style: TextStyle(color: p.muted, fontSize: 12)),
+                      Text(
+                        'Người chấm',
+                        style: TextStyle(color: p.muted, fontSize: 12),
+                      ),
                       const SizedBox(height: 3),
-                      Text(gradedBy ?? '—', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
+                      Text(
+                        gradedBy ?? '—',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13.5,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -1019,10 +1448,20 @@ class _GradeResultDetailSheetState extends State<_GradeResultDetailSheet> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Ngày nộp', style: TextStyle(color: p.muted, fontSize: 12)),
+                      Text(
+                        'Ngày nộp',
+                        style: TextStyle(color: p.muted, fontSize: 12),
+                      ),
                       const SizedBox(height: 3),
-                      Text(s?.completedAt == null ? '—' : formatDateTime(s!.completedAt),
-                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
+                      Text(
+                        s?.completedAt == null
+                            ? '—'
+                            : formatDateTime(s!.completedAt),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13.5,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -1030,10 +1469,18 @@ class _GradeResultDetailSheetState extends State<_GradeResultDetailSheet> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Ngày chấm', style: TextStyle(color: p.muted, fontSize: 12)),
+                      Text(
+                        'Ngày chấm',
+                        style: TextStyle(color: p.muted, fontSize: 12),
+                      ),
                       const SizedBox(height: 3),
-                      Text(gradedAt == null ? '—' : formatDateTime(gradedAt),
-                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
+                      Text(
+                        gradedAt == null ? '—' : formatDateTime(gradedAt),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13.5,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -1045,15 +1492,24 @@ class _GradeResultDetailSheetState extends State<_GradeResultDetailSheet> {
               const SizedBox(height: 4),
               Container(
                 padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(color: p.surface2, borderRadius: BorderRadius.circular(12)),
-                child: Text(s!.feedback!, style: const TextStyle(fontSize: 13.5, height: 1.45)),
+                decoration: BoxDecoration(
+                  color: p.surface2,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  s!.feedback!,
+                  style: const TextStyle(fontSize: 13.5, height: 1.45),
+                ),
               ),
             ],
             const SizedBox(height: 16),
             Row(
               children: [
                 const Expanded(
-                  child: Text('Lịch sử chấm và sửa điểm', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                  child: Text(
+                    'Lịch sử chấm và sửa điểm',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                  ),
                 ),
                 if (s != null)
                   TextButton.icon(
@@ -1063,9 +1519,14 @@ class _GradeResultDetailSheetState extends State<_GradeResultDetailSheet> {
                   ),
               ],
             ),
+            if (_historyError != null)
+              Text(_historyError!, style: TextStyle(color: p.danger)),
             if (_loadingHistory)
-              const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Center(child: CircularProgressIndicator(strokeWidth: 2)))
-            else if (_history.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+              )
+            else if (_history.isEmpty && _historyError == null)
               Text(
                 'Chưa có lịch sử được ghi nhận. Với điểm có sẵn trước khi bật chức năng này, lịch sử bắt đầu từ lần thay đổi tiếp theo.',
                 style: TextStyle(color: p.muted, fontSize: 12.5, height: 1.45),
@@ -1077,27 +1538,47 @@ class _GradeResultDetailSheetState extends State<_GradeResultDetailSheet> {
                     Container(
                       margin: const EdgeInsets.only(bottom: 8),
                       padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(color: p.surface2, borderRadius: BorderRadius.circular(10)),
+                      decoration: BoxDecoration(
+                        color: p.surface2,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
                             children: [
                               Expanded(
-                                child: Text(asString(h['actorName']) ?? 'Hệ thống',
-                                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                                child: Text(
+                                  asString(h['actorName']) ?? 'Hệ thống',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13,
+                                  ),
+                                ),
                               ),
-                              Text(formatDateTime(asDate(h['createdAt'])), style: TextStyle(color: p.muted, fontSize: 11.5)),
+                              Text(
+                                formatDateTime(asDate(h['createdAt'])),
+                                style: TextStyle(
+                                  color: p.muted,
+                                  fontSize: 11.5,
+                                ),
+                              ),
                             ],
                           ),
                           const SizedBox(height: 3),
                           Text(
                             'Điểm: ${h['previousScore'] ?? '—'} → ${h['newScore'] ?? '—'}',
-                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                           if ((asString(h['reason']) ?? '').isNotEmpty) ...[
                             const SizedBox(height: 2),
-                            Text('Lý do: ${asString(h['reason'])}', style: TextStyle(color: p.muted, fontSize: 12)),
+                            Text(
+                              'Lý do: ${asString(h['reason'])}',
+                              style: TextStyle(color: p.muted, fontSize: 12),
+                            ),
                           ],
                         ],
                       ),
@@ -1140,15 +1621,24 @@ class _KvRow extends StatelessWidget {
     final p = context.palette;
     return Row(
       children: [
-        Expanded(child: Text(label, style: TextStyle(color: p.muted, fontSize: 13))),
-        Text(value, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+        Expanded(
+          child: Text(label, style: TextStyle(color: p.muted, fontSize: 13)),
+        ),
+        Text(
+          value,
+          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+        ),
       ],
     );
   }
 }
 
 class _DonutPainter extends CustomPainter {
-  _DonutPainter({required this.ratio, required this.color, required this.track});
+  _DonutPainter({
+    required this.ratio,
+    required this.color,
+    required this.track,
+  });
   final double ratio;
   final Color color;
   final Color track;
@@ -1170,16 +1660,17 @@ class _DonutPainter extends CustomPainter {
     canvas
       ..drawCircle(center, radius, bgPaint)
       ..drawArc(
-      Rect.fromCircle(center: center, radius: radius),
-      -math.pi / 2,
-      2 * math.pi * ratio,
-      false,
-      fgPaint,
-    );
+        Rect.fromCircle(center: center, radius: radius),
+        -math.pi / 2,
+        2 * math.pi * ratio,
+        false,
+        fgPaint,
+      );
   }
 
   @override
-  bool shouldRepaint(covariant _DonutPainter old) => old.ratio != ratio || old.color != color;
+  bool shouldRepaint(covariant _DonutPainter old) =>
+      old.ratio != ratio || old.color != color;
 }
 
 class _ScoreLinePainter extends CustomPainter {
@@ -1205,20 +1696,30 @@ class _ScoreLinePainter extends CustomPainter {
     final w = size.width - padLeft - padRight;
     final h = size.height - padTop - padBottom;
 
-    final gridPaint = Paint()..color = gridColor..strokeWidth = 1;
+    final gridPaint = Paint()
+      ..color = gridColor
+      ..strokeWidth = 1;
     for (final entry in const [(0.0, '10'), (0.5, '5'), (1.0, '0')]) {
       final y = padTop + h * entry.$1;
       canvas.drawLine(Offset(padLeft, y), Offset(padLeft + w, y), gridPaint);
       final axisTp = TextPainter(
-        text: TextSpan(text: entry.$2, style: TextStyle(color: labelColor, fontSize: 10)),
+        text: TextSpan(
+          text: entry.$2,
+          style: TextStyle(color: labelColor, fontSize: 10),
+        ),
         textDirection: TextDirection.ltr,
       )..layout();
-      axisTp.paint(canvas, Offset(padLeft - axisTp.width - 6, y - axisTp.height / 2));
+      axisTp.paint(
+        canvas,
+        Offset(padLeft - axisTp.width - 6, y - axisTp.height / 2),
+      );
     }
 
     final coords = <Offset>[];
     for (var i = 0; i < points.length; i++) {
-      final x = points.length == 1 ? padLeft + w / 2 : padLeft + w * (i / (points.length - 1));
+      final x = points.length == 1
+          ? padLeft + w / 2
+          : padLeft + w * (i / (points.length - 1));
       final y = padTop + h * (1 - (points[i].value.clamp(0.0, 10.0) / 10.0));
       coords.add(Offset(x, y));
     }
@@ -1231,7 +1732,10 @@ class _ScoreLinePainter extends CustomPainter {
       fillPath
         ..lineTo(coords.last.dx, padTop + h)
         ..close();
-      canvas.drawPath(fillPath, Paint()..color = lineColor.withValues(alpha: 0.12));
+      canvas.drawPath(
+        fillPath,
+        Paint()..color = lineColor.withValues(alpha: 0.12),
+      );
 
       final linePath = Path()..moveTo(coords.first.dx, coords.first.dy);
       for (final c in coords.skip(1)) {
@@ -1247,7 +1751,10 @@ class _ScoreLinePainter extends CustomPainter {
     }
 
     final dotFill = Paint()..color = Colors.white;
-    final dotStroke = Paint()..color = lineColor..style = PaintingStyle.stroke..strokeWidth = 2;
+    final dotStroke = Paint()
+      ..color = lineColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
     for (var i = 0; i < coords.length; i++) {
       canvas
         ..drawCircle(coords[i], 3.8, dotFill)
@@ -1257,20 +1764,39 @@ class _ScoreLinePainter extends CustomPainter {
       final valTp = TextPainter(
         text: TextSpan(
           text: formatScore(points[i].value),
-          style: TextStyle(color: valueColor, fontSize: 10.5, fontWeight: FontWeight.w700),
+          style: TextStyle(
+            color: valueColor,
+            fontSize: 10.5,
+            fontWeight: FontWeight.w700,
+          ),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      final valX = (coords[i].dx - valTp.width / 2).clamp(padLeft, size.width - valTp.width - 2);
+      final valX = (coords[i].dx - valTp.width / 2).clamp(
+        padLeft,
+        size.width - valTp.width - 2,
+      );
       final valY = coords[i].dy - valTp.height - 6;
       valTp.paint(canvas, Offset(valX, valY < 0 ? coords[i].dy + 6 : valY));
 
       // Bottom X label
       final tp = TextPainter(
-        text: TextSpan(text: points[i].label, style: TextStyle(color: labelColor, fontSize: 10.5)),
+        text: TextSpan(
+          text: points[i].label,
+          style: TextStyle(color: labelColor, fontSize: 10.5),
+        ),
         textDirection: TextDirection.ltr,
       )..layout();
-      tp.paint(canvas, Offset((coords[i].dx - tp.width / 2).clamp(padLeft - 4, size.width - tp.width), padTop + h + 7));
+      tp.paint(
+        canvas,
+        Offset(
+          (coords[i].dx - tp.width / 2).clamp(
+            padLeft - 4,
+            size.width - tp.width,
+          ),
+          padTop + h + 7,
+        ),
+      );
     }
   }
 

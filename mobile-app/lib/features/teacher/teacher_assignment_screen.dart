@@ -12,11 +12,17 @@ import 'package:physlive_mobile/features/teacher/teacher_composer_and_lab_screen
 
 /// An assignment the teacher gave: who handed in, the work, and grading.
 class TeacherAssignmentScreen extends StatefulWidget {
-  const TeacherAssignmentScreen({required this.assignment, super.key});
+  const TeacherAssignmentScreen({
+    required this.assignment,
+    this.initialStudentId,
+    super.key,
+  });
   final Assignment assignment;
+  final int? initialStudentId;
 
   @override
-  State<TeacherAssignmentScreen> createState() => _TeacherAssignmentScreenState();
+  State<TeacherAssignmentScreen> createState() =>
+      _TeacherAssignmentScreenState();
 }
 
 class _TeacherAssignmentScreenState extends State<TeacherAssignmentScreen> {
@@ -24,19 +30,37 @@ class _TeacherAssignmentScreenState extends State<TeacherAssignmentScreen> {
   int _reload = 0;
   bool _toggling = false;
   bool _hasSubmissions = false;
+  bool _openedInitial = false;
 
   Future<List<Submission>> _load() async {
-    final items =
-        asJsonList(await SessionScope.api(context).get('/assignments/${_a.id}/submissions')).map(Submission.new).toList();
+    final items = asJsonList(
+      await SessionScope.api(context).get('/assignments/${_a.id}/submissions'),
+    ).map(Submission.new).toList();
     if (mounted && _hasSubmissions != items.isNotEmpty) {
       setState(() => _hasSubmissions = items.isNotEmpty);
     }
     // work waiting for a grade first, then the newest
-    int rank(Submission s) => s.completed && s.gradingStatus != 'TEACHER_CONFIRMED' && !s.retryAllowed ? 0 : 1;
+    int rank(Submission s) =>
+        s.completed && s.gradingStatus != 'TEACHER_CONFIRMED' && !s.retryAllowed
+        ? 0
+        : 1;
     items.sort((a, b) {
       final byRank = rank(a).compareTo(rank(b));
-      return byRank != 0 ? byRank : (b.completedAt ?? b.submittedAt ?? DateTime(0)).compareTo(a.completedAt ?? a.submittedAt ?? DateTime(0));
+      return byRank != 0
+          ? byRank
+          : (b.completedAt ?? b.submittedAt ?? DateTime(0)).compareTo(
+              a.completedAt ?? a.submittedAt ?? DateTime(0),
+            );
     });
+    if (!_openedInitial && widget.initialStudentId != null) {
+      _openedInitial = true;
+      final selected = items
+          .where((s) => asInt(s.json['studentId']) == widget.initialStudentId)
+          .firstOrNull;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && selected != null) unawaited(_grade(selected));
+      });
+    }
     return items;
   }
 
@@ -46,17 +70,31 @@ class _TeacherAssignmentScreenState extends State<TeacherAssignmentScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(open ? 'Mở lại bài?' : 'Đóng bài?'),
-        content: Text(open ? 'Học sinh có thể nộp bài trở lại.' : 'Học sinh sẽ không nộp được bài nữa.'),
+        content: Text(
+          open
+              ? 'Học sinh có thể nộp bài trở lại.'
+              : 'Học sinh sẽ không nộp được bài nữa.',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Huỷ')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(open ? 'Mở lại' : 'Đóng bài')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Huỷ'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(open ? 'Mở lại' : 'Đóng bài'),
+          ),
         ],
       ),
     );
     if (confirmed != true || !mounted) return;
     setState(() => _toggling = true);
     try {
-      final data = asJson(await SessionScope.api(context).post('/assignments/${_a.id}/${open ? 'open' : 'close'}'));
+      final data = asJson(
+        await SessionScope.api(
+          context,
+        ).post('/assignments/${_a.id}/${open ? 'open' : 'close'}'),
+      );
       if (mounted) setState(() => _a = Assignment({..._a.json, ...data}));
     } catch (error) {
       if (mounted) showMessage(context, errorText(error), error: true);
@@ -85,7 +123,9 @@ class _TeacherAssignmentScreenState extends State<TeacherAssignmentScreen> {
 
   Future<void> _openDuplicate() async {
     final created = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => TeacherComposerScreen(duplicateFrom: _a)),
+      MaterialPageRoute(
+        builder: (_) => TeacherComposerScreen(duplicateFrom: _a),
+      ),
     );
     if (created == true && mounted) {
       showMessage(context, 'Đã tạo bài tập mới từ bản sao.');
@@ -125,8 +165,14 @@ class _TeacherAssignmentScreenState extends State<TeacherAssignmentScreen> {
               },
               itemBuilder: (_) => [
                 const PopupMenuItem(value: 'edit', child: Text('Sửa bài tập')),
-                const PopupMenuItem(value: 'duplicate', child: Text('Tạo bản sao để sửa đề')),
-                PopupMenuItem(value: 'toggle', child: Text(a.closed ? 'Mở lại bài' : 'Đóng bài')),
+                const PopupMenuItem(
+                  value: 'duplicate',
+                  child: Text('Tạo bản sao để sửa đề'),
+                ),
+                PopupMenuItem(
+                  value: 'toggle',
+                  child: Text(a.closed ? 'Mở lại bài' : 'Đóng bài'),
+                ),
               ],
             ),
         ],
@@ -136,71 +182,110 @@ class _TeacherAssignmentScreenState extends State<TeacherAssignmentScreen> {
         reloadKey: _reload,
         builder: (context, items, reload) {
           final handedIn = items.where((s) => s.completed).length;
-          final waiting = items.where((s) => s.completed && s.gradingStatus != 'TEACHER_CONFIRMED' && !s.retryAllowed).length;
+          final waiting = items
+              .where(
+                (s) =>
+                    s.completed &&
+                    s.gradingStatus != 'TEACHER_CONFIRMED' &&
+                    !s.retryAllowed,
+              )
+              .length;
           return RefreshIndicator(
             onRefresh: reload,
-            child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
-              Wrap(spacing: 6, runSpacing: 6, children: [
-                if (a.className != null) Pill(a.className!, tone: Tone.accent),
-                if (a.closed) const Pill('Đã đóng') else const Pill('Đang mở', tone: Tone.success),
-                if (a.dueAt != null) Pill('Hạn ${formatDateTime(a.dueAt)}'),
-                if (a.dueAt != null)
-                  Pill(
-                    a.allowLateSubmission ? 'Nhận bài trễ' : 'Không nhận bài trễ',
-                    tone: a.allowLateSubmission ? Tone.neutral : Tone.warning,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+              children: [
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    if (a.className != null)
+                      Pill(a.className!, tone: Tone.accent),
+                    if (a.closed)
+                      const Pill('Đã đóng')
+                    else
+                      const Pill('Đang mở', tone: Tone.success),
+                    if (a.dueAt != null) Pill('Hạn ${formatDateTime(a.dueAt)}'),
+                    if (a.dueAt != null)
+                      Pill(
+                        a.allowLateSubmission
+                            ? 'Nhận bài trễ'
+                            : 'Không nhận bài trễ',
+                        tone: a.allowLateSubmission
+                            ? Tone.neutral
+                            : Tone.warning,
+                      ),
+                  ],
+                ),
+                if (a.prompt.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Text(a.prompt, style: TextStyle(color: p.muted, height: 1.4)),
+                ],
+                if (a.canManage) ...[
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _openEdit,
+                          icon: const Icon(Icons.edit_outlined, size: 17),
+                          label: const Text('Sửa bài'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _openDuplicate,
+                          icon: const Icon(Icons.copy_all_outlined, size: 17),
+                          label: const Text('Tạo bản sao'),
+                        ),
+                      ),
+                    ],
                   ),
-              ]),
-              if (a.prompt.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                Text(a.prompt, style: TextStyle(color: p.muted, height: 1.4)),
-              ],
-              if (a.canManage) ...[
-                const SizedBox(height: 12),
+                ],
+                const SizedBox(height: 14),
                 Row(
                   children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: _openEdit,
-                        icon: const Icon(Icons.edit_outlined, size: 17),
-                        label: const Text('Sửa bài'),
-                      ),
+                    _Stat(
+                      label: 'Đã nộp',
+                      value: '$handedIn/${a.studentCount}',
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: _openDuplicate,
-                        icon: const Icon(Icons.copy_all_outlined, size: 17),
-                        label: const Text('Tạo bản sao'),
-                      ),
+                    const SizedBox(width: 10),
+                    _Stat(
+                      label: 'Chờ chấm',
+                      value: '$waiting',
+                      highlight: waiting > 0,
                     ),
                   ],
                 ),
+                const SizedBox(height: 16),
+                Text('Bài làm', style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 8),
+                if (items.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 24),
+                    child: EmptyState(
+                      icon: Icons.hourglass_empty_rounded,
+                      title: 'Chưa có học sinh nào làm bài',
+                    ),
+                  )
+                else
+                  Card(
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < items.length; i++) ...[
+                          if (i > 0) const Divider(indent: 16, endIndent: 16),
+                          _SubmissionTile(
+                            submission: items[i],
+                            onTap: () => _grade(items[i]),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
               ],
-              const SizedBox(height: 14),
-              Row(children: [
-                _Stat(label: 'Đã nộp', value: '$handedIn/${a.studentCount}'),
-                const SizedBox(width: 10),
-                _Stat(label: 'Chờ chấm', value: '$waiting', highlight: waiting > 0),
-              ]),
-              const SizedBox(height: 16),
-              Text('Bài làm', style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: 8),
-              if (items.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.only(top: 24),
-                  child: EmptyState(icon: Icons.hourglass_empty_rounded, title: 'Chưa có học sinh nào làm bài'),
-                )
-              else
-                Card(
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(children: [
-                    for (var i = 0; i < items.length; i++) ...[
-                      if (i > 0) const Divider(indent: 16, endIndent: 16),
-                      _SubmissionTile(submission: items[i], onTap: () => _grade(items[i])),
-                    ],
-                  ]),
-                ),
-            ]),
+            ),
           );
         },
       ),
@@ -209,7 +294,11 @@ class _TeacherAssignmentScreenState extends State<TeacherAssignmentScreen> {
 }
 
 class _Stat extends StatelessWidget {
-  const _Stat({required this.label, required this.value, this.highlight = false});
+  const _Stat({
+    required this.label,
+    required this.value,
+    this.highlight = false,
+  });
   final String label;
   final String value;
   final bool highlight;
@@ -225,12 +314,27 @@ class _Stat extends StatelessWidget {
           border: Border.all(color: highlight ? Colors.transparent : p.line),
           borderRadius: BorderRadius.circular(12),
         ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(label, style: TextStyle(color: highlight ? p.warning : p.muted, fontSize: 12)),
-          const SizedBox(height: 2),
-          Text(value,
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: highlight ? p.warning : p.ink)),
-        ]),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                color: highlight ? p.warning : p.muted,
+                fontSize: 12,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                color: highlight ? p.warning : p.ink,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -238,7 +342,12 @@ class _Stat extends StatelessWidget {
 
 /// The given name's first letter (the last word that starts with a letter: "Test 10A1 04" → T).
 String _initial(String name) {
-  final words = name.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty && RegExp(r'^\p{L}', unicode: true).hasMatch(w));
+  final words = name
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where(
+        (w) => w.isNotEmpty && RegExp(r'^\p{L}', unicode: true).hasMatch(w),
+      );
   return words.isEmpty ? '?' : words.last.characters.first.toUpperCase();
 }
 
@@ -285,12 +394,19 @@ class _SubmissionTile extends StatelessWidget {
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       leading: CircleAvatar(
         backgroundColor: p.accentSoft,
-        child: Text(_initial(s.studentName),
-            style: TextStyle(color: p.accent, fontWeight: FontWeight.w700)),
+        child: Text(
+          _initial(s.studentName),
+          style: TextStyle(color: p.accent, fontWeight: FontWeight.w700),
+        ),
       ),
-      title: Text(s.studentName, style: const TextStyle(fontWeight: FontWeight.w600)),
+      title: Text(
+        s.studentName,
+        style: const TextStyle(fontWeight: FontWeight.w600),
+      ),
       subtitle: Text(
-        s.completed ? 'Nộp ${formatDateTime(s.completedAt)}' : 'Đã gửi dự đoán ${formatDateTime(s.submittedAt)}',
+        s.completed
+            ? 'Nộp ${formatDateTime(s.completedAt)}'
+            : 'Đã gửi dự đoán ${formatDateTime(s.submittedAt)}',
         style: TextStyle(color: p.muted, fontSize: 12),
       ),
       trailing: Column(
@@ -298,7 +414,14 @@ class _SubmissionTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           if (scoreText != null) ...[
-            Text(scoreText, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: p.ink)),
+            Text(
+              scoreText,
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 13.5,
+                color: p.ink,
+              ),
+            ),
             const SizedBox(height: 3),
           ],
           Pill(label, tone: tone),
@@ -319,13 +442,21 @@ class _GradeSheet extends StatefulWidget {
 }
 
 class _GradeSheetState extends State<_GradeSheet> {
-  late final _score = TextEditingController(text: widget.submission.score == null ? '' : formatScore(widget.submission.score!));
-  late final _feedback = TextEditingController(text: widget.submission.feedback ?? '');
+  final _reason = TextEditingController();
+  late final _score = TextEditingController(
+    text: widget.submission.score == null
+        ? ''
+        : formatScore(widget.submission.score!),
+  );
+  late final _feedback = TextEditingController(
+    text: widget.submission.feedback ?? '',
+  );
   bool _busy = false;
   String? _error;
 
   @override
   void dispose() {
+    _reason.dispose();
     _score.dispose();
     _feedback.dispose();
     super.dispose();
@@ -338,26 +469,54 @@ class _GradeSheetState extends State<_GradeSheet> {
       setState(() => _error = 'Điểm từ 0 đến ${formatScore(max)}.');
       return;
     }
-    await _run(() => SessionScope.api(context).put(
+    if (widget.submission.gradingStatus == 'TEACHER_CONFIRMED' &&
+        _reason.text.trim().isEmpty) {
+      setState(() => _error = 'Nhập lý do thay đổi điểm đã xác nhận.');
+      return;
+    }
+    await _run(
+      () => SessionScope.api(context).put(
         '/assignments/${widget.assignment.id}/submissions/${widget.submission.id}/grade',
-        {'score': score, 'feedback': _feedback.text.trim(), 'confirm': true}));
+        {
+          'score': score,
+          'feedback': _feedback.text.trim(),
+          'confirm': true,
+          'reason': _reason.text.trim(),
+        },
+      ),
+    );
   }
 
   Future<void> _sendBack() async {
+    if (widget.submission.gradingStatus == 'TEACHER_CONFIRMED' &&
+        _reason.text.trim().isEmpty) {
+      setState(() => _error = 'Nhập lý do trả lại bài đã chấm.');
+      return;
+    }
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Trả bài để học sinh làm lại?'),
         content: const Text('Học sinh sẽ được sửa và nộp lại bài này.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Huỷ')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Trả bài')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Huỷ'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Trả bài'),
+          ),
         ],
       ),
     );
     if (confirmed != true || !mounted) return;
-    await _run(() => SessionScope.api(context)
-        .post('/assignments/${widget.assignment.id}/submissions/${widget.submission.id}/reopen'));
+    await _run(
+      () => SessionScope.api(context).post(
+        '/assignments/${widget.assignment.id}/submissions/${widget.submission.id}/reopen',
+        {'reason': _reason.text.trim()},
+      ),
+    );
   }
 
   Future<void> _run(Future<dynamic> Function() action) async {
@@ -385,64 +544,117 @@ class _GradeSheetState extends State<_GradeSheet> {
       if (text == null || text.trim().isEmpty) return const SizedBox.shrink();
       return Padding(
         padding: const EdgeInsets.only(bottom: 12),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(label, style: TextStyle(color: p.muted, fontSize: 12)),
-          const SizedBox(height: 3),
-          Text(text, style: const TextStyle(height: 1.45)),
-        ]),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: TextStyle(color: p.muted, fontSize: 12)),
+            const SizedBox(height: 3),
+            Text(text, style: const TextStyle(height: 1.45)),
+          ],
+        ),
       );
     }
 
     final estimate = asDouble(work['estimatedValue']);
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+      ),
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(s.studentName, style: Theme.of(context).textTheme.titleLarge),
-          Text('Nộp ${formatDateTime(s.completedAt)}', style: TextStyle(color: p.muted)),
-          const SizedBox(height: 16),
-          field('Dự đoán', widget.assignment.activity == ActivityType.predictObserveExplain ? work['answerText'] : null),
-          field('Lập luận', work['reasoning']),
-          if (estimate != null) field('Giá trị số', formatNumber(estimate)),
-          field('Kết luận', work['conclusion']),
-          if (s.gradingStatus == 'AI_GRADED')
-            Container(
-              margin: const EdgeInsets.only(bottom: 12),
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(color: p.accentSoft, borderRadius: BorderRadius.circular(10)),
-              child: Text('Điểm này mới lưu tạm, chưa xác nhận. Lưu để xác nhận.', style: TextStyle(color: p.accent)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(s.studentName, style: Theme.of(context).textTheme.titleLarge),
+            Text(
+              'Nộp ${formatDateTime(s.completedAt)}',
+              style: TextStyle(color: p.muted),
             ),
-          const Divider(),
-          const SizedBox(height: 14),
-          TextField(
-            controller: _score,
-            enabled: !_busy,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: [FilteringTextInputFormatter.allow(RegExp('[0-9.,]'))],
-            decoration: InputDecoration(labelText: 'Điểm', suffixText: '/ ${formatScore(s.maxScore)}'),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _feedback,
-            enabled: !_busy,
-            minLines: 3,
-            maxLines: 8,
-            maxLength: 4000,
-            decoration: const InputDecoration(labelText: 'Nhận xét', alignLabelWithHint: true),
-          ),
-          if (_error != null) Text(_error!, style: TextStyle(color: p.danger)),
-          const SizedBox(height: 12),
-          FilledButton(
-            onPressed: _busy ? null : _save,
-            child: _busy
-                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.4))
-                : const Text('Lưu điểm'),
-          ),
-          const SizedBox(height: 8),
-          if (!s.retryAllowed)
-            OutlinedButton(onPressed: _busy ? null : _sendBack, child: const Text('Trả bài để làm lại')),
-        ]),
+            const SizedBox(height: 16),
+            field(
+              'Dự đoán',
+              widget.assignment.activity == ActivityType.predictObserveExplain
+                  ? work['answerText']
+                  : null,
+            ),
+            field('Lập luận', work['reasoning']),
+            if (estimate != null) field('Giá trị số', formatNumber(estimate)),
+            field('Kết luận', work['conclusion']),
+            if (s.gradingStatus == 'AI_GRADED')
+              Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: p.accentSoft,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  'Điểm này mới lưu tạm, chưa xác nhận. Lưu để xác nhận.',
+                  style: TextStyle(color: p.accent),
+                ),
+              ),
+            const Divider(),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _score,
+              enabled: !_busy,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp('[0-9.,]')),
+              ],
+              decoration: InputDecoration(
+                labelText: 'Điểm',
+                suffixText: '/ ${formatScore(s.maxScore)}',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _feedback,
+              enabled: !_busy,
+              minLines: 3,
+              maxLines: 8,
+              maxLength: 4000,
+              decoration: const InputDecoration(
+                labelText: 'Nhận xét',
+                alignLabelWithHint: true,
+              ),
+            ),
+            if (s.gradingStatus == 'TEACHER_CONFIRMED') ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: _reason,
+                enabled: !_busy,
+                maxLength: 1000,
+                minLines: 2,
+                maxLines: 4,
+                decoration: const InputDecoration(
+                  labelText: 'Lý do sửa điểm / trả bài *',
+                ),
+              ),
+            ],
+            if (_error != null)
+              Text(_error!, style: TextStyle(color: p.danger)),
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: _busy ? null : _save,
+              child: _busy
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2.4),
+                    )
+                  : const Text('Lưu điểm'),
+            ),
+            const SizedBox(height: 8),
+            if (!s.retryAllowed)
+              OutlinedButton(
+                onPressed: _busy ? null : _sendBack,
+                child: const Text('Trả bài để làm lại'),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -466,8 +678,12 @@ class _EditAssignmentScreen extends StatefulWidget {
 class _EditAssignmentScreenState extends State<_EditAssignmentScreen> {
   late final _title = TextEditingController(text: widget.assignment.title);
   late final _prompt = TextEditingController(text: widget.assignment.prompt);
-  late final _note = TextEditingController(text: widget.assignment.description ?? '');
-  late final _maxScore = TextEditingController(text: formatScore(widget.assignment.maxScore));
+  late final _note = TextEditingController(
+    text: widget.assignment.description ?? '',
+  );
+  late final _maxScore = TextEditingController(
+    text: formatScore(widget.assignment.maxScore),
+  );
   late DateTime? _dueAt = widget.assignment.dueAt;
   late bool _allowLate = widget.assignment.allowLateSubmission;
   late bool _locked = widget.initialLocked;
@@ -490,19 +706,24 @@ class _EditAssignmentScreenState extends State<_EditAssignmentScreen> {
     final cid = widget.assignment.classId;
     try {
       final results = await Future.wait([
-        api.get('/assignments/${widget.assignment.id}/submissions').then<Object?>((v) => v, onError: (_) => null),
+        api
+            .get('/assignments/${widget.assignment.id}/submissions')
+            .then<Object?>((v) => v, onError: (_) => null),
         api.get('/library/mine').then<Object?>((v) => v, onError: (_) => null),
         if (cid != null && cid.isNotEmpty)
-          api.get('/assignments/mine/teacher/classes').then<Object?>((v) => v, onError: (_) => null),
+          api
+              .get('/assignments/mine/teacher/classes')
+              .then<Object?>((v) => v, onError: (_) => null),
       ]);
       if (!mounted) return;
       final subs = asJsonList(results[0]);
       final hasActivity = widget.initialLocked || subs.isNotEmpty;
-      final sims = asJsonList(results[1])
-          .map(LibraryItem.new)
-          .where((s) => s.id.isNotEmpty)
-          .toList();
-      if (_libraryItemId != null && _libraryItemId!.isNotEmpty && !sims.any((s) => s.id == _libraryItemId)) {
+      final sims = asJsonList(
+        results[1],
+      ).map(LibraryItem.new).where((s) => s.id.isNotEmpty).toList();
+      if (_libraryItemId != null &&
+          _libraryItemId!.isNotEmpty &&
+          !sims.any((s) => s.id == _libraryItemId)) {
         sims.insert(
           0,
           LibraryItem({
@@ -522,7 +743,9 @@ class _EditAssignmentScreenState extends State<_EditAssignmentScreen> {
         _simulations = sims;
         _classStudents = classStudents;
       });
-    } catch (_) {}
+    } catch (error) {
+      if (mounted) showMessage(context, errorText(error), error: true);
+    }
   }
 
   @override
@@ -536,7 +759,9 @@ class _EditAssignmentScreenState extends State<_EditAssignmentScreen> {
 
   Future<void> _pickDueDate() async {
     final now = DateTime.now();
-    final initial = (_dueAt != null && _dueAt!.isAfter(now)) ? _dueAt! : now.add(const Duration(days: 3));
+    final initial = (_dueAt != null && _dueAt!.isAfter(now))
+        ? _dueAt!
+        : now.add(const Duration(days: 3));
     final date = await showDatePicker(
       context: context,
       initialDate: initial,
@@ -546,11 +771,19 @@ class _EditAssignmentScreenState extends State<_EditAssignmentScreen> {
     if (date == null || !mounted) return;
     final time = await showTimePicker(
       context: context,
-      initialTime: TimeOfDay.fromDateTime(_dueAt ?? DateTime(date.year, date.month, date.day, 23, 59)),
+      initialTime: TimeOfDay.fromDateTime(
+        _dueAt ?? DateTime(date.year, date.month, date.day, 23, 59),
+      ),
     );
     if (!mounted) return;
     setState(() {
-      _dueAt = DateTime(date.year, date.month, date.day, time?.hour ?? 23, time?.minute ?? 59);
+      _dueAt = DateTime(
+        date.year,
+        date.month,
+        date.day,
+        time?.hour ?? 23,
+        time?.minute ?? 59,
+      );
     });
   }
 
@@ -585,29 +818,35 @@ class _EditAssignmentScreenState extends State<_EditAssignmentScreen> {
         return;
       }
 
-      final existingQ = a.json['questions'] is Map ? Map<String, dynamic>.from(asJson(a.json['questions'])) : <String, dynamic>{};
+      final existingQ = a.json['questions'] is Map
+          ? Map<String, dynamic>.from(asJson(a.json['questions']))
+          : <String, dynamic>{};
       final payload = _locked
           ? <String, dynamic>{
-              'description': _note.text.trim().isEmpty ? null : _note.text.trim(),
+              'description': _note.text.trim().isEmpty
+                  ? null
+                  : _note.text.trim(),
               'dueAt': _dueAt?.toUtc().toIso8601String(),
               'allowLateSubmission': _allowLate,
               'studentIds': _selectedIds.toList(),
             }
           : <String, dynamic>{
-              if (_libraryItemId != null && _libraryItemId!.isNotEmpty) 'libraryItemId': _libraryItemId,
+              if (_libraryItemId != null && _libraryItemId!.isNotEmpty)
+                'libraryItemId': _libraryItemId,
               'title': _title.text.trim(),
-              'description': _note.text.trim().isEmpty ? null : _note.text.trim(),
-              'questions': {
-                ...existingQ,
-                'prompt': _prompt.text.trim(),
-              },
+              'description': _note.text.trim().isEmpty
+                  ? null
+                  : _note.text.trim(),
+              'questions': {...existingQ, 'prompt': _prompt.text.trim()},
               'maxScore': double.tryParse(_maxScore.text.trim()) ?? a.maxScore,
               'dueAt': _dueAt?.toUtc().toIso8601String(),
               'allowLateSubmission': _allowLate,
               'studentIds': _selectedIds.toList(),
             };
 
-      final data = asJson(await SessionScope.api(context).put('/assignments/${a.id}', payload));
+      final data = asJson(
+        await SessionScope.api(context).put('/assignments/${a.id}', payload),
+      );
       if (!mounted) return;
       showMessage(context, 'Đã cập nhật bài tập.');
       Navigator.of(context).pop(Assignment({...a.json, ...data}));
@@ -631,7 +870,11 @@ class _EditAssignmentScreenState extends State<_EditAssignmentScreen> {
               Expanded(
                 child: Text(
                   'Sửa bài tập',
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontSize: 22, fontWeight: FontWeight.w800, color: p.brand),
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: p.brand,
+                  ),
                 ),
               ),
               TextButton.icon(
@@ -656,15 +899,25 @@ class _EditAssignmentScreenState extends State<_EditAssignmentScreen> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(_locked ? Icons.lock_outline_rounded : Icons.check_circle_outline_rounded,
-                    color: _locked ? p.amber.fg : p.green.fg, size: 20),
+                Icon(
+                  _locked
+                      ? Icons.lock_outline_rounded
+                      : Icons.check_circle_outline_rounded,
+                  color: _locked ? p.amber.fg : p.green.fg,
+                  size: 20,
+                ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     _locked
                         ? 'Đã có học sinh bắt đầu/nộp bài: đề bài, mô phỏng và thang điểm đã được khóa. Bạn vẫn có thể gia hạn hạn nộp, đổi quyền nộp trễ, bổ sung lời dặn hoặc thêm học sinh mới.'
                         : 'Chưa có học sinh nào bắt đầu làm bài: bạn có thể chỉnh sửa toàn bộ nội dung bài tập.',
-                    style: TextStyle(color: _locked ? p.amber.fg : p.green.fg, fontSize: 12.5, height: 1.4, fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                      color: _locked ? p.amber.fg : p.green.fg,
+                      fontSize: 12.5,
+                      height: 1.4,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ],
@@ -679,28 +932,41 @@ class _EditAssignmentScreenState extends State<_EditAssignmentScreen> {
                 children: [
                   if (_simulations.isNotEmpty) ...[
                     DropdownButtonFormField<String>(
-                      initialValue: _simulations.any((s) => s.id == _libraryItemId) ? _libraryItemId : _simulations.first.id,
+                      initialValue:
+                          _simulations.any((s) => s.id == _libraryItemId)
+                          ? _libraryItemId
+                          : _simulations.first.id,
                       isExpanded: true,
                       borderRadius: BorderRadius.circular(14),
                       dropdownColor: p.surface,
                       elevation: 4,
                       menuMaxHeight: 300,
-                      decoration: const InputDecoration(labelText: 'Mô phỏng dùng cho bài'),
+                      decoration: const InputDecoration(
+                        labelText: 'Mô phỏng dùng cho bài',
+                      ),
                       items: [
                         for (final sim in _simulations)
                           DropdownMenuItem(
                             value: sim.id,
-                            child: Text(sim.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                            child: Text(
+                              sim.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                       ],
-                      onChanged: (_busy || _locked) ? null : (v) => setState(() => _libraryItemId = v),
+                      onChanged: (_busy || _locked)
+                          ? null
+                          : (v) => setState(() => _libraryItemId = v),
                     ),
                     const SizedBox(height: 12),
                   ],
                   TextField(
                     controller: _title,
                     enabled: !_busy && !_locked,
-                    decoration: const InputDecoration(labelText: 'Tiêu đề bài tập'),
+                    decoration: const InputDecoration(
+                      labelText: 'Tiêu đề bài tập',
+                    ),
                   ),
                   const SizedBox(height: 12),
                   TextField(
@@ -708,13 +974,17 @@ class _EditAssignmentScreenState extends State<_EditAssignmentScreen> {
                     enabled: !_busy && !_locked,
                     minLines: 2,
                     maxLines: 5,
-                    decoration: const InputDecoration(labelText: 'Yêu cầu / câu hỏi cho học sinh'),
+                    decoration: const InputDecoration(
+                      labelText: 'Yêu cầu / câu hỏi cho học sinh',
+                    ),
                   ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: _maxScore,
                     enabled: !_busy && !_locked,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
                     decoration: const InputDecoration(labelText: 'Thang điểm'),
                   ),
                   const SizedBox(height: 12),
@@ -727,26 +997,43 @@ class _EditAssignmentScreenState extends State<_EditAssignmentScreen> {
                         suffixIcon: _dueAt != null
                             ? IconButton(
                                 icon: const Icon(Icons.clear_rounded, size: 18),
-                                onPressed: _busy ? null : () => setState(() => _dueAt = null),
+                                onPressed: _busy
+                                    ? null
+                                    : () => setState(() => _dueAt = null),
                               )
-                            : const Icon(Icons.calendar_today_outlined, size: 18),
+                            : const Icon(
+                                Icons.calendar_today_outlined,
+                                size: 18,
+                              ),
                       ),
                       child: Text(
-                        _dueAt == null ? 'Không giới hạn (chạm để chọn)' : formatDateTime(_dueAt),
-                        style: TextStyle(color: _dueAt == null ? p.muted : p.ink),
+                        _dueAt == null
+                            ? 'Không giới hạn (chạm để chọn)'
+                            : formatDateTime(_dueAt),
+                        style: TextStyle(
+                          color: _dueAt == null ? p.muted : p.ink,
+                        ),
                       ),
                     ),
                   ),
                   const SizedBox(height: 8),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Cho phép nộp trễ', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                    title: const Text(
+                      'Cho phép nộp trễ',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                      ),
+                    ),
                     subtitle: Text(
                       'Nếu tắt, bài chưa nộp khi quá hạn được ghi nhận 0 điểm.',
                       style: TextStyle(color: p.muted, fontSize: 12),
                     ),
                     value: _allowLate,
-                    onChanged: _busy ? null : (v) => setState(() => _allowLate = v),
+                    onChanged: _busy
+                        ? null
+                        : (v) => setState(() => _allowLate = v),
                   ),
                   const SizedBox(height: 8),
                   TextField(
@@ -754,13 +1041,19 @@ class _EditAssignmentScreenState extends State<_EditAssignmentScreen> {
                     enabled: !_busy,
                     minLines: 2,
                     maxLines: 4,
-                    decoration: const InputDecoration(labelText: 'Lời dặn thêm'),
+                    decoration: const InputDecoration(
+                      labelText: 'Lời dặn thêm',
+                    ),
                   ),
                   if (_classStudents.isNotEmpty) ...[
                     const SizedBox(height: 14),
                     Text(
                       'Học sinh nhận bài (${_selectedIds.length}/${_classStudents.length})${_locked ? ' · chỉ thêm mới' : ''}',
-                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: p.ink),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                        color: p.ink,
+                      ),
                     ),
                     const SizedBox(height: 6),
                     Container(
@@ -776,11 +1069,14 @@ class _EditAssignmentScreenState extends State<_EditAssignmentScreen> {
                             () {
                               final sid = asInt(s['id']);
                               if (sid == null) return const SizedBox.shrink();
-                              final studentLocked = _locked && _originalIds.contains(sid);
+                              final studentLocked =
+                                  _locked && _originalIds.contains(sid);
                               return CheckboxListTile(
                                 dense: true,
                                 value: _selectedIds.contains(sid),
-                                title: Text(asString(s['fullName']) ?? 'Học sinh'),
+                                title: Text(
+                                  asString(s['fullName']) ?? 'Học sinh',
+                                ),
                                 onChanged: (_busy || studentLocked)
                                     ? null
                                     : (checked) {
@@ -800,13 +1096,20 @@ class _EditAssignmentScreenState extends State<_EditAssignmentScreen> {
                   ],
                   if (_error != null) ...[
                     const SizedBox(height: 10),
-                    Text(_error!, style: TextStyle(color: p.danger, fontSize: 13)),
+                    Text(
+                      _error!,
+                      style: TextStyle(color: p.danger, fontSize: 13),
+                    ),
                   ],
                   const SizedBox(height: 16),
                   FilledButton(
                     onPressed: _busy ? null : _save,
                     child: _busy
-                        ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.4))
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2.4),
+                          )
                         : const Text('Lưu thay đổi'),
                   ),
                 ],
