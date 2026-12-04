@@ -34,6 +34,12 @@ public class SchemaController {
         return schemaService.topicNames();
     }
 
+    /** Quantity key → label only, for screens that just label quantities; the full list carries every definition. */
+    @GetMapping("/quantity-labels")
+    public List<SchemaContracts.QuantityLabel> quantityLabels() {
+        return schemaService.quantityLabels();
+    }
+
     @GetMapping("/{schemaId}")
     public SchemaContracts.Response get(@PathVariable String schemaId) {
         return SchemaContracts.Response.from(schemaService.get(schemaId));

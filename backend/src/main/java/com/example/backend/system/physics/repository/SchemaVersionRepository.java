@@ -15,10 +15,13 @@ public interface SchemaVersionRepository extends JpaRepository<SchemaVersion, UU
     @org.springframework.data.jpa.repository.Query("select s.schemaId from SchemaVersion s where s.id = :id")
     Optional<String> schemaIdOf(@org.springframework.data.repository.query.Param("id") UUID id);
 
-    /** How many rows there are and when the latest changed: moves whenever any schema version is added or changed. */
-    interface ChangeMark { Long getCount(); java.time.Instant getUpdated(); }
+    /**
+     * How many rows there are, when the latest changed and the sum of their optimistic-lock versions: moves whenever any
+     * schema version is added, removed or changed (every JPA update bumps its record version, whatever the clocks say).
+     */
+    interface ChangeMark { Long getCount(); java.time.Instant getUpdated(); Long getRevision(); }
 
-    @org.springframework.data.jpa.repository.Query("select count(s) as count, max(s.updatedAt) as updated from SchemaVersion s")
+    @org.springframework.data.jpa.repository.Query("select count(s) as count, max(s.updatedAt) as updated, coalesce(sum(s.recordVersion), 0) as revision from SchemaVersion s")
     ChangeMark changeMark();
 
     List<SchemaVersion> findByLifecycleStatus(LifecycleStatus lifecycleStatus);

@@ -51,7 +51,7 @@ public class SchemaDefinitionService {
     private String changeMark() {
         var s = schemas.changeMark();
         var t = topics.changeMark();
-        return (s == null ? "-" : s.getCount() + "@" + s.getUpdated()) + "|" + (t == null ? "-" : t.getCount() + "@" + t.getUpdated());
+        return (s == null ? "-" : s.getCount() + "@" + s.getUpdated() + "#" + s.getRevision()) + "|" + (t == null ? "-" : t.getCount() + "@" + t.getUpdated());
     }
 
     /** The current approved version of each enabled topic's schemas, kept between calls until the change mark moves. */
