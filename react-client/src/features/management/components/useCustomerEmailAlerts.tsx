@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useResource } from "../../../shared/hooks/operationsData";
-import type { NotificationFeed, NotificationItem } from "../../../shared/notifications/NotificationBell";
+import type { NotificationFeed, NotificationItem } from "../../../shared/ui/NotificationBell";
 
 /** School replies to customer emails, read from the bell's own feed (same query, so no extra polling). */
 export function useCustomerEmailAlerts(){

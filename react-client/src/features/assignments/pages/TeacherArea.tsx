@@ -1,5 +1,5 @@
 import { useResource } from "../../../shared/hooks/operationsData";
-import NotificationBell from "../../../shared/notifications/NotificationBell";
+import NotificationBell from "../../../shared/ui/NotificationBell";
 import { StudioIcon } from "../components/StudioIcon";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { Theme } from "@radix-ui/themes";

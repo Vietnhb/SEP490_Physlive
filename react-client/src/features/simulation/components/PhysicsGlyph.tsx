@@ -1,4 +1,6 @@
-export type GlyphKind = "projectile" | "pendulum" | "braking" | "circuit";
+import type { GlyphKind } from "../model/quickExamples";
+
+export type { GlyphKind };
 
 /** Small line drawings of the situation itself, so an example reads as physics at a glance instead of a generic symbol. */
 export function PhysicsGlyph({ kind }: Readonly<{ kind: GlyphKind }>) {
