@@ -12,6 +12,16 @@ import 'package:physlive_mobile/ui/widgets.dart';
 import 'package:physlive_mobile/features/manager/manager_modules_screen.dart';
 import 'package:physlive_mobile/features/student/student_assignment_screen.dart';
 
+/// What the bell brings this account, in its own words (the server builds each role's notices).
+String _noticeSummary(User user) {
+  if (user.isStudent) return 'Bài tập mới, hạn nộp và kết quả chấm';
+  if (user.isTeacher) return 'Bài chờ chấm, duyệt mô phỏng và đổi nhãn';
+  if (user.isSchool) return 'Giấy phép, hạn mức AI và phản hồi hỗ trợ';
+  if (user.isReviewer) return 'Mô phỏng, khiếu nại và lỗ hổng chờ xử lý';
+  if (user.isManager) return 'Email phản hồi, thanh toán và hỗ trợ';
+  return 'Phản hồi hỗ trợ và kết quả kháng nghị';
+}
+
 /// Refreshes the bell from the server: on sign-in, when the app comes back to the foreground, and after reading an email.
 Future<void> syncNotifications(Session session) async {
   if (session.user == null) {
@@ -178,7 +188,7 @@ class _AccountScreenState extends State<AccountScreen> {
                 _MenuTile(
                   icon: Icons.notifications_none_rounded,
                   title: 'Thông báo',
-                  subtitle: 'Nhắc hạn và kết quả học tập',
+                  subtitle: _noticeSummary(user),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => const NotificationsScreen()),
                   ),
