@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import axios from "axios";
 import { LOGIN_TIMEOUT_SECONDS, login } from "../api/authApi";
 import { getRememberedEmail, setRememberedEmail, setToken } from "../../../shared/lib/token";
 import { useSessionStore } from "../../../shared/auth/sessionStore";
-import type { User } from "../../../shared/auth/types";
 import LearningIcon from "../../../shared/ui/LearningIcon";
-import { isAccountSuspended, userHome } from "../../../shared/auth/permissions";
+import { landingPath } from "../landing";
+import { startGoogle } from "../api/googleAuth";
+import GoogleMark from "../components/GoogleMark";
 import TrajectoryFigure from "../components/TrajectoryFigure";
 import DotField from "../../../shared/effects/DotField";
 import Aurora from "../../../shared/effects/Aurora";
@@ -18,8 +19,6 @@ import "../styles/account.css";
 const AURORA_DARK: [string, string, string] = ["#1d4ed8", "#22d3ee", "#8b5cf6"];
 const AURORA_LIGHT: [string, string, string] = ["#3b82f6", "#06b6d4", "#8b5cf6"];
 
-/** A new password comes first, unless the account is suspended (then only its home, the support page, is open). */
-const landingPath = (user: User) => (!isAccountSuspended(user) && user.mustChangePassword ? "/change-password" : userHome(user));
 
 function loginErrorMessage(err: unknown) {
   if (axios.isCancel(err)) return "Đã hủy đăng nhập. Bạn có thể thử lại.";
@@ -39,7 +38,9 @@ export default function Login() {
   const [capsLock, setCapsLock] = useState(false);
   const [loading, setLoading] = useState(false);
   const [slow, setSlow] = useState(false);
-  const [error, setError] = useState("");
+  const location = useLocation();
+  const [error, setError] = useState(() => (location.state as { googleError?: string } | null)?.googleError ?? "");
+  const [leaving, setLeaving] = useState(false);
   const requestRef = useRef<AbortController | null>(null);
 
   useEffect(() => () => {
@@ -73,6 +74,12 @@ export default function Login() {
     } finally {
       if (requestRef.current === controller) { requestRef.current = null; setLoading(false); setSlow(false); }
     }
+  };
+
+  const signInWithGoogle = async () => {
+    setError(""); setLeaving(true);
+    try { await startGoogle({ purpose: "login", remember }); }
+    catch (err: unknown) { setError(loginErrorMessage(err)); setLeaving(false); }
   };
 
   return <main className="account-auth-page">
@@ -119,6 +126,14 @@ export default function Login() {
         </button>
         {loading && <div className="account-login-progress"><span aria-live="polite" aria-atomic="true">{slow ? "Máy chủ đang phản hồi chậm. Bạn có thể chờ thêm hoặc hủy để thử lại." : "Đang kiểm tra tài khoản…"}</span><button type="button" onClick={() => requestRef.current?.abort()}>Hủy đăng nhập</button></div>}
       </form>
+      {/* Google refuses to sign in inside an embedded app browser, so the Android app keeps to passwords */}
+      {!inAndroidApp() && <>
+        <div className="account-divider" aria-hidden="true"><span>hoặc</span></div>
+        <button type="button" className="account-google" onClick={() => void signInWithGoogle()} disabled={loading || leaving} aria-busy={leaving}>
+          {leaving ? <span className="account-spinner" aria-hidden="true" /> : <GoogleMark />}
+          {leaving ? "Đang chuyển sang Google…" : "Đăng nhập bằng Google"}
+        </button>
+      </>}
       <p className="account-hint">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5.5M12 7.8v.2" /></svg>
         <span>Quên mật khẩu? Liên hệ quản lý trường để được đặt lại. Giáo viên và học sinh nhận tài khoản từ quản lý trường.</span>

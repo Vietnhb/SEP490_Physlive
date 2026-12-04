@@ -24,6 +24,7 @@ const AdminPayments = lazy(() => import("../features/billing/pages/AdminPayments
 const Home = lazy(() => import("../features/public/pages/Home"));
 const CommunityLibrary = lazy(() => import("../features/library/pages/CommunityLibrary"));
 const Login = lazy(() => import("../features/auth/pages/Login"));
+const GoogleCallback = lazy(() => import("../features/auth/pages/GoogleCallback"));
 const ForcedPasswordChange = lazy(() => import("../features/auth/pages/ForcedPasswordChange"));
 const reviewerModule = () => import("../features/reviewer/pages/ReviewerConsole");
 const Reviewer = lazy(reviewerModule);
@@ -231,6 +232,7 @@ export default function AppRoutes({ authReady }: Readonly<{ authReady: boolean }
           <Route path="/about" element={<SiteInfo kind="about" />} />
           <Route path="/terms" element={<SiteInfo kind="terms" />} />
           <Route path="/login" element={<Login />} />
+          <Route path="/auth/google" element={<GoogleCallback />} />
           <Route path="/signup" element={<Signup />} />
           <Route path="/signup/payment-result" element={<SchoolPaymentResult />} />
           <Route path="*" element={authReady ? <NotFoundPage home={userHome(user)} /> : <RouteLoading />} />

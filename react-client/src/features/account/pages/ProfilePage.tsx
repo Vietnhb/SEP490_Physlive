@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import axios from "axios";
 import { changePassword, updateAvatar, updateProfile } from "../api/userApi";
 import type { User } from "../../../shared/auth/types";
@@ -8,6 +8,8 @@ import LearningIcon from "../../../shared/ui/LearningIcon";
 import { shrinkAvatar } from "../../../shared/lib/avatarImage";
 import "../styles/profile.css";
 import { getRoleLabel } from "../../../shared/auth/roles";
+import { identityLinks, startGoogle, unlinkGoogle, type IdentityLinks } from "../../auth/api/googleAuth";
+import GoogleMark from "../../auth/components/GoogleMark";
 
 function ProfileContent({ user }: Readonly<{ user: User }>) {
   const setUser = useSessionStore((state) => state.setUser);
@@ -21,8 +23,19 @@ function ProfileContent({ user }: Readonly<{ user: User }>) {
   const [savingProfile, setSavingProfile] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
+  const location = useLocation();
+  const returned = location.state as { googleMessage?: string; googleError?: string } | null;
+  const [message, setMessage] = useState(returned?.googleMessage ?? "");
+  const [error, setError] = useState(returned?.googleError ?? "");
+  const [links, setLinks] = useState<IdentityLinks | null>(null);
+  const [linksFailed, setLinksFailed] = useState(false);
+  const [linking, setLinking] = useState(false);
+  useEffect(() => {
+    let active = true;
+    identityLinks().then(value => { if (active) setLinks(value); }).catch(() => { if (active) setLinksFailed(true); });
+    return () => { active = false; };
+  }, []);
+  const googleLink = links?.links.find(link => link.provider === "google");
 
   const apiError = (err: unknown, fallback: string) => axios.isAxiosError<{ message?: string }>(err) ? err.response?.data?.message ?? fallback : fallback;
   const handleProfileSubmit = async (event: FormEvent) => {
@@ -39,6 +52,27 @@ function ProfileContent({ user }: Readonly<{ user: User }>) {
     try { await changePassword(currentPassword, newPassword); setCurrentPassword(""); setNewPassword(""); setConfirmPassword(""); setMessage("Đổi mật khẩu thành công."); }
     catch (err: unknown) { setError(apiError(err, "Không thể đổi mật khẩu.")); }
     finally { setSavingPassword(false); }
+  };
+  const handleLinkGoogle = async () => {
+    setError(""); setMessage(""); setLinking(true);
+    try { await startGoogle({ purpose: "link" }); }
+    catch (err: unknown) { setError(apiError(err, "Chưa mở được trang đăng nhập Google.")); setLinking(false); }
+  };
+  const handleUnlinkGoogle = async () => {
+    if (!globalThis.confirm("Hủy liên kết Google? Sau đó bạn chỉ đăng nhập được bằng email và mật khẩu.")) return;
+    setError(""); setMessage(""); setLinking(true);
+    try { setLinks(await unlinkGoogle()); setMessage("Đã hủy liên kết Google."); }
+    catch (err: unknown) { setError(apiError(err, "Chưa hủy được liên kết Google.")); }
+    finally { setLinking(false); }
+  };
+  const renderGoogle = () => {
+    if (linksFailed) return <p className="profile-link-note">Không tải được trạng thái liên kết.</p>;
+    if (!links) return <p className="profile-link-note">Đang tải…</p>;
+    if (googleLink) return <><div className="profile-link-info"><strong>Đã liên kết</strong><span>{googleLink.email || "Tài khoản Google"}</span></div>
+      <button type="button" className="profile-link-button" onClick={() => void handleUnlinkGoogle()} disabled={linking}>Hủy liên kết</button></>;
+    if (!links.googleAvailable) return <p className="profile-link-note">Đăng nhập bằng Google chưa được bật trên hệ thống.</p>;
+    return <><div className="profile-link-info"><strong>Chưa liên kết</strong><span>Liên kết để đăng nhập bằng Google thay cho mật khẩu.</span></div>
+      <button type="button" className="profile-link-button primary" onClick={() => void handleLinkGoogle()} disabled={linking} aria-busy={linking}>{linking ? "Đang chuyển…" : "Liên kết Google"}</button></>;
   };
   const handleAvatar = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -81,6 +115,9 @@ function ProfileContent({ user }: Readonly<{ user: User }>) {
           </section>
           <section id="profile-security" className="profile-card profile-section"><div className="profile-section-heading"><div><h2>Bảo mật & tài khoản</h2><p>Giữ tài khoản của bạn an toàn.</p></div><LearningIcon name="settings" /></div>
             <form onSubmit={handlePasswordSubmit} className="profile-form profile-password-form"><label>Mật khẩu hiện tại<input type="password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} required /></label><label>Mật khẩu mới<input type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} minLength={8} required /></label><label>Xác nhận mật khẩu<input type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} minLength={8} required /></label><button type="submit" className="profile-outline-button" disabled={savingPassword}>{savingPassword ? "Đang cập nhật…" : "Đổi mật khẩu"}</button></form>
+          </section>
+          <section id="profile-links" className="profile-card profile-section"><div className="profile-section-heading"><div><h2>Liên kết đăng nhập</h2><p>Đăng nhập nhanh bằng tài khoản Google đã liên kết.</p></div><LearningIcon name="settings" /></div>
+            <div className="profile-link-row"><span className="profile-link-mark"><GoogleMark /></span>{renderGoogle()}</div>
           </section>
           {(message || error) && <div className={error ? "profile-alert error" : "profile-alert success"}>{error || message}</div>}
           <div className="profile-account-meta"><div><span>Vai trò</span><strong>{getRoleLabel(user.role)}</strong></div><div><span>Mã người dùng</span><strong>#{user.id}</strong></div></div>
