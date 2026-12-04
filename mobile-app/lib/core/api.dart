@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:physlive_mobile/core/live_updates.dart';
 
 /// A request that did not succeed, with a message the user can read.
 class ApiException implements Exception {
@@ -34,30 +37,152 @@ class ApiClient {
   }
 
   Map<String, String> get _headers => {
-        'Accept': 'application/json',
-        'Content-Type': 'application/json',
-        'X-PhysLive-Client': 'android',
-        if (token != null) 'Authorization': 'Bearer $token',
-      };
+    'Accept': 'application/json',
+    'Content-Type': 'application/json',
+    'X-PhysLive-Client': 'android',
+    if (token != null) 'Authorization': 'Bearer $token',
+  };
 
-  Future<dynamic> get(String path, {Map<String, String>? query, Duration timeout = const Duration(seconds: 20)}) =>
-      _send(() => _http.get(_uri(path, query), headers: _headers), timeout);
+  Future<dynamic> get(
+    String path, {
+    Map<String, String>? query,
+    Duration timeout = const Duration(seconds: 20),
+  }) => _send(() => _http.get(_uri(path, query), headers: _headers), timeout);
 
-  Future<dynamic> post(String path, [Object? body, Duration timeout = const Duration(seconds: 30), Map<String, String>? query]) =>
-      _send(() => _http.post(_uri(path, query), headers: _headers, body: body == null ? null : jsonEncode(body)), timeout);
+  Future<dynamic> post(
+    String path, [
+    Object? body,
+    Duration timeout = const Duration(seconds: 30),
+    Map<String, String>? query,
+  ]) => _send(
+    () => _http.post(
+      _uri(path, query),
+      headers: _headers,
+      body: body == null ? null : jsonEncode(body),
+    ),
+    timeout,
+  );
 
-  Future<dynamic> put(String path, [Object? body, Map<String, String>? query]) =>
-      _send(() => _http.put(_uri(path, query), headers: _headers, body: body == null ? null : jsonEncode(body)),
-          const Duration(seconds: 30));
+  Future<dynamic> put(
+    String path, [
+    Object? body,
+    Map<String, String>? query,
+  ]) => _send(
+    () => _http.put(
+      _uri(path, query),
+      headers: _headers,
+      body: body == null ? null : jsonEncode(body),
+    ),
+    const Duration(seconds: 30),
+  );
 
-  Future<dynamic> patch(String path, [Object? body, Map<String, String>? query]) =>
-      _send(() => _http.patch(_uri(path, query), headers: _headers, body: body == null ? null : jsonEncode(body)),
-          const Duration(seconds: 30));
+  Future<dynamic> patch(
+    String path, [
+    Object? body,
+    Map<String, String>? query,
+  ]) => _send(
+    () => _http.patch(
+      _uri(path, query),
+      headers: _headers,
+      body: body == null ? null : jsonEncode(body),
+    ),
+    const Duration(seconds: 30),
+  );
 
-  Future<dynamic> delete(String path) =>
-      _send(() => _http.delete(_uri(path), headers: _headers), const Duration(seconds: 20));
+  Future<dynamic> delete(String path) => _send(
+    () => _http.delete(_uri(path), headers: _headers),
+    const Duration(seconds: 20),
+  );
 
-  Future<dynamic> _send(Future<http.Response> Function() request, Duration timeout) async {
+  Future<dynamic> sendAppeal(
+    String reason,
+    String content,
+    List<XFile> files,
+  ) async {
+    final request = http.MultipartRequest('POST', _uri('/appeals'));
+    request.headers.addAll({..._headers}..remove('Content-Type'));
+    request.files.add(
+      http.MultipartFile.fromString(
+        'request',
+        jsonEncode({'reason': reason, 'content': content}),
+        contentType: MediaType('application', 'json'),
+      ),
+    );
+    for (final file in files) {
+      final bytes = await file.readAsBytes();
+      if (bytes.length > 2 * 1024 * 1024)
+        throw ApiException('Mỗi ảnh tối đa 2 MB.');
+      request.files.add(
+        http.MultipartFile.fromBytes(
+          'files',
+          bytes,
+          filename: file.name,
+          contentType: MediaType(
+            'image',
+            file.name.toLowerCase().endsWith('.png') ? 'png' : 'jpeg',
+          ),
+        ),
+      );
+    }
+    return _send(
+      () async => http.Response.fromStream(await _http.send(request)),
+      const Duration(seconds: 60),
+    );
+  }
+
+  Stream<void> changes() async* {
+    final client = http.Client();
+    try {
+      final request = http.Request('GET', _uri('/realtime/events'));
+      request.headers.addAll({..._headers, 'Accept': 'text/event-stream'});
+      final response = await client
+          .send(request)
+          .timeout(const Duration(seconds: 20));
+      if (response.statusCode != 200)
+        throw ApiException(
+          'Không kết nối được cập nhật trực tiếp.',
+          status: response.statusCode,
+        );
+      await for (final line
+          in response.stream
+              .transform(utf8.decoder)
+              .transform(const LineSplitter())
+              .timeout(const Duration(seconds: 45))) {
+        if (line == 'event:change' || line == 'event: change') yield null;
+      }
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> allPages(
+    String path,
+    String key, {
+    Map<String, String> query = const {},
+  }) async {
+    final rows = <Map<String, dynamic>>[];
+    for (var page = 0; ; page++) {
+      final data = await get(
+        path,
+        query: {...query, 'page': '$page', 'size': '50'},
+      );
+      final values = (data[key] as List? ?? []).cast<Map<String, dynamic>>();
+      rows.addAll(values);
+      final totalPages = data['totalPages'] as int?;
+      final total = data['totalElements'] as int? ?? data['total'] as int?;
+      if (values.isEmpty ||
+          (totalPages != null && page + 1 >= totalPages) ||
+          (total != null && rows.length >= total) ||
+          (totalPages == null && total == null && values.length < 50))
+        break;
+    }
+    return rows;
+  }
+
+  Future<dynamic> _send(
+    Future<http.Response> Function() request,
+    Duration timeout,
+  ) async {
     final sentWith = token;
     http.Response response;
     try {
@@ -65,9 +190,13 @@ class ApiClient {
     } on TimeoutException {
       throw ApiException('Máy chủ phản hồi quá lâu. Hãy thử lại.');
     } on SocketException {
-      throw ApiException('Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.');
+      throw ApiException(
+        'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.',
+      );
     } on http.ClientException {
-      throw ApiException('Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.');
+      throw ApiException(
+        'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.',
+      );
     }
     final text = utf8.decode(response.bodyBytes);
     dynamic data;
@@ -78,16 +207,30 @@ class ApiClient {
         data = null;
       }
     }
-    if (response.statusCode >= 200 && response.statusCode < 300) return data;
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      if (response.request != null &&
+          response.request!.method != 'GET' &&
+          !response.request!.url.path.endsWith('/read'))
+        invalidateData();
+      return data;
+    }
     final status = response.statusCode;
-    if (status == 401 && sentWith != null && sentWith == token) onUnauthorized?.call();
-    final serverMessage = data is Map ? (data['message'] ?? data['error'])?.toString() : null;
+    if (status == 401 && sentWith != null && sentWith == token)
+      onUnauthorized?.call();
+    final serverMessage = data is Map
+        ? (data['message'] ?? data['error'])?.toString()
+        : null;
     final code = data is Map ? data['code']?.toString() : null;
-    throw ApiException(_message(status, serverMessage), status: status, code: code);
+    throw ApiException(
+      _message(status, serverMessage),
+      status: status,
+      code: code,
+    );
   }
 
   static String _message(int status, String? server) {
-    if (server != null && server.trim().isNotEmpty && status < 500) return server.trim();
+    if (server != null && server.trim().isNotEmpty && status < 500)
+      return server.trim();
     return switch (status) {
       401 => 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.',
       403 => 'Tài khoản không có quyền thực hiện thao tác này.',
