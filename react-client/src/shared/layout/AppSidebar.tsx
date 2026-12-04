@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode, useRef } from "react";
+import NotificationBell from "../notifications/NotificationBell";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { motion, useReducedMotion } from "motion/react";
 import LearningIcon from "../ui/LearningIcon";
@@ -154,6 +155,7 @@ export default function AppSidebarLayout({ id, subtitle, home, groups, actions, 
           <p className="app-topbar__title"><span>{subtitle}</span>{current && <><span aria-hidden="true">/</span>{childCrumb ? <Link to={current.to} className="app-topbar__crumb-link">{current.title ?? current.label}</Link> : <strong>{current.title ?? current.label}</strong>}{childCrumb && <><span aria-hidden="true">/</span><strong className="app-topbar__crumb-child" title={childCrumb}>{childCrumb}</strong></>}</>}</p>
           <div className="app-topbar__actions">
             <div ref={setPageActions} className="app-topbar__page-actions" data-page-actions-target />
+            <NotificationBell />
             {actions}
             {showThemeToggle && <ThemeToggle />}
             {accountPlacement === "topbar" && <AccountMenu variant="workspace" />}

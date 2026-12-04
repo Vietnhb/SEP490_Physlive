@@ -3,7 +3,6 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:physlive_mobile/core/format.dart';
 import 'package:physlive_mobile/core/models.dart';
@@ -13,133 +12,67 @@ import 'package:physlive_mobile/ui/widgets.dart';
 import 'package:physlive_mobile/features/manager/manager_modules_screen.dart';
 import 'package:physlive_mobile/features/student/student_assignment_screen.dart';
 
-/// Trigger background notification sync from anywhere (e.g. HomeShell on login or after reading an email).
+/// Refreshes the bell from the server: on sign-in, after reading an email, and every minute while signed in.
 Future<void> syncNotifications(Session session) async {
   if (session.user == null) {
-    _NotifStore.unreadCount.value = 0;
+    _NotifStore.stop();
     return;
   }
-  await _NotifStore.fetchAll(session);
+  _NotifStore.keepFresh(session);
+  try {
+    await _NotifStore.fetchAll(session);
+  } catch (_) {
+    // the badge keeps its last count; the notifications screen shows the error with a retry
+  }
 }
 
-/// Persists read notification IDs per user and exposes the live unread count for the bell badge.
+/// The bell's notices come from the server (`/notifications`), built for the signed-in account; what was read is kept
+/// on the server too, so the web and this app agree.
 class _NotifStore {
   static final ValueNotifier<int> unreadCount = ValueNotifier<int>(0);
-  static final Set<String> _readIds = {};
-  static int? _loadedForUserId;
+  static Timer? _timer;
+  static int? _timerUser;
 
-  static String _key(int userId) => 'physlive.readNotifs.$userId';
-
-  static Future<void> ensureLoaded(int userId) async {
-    if (_loadedForUserId == userId) return;
-    final prefs = await SharedPreferences.getInstance();
-    _readIds
-      ..clear()
-      ..addAll(prefs.getStringList(_key(userId)) ?? const []);
-    _loadedForUserId = userId;
+  static void keepFresh(Session session) {
+    final userId = session.user?.id;
+    if (_timer != null && _timerUser == userId) return;
+    _timer?.cancel();
+    _timerUser = userId;
+    _timer = Timer.periodic(const Duration(seconds: 60), (_) {
+      if (session.user?.id != userId) {
+        stop();
+        return;
+      }
+      fetchAll(session).ignore();
+    });
   }
 
-  static bool isUnread(_NotifItem item) => item.unread && !_readIds.contains(item.id);
-
-  static Future<void> markRead(int userId, String id, List<_NotifItem> all) async {
-    await ensureLoaded(userId);
-    if (_readIds.add(id)) {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setStringList(_key(userId), _readIds.toList());
-    }
-    unreadCount.value = all.where(isUnread).length;
-  }
-
-  static Future<void> markAllRead(int userId, List<_NotifItem> all) async {
-    await ensureLoaded(userId);
-    for (final item in all) {
-      _readIds.add(item.id);
-    }
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(_key(userId), _readIds.toList());
+  static void stop() {
+    _timer?.cancel();
+    _timer = null;
+    _timerUser = null;
     unreadCount.value = 0;
   }
 
   static Future<List<_NotifItem>> fetchAll(Session session) async {
-    final user = session.user!;
-    await ensureLoaded(user.id);
-    final api = session.api;
-    final list = <_NotifItem>[];
+    final feed = asJson(await session.api.get('/notifications'));
+    unreadCount.value = asInt(feed['unreadCount']) ?? 0;
+    return asJsonList(feed['items']).map(_NotifItem.fromJson).toList();
+  }
 
-    if (user.isStudent) {
-      try {
-        final assignments = asJsonList(await api.get('/assignments/mine/student')).map(Assignment.new).toList();
-        for (final a in assignments) {
-          if (a.done && a.score != null) {
-            list.add(_NotifItem(
-              id: 'graded-${a.id}',
-              icon: Icons.check_rounded,
-              title: 'Bài thực hành đã được chấm',
-              subtitle: '${a.title} · ${formatScore(a.score!)}/${formatScore(a.maxScore)} điểm',
-              unread: true,
-              onTap: (ctx) => Navigator.of(ctx).push(
-                MaterialPageRoute(builder: (_) => StudentAssignmentScreen(assignment: a)),
-              ),
-            ));
-          } else if (!a.done && a.dueAt != null && a.dueAt!.difference(DateTime.now()).inHours <= 48) {
-            list.add(_NotifItem(
-              // a new id once it turns overdue, so the second warning is not hidden by reading the first
-              id: '${a.overdue ? 'overdue' : 'due'}-${a.id}',
-              icon: Icons.schedule_rounded,
-              title: a.overdue ? 'Bài tập đã quá hạn' : 'Hạn nộp bài sắp tới',
-              subtitle: '${a.title} · ${formatDue(a.dueAt!)}',
-              unread: true,
-              onTap: (ctx) => Navigator.of(ctx).push(
-                MaterialPageRoute(builder: (_) => StudentAssignmentScreen(assignment: a)),
-              ),
-            ));
-          }
-        }
-      } catch (_) {}
+  static Future<void> markRead(Session session, _NotifItem item) async {
+    if (!item.unread) return;
+    await session.api.post('/notifications/read', {'keys': [item.key]});
+    item.unread = false;
+    if (unreadCount.value > 0) unreadCount.value = unreadCount.value - 1;
+  }
+
+  static Future<void> markAllRead(Session session, List<_NotifItem> all) async {
+    await session.api.post('/notifications/read-all');
+    for (final item in all) {
+      item.unread = false;
     }
-
-    if (user.isManager) {
-      try {
-        final notif = asJson(await api.get('/reports/customer-usage/email-inbox/notifications'));
-        for (final raw in asJsonList(notif['items'])) {
-          final id = asString(raw['id']) ?? '';
-          final unreadCnt = asInt(raw['unreadCount']) ?? 1;
-          list.add(_NotifItem(
-            id: 'email-reply-$id-${asString(raw['latestReplyId']) ?? unreadCnt}',
-            icon: Icons.mark_email_unread_outlined,
-            title: 'Phản hồi email từ ${asString(raw['schoolName']) ?? 'trường'}',
-            subtitle: asString(raw['subject']) ?? 'Nhấn để xem phản hồi',
-            unread: unreadCnt > 0,
-            onTap: (ctx) => Navigator.of(ctx).push(
-              MaterialPageRoute(builder: (_) => const ManagerEmailsScreen()),
-            ),
-          ));
-        }
-      } catch (_) {}
-    }
-
-    try {
-      final supports = asJsonList(await api.get('/support/mine'));
-      for (final raw in supports) {
-        final id = asString(raw['id']) ?? '';
-        final resp = asString(raw['adminResponse']);
-        if (resp != null && resp.trim().isNotEmpty) {
-          list.add(_NotifItem(
-            id: 'support-$id',
-            icon: Icons.chat_bubble_outline_rounded,
-            title: 'Có phản hồi yêu cầu hỗ trợ',
-            subtitle: asString(raw['subject']) ?? 'Nhấn để xem chi tiết',
-            unread: asString(raw['status']) != 'RESOLVED',
-            onTap: (ctx) => Navigator.of(ctx).push(
-              MaterialPageRoute(builder: (_) => MySupportDetailScreen(item: raw)),
-            ),
-          ));
-        }
-      }
-    } catch (_) {}
-
-    unreadCount.value = list.where(isUnread).length;
-    return list;
+    unreadCount.value = 0;
   }
 }
 
@@ -766,23 +699,63 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
 }
 
 class _NotifItem {
-  _NotifItem({
-    required this.id,
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.unread,
-    this.onTap,
-  });
-  final String id;
+  _NotifItem.fromJson(Json json)
+      : key = asString(json['key']) ?? '',
+        kind = asString(json['kind']) ?? '',
+        title = asString(json['title']) ?? 'Thông báo',
+        subtitle = asString(json['body']) ?? '',
+        ref = asString(json['ref']),
+        at = DateTime.tryParse(asString(json['at']) ?? '')?.toLocal(),
+        unread = json['unread'] == true;
+  final String key;
+  final String kind;
   final String title;
   final String subtitle;
-  final IconData icon;
-  final bool unread;
-  final void Function(BuildContext)? onTap;
+  final String? ref;
+  final DateTime? at;
+  bool unread;
+
+  IconData get icon => switch (kind) {
+        'SUBMISSION_GRADED' => Icons.check_rounded,
+        'ASSIGNMENT_DUE' || 'ASSIGNMENT_OVERDUE' => Icons.schedule_rounded,
+        'ASSIGNMENT_NEW' || 'SUBMISSION_RETURNED' => Icons.assignment_outlined,
+        'EMAIL_REPLY' => Icons.mark_email_unread_outlined,
+        'SUPPORT_ANSWER' || 'SUPPORT_WAITING' => Icons.chat_bubble_outline_rounded,
+        'PAYMENT_PAID' || 'PAYMENT_REVIEW' => Icons.payments_outlined,
+        'LICENSE' || 'AI_QUOTA' => Icons.warning_amber_rounded,
+        _ => Icons.notifications_none_rounded,
+      };
+
+  /// Whether this app has a screen for it; the others are handled on the web.
+  bool get opensHere => switch (kind) {
+        'SUBMISSION_GRADED' || 'SUBMISSION_RETURNED' || 'ASSIGNMENT_DUE' || 'ASSIGNMENT_OVERDUE' || 'ASSIGNMENT_NEW' => ref != null,
+        'SUPPORT_ANSWER' => ref != null,
+        'EMAIL_REPLY' => true,
+        _ => false,
+      };
+
+  /// Opens what the notice is about, looking it up fresh so the screen shows its current state.
+  Future<void> open(BuildContext context) async {
+    final api = SessionScope.api(context);
+    final navigator = Navigator.of(context);
+    switch (kind) {
+      case 'SUBMISSION_GRADED' || 'SUBMISSION_RETURNED' || 'ASSIGNMENT_DUE' || 'ASSIGNMENT_OVERDUE' || 'ASSIGNMENT_NEW':
+        final assignments = asJsonList(await api.get('/assignments/mine/student')).map(Assignment.new);
+        final match = assignments.where((a) => a.id == ref).firstOrNull;
+        if (match == null) throw const FormatException('Bài tập này không còn hiển thị với bạn.');
+        await navigator.push(MaterialPageRoute(builder: (_) => StudentAssignmentScreen(assignment: match)));
+      case 'SUPPORT_ANSWER':
+        final mine = asJsonList(await api.get('/support/mine'));
+        final match = mine.where((raw) => asString(raw['id']) == ref).firstOrNull;
+        if (match == null) throw const FormatException('Không tìm thấy yêu cầu hỗ trợ này.');
+        await navigator.push(MaterialPageRoute(builder: (_) => MySupportDetailScreen(item: match)));
+      case 'EMAIL_REPLY':
+        await navigator.push(MaterialPageRoute(builder: (_) => const ManagerEmailsScreen()));
+    }
+  }
 }
 
-/// MNotifications — Thông báo (tổng hợp thực tế từ bài tập đã chấm, hạn nộp hôm nay và phản hồi hỗ trợ).
+/// MNotifications — Thông báo do máy chủ tổng hợp cho tài khoản; đã đọc lưu trên máy chủ, đồng bộ với bản web.
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
 
@@ -806,8 +779,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       body: Loader<List<_NotifItem>>(
         load: _load,
         builder: (context, items, reload) {
-          final unreadTotal = items.where(_NotifStore.isUnread).length;
-          final shown = _unreadOnly ? items.where(_NotifStore.isUnread).toList() : items;
+          final unreadTotal = items.where((item) => item.unread).length;
+          final shown = _unreadOnly ? items.where((item) => item.unread).toList() : items;
 
           return RefreshIndicator(
             onRefresh: reload,
@@ -836,7 +809,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     if (unreadTotal > 0)
                       TextButton(
                         onPressed: () async {
-                          await _NotifStore.markAllRead(user.id, items);
+                          try {
+                            await _NotifStore.markAllRead(SessionScope.read(context), items);
+                          } catch (_) {
+                            if (context.mounted) _notifError(context, 'Chưa lưu được trạng thái đã đọc. Thử lại sau.');
+                          }
                           if (mounted) setState(() {});
                         },
                         child: const Text('Đọc tất cả'),
@@ -864,7 +841,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   const EmptyState(
                     art: Art.empty,
                     title: 'Không có thông báo mới',
-                    message: 'Khi có bài được chấm, sắp đến hạn hoặc phản hồi hỗ trợ sẽ hiện tại đây.',
+                    message: 'Bài được chấm, hạn nộp, phản hồi hỗ trợ và việc cần xử lý của bạn sẽ hiện tại đây.',
                   )
                 else
                   Card(
@@ -875,10 +852,26 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                           if (i > 0) Divider(height: 1, indent: 68, color: p.line),
                           InkWell(
                             onTap: () async {
-                              await _NotifStore.markRead(user.id, shown[i].id, items);
+                              final item = shown[i];
+                              try {
+                                await _NotifStore.markRead(SessionScope.read(context), item);
+                              } catch (_) {
+                                if (context.mounted) _notifError(context, 'Chưa lưu được trạng thái đã đọc.');
+                              }
                               if (!context.mounted) return;
                               setState(() {});
-                              shown[i].onTap?.call(context);
+                              if (!item.opensHere) {
+                                _notifError(context, 'Mở PhysLive trên web để xem và xử lý mục này.');
+                                return;
+                              }
+                              try {
+                                await item.open(context);
+                              } catch (error) {
+                                if (context.mounted) {
+                                  _notifError(context, error is FormatException ? error.message : 'Không mở được mục này. Thử lại sau.');
+                                }
+                              }
+                              if (context.mounted) await reload();
                             },
                             child: Padding(
                               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -903,15 +896,17 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                         ),
                                         const SizedBox(height: 2),
                                         Text(
-                                          shown[i].subtitle,
-                                          maxLines: 1,
+                                          [shown[i].subtitle, if (shown[i].at != null) formatDateTime(shown[i].at)]
+                                              .where((part) => part.isNotEmpty)
+                                              .join(' · '),
+                                          maxLines: 2,
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(color: p.muted, fontSize: 12),
                                         ),
                                       ],
                                     ),
                                   ),
-                                  if (_NotifStore.isUnread(shown[i])) ...[
+                                  if (shown[i].unread) ...[
                                     const SizedBox(width: 6),
                                     const Pill('Mới', tone: Tone.danger),
                                   ],
@@ -932,6 +927,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       ),
     );
   }
+}
+
+void _notifError(BuildContext context, String message) {
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
 }
 
 class _DarkFilterPill extends StatelessWidget {

@@ -453,6 +453,9 @@
 @media (max-width: 1180px) { .studio-root .page .disc { flex-direction: column; align-items: stretch; } .studio-root .page .toc { position: static; flex-basis: auto; width: 100%; max-height: 240px; } }
 /* Radix dialogs open on <body> with no z-index; the sticky studio top bar (z-index 30) would sit over them */
 body:has(.studio-root.app) .rt-BaseDialogOverlay { z-index: 50; }
+/* Radix pop-ups (select lists, menus, popovers) also open on <body>: they go over those dialogs, or a list opened
+   inside a dialog would be hidden under it. Radix copies the content's z-index onto its positioning wrapper. */
+body:has(.studio-root.app) :is(.rt-SelectContent, .rt-PopperContent) { z-index: 55; }
 /* destructive confirm (delete a class, reject or remove shared content): the danger tokens on the canvas button */
 .studio-root .page .btn.btn-danger { background: var(--danger); border-color: var(--danger); color: #fff !important; }
 .studio-root .page .btn.btn-danger:not(:disabled):hover { filter: brightness(1.08); }

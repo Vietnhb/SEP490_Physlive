@@ -121,6 +121,7 @@ public class SecurityConfig {
                 .requestMatchers(PUT, SCHEMAS, SCHEMAS_ALL).hasAnyRole(REVIEWER, MANAGER)
                 .requestMatchers(SCHEMAS, SCHEMAS_ALL).hasAnyRole(APPLICATION_ROLES)
                 // every signed-in role hears that data changed, the platform admin too; what changed is read through checked APIs
+                .requestMatchers("/api/notifications", "/api/notifications/**").hasAnyRole(ADMIN, MANAGER, REVIEWER, SCHOOL, STAFF, STUDENT)
                 .requestMatchers(GET, "/api/realtime/events").hasAnyRole(ADMIN, MANAGER, REVIEWER, SCHOOL, STAFF, STUDENT)
                 .anyRequest().hasAnyRole(APPLICATION_ROLES))
             .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
