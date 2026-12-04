@@ -75,6 +75,9 @@ public class SecurityConfig {
                 .requestMatchers(PUT, "/api/admin/users/**").hasAnyRole(ADMIN, MANAGER)
                 .requestMatchers(POST, "/api/admin/users/*/reset-password").hasAnyRole(ADMIN, MANAGER)
                 .requestMatchers(POST, "/api/admin/curriculum/**").denyAll()
+                // the workspace's quick examples: kept by the admin, pictures read by plain image tags
+                .requestMatchers(GET, "/api/quick-examples/*/image").permitAll()
+                .requestMatchers("/api/admin/quick-examples", "/api/admin/quick-examples/**").hasRole(ADMIN)
                 .requestMatchers("/api/admin/**").hasRole(MANAGER)
                 .requestMatchers("/api/user/students").hasAnyRole(STAFF, MANAGER)
                 .requestMatchers("/api/schools/*/activate", "/api/schools/*/deactivate").hasRole(MANAGER)

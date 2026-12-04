@@ -1,7 +1,9 @@
 import { CURRICULUM_SOURCE, readVerification } from "../model/verification";
 import { useState, type Ref } from "react";
 import Icon from "../../../shared/ui/LearningIcon";
-import { PhysicsGlyph, type GlyphKind } from "./PhysicsGlyph";
+import { QuickExampleGlyph } from "./QuickExampleGlyph";
+import type { QuickExample } from "../model/quickExamples";
+import { useResource } from "../../../shared/hooks/operationsData";
 import LawCheckList from "./LawCheckList";
 import SavedToast from "./SavedToast";
 import { InspectorSkeleton } from "./BuildingProgress";
@@ -9,13 +11,6 @@ import SaveSimulationPanel from "../../library/components/SaveSimulationPanel";
 import { FormulaReview, SimulationParameterControl } from "./SimulationReview";
 import type { SimulationWorkspaceModel } from "../hooks/useSimulationWorkspace";
 import type { SimulationParameter } from "../api/simulationUnderstandingApi";
-
-const QUICK_DESCRIPTIONS = [
-  { label: "Ba con lắc đơn", glyph: "pendulum", text: "3 con lắc đơn có chiều dài dây 1.5 m, vật nặng 0.5 kg được kéo lệch góc 30 độ so với phương thẳng đứng rồi thả nhẹ không vận tốc đầu." },
-  { label: "Ô tô hãm phanh", glyph: "braking", text: "Một ô tô đang chạy với vận tốc 15 m/s thì hãm phanh chuyển động chậm dần đều với gia tốc 2 m/s². Hãy mô phỏng chuyển động của xe cho đến khi dừng lại." },
-  { label: "Ném ngang", glyph: "projectile", text: "Ném một vật từ độ cao 20 m theo phương ngang với vận tốc đầu 15 m/s. Lấy gia tốc trọng trường g = 9.8 m/s², bỏ qua sức cản không khí." },
-  { label: "Mạch điện nối tiếp và song song", glyph: "circuit", text: "Một nguồn điện có suất điện động 12 V và điện trở trong 1 Ω được nối với mạch ngoài gồm điện trở R1 = 4 Ω mắc nối tiếp với cụm hai điện trở R2 = 6 Ω và R3 = 3 Ω mắc song song với nhau. Hãy mô phỏng cường độ dòng điện trong mạch chính và dòng điện qua từng điện trở R2, R3." },
-] satisfies { label: string; glyph: GlyphKind; text: string }[];
 
 /** How a run was checked, in words; and a number too small to matter written as such, not as 4.44e-14. */
 const METHODS: Record<string, string> = {
@@ -33,6 +28,8 @@ const savedAt = (iso: string) => new Date(iso).toLocaleString("vi-VN", { hour: "
 
 export default function SimulationInspector({ experiment, explanation, save, library, onSelectExample, readoutsRef }: Readonly<Pick<SimulationWorkspaceModel, "experiment" | "explanation" | "save" | "library"> & { onSelectExample: (description: string) => void; readoutsRef?: Ref<HTMLDivElement> }>) {
   const { simulation, values, validation, updateParameter, resetParameters } = experiment;
+  // the admin keeps these (at most four); while they load the section simply waits
+  const quickExamples = (useResource<QuickExample[]>("/quick-examples").data ?? []).slice(0, 4);
   // A law the run could not bind (several quantities of the same kind) was never checked: it is neither passed nor
   // failed, so it stays out of the list and the count, and only the technical details mention it.
   const checks = validation?.lawChecks ?? [];
@@ -207,14 +204,14 @@ export default function SimulationInspector({ experiment, explanation, save, lib
             </div>
             </>}
             {!hasTabs && (busy || library.openingId) && <InspectorSkeleton />}
-            {!hasTabs && !busy && !library.openingId && <section className="simulation-shortcuts" aria-labelledby="simulation-examples-heading">
+            {!hasTabs && !busy && !library.openingId && quickExamples.length > 0 && <section className="simulation-shortcuts" aria-labelledby="simulation-examples-heading">
               <h3 id="simulation-examples-heading">Ví dụ mô tả nhanh</h3>
               <p className="simulation-muted">Chọn một ví dụ để điền sẵn mô tả, rồi chỉnh sửa theo ý bạn.</p>
               <div className="simulation-shortcut-list">
-                {QUICK_DESCRIPTIONS.map(example => <button key={example.label} type="button"
+                {quickExamples.map(example => <button key={example.id} type="button"
                   className="simulation-shortcut" disabled={busy || Boolean(library.openingId)}
                   onClick={() => onSelectExample(example.text)}>
-                  <span className="simulation-shortcut-glyph"><PhysicsGlyph kind={example.glyph} /></span><span><strong>{example.label}</strong><small>{example.text}</small></span>
+                  <span className="simulation-shortcut-glyph"><QuickExampleGlyph example={example} /></span><span><strong>{example.label}</strong><small>{example.text}</small></span>
                 </button>)}
               </div>
             </section>}

@@ -1330,5 +1330,6 @@
 /* each quick example carries a drawing of its own situation */
 .simulation-shortcut-glyph { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 10px; background: color-mix(in srgb, var(--learn-blue) 10%, transparent); color: var(--learn-blue); }
 .simulation-shortcut-glyph .physics-glyph { width: 26px; height: 26px; }
+.simulation-shortcut-glyph img.physics-glyph { object-fit: contain; border-radius: 4px; }
 /* a short title must not float to the middle: shortcuts always read from the left edge */
 .learning-app .simulation-shortcut > span:last-child { flex: 1 1 auto; min-width: 0; }

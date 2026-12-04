@@ -34,6 +34,7 @@ const ReviewerTopics = lazy(() => reviewerModule().then(module => ({ default: mo
 const ReviewerComplaints = lazy(() => reviewerModule().then(module => ({ default: module.ReviewerComplaintsPage })));
 const ReviewerGaps = lazy(() => reviewerModule().then(module => ({ default: module.ReviewerGapsPage })));
 const adminAreaModule = () => import("../features/account/pages/AdminArea");
+const AdminQuickExamples = lazy(() => import("../features/account/pages/AdminQuickExamples"));
 const AdminArea = lazy(adminAreaModule);
 const AdminOverview = lazy(() => adminAreaModule().then(module => ({ default: module.AdminOverviewPage })));
 const Signup = lazy(() => import("../features/auth/pages/Signup"));
@@ -192,6 +193,7 @@ export default function AppRoutes({ authReady }: Readonly<{ authReady: boolean }
           <Route path="/admin" element={roleElement([ROLE_NAMES.ADMIN], <AdminArea />)}>
             <Route index element={<AdminOverview />} />
             <Route path="users" element={<AdminDirectory />} />
+            <Route path="quick-examples" element={<AdminQuickExamples />} />
             <Route path="appeals" element={<Navigate to="/admin/users" replace />} />
             <Route path="*" element={<NotFoundPage home="/admin" />} />
           </Route>
