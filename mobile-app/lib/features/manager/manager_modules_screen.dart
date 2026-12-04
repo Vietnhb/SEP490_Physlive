@@ -30,8 +30,10 @@ class _ManagerMoreScreenState extends State<ManagerMoreScreen> {
 
   Future<void> _loadUnread() async {
     try {
-      final data = asJson(await SessionScope.api(context).get('/reports/customer-usage/email-inbox/notifications'));
-      if (mounted) setState(() => _unreadEmails = asInt(data['unreadCount']) ?? 0);
+      // school replies come from the bell's own feed, like on the web
+      final feed = asJson(await SessionScope.api(context).get('/notifications'));
+      final unread = asJsonList(feed['items']).where((item) => item['kind'] == 'EMAIL_REPLY' && item['unread'] == true).length;
+      if (mounted) setState(() => _unreadEmails = unread);
     } catch (_) {}
   }
 
