@@ -10,12 +10,8 @@ import 'package:physlive_mobile/core/models.dart';
 import 'package:physlive_mobile/core/session.dart';
 import 'package:physlive_mobile/ui/theme.dart';
 import 'package:physlive_mobile/ui/widgets.dart';
-import 'package:physlive_mobile/features/admin/payments_screen.dart';
 import 'package:physlive_mobile/features/manager/manager_modules_screen.dart';
 import 'package:physlive_mobile/features/student/student_assignment_screen.dart';
-import 'package:physlive_mobile/features/manager/manager_support_screen.dart';
-import 'package:physlive_mobile/features/reviewer/reviewer_screens.dart';
-import 'package:physlive_mobile/features/school/school_billing_and_reports_screen.dart';
 
 /// Refreshes the bell from the server: on sign-in, when the app comes back to the foreground, and after reading an email.
 Future<void> syncNotifications(Session session) async {
@@ -43,7 +39,9 @@ class _NotifStore {
 
   static Future<void> markRead(Session session, _NotifItem item) async {
     if (!item.unread) return;
-    await session.api.post('/notifications/read', {'keys': [item.key]});
+    await session.api.post('/notifications/read', {
+      'keys': [item.key],
+    });
     item.unread = false;
     if (unreadCount.value > 0) unreadCount.value = unreadCount.value - 1;
   }
@@ -803,13 +801,13 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
 
 class _NotifItem {
   _NotifItem.fromJson(Json json)
-      : key = asString(json['key']) ?? '',
-        kind = asString(json['kind']) ?? '',
-        title = asString(json['title']) ?? 'Thông báo',
-        subtitle = asString(json['body']) ?? '',
-        ref = asString(json['ref']),
-        at = DateTime.tryParse(asString(json['at']) ?? '')?.toLocal(),
-        unread = json['unread'] == true;
+    : key = asString(json['key']) ?? '',
+      kind = asString(json['kind']) ?? '',
+      title = asString(json['title']) ?? 'Thông báo',
+      subtitle = asString(json['body']) ?? '',
+      ref = asString(json['ref']),
+      at = DateTime.tryParse(asString(json['at']) ?? '')?.toLocal(),
+      unread = json['unread'] == true;
   final String key;
   final String kind;
   final String title;
@@ -819,41 +817,65 @@ class _NotifItem {
   bool unread;
 
   IconData get icon => switch (kind) {
-        'SUBMISSION_GRADED' => Icons.check_rounded,
-        'ASSIGNMENT_DUE' || 'ASSIGNMENT_OVERDUE' => Icons.schedule_rounded,
-        'ASSIGNMENT_NEW' || 'SUBMISSION_RETURNED' => Icons.assignment_outlined,
-        'EMAIL_REPLY' => Icons.mark_email_unread_outlined,
-        'SUPPORT_ANSWER' || 'SUPPORT_WAITING' => Icons.chat_bubble_outline_rounded,
-        'PAYMENT_PAID' || 'PAYMENT_REVIEW' => Icons.payments_outlined,
-        'LICENSE' || 'AI_QUOTA' => Icons.warning_amber_rounded,
-        _ => Icons.notifications_none_rounded,
-      };
+    'SUBMISSION_GRADED' => Icons.check_rounded,
+    'ASSIGNMENT_DUE' || 'ASSIGNMENT_OVERDUE' => Icons.schedule_rounded,
+    'ASSIGNMENT_NEW' || 'SUBMISSION_RETURNED' => Icons.assignment_outlined,
+    'EMAIL_REPLY' => Icons.mark_email_unread_outlined,
+    'SUPPORT_ANSWER' || 'SUPPORT_WAITING' => Icons.chat_bubble_outline_rounded,
+    'PAYMENT_PAID' || 'PAYMENT_REVIEW' => Icons.payments_outlined,
+    'LICENSE' || 'AI_QUOTA' => Icons.warning_amber_rounded,
+    _ => Icons.notifications_none_rounded,
+  };
 
   /// Whether this app has a screen for it; the others are handled on the web.
   bool get opensHere => switch (kind) {
-        'SUBMISSION_GRADED' || 'SUBMISSION_RETURNED' || 'ASSIGNMENT_DUE' || 'ASSIGNMENT_OVERDUE' || 'ASSIGNMENT_NEW' => ref != null,
-        'SUPPORT_ANSWER' => ref != null,
-        'EMAIL_REPLY' => true,
-        _ => false,
-      };
+    'SUBMISSION_GRADED' ||
+    'SUBMISSION_RETURNED' ||
+    'ASSIGNMENT_DUE' ||
+    'ASSIGNMENT_OVERDUE' ||
+    'ASSIGNMENT_NEW' => ref != null,
+    'SUPPORT_ANSWER' => ref != null,
+    'EMAIL_REPLY' => true,
+    _ => false,
+  };
 
   /// Opens what the notice is about, looking it up fresh so the screen shows its current state.
   Future<void> open(BuildContext context) async {
     final api = SessionScope.api(context);
     final navigator = Navigator.of(context);
     switch (kind) {
-      case 'SUBMISSION_GRADED' || 'SUBMISSION_RETURNED' || 'ASSIGNMENT_DUE' || 'ASSIGNMENT_OVERDUE' || 'ASSIGNMENT_NEW':
-        final assignments = asJsonList(await api.get('/assignments/mine/student')).map(Assignment.new);
+      case 'SUBMISSION_GRADED' ||
+          'SUBMISSION_RETURNED' ||
+          'ASSIGNMENT_DUE' ||
+          'ASSIGNMENT_OVERDUE' ||
+          'ASSIGNMENT_NEW':
+        final assignments = asJsonList(
+          await api.get('/assignments/mine/student'),
+        ).map(Assignment.new);
         final match = assignments.where((a) => a.id == ref).firstOrNull;
-        if (match == null) throw const FormatException('Bài tập này không còn hiển thị với bạn.');
-        await navigator.push(MaterialPageRoute(builder: (_) => StudentAssignmentScreen(assignment: match)));
+        if (match == null)
+          throw const FormatException(
+            'Bài tập này không còn hiển thị với bạn.',
+          );
+        await navigator.push(
+          MaterialPageRoute(
+            builder: (_) => StudentAssignmentScreen(assignment: match),
+          ),
+        );
       case 'SUPPORT_ANSWER':
         final mine = asJsonList(await api.get('/support/mine'));
-        final match = mine.where((raw) => asString(raw['id']) == ref).firstOrNull;
-        if (match == null) throw const FormatException('Không tìm thấy yêu cầu hỗ trợ này.');
-        await navigator.push(MaterialPageRoute(builder: (_) => MySupportDetailScreen(item: match)));
+        final match = mine
+            .where((raw) => asString(raw['id']) == ref)
+            .firstOrNull;
+        if (match == null)
+          throw const FormatException('Không tìm thấy yêu cầu hỗ trợ này.');
+        await navigator.push(
+          MaterialPageRoute(builder: (_) => MySupportDetailScreen(item: match)),
+        );
       case 'EMAIL_REPLY':
-        await navigator.push(MaterialPageRoute(builder: (_) => const ManagerEmailsScreen()));
+        await navigator.push(
+          MaterialPageRoute(builder: (_) => const ManagerEmailsScreen()),
+        );
     }
   }
 }
@@ -884,7 +906,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         load: _load,
         builder: (context, items, reload) {
           final unreadTotal = items.where((item) => item.unread).length;
-          final shown = _unreadOnly ? items.where((item) => item.unread).toList() : items;
+          final shown = _unreadOnly
+              ? items.where((item) => item.unread).toList()
+              : items;
 
           return RefreshIndicator(
             onRefresh: reload,
@@ -918,9 +942,16 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       TextButton(
                         onPressed: () async {
                           try {
-                            await _NotifStore.markAllRead(SessionScope.read(context), items);
+                            await _NotifStore.markAllRead(
+                              SessionScope.read(context),
+                              items,
+                            );
                           } catch (_) {
-                            if (context.mounted) _notifError(context, 'Chưa lưu được trạng thái đã đọc. Thử lại sau.');
+                            if (context.mounted)
+                              _notifError(
+                                context,
+                                'Chưa lưu được trạng thái đã đọc. Thử lại sau.',
+                              );
                           }
                           if (mounted) setState(() {});
                         },
@@ -949,7 +980,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   EmptyState(
                     art: Art.empty,
                     title: 'Không có thông báo mới',
-                    message: 'Bài được chấm, hạn nộp, phản hồi hỗ trợ và việc cần xử lý của bạn sẽ hiện tại đây.',
+                    message:
+                        'Bài được chấm, hạn nộp, phản hồi hỗ trợ và việc cần xử lý của bạn sẽ hiện tại đây.',
                   )
                 else
                   Card(
@@ -963,21 +995,36 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                             onTap: () async {
                               final item = shown[i];
                               try {
-                                await _NotifStore.markRead(SessionScope.read(context), item);
+                                await _NotifStore.markRead(
+                                  SessionScope.read(context),
+                                  item,
+                                );
                               } catch (_) {
-                                if (context.mounted) _notifError(context, 'Chưa lưu được trạng thái đã đọc.');
+                                if (context.mounted)
+                                  _notifError(
+                                    context,
+                                    'Chưa lưu được trạng thái đã đọc.',
+                                  );
                               }
                               if (!context.mounted) return;
                               setState(() {});
                               if (!item.opensHere) {
-                                _notifError(context, 'Mở PhysLive trên web để xem và xử lý mục này.');
+                                _notifError(
+                                  context,
+                                  'Mở PhysLive trên web để xem và xử lý mục này.',
+                                );
                                 return;
                               }
                               try {
                                 await item.open(context);
                               } catch (error) {
                                 if (context.mounted) {
-                                  _notifError(context, error is FormatException ? error.message : 'Không mở được mục này. Thử lại sau.');
+                                  _notifError(
+                                    context,
+                                    error is FormatException
+                                        ? error.message
+                                        : 'Không mở được mục này. Thử lại sau.',
+                                  );
                                 }
                               }
                               if (context.mounted) await reload();
@@ -1020,15 +1067,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                                     .titleSmall
                                                     ?.copyWith(
                                                       fontWeight:
-                                                          _NotifStore.isUnread(
-                                                            shown[i],
-                                                          )
+                                                          shown[i].unread
                                                           ? FontWeight.w800
                                                           : FontWeight.w600,
                                                     ),
                                               ),
                                             ),
-                                            if (_NotifStore.isUnread(shown[i]))
+                                            if (shown[i].unread)
                                               Container(
                                                 width: 8,
                                                 height: 8,
@@ -1044,7 +1089,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                         ),
                                         const SizedBox(height: 2),
                                         Text(
-                                          [shown[i].subtitle, if (shown[i].at != null) formatDateTime(shown[i].at)]
+                                          [
+                                                shown[i].subtitle,
+                                                if (shown[i].at != null)
+                                                  formatDateTime(shown[i].at),
+                                              ]
                                               .where((part) => part.isNotEmpty)
                                               .join(' · '),
                                           maxLines: 2,
