@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import api from "../../../shared/api/client";
 import { useResource } from "../../../shared/hooks/operationsData";
+import { NoticeToast } from "../../../shared/ui/NoticeToast";
 import { QuickExampleGlyph } from "../../simulation/components/QuickExampleGlyph";
 import { QUICK_GLYPHS, type QuickExample } from "../../simulation/model/quickExamples";
 import s from "./AdminQuickExamples.module.css";
@@ -23,6 +24,7 @@ function ExampleEditor({ example, topics, first, last, onChanged, onMove }: Read
   const [draft, setDraft] = useState<Draft>(() => draftOf(example));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [open, setOpen] = useState(false);
   useEffect(() => { setDraft(draftOf(example)); }, [example]);
   const dirty = JSON.stringify(draft) !== JSON.stringify(draftOf(example));
   const run = async (action: () => Promise<unknown>, notice: string) => {
@@ -41,44 +43,50 @@ function ExampleEditor({ example, topics, first, last, onChanged, onMove }: Read
     void run(() => api.delete(`/admin/quick-examples/${example.id}`), "Đã xoá ví dụ.");
   };
 
+  const detailsId = `quick-example-details-${example.id}`;
   return <article className={s.card} aria-label={`Ví dụ ${example.label}`}>
     <div className={s.preview}>
       <span className={s.glyph}><QuickExampleGlyph example={{ ...example, glyph: draft.glyph as QuickExample["glyph"] }} /></span>
-      <span><strong>{draft.label || "Chưa có tên"}</strong><small>{draft.text || "Chưa có mô tả"}</small></span>
+      <span className={s.previewCopy}><strong>{draft.label || "Chưa có tên"}</strong><small>{draft.text || "Chưa có mô tả"}</small></span>
+      <button type="button" className={`${s.toggleButton} ${open ? s.toggleOpen : ""}`}
+        aria-expanded={open} aria-controls={detailsId} aria-label={open ? "Thu gọn ví dụ" : "Mở ví dụ"}
+        onClick={() => setOpen(value => !value)} />
     </div>
-    <div className={s.fields}>
-      <label>Tên ví dụ<input className="input" value={draft.label} maxLength={80} disabled={busy}
-        onChange={event => setDraft({ ...draft, label: event.target.value })} /></label>
-      <label>Chủ đề<select className="input" value={draft.topic} disabled={busy} onChange={event => setDraft({ ...draft, topic: event.target.value })}>
-        <option value="">Chưa gắn chủ đề</option>
-        {topics.map(topic => <option key={topic.topic} value={topic.topic}>{topic.name}</option>)}
-        {draft.topic && !topics.some(topic => topic.topic === draft.topic) && <option value={draft.topic}>{draft.topic} (không còn dùng)</option>}
-      </select></label>
-      <label className={s.wide}>Mô tả điền sẵn cho giáo viên<textarea className="input" rows={4} value={draft.text} maxLength={1500} disabled={busy}
-        onChange={event => setDraft({ ...draft, text: event.target.value })} /></label>
-      <label>Hình vẽ có sẵn<select className="input" value={draft.glyph} disabled={busy || example.hasImage}
-        onChange={event => setDraft({ ...draft, glyph: event.target.value })}>
-        {QUICK_GLYPHS.map(glyph => <option key={glyph.kind} value={glyph.kind}>{glyph.label}</option>)}
-      </select></label>
-      <div className={s.image}>
-        <span>Ảnh riêng (PNG, JPEG, WebP, SVG; tối đa 100 KB){example.hasImage ? " — đang dùng thay hình vẽ" : ""}</span>
-        <span className={s.row}>
-          <label className="btn btn-sm">{example.hasImage ? "Đổi ảnh" : "Tải ảnh lên"}
-            <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden disabled={busy}
-              onChange={event => { upload(event.target.files?.[0]); event.target.value = ""; }} /></label>
-          {example.hasImage && <button type="button" className="btn btn-sm" disabled={busy}
-            onClick={() => void run(() => api.delete(`/admin/quick-examples/${example.id}/image`), "Đã bỏ ảnh, dùng lại hình vẽ.")}>Bỏ ảnh</button>}
-        </span>
+    <div id={detailsId} className={s.details} hidden={!open}>
+      <div className={s.fields}>
+        <label>Tên ví dụ<input className="input" value={draft.label} maxLength={80} disabled={busy}
+          onChange={event => setDraft({ ...draft, label: event.target.value })} /></label>
+        <label>Chủ đề<select className="input" value={draft.topic} disabled={busy} onChange={event => setDraft({ ...draft, topic: event.target.value })}>
+          <option value="">Chưa gắn chủ đề</option>
+          {topics.map(topic => <option key={topic.topic} value={topic.topic}>{topic.name}</option>)}
+          {draft.topic && !topics.some(topic => topic.topic === draft.topic) && <option value={draft.topic}>{draft.topic} (không còn dùng)</option>}
+        </select></label>
+        <label className={s.wide}>Mô tả điền sẵn cho giáo viên<textarea className="input" rows={4} value={draft.text} maxLength={1500} disabled={busy}
+          onChange={event => setDraft({ ...draft, text: event.target.value })} /></label>
+        <label>Hình vẽ có sẵn<select className="input" value={draft.glyph} disabled={busy || example.hasImage}
+          onChange={event => setDraft({ ...draft, glyph: event.target.value })}>
+          {QUICK_GLYPHS.map(glyph => <option key={glyph.kind} value={glyph.kind}>{glyph.label}</option>)}
+        </select></label>
+        <div className={s.image}>
+          <span>Ảnh riêng (PNG, JPEG, WebP, SVG; tối đa 100 KB){example.hasImage ? " — đang dùng thay hình vẽ" : ""}</span>
+          <span className={s.row}>
+            <label className="btn btn-sm">{example.hasImage ? "Đổi ảnh" : "Tải ảnh lên"}
+              <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden disabled={busy}
+                onChange={event => { upload(event.target.files?.[0]); event.target.value = ""; }} /></label>
+            {example.hasImage && <button type="button" className="btn btn-sm" disabled={busy}
+              onClick={() => void run(() => api.delete(`/admin/quick-examples/${example.id}/image`), "Đã bỏ ảnh, dùng lại hình vẽ.")}>Bỏ ảnh</button>}
+          </span>
+        </div>
       </div>
+      {error && <p className={s.error} role="alert">{error}</p>}
+      <footer className={s.actions}>
+        <button type="button" className="btn btn-sm" disabled={busy || first} onClick={() => onMove(-1)} aria-label="Đưa lên trước">↑ Lên</button>
+        <button type="button" className="btn btn-sm" disabled={busy || last} onClick={() => onMove(1)} aria-label="Đưa xuống sau">↓ Xuống</button>
+        <span className={s.spacer} />
+        <button type="button" className="btn btn-sm" disabled={busy} onClick={remove}>Xoá</button>
+        <button type="button" className="btn btn-sm btn-primary" disabled={busy || !dirty || !draft.label.trim() || !draft.text.trim()} onClick={() => void save()}>Lưu</button>
+      </footer>
     </div>
-    {error && <p className={s.error} role="alert">{error}</p>}
-    <footer className={s.actions}>
-      <button type="button" className="btn btn-sm" disabled={busy || first} onClick={() => onMove(-1)} aria-label="Đưa lên trước">↑ Lên</button>
-      <button type="button" className="btn btn-sm" disabled={busy || last} onClick={() => onMove(1)} aria-label="Đưa xuống sau">↓ Xuống</button>
-      <span className={s.spacer} />
-      <button type="button" className="btn btn-sm" disabled={busy} onClick={remove}>Xoá</button>
-      <button type="button" className="btn btn-sm btn-primary" disabled={busy || !dirty || !draft.label.trim() || !draft.text.trim()} onClick={() => void save()}>Lưu</button>
-    </footer>
   </article>;
 }
 
@@ -113,7 +121,7 @@ export default function AdminQuickExamples() {
         Thêm ví dụ ({list.length}/{MAX})
       </button>
     </header>
-    {notice && <p className={s.notice} role="status">{notice}</p>}
+    <NoticeToast message={notice} onDismiss={() => setNotice("")} />
     {(error || examples.error) && <p className={s.error} role="alert">{error || examples.error}</p>}
     {examples.loading && <p>Đang tải ví dụ…</p>}
     {!examples.loading && list.length === 0 && <p>Chưa có ví dụ nào. Giáo viên sẽ không thấy mục "Ví dụ mô tả nhanh" cho tới khi bạn thêm.</p>}
