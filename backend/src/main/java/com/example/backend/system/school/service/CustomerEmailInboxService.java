@@ -45,10 +45,9 @@ public class CustomerEmailInboxService {
  static Instant time(java.sql.ResultSet r,String name)throws java.sql.SQLException{
   return r.getTimestamp(name).toInstant();
  }
- @Transactional(readOnly=true)
  /** What the email log is narrowed to; empty text, ALL or no date leaves that filter out. */
  public record MailFilter(String query,String filter,String delivery,UUID schoolId,LocalDate from,LocalDate to){}
- public Page list(MailFilter mail,int page,int size){
+ @Transactional(readOnly=true) public Page list(MailFilter mail,int page,int size){
   String query=mail.query();
   String filter=mail.filter();
   String delivery=mail.delivery();
