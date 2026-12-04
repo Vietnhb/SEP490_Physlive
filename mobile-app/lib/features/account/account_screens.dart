@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'package:physlive_mobile/core/format.dart';
+import 'package:physlive_mobile/core/live_updates.dart';
 import 'package:physlive_mobile/core/models.dart';
 import 'package:physlive_mobile/core/session.dart';
 import 'package:physlive_mobile/ui/theme.dart';
@@ -1188,32 +1189,32 @@ class _MySupportScreenState extends State<MySupportScreen> {
   String _status = 'ALL';
   int _reload = 0;
 
-  Timer? _statusTimer;
   bool _refreshingStatus = false;
+
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (SessionScope.read(context).user?.suspended == true &&
-        _statusTimer == null) {
-      _statusTimer = Timer.periodic(const Duration(seconds: 15), (_) async {
-        if (!mounted || _refreshingStatus) return;
-        _refreshingStatus = true;
-        final session = SessionScope.read(context);
-        try {
-          await session.refreshUser();
-          if (mounted) setState(() => _reload++);
-        } catch (_) {
-          /* The visible list retains its retry action. */
-        } finally {
-          _refreshingStatus = false;
-        }
-      });
+  void initState() {
+    super.initState();
+    dataRevision.addListener(_refreshStatus);
+  }
+
+  /// A suspended account learns that its appeal was decided from the realtime change signal, not from a timer.
+  Future<void> _refreshStatus() async {
+    if (!mounted || _refreshingStatus || SessionScope.read(context).user?.suspended != true) return;
+    _refreshingStatus = true;
+    final session = SessionScope.read(context);
+    try {
+      await session.refreshUser();
+      if (mounted) setState(() => _reload++);
+    } catch (_) {
+      /* The visible list retains its retry action. */
+    } finally {
+      _refreshingStatus = false;
     }
   }
 
   @override
   void dispose() {
-    _statusTimer?.cancel();
+    dataRevision.removeListener(_refreshStatus);
     super.dispose();
   }
 

@@ -34,7 +34,6 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   StreamSubscription<void>? _events;
   Timer? _reconnect;
-  Timer? _fallback;
   bool _syncing = false;
   @override
   void initState() {
@@ -47,7 +46,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _events?.cancel();
     _reconnect?.cancel();
-    _fallback?.cancel();
     super.dispose();
   }
 
@@ -112,11 +110,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       _syncedUserId = uid;
       unawaited(_sync());
       _connect();
-      _fallback?.cancel();
-      _fallback = Timer.periodic(const Duration(seconds: 30), (_) {
-        if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.paused)
-          unawaited(_sync());
-      });
     }
   }
 
