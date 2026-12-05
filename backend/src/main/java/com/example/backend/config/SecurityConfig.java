@@ -75,6 +75,9 @@ public class SecurityConfig {
                 .requestMatchers(PUT, "/api/admin/users/**").hasAnyRole(ADMIN, MANAGER)
                 .requestMatchers(POST, "/api/admin/users/*/reset-password").hasAnyRole(ADMIN, MANAGER)
                 .requestMatchers(POST, "/api/admin/curriculum/**").denyAll()
+                // the workspace's quick examples: kept by the admin, pictures read by plain image tags
+                .requestMatchers(GET, "/api/quick-examples/*/image").permitAll()
+                .requestMatchers("/api/admin/quick-examples", "/api/admin/quick-examples/**").hasRole(ADMIN)
                 .requestMatchers("/api/admin/**").hasRole(MANAGER)
                 .requestMatchers("/api/user/students").hasAnyRole(STAFF, MANAGER)
                 .requestMatchers("/api/schools/*/activate", "/api/schools/*/deactivate").hasRole(MANAGER)
@@ -121,6 +124,7 @@ public class SecurityConfig {
                 .requestMatchers(PUT, SCHEMAS, SCHEMAS_ALL).hasAnyRole(REVIEWER, MANAGER)
                 .requestMatchers(SCHEMAS, SCHEMAS_ALL).hasAnyRole(APPLICATION_ROLES)
                 // every signed-in role hears that data changed, the platform admin too; what changed is read through checked APIs
+                .requestMatchers("/api/notifications", "/api/notifications/**").hasAnyRole(ADMIN, MANAGER, REVIEWER, SCHOOL, STAFF, STUDENT)
                 .requestMatchers(GET, "/api/realtime/events").hasAnyRole(ADMIN, MANAGER, REVIEWER, SCHOOL, STAFF, STUDENT)
                 .anyRequest().hasAnyRole(APPLICATION_ROLES))
             .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);

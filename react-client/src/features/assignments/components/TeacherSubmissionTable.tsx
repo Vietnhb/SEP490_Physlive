@@ -9,6 +9,7 @@ import { formatDateTime, predictionDetails } from "../model/teacherSubmissionUti
 import GradeHistory from "./GradeHistory";
 import { useStudioPortal } from "./useStudioPortal";
 import { apiMessage } from "../../../shared/lib/apiError";
+import { NoticeToast } from "../../../shared/ui/NoticeToast";
 
 function gradingLabel(submission: AssignmentSubmission) {
   if (submission.gradingStatus === "MISSED_DEADLINE") return "Quá hạn · Không nộp";
@@ -239,7 +240,7 @@ export function TeacherSubmissionTable({ record, students, filter, query, onGrad
   if (record.assignment.studentIds.length === 0) return <div style={{ padding: 20, display: "flex", flexDirection: "column", gap: 4 }}><b style={{ fontWeight: 500 }}>Chưa có học sinh trong bài giao này</b><span className="muted">Thêm học sinh ở khu giao bài để bắt đầu theo dõi.</span></div>;
 
   return <>
-    {notice && <p className={canvas ? "muted" : "lab-grade-success"} aria-live="polite" aria-atomic="true" style={canvas ? { margin: "0 20px 8px", color: "var(--success)" } : undefined}>{notice}</p>}
+    <NoticeToast message={notice} onDismiss={() => setNotice("")} />
     {profileId != null && record.assignment.classId && <StudentProfileDialog classId={record.assignment.classId} userId={profileId} onClose={()=>setProfileId(null)} />}
     {canvas ? <><div className="table-scroll"><table className="table">
       <thead><tr><th scope="col">Học sinh</th><th scope="col">Kết luận / bài làm</th><th scope="col">Nộp lúc</th><th scope="col">Trạng thái</th><th scope="col"><span className="sr">Thao tác</span></th></tr></thead>

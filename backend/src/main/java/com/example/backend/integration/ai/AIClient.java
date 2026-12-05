@@ -39,6 +39,8 @@ public class AIClient {
     private final HttpClient http;
     /** Counts each provider call against the caller's allowance; absent where nothing is metered. */
     private AiUsageMeter meter;
+    /** Claude, chosen by pointing AI_BASE_URL at api.anthropic.com or setting AI_VISUAL_PROVIDER=anthropic. */
+    private final AnthropicMessages anthropic = new AnthropicMessages();
 
     public AIClient(AIProperties ai, JevProperties jev, ObjectMapper json) {
         this.ai = ai;
@@ -63,6 +65,15 @@ public class AIClient {
     public JsonNode text(JsonNode input, Supplier<String> prompt) {
         if (ai.provider().apiKey() == null || ai.provider().apiKey().isBlank())
             throw ApiException.unavailable("Dịch vụ phân tích AI chưa được cấu hình");
+        if (AnthropicMessages.isAnthropic(ai.provider().baseUrl())) {
+            try {
+                String user = json.writeValueAsString(input);
+                return parseJsonObject(viaAnthropic("MODEL", () -> anthropic.text(ai.provider().apiKey(), ai.provider().readTimeout(),
+                        ai.provider().textModel(), prompt.get(), user, "", 0)));
+            } catch (IOException ex) {
+                throw ApiException.upstream("Kết quả phân tích của AI không hợp lệ");
+            }
+        }
         try {
             ObjectNode body = json.createObjectNode();
             body.put(MODEL, ai.provider().textModel());
@@ -82,6 +93,17 @@ public class AIClient {
     public JsonNode transcribe(byte[] bytes, String mediaType, String context, Supplier<String> prompt) {
         if (ai.provider().apiKey() == null || ai.provider().apiKey().isBlank())
             throw ApiException.unavailable("Dịch vụ nhận dạng ảnh chưa được cấu hình");
+        String instruction = context == null || context.isBlank()
+                ? "Transcribe the image."
+                : "Transcribe the image. User context, only to help read unclear symbols: " + context;
+        if (AnthropicMessages.isAnthropic(ai.provider().baseUrl())) {
+            try {
+                return parseJsonObject(viaAnthropic("OCR", () -> anthropic.image(ai.provider().apiKey(), ai.provider().readTimeout(),
+                        ai.provider().visionModel(), prompt.get(), instruction, bytes, mediaType)));
+            } catch (IOException ex) {
+                throw ApiException.upstream("Kết quả nhận dạng ảnh không hợp lệ");
+            }
+        }
         try {
             String dataUrl = "data:" + mediaType + ";base64," + Base64.getEncoder().encodeToString(bytes);
             ObjectNode body = json.createObjectNode();
@@ -92,9 +114,7 @@ public class AIClient {
             ObjectNode user = messages.addObject();
             user.put("role", "user");
             var content = user.putArray(CONTENT);
-            content.addObject().put("type", "text").put("text", context == null || context.isBlank()
-                    ? "Transcribe the image."
-                    : "Transcribe the image. User context, only to help read unclear symbols: " + context);
+            content.addObject().put("type", "text").put("text", instruction);
             content.addObject().put("type", "image_url").putObject("image_url").put("url", dataUrl);
             body.set(RESPONSE_FORMAT, json.createObjectNode().put("type", JSON_OBJECT));
             JsonNode completion = post("OCR", endpoint(ai.provider().baseUrl(), CHAT_COMPLETIONS), ai.provider().apiKey(),
@@ -110,6 +130,19 @@ public class AIClient {
             throw ApiException.unavailable("Dịch vụ tạo cảnh minh họa AI chưa được cấu hình. Vui lòng liên hệ quản trị viên");
         if ("gemini_interactions".equalsIgnoreCase(ai.visual().provider())) {
             return askGeminiInteraction(input, system, contract);
+        }
+        if ("anthropic".equalsIgnoreCase(ai.visual().provider())) {
+            try {
+                // the contract travels in the prompt; the answer is parsed and validated server-side like any other
+                String withContract = system + "\n\nRESPONSE CONTRACT (JSON Schema):\n" + contract
+                        + "\n\nAnswer with the JSON object only.";
+                String user = json.writeValueAsString(input);
+                return parseJsonObject(viaAnthropic(SCENE_OPERATION, () -> anthropic.text(ai.visual().apiKey(), ai.visual().readTimeout(),
+                        ai.visual().model(), withContract, user, ai.visual().reasoningEffort(),
+                        ai.visual().maxCompletionTokens())));
+            } catch (IOException ex) {
+                throw ApiException.upstream("Dữ liệu cảnh minh họa của AI không hợp lệ");
+            }
         }
         try {
             boolean openRouter = "openrouter".equalsIgnoreCase(ai.visual().provider());
@@ -291,6 +324,20 @@ public class AIClient {
         return null;
     }
 
+    /** A Claude call under the same allowance and usage count as every other provider call. */
+    private String viaAnthropic(String operation, java.util.function.Supplier<AnthropicMessages.Answer> call) {
+        if (meter != null) meter.requireAllowance();
+        AnthropicMessages.Answer answer = call.get();
+        if (meter != null) {
+            try {
+                meter.recordUsage(operation, Math.max(1, answer.tokens()));
+            } catch (RuntimeException failure) {
+                log.warn("AI_USAGE_NOT_RECORDED {}", failure.getMessage());
+            }
+        }
+        return answer.text();
+    }
+
     private JsonNode post(String operation, URI uri, String apiKey, JsonNode payload, Duration timeout) {
         return post(operation, uri, apiKey, payload, timeout, false);
     }
@@ -347,6 +394,10 @@ public class AIClient {
         if (usage.path("total_tokens").canConvertToLong()) return usage.path("total_tokens").asLong();
         if (usage.path("prompt_tokens").canConvertToLong() || usage.path("completion_tokens").canConvertToLong())
             return usage.path("prompt_tokens").asLong(0) + usage.path("completion_tokens").asLong(0);
+        // Jev (and Anthropic-style providers) name the two sides input and output
+        if (usage.path("input_tokens").canConvertToLong() || usage.path("output_tokens").canConvertToLong())
+            return usage.path("input_tokens").asLong(0) + usage.path("output_tokens").asLong(0)
+                    + usage.path("cache_creation_input_tokens").asLong(0) + usage.path("cache_read_input_tokens").asLong(0);
         if (answer.path("usageMetadata").path("totalTokenCount").canConvertToLong()) return answer.path("usageMetadata").path("totalTokenCount").asLong();
         long sent = request.bodyPublisher().map(HttpRequest.BodyPublisher::contentLength).orElse(0L);
         return Math.max(1, (Math.max(0, sent) + (body == null ? 0 : body.length())) / 4);

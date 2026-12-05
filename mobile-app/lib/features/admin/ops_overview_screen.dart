@@ -245,20 +245,30 @@ class _RevenueCard extends StatelessWidget {
             if (timeline.isNotEmpty && top > 0) ...[
               const SizedBox(height: 16),
               SizedBox(
-                height: 92,
+                height: 100,
                 child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                   for (var i = 0; i < timeline.length; i++) ...[
                     Expanded(
-                      child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
-                        Text(amounts[i] == 0 ? '0' : compactVnd(amounts[i]).replaceAll(' ₫', ''),
-                            style: TextStyle(color: p.muted, fontSize: 10, fontWeight: FontWeight.w600)),
-                        const SizedBox(height: 4),
-                        Container(
-                          height: top == 0 ? 4 : 4 + 52 * amounts[i] / top,
-                          decoration: BoxDecoration(
-                            color: i == timeline.length - 1 ? p.accent : p.accent.withValues(alpha: 0.35),
-                            borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
-                          ),
+                      child: Column(children: [
+                        // the bar takes what the labels leave, so large system text never overflows the card
+                        Expanded(
+                          child: LayoutBuilder(builder: (context, box) {
+                            final label = MediaQuery.textScalerOf(context).scale(10) * 1.5 + 4;
+                            final room = (box.maxHeight - label).clamp(4.0, double.infinity);
+                            return Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+                              Text(amounts[i] == 0 ? '0' : compactVnd(amounts[i]).replaceAll(' ₫', ''),
+                                  maxLines: 1, overflow: TextOverflow.clip,
+                                  style: TextStyle(color: p.muted, fontSize: 10, fontWeight: FontWeight.w600)),
+                              const SizedBox(height: 4),
+                              Container(
+                                height: 4 + (room - 4) * amounts[i] / top,
+                                decoration: BoxDecoration(
+                                  color: i == timeline.length - 1 ? p.accent : p.accent.withValues(alpha: 0.35),
+                                  borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
+                                ),
+                              ),
+                            ]);
+                          }),
                         ),
                         const SizedBox(height: 6),
                         Text(asString(timeline[i]['period']) ?? '',

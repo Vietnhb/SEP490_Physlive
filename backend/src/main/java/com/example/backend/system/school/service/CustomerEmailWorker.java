@@ -59,7 +59,7 @@ public class CustomerEmailWorker {
    });
   }catch(CustomerEmailGateway.GatewayException e){
    tx.execute(status->{
-    jdbc.update("UPDATE school_customer_emails SET status=:status,last_error=:error,lease_until=NULL,next_attempt_at=now()+interval '60 seconds' WHERE id=:id AND provider_id IS NULL AND status='SENDING'",Map.of("id",id,"status",e.retryable?"UNKNOWN":"FAILED","error",e.retryable?"Chưa xác định kết quả gửi. Hệ thống sẽ kiểm tra lại với cùng mã thư để tránh gửi trùng.":"Dịch vụ từ chối yêu cầu. Kiểm tra cấu hình gửi và địa chỉ người nhận."));
+    jdbc.update("UPDATE school_customer_emails SET status=:status,last_error=:error,lease_until=NULL,next_attempt_at=now()+interval '1 minute'*power(4,greatest(attempts-1,0)) WHERE id=:id AND provider_id IS NULL AND status='SENDING'",Map.of("id",id,"status",e.retryable?"UNKNOWN":"FAILED","error",e.retryable?"Chưa xác định kết quả gửi. Hệ thống sẽ kiểm tra lại với cùng mã thư để tránh gửi trùng.":"Dịch vụ từ chối yêu cầu. Kiểm tra cấu hình gửi và địa chỉ người nhận."));
     changes.changed(CUSTOMER_USAGE_PATH);
     return null;
    });

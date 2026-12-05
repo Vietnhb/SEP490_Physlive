@@ -153,7 +153,7 @@ export type Curriculum = { topics: { id: string; name: import("./localization").
 
 export type LibraryFolder = { id: string; name: string; itemCount: number; createdAt: string; updatedAt: string };
 
-export type LibraryItem = { id: string; simulationId: string; folderId?: string; lessonId: string; specificationId: string; title: string; topic?: string; validationStatus: string; visibility: "PERSONAL" | "SHARED" | "PUBLIC"; createdAt: string; moderationStatus?: "PENDING" | "APPROVED" | "REJECTED" | "FEATURED"; moderationComment?: string | null; sharedById?: number | null; sharedByName?: string | null; schoolId?: string | null; schoolName?: string | null };
+export type LibraryItem = { id: string; simulationId: string; folderId?: string; lessonId: string; specificationId: string; title: string; topic?: string; validationStatus: string; visibility: "PERSONAL" | "SHARED" | "PUBLIC"; createdAt: string; moderationStatus?: "PENDING" | "APPROVED" | "REJECTED" | "FEATURED"; moderationComment?: string | null; sharedById?: number | null; sharedByName?: string | null; schoolId?: string | null; schoolName?: string | null; clonedFromId?: string | null; originAuthorName?: string | null; originSchoolName?: string | null };
 
 export type StudentOption = { id: number; fullName: string; email?: string; avatarUrl?: string | null };
 

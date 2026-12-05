@@ -10,7 +10,7 @@
 .classToolbar { display: grid; grid-template-columns: minmax(220px, 1fr) 160px 200px; gap: 10px; margin-bottom: 16px; }
 .tokenToolbar { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(190px, .7fr) 180px auto; align-items: center; gap: 10px; margin-bottom: 16px; }
 .classToolbar > *, .tokenToolbar > * { min-width: 0; }
-.tableScroll { max-height: min(430px, 52dvh); overflow: auto; border-radius: 12px; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--gray-8) var(--gray-3); }
+.tableScroll { max-height: none; overflow-x: auto; border-radius: 12px; scrollbar-width: thin; scrollbar-color: var(--gray-8) var(--gray-3); }
 .tableScroll :global(.rt-TableRoot), .tableScroll :global(.rt-TableRootTable), .tableScroll :global(.rt-ScrollAreaRoot), .tableScroll :global(.rt-ScrollAreaViewport) { overflow: visible !important; }
 .tableScroll :global(.rt-TableRootTable) { min-width: 620px; }
 .tableScroll :global(.rt-ScrollAreaScrollbar) { display: none; }

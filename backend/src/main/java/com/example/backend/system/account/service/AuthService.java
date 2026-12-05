@@ -26,6 +26,8 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final LicensePlanRepository licensePlanRepository;
     private final LicenseCheckService licenseCheckService;
+    private final GoogleIdentityService google;
+    private final IdentityLinkService identities;
 
     @Transactional(readOnly = true)
     public List<LicensePlanResponse> plans() {
@@ -42,6 +44,40 @@ public class AuthService {
         if (!PasswordPolicy.matches(password, user.getPassword(), passwordEncoder)) {
             throw ApiException.unauthorized("Email hoặc mật khẩu không đúng");
         }
+        // Upgrade legacy credentials on successful authentication; never persist raw passwords again.
+        if (!user.getPassword().startsWith("$2")) {
+            PasswordPolicy.requireEncodable(password);
+            user.setPassword(passwordEncoder.encode(password));
+            user.setMustChangePassword(true);
+        }
+        return issue(user);
+    }
+
+    /** Where the browser goes to sign in with Google, coming back to the given web origin. */
+    public java.util.Map<String, String> googleStart(String origin) {
+        return java.util.Map.of("url", google.authorizeUrl(origin));
+    }
+
+    /**
+     * Signs in with the Google account behind a Supabase access token: the PhysLive account it is linked to, or else the
+     * account whose email is that Google address, once Google has confirmed it (that account is then linked to it).
+     * Accounts are handed out by schools and PhysLive, so an unknown Google account opens nothing.
+     */
+    @Transactional
+    public LoginResponse loginWithGoogle(String accessToken) {
+        GoogleIdentityService.GoogleAccount account = google.verify(accessToken);
+        java.util.Optional<User> linked = identities.owner(account.subject()).flatMap(userRepository::findById);
+        User user = linked.or(() -> account.emailVerified() ? userRepository.findByEmail(account.email()) : java.util.Optional.empty())
+                .orElseThrow(() -> ApiException.unauthorized("Tài khoản Google này chưa liên kết với tài khoản PhysLive nào. "
+                        + "Hãy đăng nhập bằng mật khẩu rồi liên kết Google trong Hồ sơ cá nhân."));
+        LoginResponse response = issue(user);
+        if (linked.isEmpty()) identities.link(user.getId(), account);
+        identities.used(account.subject());
+        return response;
+    }
+
+    /** The checks every way of signing in shares once the person is known, then the PhysLive token. */
+    private LoginResponse issue(User user) {
         // Explicitly suspended accounts may authenticate only to access the appeal portal.
         // JwtFilter restricts their token on every request; unknown legacy active flags stay blocked.
         if (user.getActive() == null) {
@@ -52,13 +88,6 @@ public class AuthService {
         // Check if school is deactivated
         if (!suspended && user.getSchool() != null && Boolean.FALSE.equals(user.getSchool().isActive())) {
             throw ApiException.forbidden("Tài khoản trường đã bị vô hiệu hóa. Vui lòng liên hệ quản trị viên.");
-        }
-
-        // Upgrade legacy credentials on successful authentication; never persist raw passwords again.
-        if (!user.getPassword().startsWith("$2")) {
-            PasswordPolicy.requireEncodable(password);
-            user.setPassword(passwordEncoder.encode(password));
-            user.setMustChangePassword(true);
         }
 
         String role = user.getRole() == null ? null : user.getRole().getName();

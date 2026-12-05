@@ -20,6 +20,8 @@ import { apiMessage } from "../../../shared/lib/apiError";
 import { usePageBreadcrumb } from "../../../shared/layout/PageBreadcrumbContext";
 import { ClassDetailLoading } from "../components/SchoolLoading";
 import SchoolClassGrades from "../components/SchoolClassGrades";
+import { Pagination } from "../components/SchoolClasses";
+import { NoticeToast } from "../../../shared/ui/NoticeToast";
 import SchoolAccountProfileDialog from "../../account/components/SchoolAccountProfileDialog";
 import s from "../components/SchoolClasses.module.css";
 import layout from "./SchoolClassDetailPage.module.css";
@@ -163,7 +165,7 @@ export default function SchoolClassDetailPage() {
       <div className={layout.studentSearch}><TextField.Root aria-label="Tìm học sinh trong lớp" placeholder="Tìm tên hoặc email học sinh…" value={studentQuery} onChange={event => { setStudentQuery(event.target.value); setStudentPage(1); }}><TextField.Slot><MagnifyingGlassIcon /></TextField.Slot></TextField.Root><span>{filteredStudents.length} học sinh</span></div>
       {classroom.students.length === 0 ? <p className={s.empty}>Lớp chưa có học sinh.</p> : <>
         <section className={s.studentTableScroll} aria-labelledby="detail-students-heading"><Table.Root size="2" variant="surface"><Table.Header><Table.Row><Table.ColumnHeaderCell>STT</Table.ColumnHeaderCell><Table.ColumnHeaderCell>Họ và tên</Table.ColumnHeaderCell><Table.ColumnHeaderCell>Email</Table.ColumnHeaderCell>{editMode && <Table.ColumnHeaderCell className={s.actionColumn}>Thao tác</Table.ColumnHeaderCell>}</Table.Row></Table.Header><Table.Body>{visibleStudents.map((item, index) => <Table.Row key={item.id}><Table.Cell>{pageStart + index + 1}</Table.Cell><Table.RowHeaderCell><div className={layout.studentIdentity}><MemberAvatar name={item.fullName} src={item.avatarUrl} onOpen={() => setProfileId(item.id)} /><button type="button" className={s.profileName} aria-label={"Xem hồ sơ " + item.fullName} onClick={() => setProfileId(item.id)}>{item.fullName}</button></div></Table.RowHeaderCell><Table.Cell>{item.email}</Table.Cell>{editMode && <Table.Cell><div className={s.studentActions}><Select.Root disabled={busy} onValueChange={targetId => askTransfer(item, targetId)}><Select.Trigger className={s.transferSelect} placeholder="Chuyển lớp…" aria-label={`Chuyển lớp cho ${item.fullName}`} /><Select.Content>{classes.filter(candidate => candidate.id !== classroom.id && candidate.schoolYear === classroom.schoolYear).map(candidate => <Select.Item key={candidate.id} value={candidate.id}>{candidate.name}</Select.Item>)}</Select.Content></Select.Root><Button size="1" variant="soft" color="red" disabled={busy} onClick={() => setRemoveTarget({ kind: "student", id: item.id, name: item.fullName })}>Gỡ</Button></div></Table.Cell>}</Table.Row>)}{visibleStudents.length === 0 && <Table.Row><Table.Cell colSpan={editMode ? 4 : 3}><p className={s.empty}>Không tìm thấy học sinh phù hợp.</p></Table.Cell></Table.Row>}</Table.Body></Table.Root></section>
-        <div className={s.studentFooter}><Select.Root size="1" value={String(studentPageSize)} onValueChange={value => { setStudentPageSize(Number(value)); setStudentPage(1); }}><Select.Trigger aria-label="Số học sinh trên mỗi trang" /><Select.Content>{[10, 20, 30].map(size => <Select.Item key={size} value={String(size)}>{size} dòng</Select.Item>)}</Select.Content></Select.Root><div className={`${s.pagination} ${s.compactPagination}`}><span>Hiển thị {filteredStudents.length ? pageStart + 1 : 0}–{Math.min(pageStart + studentPageSize, filteredStudents.length)} / {filteredStudents.length}</span><div><Button size="1" variant="soft" color="gray" disabled={currentPage <= 1} onClick={() => setStudentPage(Math.max(1, currentPage - 1))}>Trước</Button><span>Trang {currentPage}/{pageCount}</span><Button size="1" variant="soft" color="gray" disabled={currentPage >= pageCount} onClick={() => setStudentPage(Math.min(pageCount, currentPage + 1))}>Sau</Button></div></div></div>
+        <Pagination start={pageStart} pageSize={studentPageSize} total={filteredStudents.length} page={currentPage} pageCount={pageCount} onPageChange={setStudentPage} onPageSizeChange={value => { setStudentPageSize(value); setStudentPage(1); }} sizes={[10, 20, 30]} sizeLabel="Số học sinh mỗi trang" />
       </>}
     </section>
   );
@@ -189,7 +191,7 @@ export default function SchoolClassDetailPage() {
     {profileId !== null && <SchoolAccountProfileDialog schoolId={schoolId} userId={profileId} onClose={() => setProfileId(null)} />}
     {renderHeader()}
     {error && <div className="admin-error-banner" role="alert">{error}<Button variant="soft" color="red" onClick={() => void load()}>Tải lại</Button></div>}
-    {feedback && <div className={`${s.feedbackToast} ${feedback.type === "success" ? s.feedbackSuccess : s.feedbackError}`} role={feedback.type === "error" ? "alert" : undefined} aria-live="polite" aria-atomic="true">{feedback.message}</div>}
+    <NoticeToast message={feedback?.message ?? ""} tone={feedback?.type === "error" ? "error" : "success"} onDismiss={() => setFeedback(null)} />
     {loading && !gradeMode && <ClassDetailLoading />}
 
     {gradeMode && <SchoolClassGrades key={classId} schoolId={schoolId} classId={classId} embedded />}

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:physlive_mobile/core/live_updates.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -190,7 +191,8 @@ class Pill extends StatelessWidget {
 /// The canvas header for a tab's first screen: a large title, a line under it and the illustration on the right.
 class HeroBar extends StatelessWidget implements PreferredSizeWidget {
   const HeroBar({
-    required this.title, super.key,
+    required this.title,
+    super.key,
     this.subtitle,
     this.art = Art.orbit,
     this.actions = const [],
@@ -281,7 +283,9 @@ class HeroBar extends StatelessWidget implements PreferredSizeWidget {
 /// A search box that reports what is typed after a short pause.
 class SearchBox extends StatefulWidget {
   const SearchBox({
-    required this.hint, required this.onChanged, super.key,
+    required this.hint,
+    required this.onChanged,
+    super.key,
     this.initial = '',
   });
   final String hint;
@@ -371,7 +375,10 @@ class _SearchBoxState extends State<SearchBox> with WidgetsBindingObserver {
 /// One choice out of a few, as a row of chips that scrolls sideways; each may carry a count.
 class ChoiceRow<T> extends StatelessWidget {
   const ChoiceRow({
-    required this.options, required this.selected, required this.onSelected, super.key,
+    required this.options,
+    required this.selected,
+    required this.onSelected,
+    super.key,
   });
   final List<(T value, String label, int? count)> options;
   final T selected;
@@ -417,7 +424,11 @@ class ChoiceRow<T> extends StatelessWidget {
 /// A number with its label on a bright tint, for the top of an overview.
 class StatTile extends StatelessWidget {
   const StatTile({
-    required this.label, required this.value, required this.icon, required this.tint, super.key,
+    required this.label,
+    required this.value,
+    required this.icon,
+    required this.tint,
+    super.key,
     this.detail,
     this.onTap,
   });
@@ -520,7 +531,8 @@ class Pair extends StatelessWidget {
 /// A person's initials (or photo) on a colour picked from their role or name.
 class Avatar extends StatelessWidget {
   const Avatar({
-    required this.name, super.key,
+    required this.name,
+    super.key,
     this.url,
     this.size = 40,
     this.tint,
@@ -628,7 +640,9 @@ String roleName(String role) => switch (role) {
 /// A titled block of a detail screen.
 class Section extends StatelessWidget {
   const Section({
-    required this.title, required this.child, super.key,
+    required this.title,
+    required this.child,
+    super.key,
     this.trailing,
     this.icon,
   });
@@ -681,7 +695,9 @@ class Section extends StatelessWidget {
 /// A label and a value on one line, inside a section.
 class InfoRow extends StatelessWidget {
   const InfoRow({
-    required this.label, required this.value, super.key,
+    required this.label,
+    required this.value,
+    super.key,
     this.strong = true,
   });
   final String label;
@@ -719,7 +735,8 @@ class InfoRow extends StatelessWidget {
 /// A tappable card with a leading picture, a title, a line under it and anything on the right.
 class ListCard extends StatelessWidget {
   const ListCard({
-    required this.title, super.key,
+    required this.title,
+    super.key,
     this.subtitle,
     this.leading,
     this.trailing,
@@ -794,7 +811,9 @@ class ListCard extends StatelessWidget {
 /// A small icon and text, for the meta line at the bottom of a card.
 class MetaLine extends StatelessWidget {
   const MetaLine({
-    required this.icon, required this.text, super.key,
+    required this.icon,
+    required this.text,
+    super.key,
     this.color,
     this.trailing,
   });
@@ -827,7 +846,8 @@ class MetaLine extends StatelessWidget {
 /// Shown where a list is empty or a screen has nothing yet: a canvas illustration, a title and a line.
 class EmptyState extends StatelessWidget {
   const EmptyState({
-    required this.title, super.key,
+    required this.title,
+    super.key,
     this.icon,
     this.message,
     this.action,
@@ -982,7 +1002,9 @@ class SkeletonList extends StatelessWidget {
 /// Pulling down reloads; [reloadKey] changes force a reload from the parent.
 class Loader<T> extends StatefulWidget {
   const Loader({
-    required this.load, required this.builder, super.key,
+    required this.load,
+    required this.builder,
+    super.key,
     this.reloadKey,
     this.skeleton,
   });
@@ -1001,6 +1023,16 @@ class Loader<T> extends StatefulWidget {
 }
 
 class _LoaderState<T> extends State<Loader<T>> {
+  void _changed() {
+    if (mounted) unawaited(_reload());
+  }
+
+  @override
+  void dispose() {
+    dataRevision.removeListener(_changed);
+    super.dispose();
+  }
+
   T? _data;
   String? _error;
   bool _loading = true;
@@ -1009,6 +1041,7 @@ class _LoaderState<T> extends State<Loader<T>> {
   @override
   void initState() {
     super.initState();
+    dataRevision.addListener(_changed);
     unawaited(_reload());
   }
 

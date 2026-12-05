@@ -1,20 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import { useResource } from "../../../shared/hooks/operationsData";
-import type { InboxItem, MailNotifications } from "../model/customerEmail";
-export const threadUrl=(item:InboxItem)=>"/manager/emails?thread="+item.id+"&threadSchool="+item.schoolId;
+import type { NotificationFeed, NotificationItem } from "../../../shared/ui/NotificationBell";
+
+/** School replies to customer emails, read from the bell's own feed (same query, so no extra polling). */
 export function useCustomerEmailAlerts(){
- const resource=useResource<MailNotifications>("/reports/customer-usage/email-inbox/notifications",true,15000);
+ const resource=useResource<NotificationFeed>("/notifications");
+ const replies=(resource.data?.items??[]).filter(item=>item.kind==="EMAIL_REPLY");
+ const unreadCount=replies.filter(item=>item.unread).length;
  const seen=useRef<Set<string>|null>(null);
- const latest=useRef<number|null>(null);
- const [notice,setNotice]=useState<InboxItem|null>(null);
+ const [notice,setNotice]=useState<NotificationItem|null>(null);
  useEffect(()=>{
-  const items=resource.data?.items;if(!items)return;
-  const ids=items.map(item=>item.latestReplyId).filter((id):id is string=>!!id);
-  if(seen.current){const fresh=items.find(item=>item.latestReplyId&&!seen.current!.has(item.latestReplyId));if(fresh&&latest.current!==null&&new Date(fresh.activityAt).getTime()>latest.current)setNotice(fresh);}
+  const items=resource.data?.items.filter(item=>item.kind==="EMAIL_REPLY");if(!items)return;
+  if(seen.current){const fresh=items.find(item=>item.unread&&!seen.current!.has(item.key));if(fresh)setNotice(fresh);}
   else seen.current=new Set();
-  ids.forEach(id=>seen.current!.add(id));
-  latest.current=Math.max(latest.current??0,...items.map(item=>new Date(item.activityAt).getTime()));
+  items.forEach(item=>seen.current!.add(item.key));
  },[resource.data]);
  useEffect(()=>{if(!notice){ return; }const timer=globalThis.setTimeout(()=>setNotice(null),12000);return ()=>globalThis.clearTimeout(timer);},[notice]);
- return {...resource,notice,dismiss:()=>setNotice(null)};
+ return {unreadCount,refresh:resource.refresh,notice,dismiss:()=>setNotice(null)};
 }

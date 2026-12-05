@@ -21,6 +21,7 @@ import { Loading, ErrorNotice, Button, FormField } from "../../../shared/ui/Mana
 import modal from "../../../shared/ui/ModalScroll.module.css";
 import tableScroll from "../../../shared/ui/TableScroll.module.css";
 import SchoolAccountProfileDialog from "./SchoolAccountProfileDialog";
+import { NoticeToast } from "../../../shared/ui/NoticeToast";
 
 function roleClass(role: string): string {
   switch (role) {
@@ -315,7 +316,7 @@ export function UsersView({ schoolId }: Readonly<{ schoolId?: string }> = {}) {
             {!schoolScoped && <Table.ColumnHeaderCell>Trường</Table.ColumnHeaderCell>}
             <Table.ColumnHeaderCell>Đăng nhập gần nhất</Table.ColumnHeaderCell>
             <Table.ColumnHeaderCell>Trạng thái</Table.ColumnHeaderCell>
-            <Table.ColumnHeaderCell><span className="sr-only">Thao tác</span></Table.ColumnHeaderCell>
+            <Table.ColumnHeaderCell className={styles.actionCell}>Thao tác</Table.ColumnHeaderCell>
           </Table.Row>
         </Table.Header>
         <Table.Body>
@@ -427,7 +428,7 @@ export function UsersView({ schoolId }: Readonly<{ schoolId?: string }> = {}) {
     </header>
 
     {(error || resource.error) && <ErrorNotice error={error || resource.error || ""} onRetry={() => void load()} />}
-    {notice && <Callout.Root color="green" aria-live="polite" aria-atomic="true"><Callout.Text>{notice}</Callout.Text></Callout.Root>}
+    <NoticeToast message={notice} onDismiss={() => setNotice("")} />
 
     {renderStats()}
 

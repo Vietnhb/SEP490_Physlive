@@ -11,13 +11,17 @@ import com.example.backend.system.problem.repository.SpecificationRepository;
 import com.example.backend.system.simulation.dto.SimulationResponse;
 import com.example.backend.system.simulation.model.entity.Simulation;
 import com.example.backend.system.simulation.repository.SimulationRepository;
+import com.example.backend.system.simulation.repository.SimulationRunRepository;
 import com.example.backend.system.simulation.service.SimulationService;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
@@ -35,6 +39,7 @@ public class ExportService {
     private static final String SIMULATION = "simulation";
     private final SpecificationRepository specificationRepository;
     private final SimulationRepository simulationRepository;
+    private final SimulationRunRepository simulationRunRepository;
     private final CurrentUserService currentUserService;
     private final SimulationService simulationService;
     private final SchemaService schemaService;
@@ -77,18 +82,16 @@ public class ExportService {
     public byte[] simulationCsv(java.util.UUID specificationId) {
         User user = currentUserService.requireCurrentUser();
         Simulation simulation = findSimulation(specificationId, user);
-        SimulationResponse response = simulationService.get(simulation.getId());
+        Series series = series(simulation, simulationService.get(simulation.getId()));
         StringBuilder csv = new StringBuilder("time");
-        List<String> columns = new ArrayList<>(response.values().keySet());
+        List<String> columns = new ArrayList<>(series.values().keySet());
         for (String column : columns)
             csv.append(',').append(column);
         csv.append('\n');
-        for (int i = 0; i < response.time().size(); i++) {
-            csv.append(response.time().get(i));
-            for (String column : columns) {
-                List<Double> values = response.values().get(column);
-                csv.append(',').append(values != null && i < values.size() ? values.get(i) : "");
-            }
+        for (int i = 0; i < series.time().size(); i++) {
+            csv.append(series.time().get(i));
+            for (String column : columns)
+                csv.append(',').append(cell(series.values().get(column), i));
             csv.append('\n');
         }
         return csv.toString().getBytes(StandardCharsets.UTF_8);
@@ -99,6 +102,7 @@ public class ExportService {
         User user = currentUserService.requireCurrentUser();
         Simulation simulation = findSimulation(specificationId, user);
         SimulationResponse response = simulationService.get(simulation.getId());
+        Series series = series(simulation, response);
         try (PDDocument document = new PDDocument(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             PDPage page = new PDPage();
             document.addPage(page);
@@ -115,18 +119,21 @@ public class ExportService {
                 stream.newLineAtOffset(0, -16);
                 stream.showText("Validation: " + response.validationPassed());
                 stream.newLineAtOffset(0, -16);
-                stream.showText("Samples: " + response.time().size());
+                stream.showText("Samples: " + series.time().size());
                 stream.newLineAtOffset(0, -24);
-                int rows = Math.min(response.time().size(), 32);
-                List<String> columns = new ArrayList<>(response.values().keySet());
-                for (int i = 0; i < rows; i++) {
+                int samples = series.time().size();
+                int rows = Math.min(samples, 32);
+                List<String> columns = new ArrayList<>(series.values().keySet());
+                for (int k = 0; k < rows; k++) {
+                    // spread the printed rows over the whole run instead of its first instants
+                    int i = rows == 1 ? 0 : (int) Math.round(k * (samples - 1) / (double) (rows - 1));
                     StringBuilder line = new StringBuilder("t=")
-                            .append(String.format(java.util.Locale.ROOT, "%.3f", response.time().get(i)));
+                            .append(String.format(java.util.Locale.ROOT, "%.3f", series.time().get(i)));
                     for (String column : columns) {
-                        List<Double> values = response.values().get(column);
-                        if (values != null && i < values.size())
+                        Object value = cell(series.values().get(column), i);
+                        if (value instanceof Double number)
                             line.append(" ").append(column).append("=")
-                                    .append(String.format(java.util.Locale.ROOT, "%.3f", values.get(i)));
+                                    .append(String.format(java.util.Locale.ROOT, "%.3f", number));
                     }
                     stream.showText(line.toString());
                     stream.newLineAtOffset(0, -14);
@@ -154,7 +161,7 @@ public class ExportService {
         SimulationResponse response = simulationService.get(simulation.getId());
         ObjectNode bundle = objectMapper.createObjectNode();
         bundle.set(SPECIFICATION, objectMapper.valueToTree(problemMapper.toSpecification(specification)));
-        bundle.set(SIMULATION, objectMapper.valueToTree(response));
+        bundle.set(SIMULATION, simulationNode(simulation, response));
         String payload;
         try {
             payload = objectMapper.writeValueAsString(bundle).replace("</", "<\\/");
@@ -172,7 +179,7 @@ public class ExportService {
                 </main><script id="bundle" type="application/json">%s</script><script>
                 const b=JSON.parse(document.getElementById('bundle').textContent),s=b.simulation,v=s.visualization||{},times=s.time||[];
                 title.textContent=b.specification.schemaId;timeline.max=Math.max(0,times.length-1);meta.innerHTML=`<span>Schema ${b.specification.schemaVersion}</span><span>Validation ${s.validationPassed?'PASSED':'FAILED'}</span><span>${times.length} mẫu</span>`;
-                const ctx=scene.getContext('2d');let timer=null;function at(path,i){const [g,k]=path.split('.');return s[g]?.[k]?.[i]??0}function draw(){const i=+timeline.value;ctx.clearRect(0,0,960,420);ctx.strokeStyle='#b8c5d8';ctx.beginPath();ctx.moveTo(50,330);ctx.lineTo(910,330);ctx.stroke();time.textContent=`t = ${(times[i]??0).toFixed(2)} s`;const list=v.series||[];list.forEach((x,n)=>{const vals=s[x.source.split('.')[0]]?.[x.source.split('.')[1]]||[];if(!vals.length)return;const lo=Math.min(...vals),hi=Math.max(...vals),px=60+((vals[i]-lo)/Math.max(hi-lo,1e-9))*840;ctx.fillStyle=x.color||'#2563eb';ctx.beginPath();ctx.arc(px,130+n*52,14,0,Math.PI*2);ctx.fill();ctx.fillText(`${x.label}: ${(vals[i]??0).toFixed(3)} ${x.unit}`,60,115+n*52)});}
+                const ctx=scene.getContext('2d');let timer=null;const pick=src=>{const d=src.indexOf('.');return s[src.slice(0,d)]?.[src.slice(d+1)]||[]};function draw(){const i=+timeline.value;ctx.clearRect(0,0,960,420);ctx.strokeStyle='#b8c5d8';ctx.beginPath();ctx.moveTo(50,330);ctx.lineTo(910,330);ctx.stroke();time.textContent=`t = ${(times[i]??0).toFixed(2)} s`;const list=v.series?.length?v.series:Object.keys(s.values||{}).slice(0,5).map(k=>({source:'values.'+k,label:k,unit:''}));list.forEach((x,n)=>{const raw=pick(x.source),vals=raw.filter(Number.isFinite);if(!vals.length)return;const lo=Math.min(...vals),hi=Math.max(...vals),px=60+(((raw[i]??lo)-lo)/Math.max(hi-lo,1e-9))*840;ctx.fillStyle=x.color||'#2563eb';ctx.beginPath();ctx.arc(px,130+n*52,14,0,Math.PI*2);ctx.fill();ctx.fillText(`${x.label}: ${(raw[i]??0).toFixed(3)} ${x.unit}`,60,115+n*52)});}
                 timeline.oninput=draw;play.onclick=()=>{if(timer){clearInterval(timer);timer=null;play.textContent='▶ Phát';return}play.textContent='⏸ Dừng';timer=setInterval(()=>{timeline.value=(+timeline.value+1)%%Math.max(1,times.length);draw()},50)};draw();
                 </script></body></html>
                 """
@@ -192,7 +199,7 @@ public class ExportService {
         SimulationResponse response = simulationService.get(simulation.getId());
         ObjectNode bundle = objectMapper.createObjectNode();
         bundle.set(SPECIFICATION, objectMapper.valueToTree(problemMapper.toSpecification(specification)));
-        bundle.set(SIMULATION, objectMapper.valueToTree(response));
+        bundle.set(SIMULATION, simulationNode(simulation, response));
         try {
             String payload = objectMapper.writeValueAsString(bundle).replace("</", "<\\/");
             String html = """
@@ -207,6 +214,50 @@ public class ExportService {
         } catch (Exception exception) {
             throw ApiException.internal("Không thể xuất bản trình chiếu");
         }
+    }
+
+    /** The time series of a run: the legacy response fields when they hold samples, else the stored solver timeline. */
+    record Series(List<Double> time, Map<String, List<Double>> values) { }
+
+    private Series series(Simulation simulation, SimulationResponse response) {
+        if (response.time() != null && !response.time().isEmpty())
+            return new Series(response.time(), response.values() == null ? Map.of() : response.values());
+        return simulationRunRepository.findFirstBySimulationIdOrderByCreatedAtDesc(simulation.getId())
+                .map(run -> timelineSeries(run.getResult()))
+                .orElseGet(() -> new Series(List.of(), Map.of()));
+    }
+
+    /** Reads simulationSpec.solverTimeline.frames ({t, values}) into one column per value key, null where a frame has no value. */
+    static Series timelineSeries(JsonNode result) {
+        JsonNode frames = result == null ? null : result.path("simulationSpec").path("solverTimeline").path("frames");
+        if (frames == null || !frames.isArray() || frames.isEmpty()) return new Series(List.of(), Map.of());
+        List<Double> time = new ArrayList<>();
+        Map<String, List<Double>> values = new LinkedHashMap<>();
+        for (JsonNode frame : frames) {
+            int index = time.size();
+            time.add(frame.path("t").asDouble());
+            frame.path("values").fields().forEachRemaining(entry -> {
+                if (!entry.getValue().isNumber()) return;
+                List<Double> column = values.computeIfAbsent(entry.getKey(), key -> new ArrayList<>());
+                while (column.size() < index) column.add(null);
+                column.add(entry.getValue().asDouble());
+            });
+        }
+        values.values().forEach(column -> { while (column.size() < time.size()) column.add(null); });
+        return new Series(time, values);
+    }
+
+    private static Object cell(List<Double> column, int index) {
+        Double value = column != null && index < column.size() ? column.get(index) : null;
+        return value == null ? "" : value;
+    }
+
+    private ObjectNode simulationNode(Simulation simulation, SimulationResponse response) {
+        ObjectNode node = objectMapper.valueToTree(response);
+        Series series = series(simulation, response);
+        node.set("time", objectMapper.valueToTree(series.time()));
+        node.set("values", objectMapper.valueToTree(series.values()));
+        return node;
     }
 
     private Simulation findSimulation(java.util.UUID specificationId, User user) {

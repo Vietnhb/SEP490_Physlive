@@ -7,16 +7,14 @@ import modal from "../../../shared/ui/ModalScroll.module.css";
 import s from "./CustomerContactDialog.module.css";
 import { LoadedValue } from "../../../shared/ui/LoadedContent";
 
-type ContactInfo = {
-  school: { id: string; name: string; code: string; contactName: string | null; email: string | null; phone: string | null };
-};
+type SchoolContact = { id: string; name: string; code: string; contactName: string | null; email: string | null; phone: string | null };
 
 export default function CustomerContactDialog({ schoolId, onClose }: Readonly<{
   schoolId: string; onClose: () => void;
 }>) {
   const [opener] = useState(() => document.activeElement instanceof HTMLElement ? document.activeElement : null);
-  const resource = useResource<ContactInfo>("/reports/customer-usage/" + schoolId + "/contacts?page=0&size=1");
-  const school = resource.data?.school;
+  const resource = useResource<SchoolContact>("/reports/customer-usage/" + schoolId + "/school");
+  const school = resource.data;
   return <Dialog.Root open onOpenChange={open => { if (!open) onClose(); }}>
     <Dialog.Content className={modal.dialog + " " + s.dialog} maxWidth="840px"
       onCloseAutoFocus={event => {

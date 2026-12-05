@@ -25,6 +25,7 @@ import { SimulationPreviewPane } from "./SimulationPreviewPane";
 import { ComplaintsArt } from "./ComplaintsArt";
 import modal from "../../../shared/ui/ModalScroll.module.css";
 import styles from "./ComplaintsDesk.module.css";
+import { NoticeToast } from "../../../shared/ui/NoticeToast";
 
 const code = (id: string) => "KN-" + id.slice(0, 8).toUpperCase();
 const formatDateShort = (value: string) =>
@@ -817,7 +818,7 @@ export function ComplaintsDesk({ canEdit = false }: Readonly<{ canEdit?: boolean
       </header>
 
       {resource.error && !invalidDates && <p role="alert" className={styles.error}>{resource.error}</p>}
-      {notice && !selected && <p aria-live="polite" aria-atomic="true" className={styles.success}>{notice}</p>}
+      {!selected && <NoticeToast message={notice} onDismiss={() => setNotice("")} />}
 
       <ComplaintOverview counts={counts} allCount={allCount} avgHours={avgHours} simBugCount={simBugCount} categories={categories} />
 

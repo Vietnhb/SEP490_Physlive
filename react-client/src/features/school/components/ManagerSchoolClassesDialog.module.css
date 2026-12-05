@@ -3,7 +3,7 @@
 .caption, .pagination { color: var(--gray-11); font-size: 13px; }
 .filters { display: grid; grid-template-columns: minmax(200px, 1fr) 130px 170px 170px; gap: 10px; margin-bottom: 16px; }
 .filters > button { width: 100%; }
-.table { max-height: 350px; }
+.table.table { max-height: min(520px, 60dvh); }
 .table :global(table) { min-width: 720px; }
 .facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0 0 24px; }
 .facts > div { padding: 16px; background: var(--gray-2); border: 1px solid var(--gray-5); border-radius: 10px; }

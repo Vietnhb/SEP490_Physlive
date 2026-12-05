@@ -6,6 +6,7 @@ import type { TeacherClassOption } from "../../../shared/types/physlive";
 import { apiMessage } from "../../../shared/lib/apiError";
 import { classReportUrl, downloadClassReport, type ClassReport, type ClassReportFilters } from "../api/classReportApi";
 import StudioTableSkeleton from "../components/StudioTableSkeleton";
+import { NoticeToast } from "../../../shared/ui/NoticeToast";
 
 const defaults: ClassReportFilters = { query: "", status: "ALL", from: "", to: "" };
 const number = (value: number | null | undefined) => value == null ? "—" : value.toLocaleString("vi-VN", { maximumFractionDigits: 2 });
@@ -79,7 +80,7 @@ function Report({ classId, permitted }: Readonly<{ classId: string; permitted: b
     </form>
     {permitted ? <>
       {error && <p className="badge b-danger" role="alert" style={{ alignSelf: "flex-start" }}>{error}</p>}
-      {notice && <p className="badge b-success" aria-live="polite" aria-atomic="true" style={{ alignSelf: "flex-start" }}>{notice}</p>}
+      <NoticeToast message={notice} onDismiss={() => setNotice("")} />
       <section className="stats" aria-label="Tổng hợp kết quả">{kpis.map(k => <div className="stat" key={k.l}><i className="stat-ic" data-k={k.l} aria-hidden="true"></i><span className="stat-l">{k.l}</span><span className="stat-v">{k.v}</span><span className="stat-h">{k.h}</span></div>)}</section>
       {summary && !report.error && !report.loading && <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 380px), 1fr))", gap: 20 }}>
         <section className="card" aria-labelledby="rp-sub">

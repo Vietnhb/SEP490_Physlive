@@ -61,6 +61,21 @@ public class SchemaService {
                 .toList();
     }
 
+    /** Labels of quantity keys, taken from the approved schemas already held in memory: no definition is read per call. */
+    @Transactional(readOnly = true)
+    public List<SchemaContracts.QuantityLabel> quantityLabels() {
+        java.util.Map<String, String> labels = new java.util.LinkedHashMap<>();
+        for (SchemaVersion schema : schemaDefinitions.approvedSchemas()) {
+            if (schema.getDefinition() == null) continue;
+            for (var quantity : schema.getDefinition().path("quantityDefinitions")) {
+                String key = quantity.path("key").asText("");
+                String label = quantity.path("label").asText("");
+                if (!key.isBlank() && !label.isBlank()) labels.putIfAbsent(key, label);
+            }
+        }
+        return labels.entrySet().stream().map(e -> new SchemaContracts.QuantityLabel(e.getKey(), e.getValue())).toList();
+    }
+
     @Transactional(readOnly = true)
     public List<SchemaVersion> list(boolean enabledOnly) {
         return listSchemas(enabledOnly);
@@ -69,7 +84,24 @@ public class SchemaService {
     private List<SchemaVersion> listSchemas(boolean enabledOnly) {
         return enabledOnly
                 ? schemaRepository.findAllByLifecycleStatusOrderByTopicAscSchemaIdAscCreatedAtDesc(LifecycleStatus.APPROVED)
-                : schemaRepository.findAllByOrderByTopicAscNameAscVersionAsc();
+                : allVersions();
+    }
+
+    private record AllVersions(String mark, List<SchemaVersion> versions) { }
+    private final java.util.concurrent.atomic.AtomicReference<AllVersions> allVersions = new java.util.concurrent.atomic.AtomicReference<>();
+
+    /**
+     * Every version with its definition (hundreds of kilobytes in all), in the repository's order, kept between calls
+     * until the change mark moves; the mark is read before loading, so a change made meanwhile only causes one more load.
+     * Callers only read these: they are never changed or saved.
+     */
+    private List<SchemaVersion> allVersions() {
+        String mark = schemaDefinitions.approvedFingerprint();
+        AllVersions held = allVersions.get();
+        if (mark != null && held != null && mark.equals(held.mark())) return held.versions();
+        List<SchemaVersion> loaded = List.copyOf(schemaRepository.findAllByOrderByTopicAscNameAscVersionAsc());
+        if (mark != null) allVersions.set(new AllVersions(mark, loaded)); // no mark: nothing to tell staleness by, so nothing kept
+        return loaded;
     }
 
     @Transactional(readOnly = true)

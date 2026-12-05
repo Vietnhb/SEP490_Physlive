@@ -79,4 +79,15 @@ public class LibraryItem extends AuditedEntity {
     @Version
     @Column(name = "record_version", nullable = false)
     private long recordVersion;
+
+    /** The shared item this one was copied from; empty for the teacher's own simulations or once the original is gone. */
+    @Column(name = "cloned_from_id")
+    private java.util.UUID clonedFromId;
+
+    /** The original author and school, as named when the copy was made. */
+    @Column(name = "origin_author_name")
+    private String originAuthorName;
+
+    @Column(name = "origin_school_name")
+    private String originSchoolName;
 }

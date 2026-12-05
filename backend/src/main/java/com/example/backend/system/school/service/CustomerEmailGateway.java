@@ -22,6 +22,10 @@ public class CustomerEmailGateway {
    this.retryable=retryable;
   }
  }
+ /** Worth trying again later: the service is down, overloaded, slow, or paused by its platform (402 = project over quota). */
+ static boolean retryable(int status){
+  return status>=500||status==429||status==408||status==402;
+ }
  public JsonNode invoke(Map<String,Object> body){
   try{
    URI uri=URI.create(config.edgeUrl());
@@ -32,7 +36,7 @@ public class CustomerEmailGateway {
    try(var stream=response.body()){
     bytes=stream.readNBytes(400001);
    }if(bytes.length>400000)throw new GatewayException(true);
-   if(response.statusCode()<200||response.statusCode()>=300)throw new GatewayException(response.statusCode()>=500||response.statusCode()==429);
+   if(response.statusCode()<200||response.statusCode()>=300)throw new GatewayException(retryable(response.statusCode()));
    var result=json.readTree(bytes);
    if(result==null||!result.isObject())throw new GatewayException(true);
    return result;

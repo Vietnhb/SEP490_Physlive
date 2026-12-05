@@ -1,0 +1,28 @@
+.page { display: grid; gap: 16px; width: 100%; min-width: 0; padding: 24px; box-sizing: border-box; }
+.head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.head h1 { margin: 0 0 6px; font-size: 24px; }
+.head p { margin: 0; color: var(--gray-11, #4b5563); max-width: 720px; }
+.list { display: grid; gap: 16px; }
+.card { display: grid; gap: 14px; padding: 16px; border: 1px solid var(--gray-a5, #e5e7eb); border-radius: 14px; background: var(--color-panel-solid, #fff); }
+.preview { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border-radius: 12px; background: var(--gray-a2, #f6f7f9); }
+.previewCopy { min-width: 0; flex: 1; }
+.preview strong { display: block; margin-bottom: 4px; }
+.toggleButton { display: grid; place-items: center; flex: none; width: 36px; height: 36px; padding: 0; border: 1px solid var(--gray-a5, #d9dee7); border-radius: 9px; background: var(--color-panel-solid, #fff); color: var(--gray-11, #4b5563); cursor: pointer; }
+.toggleButton::before { content: ""; width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform .18s ease; }
+.toggleOpen::before { transform: translateY(2px) rotate(225deg); }
+.toggleButton:hover { border-color: var(--accent-a7, #8ab4f8); color: var(--accent-11, #1d4ed8); }
+.preview small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--gray-11, #4b5563); }
+.glyph { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 10px; background: var(--accent-a3, #e0f2f1); color: var(--accent-11, #0f766e); }
+.glyph :global(.physics-glyph) { width: 26px; height: 26px; object-fit: contain; }
+.details { display: grid; gap: 14px; }
+.details[hidden] { display: none; }
+.fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.fields label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
+.fields textarea { resize: vertical; font-weight: 400; }
+.wide { grid-column: 1 / -1; }
+.image { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+.actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.spacer { flex: 1; }
+.error { margin: 0; color: var(--red-11, #b91c1c); }
+@media (max-width: 720px) { .fields { grid-template-columns: 1fr; } .page { padding: 16px; } }

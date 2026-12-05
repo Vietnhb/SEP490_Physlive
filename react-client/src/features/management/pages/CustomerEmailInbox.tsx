@@ -5,7 +5,8 @@ import { EnvelopeClosedIcon, MagnifyingGlassIcon } from "@radix-ui/react-icons";
 import { useResource } from "../../../shared/hooks/operationsData";
 import RefreshButton from "../../../shared/ui/RefreshButton";
 import { Delivery, EmailThread } from "../components/CustomerEmailPanel";
-import type { InboxItem, MailNotifications } from "../model/customerEmail";
+import type { InboxItem } from "../model/customerEmail";
+import { useCustomerEmailAlerts } from "../components/useCustomerEmailAlerts";
 import s from "./CustomerEmailInbox.module.css";
 type InboxPage={items:InboxItem[];totalElements:number;page:number;size:number;totalPages:number};
 const format=(date:string)=>new Date(date).toLocaleString("vi-VN",{timeZone:"Asia/Ho_Chi_Minh",dateStyle:"short",timeStyle:"short"});
@@ -20,7 +21,7 @@ export default function CustomerEmailInbox(){
  const search=new URLSearchParams({query,filter:filter||"ALL",delivery,from,to,page:String(page),size:String(size)});
  if(!from){ search.delete("from"); }if(!to){ search.delete("to"); }if(school){ search.set("schoolId",school); }
  const resource=useResource<InboxPage>("/reports/customer-usage/email-inbox?"+search,true,15000);
- const alerts=useResource<MailNotifications>("/reports/customer-usage/email-inbox/notifications",true,15000);
+ const alerts=useCustomerEmailAlerts();
  const data=resource.data;
  const automation=useResource<{enabled:boolean;configured:boolean}>("/reports/customer-usage/email-inbox/automation",true,15000);
  const change=(action:()=>void)=>{action();setPage(0);};
@@ -40,7 +41,7 @@ export default function CustomerEmailInbox(){
  };
  return <main className={s.page}>
   <RefreshButton disabled={resource.refreshing} onClick={()=>{void resource.refresh();void alerts.refresh();}}/>
-  <header className={s.heading}><h1>Nhật ký email tự động</h1>{!!alerts.data?.unreadCount&&<Badge color="blue">{alerts.data.unreadCount} phản hồi chưa đọc</Badge>}</header>
+  <header className={s.heading}><h1>Nhật ký email tự động</h1>{!!alerts.unreadCount&&<Badge color="blue">{alerts.unreadCount} thư có phản hồi chưa đọc</Badge>}</header>
   {automation.data&&(!automation.data.enabled||!automation.data.configured)&&<p className={s.error} aria-live="polite" aria-atomic="true">Gửi email tự động chưa hoạt động.</p>}
   <section className={s.filters} aria-label="Bộ lọc email">
    <label className={s.field}><span>Tìm kiếm</span><div className={s.search}><MagnifyingGlassIcon/><input value={query} placeholder="Trường, tiêu đề hoặc email…" onChange={e=>change(()=>setQuery(e.target.value))}/></div></label>

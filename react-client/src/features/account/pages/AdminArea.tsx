@@ -4,7 +4,7 @@ export { default as AdminOverviewPage } from "./AdminOverview";
 
 const groups: SidebarGroup[] = [
   { items: [{ to: "/admin", label: "Tổng quan", icon: "grid", end: true }] },
-  { label: "Quản trị", items: [{ to: "/admin/users", label: "Tài khoản người dùng", icon: "users" }] },
+  { label: "Quản trị", items: [{ to: "/admin/users", label: "Tài khoản người dùng", icon: "users" }, { to: "/admin/quick-examples", label: "Ví dụ mô tả nhanh", icon: "file" }] },
 ];
 
 /** ADMIN sees every account and manages manager accounts through the directory. */

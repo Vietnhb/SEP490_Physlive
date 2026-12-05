@@ -24,6 +24,7 @@ const AdminPayments = lazy(() => import("../features/billing/pages/AdminPayments
 const Home = lazy(() => import("../features/public/pages/Home"));
 const CommunityLibrary = lazy(() => import("../features/library/pages/CommunityLibrary"));
 const Login = lazy(() => import("../features/auth/pages/Login"));
+const GoogleCallback = lazy(() => import("../features/auth/pages/GoogleCallback"));
 const ForcedPasswordChange = lazy(() => import("../features/auth/pages/ForcedPasswordChange"));
 const reviewerModule = () => import("../features/reviewer/pages/ReviewerConsole");
 const Reviewer = lazy(reviewerModule);
@@ -33,6 +34,7 @@ const ReviewerTopics = lazy(() => reviewerModule().then(module => ({ default: mo
 const ReviewerComplaints = lazy(() => reviewerModule().then(module => ({ default: module.ReviewerComplaintsPage })));
 const ReviewerGaps = lazy(() => reviewerModule().then(module => ({ default: module.ReviewerGapsPage })));
 const adminAreaModule = () => import("../features/account/pages/AdminArea");
+const AdminQuickExamples = lazy(() => import("../features/account/pages/AdminQuickExamples"));
 const AdminArea = lazy(adminAreaModule);
 const AdminOverview = lazy(() => adminAreaModule().then(module => ({ default: module.AdminOverviewPage })));
 const Signup = lazy(() => import("../features/auth/pages/Signup"));
@@ -191,6 +193,7 @@ export default function AppRoutes({ authReady }: Readonly<{ authReady: boolean }
           <Route path="/admin" element={roleElement([ROLE_NAMES.ADMIN], <AdminArea />)}>
             <Route index element={<AdminOverview />} />
             <Route path="users" element={<AdminDirectory />} />
+            <Route path="quick-examples" element={<AdminQuickExamples />} />
             <Route path="appeals" element={<Navigate to="/admin/users" replace />} />
             <Route path="*" element={<NotFoundPage home="/admin" />} />
           </Route>
@@ -231,6 +234,7 @@ export default function AppRoutes({ authReady }: Readonly<{ authReady: boolean }
           <Route path="/about" element={<SiteInfo kind="about" />} />
           <Route path="/terms" element={<SiteInfo kind="terms" />} />
           <Route path="/login" element={<Login />} />
+          <Route path="/auth/google" element={<GoogleCallback />} />
           <Route path="/signup" element={<Signup />} />
           <Route path="/signup/payment-result" element={<SchoolPaymentResult />} />
           <Route path="*" element={authReady ? <NotFoundPage home={userHome(user)} /> : <RouteLoading />} />

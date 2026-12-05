@@ -1,0 +1,65 @@
+/* Two hosts: the Radix-themed app shells and the teacher studio, each with its own colour variables. */
+.app {
+  --nb-bg: var(--color-panel-solid);
+  --nb-fg: var(--gray-12);
+  --nb-muted: var(--gray-11);
+  --nb-line: var(--gray-a5);
+  --nb-hover: var(--gray-a3);
+  --nb-accent: var(--accent-9);
+  --nb-tint: var(--accent-a2);
+  --nb-danger: var(--red-11);
+}
+.studio {
+  --nb-bg: var(--surface);
+  --nb-fg: var(--text);
+  --nb-muted: var(--text-2);
+  --nb-line: var(--border);
+  --nb-hover: var(--hover);
+  --nb-accent: var(--brand);
+  --nb-tint: var(--brand-soft);
+  --nb-danger: var(--danger);
+}
+.root { position: relative; display: inline-flex; }
+.trigger {
+  position: relative; display: inline-grid; place-items: center; width: 32px; height: 32px;
+  border: 0; border-radius: 8px; background: transparent; color: var(--nb-muted); cursor: pointer;
+}
+.app .trigger:hover { background: var(--nb-hover); color: var(--nb-fg); }
+.trigger:focus-visible { outline: 2px solid var(--nb-accent); outline-offset: 2px; }
+.trigger svg { width: 18px; height: 18px; }
+.count {
+  position: absolute; right: -4px; top: -4px; min-width: 18px; height: 18px; box-sizing: border-box; padding: 0 4px;
+  display: grid; place-items: center; border: 2px solid var(--nb-bg); border-radius: 999px;
+  background: var(--red-9, #dc2626); color: #fff; font-size: 10px; font-weight: 700; line-height: 1; pointer-events: none;
+}
+.panel {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 60; width: min(380px, calc(100vw - 24px));
+  max-height: min(520px, calc(100vh - 96px)); display: flex; flex-direction: column; overflow: hidden;
+  border: 1px solid var(--nb-line); border-radius: 12px; background: var(--nb-bg); color: var(--nb-fg);
+  box-shadow: 0 16px 40px -12px rgba(9, 9, 11, .28), 0 2px 6px rgba(9, 9, 11, .08); text-align: left;
+}
+.head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-bottom: 1px solid var(--nb-line); }
+.head strong { font-size: 14px; }
+.head button, .state button {
+  border: 0; background: transparent; color: var(--nb-accent); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; padding: 4px 6px; border-radius: 6px;
+}
+.head button:hover:not(:disabled), .state button:hover { background: var(--nb-hover); }
+.head button:disabled { color: var(--nb-muted); opacity: .6; cursor: default; }
+.list { list-style: none; margin: 0; padding: 4px; overflow-y: auto; }
+.item {
+  width: 100%; display: flex; justify-content: flex-start; gap: 10px; align-items: flex-start; padding: 10px; border: 0; border-radius: 8px;
+  background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.item:hover { background: var(--nb-hover); }
+.item:focus-visible { outline: 2px solid var(--nb-accent); outline-offset: -2px; }
+.unread { background: var(--nb-tint); }
+.dot { flex: none; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: transparent; }
+.unread .dot { background: var(--nb-accent); }
+.text { min-width: 0; display: grid; gap: 3px; }
+.text strong { font-size: 13px; font-weight: 600; }
+.item:not(.unread) .text strong { font-weight: 500; }
+.body { font-size: 12px; color: var(--nb-muted); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.text small { font-size: 11px; color: var(--nb-muted); }
+.state { margin: 0; padding: 24px 16px; font-size: 13px; color: var(--nb-muted); text-align: center; }
+.state p { margin: 0 0 8px; }
+.error { margin: 8px 12px 0; padding: 8px 10px; border-radius: 8px; font-size: 12px; color: var(--nb-danger); background: var(--nb-hover); }

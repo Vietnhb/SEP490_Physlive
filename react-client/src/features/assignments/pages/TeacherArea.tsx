@@ -1,4 +1,5 @@
 import { useResource } from "../../../shared/hooks/operationsData";
+import NotificationBell from "../../../shared/ui/NotificationBell";
 import { StudioIcon } from "../components/StudioIcon";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { Theme } from "@radix-ui/themes";
@@ -198,6 +199,7 @@ export default function TeacherAreaLayout({ children, mini = false }: Readonly<{
           </Fragment>)}</p>
           <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8 }}>
             <PageActionsTarget />
+            <NotificationBell variant="studio" />
             <span ref={settingsRef} style={{ position: "relative" }}>
               <button type="button" className="btn btn-ghost btn-sm btn-icon" aria-label="Cài đặt không gian làm việc" aria-haspopup="menu" aria-expanded={settings} onClick={() => setSettings(open => !open)}><StudioIcon name="settings" /></button>
               {settings && <div className="menu" role="menu" aria-label="Cài đặt" style={{ top: "calc(100% + 6px)", right: 0, minWidth: 280 }}>

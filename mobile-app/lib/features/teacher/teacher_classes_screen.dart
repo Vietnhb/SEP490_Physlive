@@ -33,8 +33,12 @@ class _TeacherClassesScreenState extends State<TeacherClassesScreen> {
     final api = SessionScope.api(context);
     final results = await Future.wait([
       api.get('/assignments/mine/teacher/classes'),
-      api.get('/assignments/mine/teacher').then<Object?>((v) => v, onError: (_) => null),
-      api.get('/assignments/mine/teacher/progress').then<Object?>((v) => v, onError: (_) => null),
+      api
+          .get('/assignments/mine/teacher')
+          .then<Object?>((v) => v, onError: (_) => null),
+      api
+          .get('/assignments/mine/teacher/progress')
+          .then<Object?>((v) => v, onError: (_) => null),
     ]);
     final classes = asJsonList(results[0]).map(TeacherClass.new).toList()
       ..sort((a, b) => a.name.compareTo(b.name));
@@ -46,10 +50,11 @@ class _TeacherClassesScreenState extends State<TeacherClassesScreen> {
     final assignCount = <String, int>{};
     final awaitingCount = <String, int>{};
     for (final a in assignments) {
-      final cname = a.className;
+      final cname = a.classId;
       if (cname == null) continue;
       assignCount[cname] = (assignCount[cname] ?? 0) + 1;
-      awaitingCount[cname] = (awaitingCount[cname] ?? 0) + (awaitingByAssign[a.id] ?? 0);
+      awaitingCount[cname] =
+          (awaitingCount[cname] ?? 0) + (awaitingByAssign[a.id] ?? 0);
     }
     return _ClassesData(classes, assignCount, awaitingCount);
   }
@@ -67,63 +72,89 @@ class _TeacherClassesScreenState extends State<TeacherClassesScreen> {
           final classes = data.classes;
           final query = _query.toLowerCase();
           final shown = classes
-              .where((c) => query.isEmpty ||
-                  c.name.toLowerCase().contains(query) ||
-                  (c.schoolYear ?? '').toLowerCase().contains(query) ||
-                  c.students.any((s) => (asString(s['fullName']) ?? '').toLowerCase().contains(query)))
+              .where(
+                (c) =>
+                    query.isEmpty ||
+                    c.name.toLowerCase().contains(query) ||
+                    (c.schoolYear ?? '').toLowerCase().contains(query) ||
+                    c.students.any(
+                      (s) => (asString(s['fullName']) ?? '')
+                          .toLowerCase()
+                          .contains(query),
+                    ),
+              )
               .toList();
           return RefreshIndicator(
             onRefresh: reload,
-            child: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 28), children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Lớp phụ trách',
-                          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w800,
-                            color: p.brand,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Lớp phụ trách',
+                            style: Theme.of(context).textTheme.headlineSmall
+                                ?.copyWith(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w800,
+                                  color: p.brand,
+                                ),
                           ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Chọn lớp để giao bài, xem học sinh và chấm điểm.',
-                          style: TextStyle(color: p.muted, fontSize: 13),
-                        ),
-                      ],
+                          const SizedBox(height: 4),
+                          Text(
+                            'Chọn lớp để giao bài, xem học sinh và chấm điểm.',
+                            style: TextStyle(color: p.muted, fontSize: 13),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  const SizedBox(width: 68, height: 54, child: ArtImage(Art.classes)),
-                ],
-              ),
-              const SizedBox(height: 14),
-              SearchBox(hint: 'Tìm lớp hoặc năm học...', onChanged: (v) => setState(() => _query = v)),
-              const SizedBox(height: 12),
-              if (shown.isEmpty)
-                EmptyState(
-                  art: Art.classes,
-                  title: _query.isEmpty ? 'Chưa được phân công lớp nào' : 'Không có lớp nào khớp "$_query"',
-                  message: _query.isEmpty ? 'Nhà trường hoặc tổ trưởng phân công lớp cho bạn.' : null,
-                )
-              else
-                for (final c in shown) ...[
-                  _ClassCard(
-                    item: c,
-                    assignmentsCount: data.assignmentCount[c.name] ?? 0,
-                    awaitingCount: data.awaitingCount[c.name] ?? 0,
-                    onTap: () async {
-                      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => TeacherClassScreen(item: c)));
-                      if (mounted) setState(() => _reload++);
-                    },
-                  ),
-                  const SizedBox(height: 10),
-                ],
-            ]),
+                    const SizedBox(width: 10),
+                    const SizedBox(
+                      width: 68,
+                      height: 54,
+                      child: ArtImage(Art.classes),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                SearchBox(
+                  hint: 'Tìm lớp hoặc năm học...',
+                  onChanged: (v) => setState(() => _query = v),
+                ),
+                const SizedBox(height: 12),
+                if (shown.isEmpty)
+                  EmptyState(
+                    art: Art.classes,
+                    title: _query.isEmpty
+                        ? 'Chưa được phân công lớp nào'
+                        : 'Không có lớp nào khớp "$_query"',
+                    message: _query.isEmpty
+                        ? 'Nhà trường hoặc tổ trưởng phân công lớp cho bạn.'
+                        : null,
+                  )
+                else
+                  for (final c in shown) ...[
+                    _ClassCard(
+                      item: c,
+                      assignmentsCount: data.assignmentCount[c.id] ?? 0,
+                      awaitingCount: data.awaitingCount[c.id] ?? 0,
+                      onTap: () async {
+                        await Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => TeacherClassScreen(item: c),
+                          ),
+                        );
+                        if (mounted) setState(() => _reload++);
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+              ],
+            ),
           );
         },
       ),
@@ -168,12 +199,18 @@ class _ClassCard extends StatelessWidget {
                       children: [
                         Text(
                           eyebrow,
-                          style: TextStyle(color: p.muted, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.4),
+                          style: TextStyle(
+                            color: p.muted,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.4,
+                          ),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           item.name,
-                          style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+                          style: Theme.of(context).textTheme.titleLarge
+                              ?.copyWith(fontWeight: FontWeight.w800),
                         ),
                       ],
                     ),
@@ -181,8 +218,15 @@ class _ClassCard extends StatelessWidget {
                   Container(
                     width: 42,
                     height: 42,
-                    decoration: BoxDecoration(color: p.blue.bg, shape: BoxShape.circle),
-                    child: Icon(Icons.menu_book_rounded, color: p.blue.fg, size: 20),
+                    decoration: BoxDecoration(
+                      color: p.blue.bg,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.menu_book_rounded,
+                      color: p.blue.fg,
+                      size: 20,
+                    ),
                   ),
                 ],
               ),
@@ -228,15 +272,23 @@ class _TeacherClassScreenState extends State<TeacherClassScreen> {
   int _reload = 0;
 
   Future<List<Assignment>> _loadAssignments() async {
-    final all = asJsonList(await SessionScope.api(context).get('/assignments/mine/teacher')).map(Assignment.new);
-    final mine = all.where((a) => a.className == widget.item.name).toList()
-      ..sort((a, b) => (b.assignedAt ?? DateTime(0)).compareTo(a.assignedAt ?? DateTime(0)));
+    final all = asJsonList(
+      await SessionScope.api(context).get('/assignments/mine/teacher'),
+    ).map(Assignment.new);
+    final mine = all.where((a) => a.classId == widget.item.id).toList()
+      ..sort(
+        (a, b) => (b.assignedAt ?? DateTime(0)).compareTo(
+          a.assignedAt ?? DateTime(0),
+        ),
+      );
     return mine;
   }
 
   Future<void> _openComposer() async {
     final created = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => TeacherComposerScreen(initialClass: widget.item)),
+      MaterialPageRoute(
+        builder: (_) => TeacherComposerScreen(initialClass: widget.item),
+      ),
     );
     if (created == true && mounted) setState(() => _reload++);
   }
@@ -245,10 +297,17 @@ class _TeacherClassScreenState extends State<TeacherClassScreen> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final c = widget.item;
-    final students = [...c.students]..sort((a, b) => _lastName(a).compareTo(_lastName(b)));
+    final students = [...c.students]
+      ..sort((a, b) => _lastName(a).compareTo(_lastName(b)));
     final query = _query.toLowerCase();
     final shown = students
-        .where((s) => query.isEmpty || '${asString(s['fullName']) ?? ''} ${asString(s['email']) ?? ''}'.toLowerCase().contains(query))
+        .where(
+          (s) =>
+              query.isEmpty ||
+              '${asString(s['fullName']) ?? ''} ${asString(s['email']) ?? ''}'
+                  .toLowerCase()
+                  .contains(query),
+        )
         .toList();
 
     return DefaultTabController(
@@ -265,7 +324,9 @@ class _TeacherClassScreenState extends State<TeacherClassScreen> {
             IconButton(
               tooltip: 'Báo cáo kết quả lớp',
               onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => TeacherReportsScreen(initialClassId: c.id)),
+                MaterialPageRoute(
+                  builder: (_) => TeacherReportsScreen(initialClassId: c.id),
+                ),
               ),
               icon: const Icon(Icons.bar_chart_rounded),
             ),
@@ -281,36 +342,69 @@ class _TeacherClassScreenState extends State<TeacherClassScreen> {
         body: TabBarView(
           children: [
             // Tab 1: Students
-            ListView(padding: const EdgeInsets.fromLTRB(16, 14, 16, 28), children: [
-              FilledButton.icon(
-                onPressed: _openComposer,
-                icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text('Giao bài cho lớp này'),
-              ),
-              const SizedBox(height: 12),
-              SearchBox(hint: 'Tìm tên hoặc email...', onChanged: (v) => setState(() => _query = v)),
-              const SizedBox(height: 12),
-              if (shown.isEmpty)
-                EmptyState(art: Art.users, title: students.isEmpty ? 'Lớp chưa có học sinh' : 'Không tìm thấy học sinh')
-              else
-                Card(
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(children: [
-                    for (final s in shown) ...[
-                      ListTile(
-                        leading: Avatar(name: asString(s['fullName']) ?? '?', url: asString(s['avatarUrl'])),
-                        title: Text(asString(s['fullName']) ?? 'Học sinh', style: const TextStyle(fontWeight: FontWeight.w600)),
-                        subtitle: Text(asString(s['email']) ?? '', style: TextStyle(color: p.muted, fontSize: 12)),
-                        trailing: Icon(Icons.chevron_right_rounded, color: p.muted, size: 20),
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => TeacherStudentProfileScreen(classItem: c, student: s)),
-                        ),
-                      ),
-                      if (s != shown.last) const Divider(indent: 72),
-                    ],
-                  ]),
+            ListView(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+              children: [
+                FilledButton.icon(
+                  onPressed: _openComposer,
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text('Giao bài cho lớp này'),
                 ),
-            ]),
+                const SizedBox(height: 12),
+                SearchBox(
+                  hint: 'Tìm tên hoặc email...',
+                  onChanged: (v) => setState(() => _query = v),
+                ),
+                const SizedBox(height: 12),
+                if (shown.isEmpty)
+                  EmptyState(
+                    art: Art.users,
+                    title: students.isEmpty
+                        ? 'Lớp chưa có học sinh'
+                        : 'Không tìm thấy học sinh',
+                  )
+                else
+                  Card(
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      children: [
+                        for (final s in shown) ...[
+                          ListTile(
+                            leading: Avatar(
+                              name: asString(s['fullName']) ?? '?',
+                              url: asString(s['avatarUrl']),
+                            ),
+                            title: Text(
+                              asString(s['fullName']) ?? 'Học sinh',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            subtitle: Text(
+                              asString(s['email']) ?? '',
+                              style: TextStyle(color: p.muted, fontSize: 12),
+                            ),
+                            trailing: Icon(
+                              Icons.chevron_right_rounded,
+                              color: p.muted,
+                              size: 20,
+                            ),
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => TeacherStudentProfileScreen(
+                                  classItem: c,
+                                  student: s,
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (s != shown.last) const Divider(indent: 72),
+                        ],
+                      ],
+                    ),
+                  ),
+              ],
+            ),
 
             // Tab 2: Assignments
             Loader<List<Assignment>>(
@@ -319,10 +413,15 @@ class _TeacherClassScreenState extends State<TeacherClassScreen> {
               builder: (context, items, reload) => RefreshIndicator(
                 onRefresh: reload,
                 child: items.isEmpty
-                    ? ListView(children: const [
-                        SizedBox(height: 30),
-                        EmptyState(art: Art.assign, title: 'Chưa giao bài cho lớp này'),
-                      ])
+                    ? ListView(
+                        children: const [
+                          SizedBox(height: 30),
+                          EmptyState(
+                            art: Art.assign,
+                            title: 'Chưa giao bài cho lớp này',
+                          ),
+                        ],
+                      )
                     : ListView.separated(
                         padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
                         itemCount: items.length,
@@ -336,12 +435,17 @@ class _TeacherClassScreenState extends State<TeacherClassScreen> {
                                 : 'Hạn ${formatDateTime(a.dueAt)} · ${a.allowLateSubmission ? 'Nhận bài trễ' : 'Không nhận bài trễ'}',
                             trailing: a.closed
                                 ? const Pill('Đã đóng')
-                                : a.dueAt != null && a.dueAt!.isBefore(DateTime.now())
-                                    ? const Pill('Hết hạn', tone: Tone.warning)
-                                    : const Pill('Đang mở', tone: Tone.success),
+                                : a.dueAt != null &&
+                                      a.dueAt!.isBefore(DateTime.now())
+                                ? const Pill('Hết hạn', tone: Tone.warning)
+                                : const Pill('Đang mở', tone: Tone.success),
                             onTap: () async {
-                              await Navigator.of(context)
-                                  .push(MaterialPageRoute(builder: (_) => TeacherAssignmentScreen(assignment: a)));
+                              await Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      TeacherAssignmentScreen(assignment: a),
+                                ),
+                              );
                               if (mounted) setState(() => _reload++);
                             },
                           );
@@ -351,12 +455,16 @@ class _TeacherClassScreenState extends State<TeacherClassScreen> {
             ),
 
             // Tab 3: Gradebook (MTeacherGrades)
-            TeacherClassGradebookTab(key: ValueKey('gradebook-$_reload'), classItem: c),
+            TeacherClassGradebookTab(
+              key: ValueKey('gradebook-$_reload'),
+              classItem: c,
+            ),
           ],
         ),
       ),
     );
   }
 
-  static String _lastName(Json s) => (asString(s['fullName']) ?? '').trim().split(' ').last;
+  static String _lastName(Json s) =>
+      (asString(s['fullName']) ?? '').trim().split(' ').last;
 }

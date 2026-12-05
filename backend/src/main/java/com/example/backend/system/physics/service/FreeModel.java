@@ -92,7 +92,18 @@ public final class FreeModel {
         boolean expects = false;
         for (JsonNode quantity : authored.path(MODEL).path(QUANTITIES)) expects |= quantity.hasNonNull(EXPECTED);
         if (random[0] && expects) measureChance(catalogue, authored, overrides, run, noise, means);
-        return verdict(catalogue, run, noise, means);
+        return verdict(catalogue, run, noise, means, inputsOf(authored));
+    }
+
+    /** The sliders and the model's fixed values, each with its unit: what the teacher sets, never anything to check. */
+    private Map<String, String> inputsOf(JsonNode authored) {
+        Map<String, String> inputs = new LinkedHashMap<>();
+        for (JsonNode parameter : authored.path(PARAMETERS))
+            inputs.put(parameter.path("name").asText(parameter.path("id").asText()), equations.canonical(parameter.path("unit").asText()));
+        for (JsonNode constant : authored.path(MODEL).path(CONSTANTS))
+            inputs.put(constant.path("id").asText(), equations.canonical(constant.path("unit").asText()));
+        inputs.remove("");
+        return inputs;
     }
 
     /** A model that draws random numbers is run again with other draws: what differs between the runs is chance. */
@@ -344,6 +355,25 @@ public final class FreeModel {
         }
     }
 
+    /** Fewer frames than this over a run that ended early is too coarse to draw it or to read any rate from it. */
+    private static final int FEW_FRAMES = 100;
+
+    /**
+     * The solver's step follows durationSeconds, the longest the run may take. A run that ends far sooner — at its
+     * "duration" or "until" (an electron crossing a capacitor in nanoseconds, with seconds allowed) — would keep only
+     * a handful of frames, too few for any law of rates to be checked. Such a run is solved again over its own span.
+     */
+    private ObjectNode overItsOwnSpan(ObjectNode definition, ObjectNode solverSpec, JsonNode overrides, ObjectNode computed) {
+        JsonNode frames = computed.path(SOLVER_TIMELINE).path(FRAMES);
+        double allowed = solverSpec.path(DURATION_SECONDS).asDouble(0);
+        if (solverSpec.has(DURATION_PARAMETER) || frames.size() < 2 || frames.size() >= FEW_FRAMES) return computed;
+        double end = frames.get(frames.size() - 1).path("t").asDouble();
+        if (!(end > 0) || end >= 0.5 * allowed) return computed;
+        ObjectNode shorter = solverSpec.deepCopy();
+        shorter.put(DURATION_SECONDS, end * (1 + 1e-9));
+        return equations.compute(definition, shorter, overrides);
+    }
+
     private Run solve(JsonNode catalogue, JsonNode spec, JsonNode overrides) {
         JsonNode model = spec.path(MODEL);
         SolverModel solver = new SolverModel(spec);
@@ -368,7 +398,8 @@ public final class FreeModel {
         if (model.has(DURATION)) solver.ends.add(json.createArrayNode().add("latched").add(json.createArrayNode().add("sub").add("t").add(model.path(DURATION))));
         solver.stopObjects(model);
         solver.endRun(participant);
-        ObjectNode computed = equations.compute(definition, solverSpec, overrides == null ? json.createObjectNode() : overrides);
+        JsonNode given = overrides == null ? json.createObjectNode() : overrides;
+        ObjectNode computed = overItsOwnSpan(definition, solverSpec, given, equations.compute(definition, solverSpec, given));
 
         JsonNode frames = computed.path(SOLVER_TIMELINE).path(FRAMES);
         double[] time = new double[frames.size()];
@@ -805,7 +836,7 @@ public final class FreeModel {
         return fixed.get(name);
     }
 
-    private ObjectNode verdict(JsonNode catalogue, Run run, Map<String, double[]> noise, Map<String, double[]> means) {
+    private ObjectNode verdict(JsonNode catalogue, Run run, Map<String, double[]> noise, Map<String, double[]> means, Map<String, String> inputs) {
         JsonNode model = run.model;
         ObjectNode computed = run.computed;
         double[] time = run.time;
@@ -830,6 +861,15 @@ public final class FreeModel {
         model.path(ASSUMPTIONS).forEach(((ArrayNode) validation.path(ASSUMPTIONS))::add);
         Set<String> checked = new LinkedHashSet<>();
         int failed = recordChecks(validation, checks, checked);
+        // another name, a sum, an instant or a value the run itself confirms is checked by the laws the run passed
+        List<DerivedQuantities.Found> derived = DerivedQuantities.confirm(model, run.symbols, inputs, checked, time, breaks, equations::canonical);
+        if (!derived.isEmpty()) {
+            ArrayNode confirmed = validation.putArray("derivedQuantities");
+            for (DerivedQuantities.Found found : derived) {
+                checked.add(found.id());
+                confirmed.addObject().put("id", found.id()).put("how", found.how());
+            }
+        }
         ArrayNode unchecked = validation.putArray("uncheckedQuantities");
         uncheckedSources(model, checked).forEach(unchecked::add);
         if (!run.chancy.isEmpty()) validation.put("chance", "Mô hình có yếu tố ngẫu nhiên: đại lượng phụ thuộc số ngẫu nhiên được so với giá trị kỳ vọng trong phạm vi thăng giáng thống kê, đo bằng cách chạy lại với các lần gieo số khác");
@@ -925,7 +965,7 @@ public final class FreeModel {
     }
 
     /** The status and what it covers: flagged, illustrative only, verified, or verified in part. */
-    private static String[] outcome(boolean flagged, int passed, int unchecked) {
+    public static String[] outcome(boolean flagged, int passed, int unchecked) {
         if (flagged) return new String[]{FLAGGED, "Mô hình vi phạm định luật hoặc chưa tính ổn định; xem các ghi chú"};
         if (passed == 0) return new String[]{ILLUSTRATIVE, "Không có định luật nào của chương trình áp dụng cho các đại lượng này; hình chỉ mang tính minh hoạ"};
         if (unchecked == 0) return new String[]{VERIFIED, "Mọi đại lượng của mô hình đều được đối chiếu với định luật của chương trình"};

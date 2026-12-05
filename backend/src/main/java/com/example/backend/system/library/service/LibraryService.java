@@ -99,6 +99,15 @@ public class LibraryService {
         copy.setTitle(title == null || title.isBlank() ? source.getTitle() + " (bản sao)" : title.trim());
         copy.setVisibility(Visibility.PERSONAL); copy.setSharedInstitutionId(null);
         copy.setModerationStatus(LibraryModerationStatus.APPROVED); copy.setActive(true);
+        // credit the first author: a copy of a copy keeps the original author and school, not the teacher in between
+        copy.setClonedFromId(source.getId());
+        if (source.getOriginAuthorName() != null) {
+            copy.setOriginAuthorName(source.getOriginAuthorName());
+            copy.setOriginSchoolName(source.getOriginSchoolName());
+        } else if (source.getOwner() != null) {
+            copy.setOriginAuthorName(source.getOwner().getFullName());
+            copy.setOriginSchoolName(source.getOwner().getSchool() == null ? null : source.getOwner().getSchool().getName());
+        }
         return toResponse(libraryRepository.save(copy));
     }
 
@@ -217,7 +226,8 @@ public class LibraryService {
                 item.getOwner() == null ? null : item.getOwner().getId(),
                 item.getOwner() == null ? null : item.getOwner().getFullName(),
                 item.getOwner() == null || item.getOwner().getSchool() == null ? null : item.getOwner().getSchool().getId(),
-                item.getOwner() == null || item.getOwner().getSchool() == null ? null : item.getOwner().getSchool().getName());
+                item.getOwner() == null || item.getOwner().getSchool() == null ? null : item.getOwner().getSchool().getName(),
+                null, null, item.getClonedFromId(), item.getOriginAuthorName(), item.getOriginSchoolName());
     }
 
     static boolean isPublishedFor(User user, LibraryItem item) {

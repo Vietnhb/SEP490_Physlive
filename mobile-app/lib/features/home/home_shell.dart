@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:physlive_mobile/core/live_updates.dart';
 import 'package:flutter/material.dart';
 
 import 'package:physlive_mobile/core/session.dart';
@@ -30,10 +31,75 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> {
+class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
+  StreamSubscription<void>? _events;
+  Timer? _reconnect;
+  bool _syncing = false;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _events?.cancel();
+    _reconnect?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _sync() async {
+    if (!mounted || _syncing) return;
+    _syncing = true;
+    try {
+      await syncNotifications(SessionScope.read(context));
+    } catch (_) {
+      /* retain existing badge on network failure */
+    } finally {
+      _syncing = false;
+    }
+  }
+
+  void _connect() {
+    if (!mounted) return;
+    _events?.cancel();
+    _events = SessionScope.api(context).changes().listen(
+      (_) {
+        invalidateData();
+        unawaited(_sync());
+      },
+      onError: (_) => _retry(),
+      onDone: _retry,
+    );
+  }
+
+  void _retry() {
+    _reconnect?.cancel();
+    _reconnect = Timer(const Duration(seconds: 5), () {
+      if (mounted) {
+        invalidateData();
+        unawaited(_sync());
+        _connect();
+      }
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      invalidateData();
+      unawaited(_sync());
+      _connect();
+    } else if (state == AppLifecycleState.paused) {
+      _events?.cancel();
+      _reconnect?.cancel();
+    }
+  }
+
   int _tab = 0;
   int? _syncedUserId;
-  final Map<int, int> _tabVersions = {};
+  final Set<int> _visited = {0};
 
   @override
   void didChangeDependencies() {
@@ -42,14 +108,15 @@ class _HomeShellState extends State<HomeShell> {
     final uid = session.user?.id;
     if (uid != null && _syncedUserId != uid) {
       _syncedUserId = uid;
-      unawaited(syncNotifications(session));
+      unawaited(_sync());
+      _connect();
     }
   }
 
   void _go(int index) {
     setState(() {
       if (_tab != index) {
-        _tabVersions[index] = (_tabVersions[index] ?? 0) + 1;
+        _visited.add(index);
       }
       _tab = index;
     });
@@ -61,91 +128,231 @@ class _HomeShellState extends State<HomeShell> {
     if (user == null) return const [];
     if (user.isAdmin) {
       return [
-        (label: 'Tổng quan', icon: Icons.grid_view_outlined, selected: Icons.grid_view_rounded,
-            page: AdminOverviewScreen(onOpenUsers: () => _go(1))),
-        (label: 'Tài khoản', icon: Icons.people_alt_outlined, selected: Icons.people_alt_rounded, page: const UsersScreen()),
-        (label: 'Cá nhân', icon: Icons.person_outline_rounded, selected: Icons.person_rounded, page: const AccountScreen()),
+        (
+          label: 'Tổng quan',
+          icon: Icons.grid_view_outlined,
+          selected: Icons.grid_view_rounded,
+          page: AdminOverviewScreen(onOpenUsers: () => _go(1)),
+        ),
+        (
+          label: 'Tài khoản',
+          icon: Icons.people_alt_outlined,
+          selected: Icons.people_alt_rounded,
+          page: const UsersScreen(),
+        ),
+        (
+          label: 'Cá nhân',
+          icon: Icons.person_outline_rounded,
+          selected: Icons.person_rounded,
+          page: const AccountScreen(),
+        ),
       ];
     }
     if (user.isReviewer) {
       if (!user.canReviewContent && !user.canEditContent) {
         return [
-          (label: 'Việc cần làm', icon: Icons.grid_view_outlined, selected: Icons.grid_view_rounded,
-              page: const ReviewerHomeScreen()),
-          (label: 'Cá nhân', icon: Icons.person_outline_rounded, selected: Icons.person_rounded,
-              page: const AccountScreen()),
+          (
+            label: 'Việc cần làm',
+            icon: Icons.grid_view_outlined,
+            selected: Icons.grid_view_rounded,
+            page: const ReviewerHomeScreen(),
+          ),
+          (
+            label: 'Cá nhân',
+            icon: Icons.person_outline_rounded,
+            selected: Icons.person_rounded,
+            page: const AccountScreen(),
+          ),
         ];
       }
       final moderationIdx = user.canReviewContent ? 1 : null;
-      final complaintsIdx = user.canHandleComplaints ? (moderationIdx != null ? 2 : 1) : null;
-      final gapsIdx = (!user.canReviewContent && user.canEditContent) ? (complaintsIdx != null ? complaintsIdx + 1 : 1) : null;
+      final complaintsIdx = user.canHandleComplaints
+          ? (moderationIdx != null ? 2 : 1)
+          : null;
+      final gapsIdx = (!user.canReviewContent && user.canEditContent)
+          ? (complaintsIdx != null ? complaintsIdx + 1 : 1)
+          : null;
       return [
         (
           label: 'Việc cần làm',
           icon: Icons.grid_view_outlined,
           selected: Icons.grid_view_rounded,
           page: ReviewerHomeScreen(
-            onOpenModeration: moderationIdx != null ? () => _go(moderationIdx) : null,
-            onOpenComplaints: complaintsIdx != null ? () => _go(complaintsIdx) : null,
+            onOpenModeration: moderationIdx != null
+                ? () => _go(moderationIdx)
+                : null,
+            onOpenComplaints: complaintsIdx != null
+                ? () => _go(complaintsIdx)
+                : null,
             onOpenGaps: gapsIdx != null ? () => _go(gapsIdx) : null,
           ),
         ),
         if (user.canReviewContent)
-          (label: 'Chờ duyệt', icon: Icons.fact_check_outlined, selected: Icons.fact_check_rounded,
-              page: const ModerationScreen()),
+          (
+            label: 'Chờ duyệt',
+            icon: Icons.fact_check_outlined,
+            selected: Icons.fact_check_rounded,
+            page: const ModerationScreen(),
+          ),
         if (user.canHandleComplaints)
-          (label: 'Khiếu nại', icon: Icons.report_outlined, selected: Icons.report_rounded,
-              page: const ComplaintsScreen()),
+          (
+            label: 'Khiếu nại',
+            icon: Icons.report_outlined,
+            selected: Icons.report_rounded,
+            page: const ComplaintsScreen(),
+          ),
         if (!user.canReviewContent && user.canEditContent)
-          (label: 'Định luật', icon: Icons.functions_rounded, selected: Icons.functions_rounded,
-              page: const ReviewerLawGapsScreen(embedded: true)),
-        (label: 'Thêm', icon: Icons.more_horiz_rounded, selected: Icons.more_horiz_rounded,
-            page: const ReviewerMoreScreen()),
+          (
+            label: 'Định luật',
+            icon: Icons.functions_rounded,
+            selected: Icons.functions_rounded,
+            page: const ReviewerLawGapsScreen(embedded: true),
+          ),
+        (
+          label: 'Thêm',
+          icon: Icons.more_horiz_rounded,
+          selected: Icons.more_horiz_rounded,
+          page: const ReviewerMoreScreen(),
+        ),
       ];
     }
     if (user.isManager) {
       return [
-        (label: 'Tổng quan', icon: Icons.grid_view_outlined, selected: Icons.grid_view_rounded,
-            page: OpsOverviewScreen(onOpenSupport: () => _go(2), onOpenSchools: () => _go(1))),
-        (label: 'Trường', icon: Icons.apartment_outlined, selected: Icons.apartment_rounded, page: const SchoolsScreen()),
-        (label: 'Hỗ trợ', icon: Icons.support_agent_outlined, selected: Icons.support_agent_rounded, page: const ManagerSupportScreen()),
-        (label: 'Thêm', icon: Icons.more_horiz_rounded, selected: Icons.more_horiz_rounded, page: const ManagerMoreScreen()),
+        (
+          label: 'Tổng quan',
+          icon: Icons.grid_view_outlined,
+          selected: Icons.grid_view_rounded,
+          page: OpsOverviewScreen(
+            onOpenSupport: () => _go(2),
+            onOpenSchools: () => _go(1),
+          ),
+        ),
+        (
+          label: 'Trường',
+          icon: Icons.apartment_outlined,
+          selected: Icons.apartment_rounded,
+          page: const SchoolsScreen(),
+        ),
+        (
+          label: 'Hỗ trợ',
+          icon: Icons.support_agent_outlined,
+          selected: Icons.support_agent_rounded,
+          page: const ManagerSupportScreen(),
+        ),
+        (
+          label: 'Thêm',
+          icon: Icons.more_horiz_rounded,
+          selected: Icons.more_horiz_rounded,
+          page: const ManagerMoreScreen(),
+        ),
       ];
     }
     if (user.isSchool) {
       return [
-        (label: 'Tổng quan', icon: Icons.grid_view_outlined, selected: Icons.grid_view_rounded,
-            page: SchoolOverviewScreen(onOpenClasses: () => _go(1))),
-        (label: 'Lớp học', icon: Icons.class_outlined, selected: Icons.class_rounded, page: const SchoolClassesScreen()),
-        (label: 'Tài khoản', icon: Icons.people_alt_outlined, selected: Icons.people_alt_rounded,
-            page: UsersScreen(schoolId: user.schoolId)),
-        (label: 'Thêm', icon: Icons.more_horiz_rounded, selected: Icons.more_horiz_rounded, page: const SchoolMoreScreen()),
+        (
+          label: 'Tổng quan',
+          icon: Icons.grid_view_outlined,
+          selected: Icons.grid_view_rounded,
+          page: SchoolOverviewScreen(onOpenClasses: () => _go(1)),
+        ),
+        (
+          label: 'Lớp học',
+          icon: Icons.class_outlined,
+          selected: Icons.class_rounded,
+          page: const SchoolClassesScreen(),
+        ),
+        (
+          label: 'Tài khoản',
+          icon: Icons.people_alt_outlined,
+          selected: Icons.people_alt_rounded,
+          page: UsersScreen(schoolId: user.schoolId),
+        ),
+        (
+          label: 'Thêm',
+          icon: Icons.more_horiz_rounded,
+          selected: Icons.more_horiz_rounded,
+          page: const SchoolMoreScreen(),
+        ),
       ];
     }
     if (user.isDepartmentHeadOnly) {
       return [
-        (label: 'Tổ bộ môn', icon: Icons.groups_2_outlined, selected: Icons.groups_2_rounded,
-            page: const TeacherDepartmentScreen(embedded: true)),
-        (label: 'Thư viện', icon: Icons.science_outlined, selected: Icons.science_rounded, page: const LibraryScreen()),
-        (label: 'Cá nhân', icon: Icons.person_outline_rounded, selected: Icons.person_rounded, page: const AccountScreen()),
+        (
+          label: 'Tổ bộ môn',
+          icon: Icons.groups_2_outlined,
+          selected: Icons.groups_2_rounded,
+          page: const TeacherDepartmentScreen(embedded: true),
+        ),
+        (
+          label: 'Thư viện',
+          icon: Icons.science_outlined,
+          selected: Icons.science_rounded,
+          page: const LibraryScreen(),
+        ),
+        (
+          label: 'Cá nhân',
+          icon: Icons.person_outline_rounded,
+          selected: Icons.person_rounded,
+          page: const AccountScreen(),
+        ),
       ];
     }
     if (user.isTeacher) {
       return [
-        (label: 'Tổng quan', icon: Icons.grid_view_outlined, selected: Icons.grid_view_rounded,
-            page: TeacherOverviewScreen(onOpenClasses: () => _go(1), onOpenLab: () => _go(2))),
-        (label: 'Lớp học', icon: Icons.groups_outlined, selected: Icons.groups_rounded, page: const TeacherClassesScreen()),
-        (label: 'Mô phỏng', icon: Icons.science_outlined, selected: Icons.science_rounded, page: const TeacherLabScreen()),
-        (label: 'Thêm', icon: Icons.more_horiz_rounded, selected: Icons.more_horiz_rounded,
-            page: TeacherMoreScreen(onOpenClasses: () => _go(1))),
+        (
+          label: 'Tổng quan',
+          icon: Icons.grid_view_outlined,
+          selected: Icons.grid_view_rounded,
+          page: TeacherOverviewScreen(
+            onOpenClasses: () => _go(1),
+            onOpenLab: () => _go(2),
+          ),
+        ),
+        (
+          label: 'Lớp học',
+          icon: Icons.groups_outlined,
+          selected: Icons.groups_rounded,
+          page: const TeacherClassesScreen(),
+        ),
+        (
+          label: 'Mô phỏng',
+          icon: Icons.science_outlined,
+          selected: Icons.science_rounded,
+          page: const TeacherLabScreen(),
+        ),
+        (
+          label: 'Thêm',
+          icon: Icons.more_horiz_rounded,
+          selected: Icons.more_horiz_rounded,
+          page: TeacherMoreScreen(onOpenClasses: () => _go(1)),
+        ),
       ];
     }
     return [
-      (label: 'Tổng quan', icon: Icons.grid_view_outlined, selected: Icons.grid_view_rounded,
-          page: StudentOverviewScreen(onOpenAssignments: () => _go(1))),
-      (label: 'Bài tập', icon: Icons.assignment_outlined, selected: Icons.assignment_rounded, page: const StudentAssignmentsScreen()),
-      (label: 'Cộng đồng', icon: Icons.science_outlined, selected: Icons.science_rounded, page: const LibraryScreen()),
-      (label: 'Cá nhân', icon: Icons.person_outline_rounded, selected: Icons.person_rounded, page: const AccountScreen()),
+      (
+        label: 'Tổng quan',
+        icon: Icons.grid_view_outlined,
+        selected: Icons.grid_view_rounded,
+        page: StudentOverviewScreen(onOpenAssignments: () => _go(1)),
+      ),
+      (
+        label: 'Bài tập',
+        icon: Icons.assignment_outlined,
+        selected: Icons.assignment_rounded,
+        page: const StudentAssignmentsScreen(),
+      ),
+      (
+        label: 'Cộng đồng',
+        icon: Icons.science_outlined,
+        selected: Icons.science_rounded,
+        page: const LibraryScreen(),
+      ),
+      (
+        label: 'Cá nhân',
+        icon: Icons.person_outline_rounded,
+        selected: Icons.person_rounded,
+        page: const AccountScreen(),
+      ),
     ];
   }
 
@@ -159,12 +366,9 @@ class _HomeShellState extends State<HomeShell> {
         index: index,
         children: [
           for (var i = 0; i < tabs.length; i++)
-            tabs[i].page is TeacherLabScreen
-                ? tabs[i].page
-                : KeyedSubtree(
-                    key: ValueKey('tab-$i-${_tabVersions[i] ?? 0}'),
-                    child: tabs[i].page,
-                  ),
+            _visited.contains(i)
+                ? KeyedSubtree(key: ValueKey('tab-$i'), child: tabs[i].page)
+                : const SizedBox.shrink(),
         ],
       ),
       bottomNavigationBar: NavigationBar(
@@ -172,7 +376,12 @@ class _HomeShellState extends State<HomeShell> {
         onDestinationSelected: _go,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         destinations: [
-          for (final t in tabs) NavigationDestination(icon: Icon(t.icon), selectedIcon: Icon(t.selected), label: t.label),
+          for (final t in tabs)
+            NavigationDestination(
+              icon: Icon(t.icon),
+              selectedIcon: Icon(t.selected),
+              label: t.label,
+            ),
         ],
       ),
     );

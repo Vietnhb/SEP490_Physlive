@@ -16,6 +16,19 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class UserController {
     private final UserService userService;
+    private final com.example.backend.system.account.service.IdentityLinkService identities;
+
+    @GetMapping("me/identities")
+    public com.example.backend.system.account.service.IdentityLinkService.Links identities() { return identities.mine(); }
+
+    @PostMapping("me/identities/google")
+    public com.example.backend.system.account.service.IdentityLinkService.Links linkGoogle(
+            @RequestBody com.example.backend.system.account.service.IdentityLinkService.TokenRequest request) {
+        return identities.linkGoogle(request);
+    }
+
+    @DeleteMapping("me/identities/google")
+    public com.example.backend.system.account.service.IdentityLinkService.Links unlinkGoogle() { return identities.unlinkGoogle(); }
 
     @GetMapping("me/license")
     public LicenseStatusResponse license() {

@@ -189,6 +189,7 @@ public class AIService {
         // back stands if it is a program at all, so this never keeps a teacher from a simulation.
         java.util.List<String> slips = drawingSlips(program.path("code").asText(), brief, computed.path(SOLVER_TIMELINE));
         if (!slips.isEmpty() && diagnostics.isMissingNode()) {
+            log.info("VISUAL_REPAIR slips={}", slips);
             try {
                 ObjectNode again = input.deepCopy();
                 again.putObject(RENDER_DIAGNOSTICS).put("code", program.path("code").asText()).put(MESSAGE, String.join(" ", slips));
@@ -313,7 +314,9 @@ public class AIService {
         request.path(PARAMETERS).fields().forEachRemaining(entry -> sliders.put(entry.getKey(), entry.getValue().asText()));
         try {
             var digest = java.security.MessageDigest.getInstance("SHA-256");
-            for (String part : java.util.List.of(schema.getSchemaId() + "@" + schema.getVersion(), now.mark(), request.path(PLAN_SIGNATURE).asText(),
+            // a reviewer's "no law needed" decision changes the verdict as much as a new catalogue does
+            String waived = gaps == null ? "" : String.join(",", new java.util.TreeSet<>(gaps.dismissedKeys()));
+            for (String part : java.util.List.of(schema.getSchemaId() + "@" + schema.getVersion(), now.mark() + "|" + waived, request.path(PLAN_SIGNATURE).asText(),
                     request.path(SIMULATION_SPEC).toString(), sliders.toString())) {
                 digest.update(part.getBytes(StandardCharsets.UTF_8));
                 digest.update((byte) 0);
@@ -376,6 +379,12 @@ public class AIService {
         storage.updateVisual(id, generated);
     }
 
+    /** Applies the reviewers' "no law needed" decisions to a checked run, so new and saved runs read the same way. */
+    private void waive(ObjectNode computed, JsonNode spec, String schemaId) {
+        if (gaps != null && computed.path(VALIDATION).isObject())
+            ReviewerWaivers.apply((ObjectNode) computed.path(VALIDATION), spec, schemaId, gaps.dismissedKeys());
+    }
+
     /** True for a plan whose physics was written for its description; false for a plan saved when plans bound library laws. */
     private static boolean written(JsonNode spec) {
         return spec.path(MODEL).isObject();
@@ -386,6 +395,7 @@ public class AIService {
         JsonNode spec = request.path(SIMULATION_SPEC);
         ObjectNode result = written(spec) ? models.compute(catalogue(), spec, sliders)
                 : equations.compute(definition(request, schema), spec, sliders);
+        if (written(spec)) waive(result, spec, schema.getSchemaId());
         ((ObjectNode) result.path(VALIDATION)).put(TOPIC_VERSION, schema.getVersion());
         return result;
     }
@@ -596,6 +606,9 @@ public class AIService {
         if (!response.path(SIMULATION_SPEC).isObject())
             throw ApiException.upstream("Kết quả phân tích mô phỏng của AI không hợp lệ");
         ObjectNode computed = settleModel(description, selected, response);
+        // the reviewers' list counts every gap met; the teacher's label leaves out what a reviewer decided needs no law
+        JsonNode raw = computed.path(VALIDATION).deepCopy();
+        waive(computed, response.path(SIMULATION_SPEC), selected.getSchemaId());
         ObjectNode spec = (ObjectNode) response.path(SIMULATION_SPEC);
         spec.put(SCHEMA_ID, selected.getSchemaId());
         spec.put(TOPIC, selected.getTopic());
@@ -609,7 +622,8 @@ public class AIService {
         spec.put("physicsCoverage", coverage);
         ((ObjectNode) computed.path(VALIDATION)).put(TOPIC_VERSION, selected.getVersion());
         // What no law could check goes on the reviewers' list, and the teacher is told that it did.
-        if (gaps != null && gaps.recordGaps(selected.getSchemaId(), selected.getTopic(), description, spec, computed.path(VALIDATION)) > 0) {
+        boolean open = status.equals(FreeModel.FLAGGED) || !computed.path(VALIDATION).path("uncheckedQuantities").isEmpty();
+        if (gaps != null && gaps.recordGaps(selected.getSchemaId(), selected.getTopic(), description, spec, raw) > 0 && open) {
             ObjectNode checked = (ObjectNode) computed.path(VALIDATION);
             String notice = status.equals(FreeModel.FLAGGED)
                     ? "Trường hợp này đã được gửi cho bộ phận biên soạn xem lại định luật liên quan; bạn có thể diễn đạt lại mô tả rồi thử lại."
@@ -871,6 +885,7 @@ public class AIService {
         Attempt best = first;
         Attempt latest = first;
         for (int round = 0; round < MAX_MODEL_REPAIRS && !latest.problems().isEmpty(); round++) {
+            log.info("MODEL_REPAIR round={} problems={}", round + 1, latest.problems());
             java.util.Optional<JsonNode> answer = correctedAnswer(description, selected, latest);
             if (answer.isEmpty())
                 break;

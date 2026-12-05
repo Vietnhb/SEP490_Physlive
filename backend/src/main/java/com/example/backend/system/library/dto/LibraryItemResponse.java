@@ -24,7 +24,10 @@ public record LibraryItemResponse(
         UUID schoolId,
         String schoolName,
         Integer assignedToId,
-        String assignedToName) {
+        String assignedToName,
+        UUID clonedFromId,
+        String originAuthorName,
+        String originSchoolName) {
     public LibraryItemResponse(
             UUID id, UUID simulationId, UUID folderId, UUID lessonId, UUID specificationId,
             String title, String topic, String validationStatus, Visibility visibility,
@@ -32,7 +35,7 @@ public record LibraryItemResponse(
             Integer sharedById, String sharedByName, UUID schoolId, String schoolName) {
         this(id, simulationId, folderId, lessonId, specificationId, title, topic, validationStatus,
                 visibility, createdAt, moderationStatus, moderationComment, sharedById, sharedByName,
-                schoolId, schoolName, null, null);
+                schoolId, schoolName, null, null, null, null, null);
     }
 
     public static LibraryItemResponse from(LibraryItem item) {
@@ -45,6 +48,7 @@ public record LibraryItemResponse(
                 item.getVisibility(), item.getCreatedAt(), item.getModerationStatus(), item.getModerationComment(),
                 owner == null ? null : owner.getId(), owner == null ? null : owner.getFullName(),
                 school == null ? null : school.getId(), school == null ? null : school.getName(),
-                assignee == null ? null : assignee.getId(), assignee == null ? null : assignee.getFullName());
+                assignee == null ? null : assignee.getId(), assignee == null ? null : assignee.getFullName(),
+                item.getClonedFromId(), item.getOriginAuthorName(), item.getOriginSchoolName());
     }
 }

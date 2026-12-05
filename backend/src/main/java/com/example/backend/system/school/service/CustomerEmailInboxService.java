@@ -19,7 +19,6 @@ public class CustomerEmailInboxService {
  public record Item(UUID id,UUID schoolId,String schoolName,String recipient,String subject,String preview,
    String status,String actorName,Instant createdAt,Instant activityAt,long replyCount,long unreadCount,UUID latestReplyId) {}
  public record Page(List<Item> items,long totalElements,int page,int size,int totalPages) {}
- public record Notifications(long unreadCount,List<Item> items) {}
  public record Read(List<UUID> replyIds) {}
  // System-email replies are visible to all managers, with independent per-manager read receipts.
  // Legacy manual-email notifications remain scoped to their original sender.
@@ -45,10 +44,9 @@ public class CustomerEmailInboxService {
  static Instant time(java.sql.ResultSet r,String name)throws java.sql.SQLException{
   return r.getTimestamp(name).toInstant();
  }
- @Transactional(readOnly=true)
  /** What the email log is narrowed to; empty text, ALL or no date leaves that filter out. */
  public record MailFilter(String query,String filter,String delivery,UUID schoolId,LocalDate from,LocalDate to){}
- public Page list(MailFilter mail,int page,int size){
+ @Transactional(readOnly=true) public Page list(MailFilter mail,int page,int size){
   String query=mail.query();
   String filter=mail.filter();
   String delivery=mail.delivery();
@@ -96,15 +94,6 @@ public class CustomerEmailInboxService {
  private List<Item> items(String where,Map<String,Object> p){
   return jdbc.query(SELECT+FROM+where+" ORDER BY activity_at DESC,e.id DESC LIMIT :limit OFFSET :offset",p,(r,i)->new Item(
    r.getObject("id",UUID.class),r.getObject("school_id",UUID.class),r.getString("school_name"),r.getString("recipient"),r.getString("subject"),r.getString("preview"),r.getString("status"),r.getString("actor_name"),time(r,"created_at"),time(r,"activity_at"),r.getLong("reply_count"),r.getLong("unread_count"),r.getObject("latest_reply_id",UUID.class)));
- }
- @Transactional(readOnly=true) public Notifications notifications(){
-  var actor=contacts.manager();
-  var p=new HashMap<String,Object>();
-  p.put(PARAM_ACTOR,actor.getId());
-  p.put("limit",5);
-  p.put("offset",0);
-  long total=Objects.requireNonNullElse(jdbc.queryForObject("SELECT count(*) "+FROM+" WHERE counts.unread>0",p,Long.class),0L);
-  return new Notifications(total,items(" WHERE counts.unread>0",p));
  }
  @Transactional public void read(UUID emailId,Read input){
   var actor=contacts.manager();

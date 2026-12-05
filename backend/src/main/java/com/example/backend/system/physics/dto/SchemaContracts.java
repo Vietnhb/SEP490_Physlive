@@ -35,6 +35,7 @@ public final class SchemaContracts {
         }
     }
     public record TopicName(String topic, String name, LifecycleStatus lifecycleStatus) {}
+    public record QuantityLabel(String key, String label) {}
     public record Summary(UUID id, String schemaId, String name, String topic, String version,
                           LifecycleStatus lifecycleStatus, Instant createdAt) {}
     public record Audit(UUID id, UUID schemaVersionId, String actorName, String actorEmail, String action,

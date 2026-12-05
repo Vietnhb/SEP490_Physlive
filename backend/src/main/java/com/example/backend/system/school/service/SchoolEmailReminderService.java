@@ -25,13 +25,13 @@ public class SchoolEmailReminderService {
  record Reminder(String key,String reason,String title,String description) {}
  public record Settings(boolean enabled,boolean configured) {}
  /** Expired (0), last day (1), last week (7) or last month (30) before the licence ends. */
- static int licenseMilestone(long days){
+ public static int licenseMilestone(long days){
   if(days<0)return 0;
   if(days<=1)return 1;
   return days<=7?7:30;
  }
  /** The highest AI quota threshold reached this month: 100, 95 or 80 percent, or 0 below that. */
- static int quotaMilestone(long used,long quota){
+ public static int quotaMilestone(long used,long quota){
   if(used>=quota)return 100;
   if(used>=quota*.95)return 95;
   return used>=quota*.8?80:0;

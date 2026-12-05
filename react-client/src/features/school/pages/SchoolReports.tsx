@@ -15,6 +15,7 @@ import { compareCodeUnits } from "../../../shared/lib/compareText";
 import { getRegistrationPlans } from "../../billing/api/billingApi";
 import { usePlanNames } from "../../../shared/hooks/usePlanNames";
 import RefreshButton from "../../../shared/ui/RefreshButton";
+import { NoticeToast } from "../../../shared/ui/NoticeToast";
 
 const number = (value: number) => value.toLocaleString("vi-VN");
 const monthLabel = (value: string) => { const [year, month] = value.split("-"); return `Tháng ${Number(month)}/${year}`; };
@@ -163,7 +164,7 @@ export default function SchoolReports() {
       <RefreshButton onClick={() => { void load(); void tokensResource.refresh(); }} disabled={refreshing} />
     </PageActions>
     {error && <Callout.Root color="red" role="alert"><Callout.Text>{error}</Callout.Text><Button variant="soft" onClick={() => void load()}>Thử lại</Button></Callout.Root>}
-    {notice && <Callout.Root color="green" aria-live="polite" aria-atomic="true"><Callout.Text>{notice}</Callout.Text></Callout.Root>}
+    <NoticeToast message={notice} onDismiss={() => setNotice("")} />
     {loading && !summary ? <DashboardLoadingSkeleton cards={4} label="Đang tải báo cáo…" /> : summary && <>
 
       <Card size="3" asChild><section data-panel className={`admin-panel ${s.dataPanel}`}>

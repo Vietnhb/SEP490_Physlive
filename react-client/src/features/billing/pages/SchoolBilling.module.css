@@ -40,7 +40,7 @@
 .payButton:global(.rt-Button):not(:disabled) { background: var(--teal-9); color: white; }
 .payButton:global(.rt-Button):hover:not(:disabled) { background: var(--teal-10); }
 .checkoutActions button:disabled { cursor: not-allowed; }
-.tableScroll { max-height: 390px; overflow: auto; scrollbar-gutter: stable; scrollbar-width: thin; }
+.tableScroll { max-height: max(420px, calc(100dvh - 240px)); overflow: auto; scrollbar-gutter: stable; scrollbar-width: thin; }
 .tableScroll :global(.rt-TableRoot) { min-width: 800px; width: 100%; }
 .tableScroll :global(.rt-TableCell) { vertical-align: middle; font-size: 12px; padding: 14px 12px; }
 .tableScroll :global(.rt-TableColumnHeaderCell) { background: var(--admin-surface); font-weight: 500; position: sticky; top: 0; z-index: 1; }

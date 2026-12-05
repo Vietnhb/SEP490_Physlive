@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Badge, Callout, Dialog, Flex, Heading, IconButton } from "@radix-ui/themes";
+import { Badge, Dialog, Flex, Heading, IconButton } from "@radix-ui/themes";
 import {
   CheckCircledIcon,
   Cross2Icon,
@@ -21,6 +21,7 @@ import UsersArt from "../components/UsersArt";
 import modal from "../../../shared/ui/ModalScroll.module.css";
 import PageActions from "../../../shared/layout/PageActions";
 import s from "./AdminDirectory.module.css";
+import { NoticeToast } from "../../../shared/ui/NoticeToast";
 
 type UserTier = "ALL" | "SYSTEM" | "SCHOOL" | "INDIVIDUAL";
 
@@ -234,7 +235,7 @@ export default function AdminDirectory() {
                     <th>Đơn vị trực thuộc</th>
                     <th>Trạng thái</th>
                     <th>
-                      <span className={s.srOnly}>Thao tác</span>
+                      Thao tác
                     </th>
                   </tr>
                 </thead>
@@ -391,11 +392,7 @@ export default function AdminDirectory() {
         </div>
       </header>
 
-      {notice && (
-        <Callout.Root color="green" aria-live="polite" aria-atomic="true">
-          <Callout.Text>{notice}</Callout.Text>
-        </Callout.Root>
-      )}
+      <NoticeToast message={notice} onDismiss={() => setNotice("")} />
 
       <section className={s.card} aria-label="Danh sách tài khoản">
         {/* Underline Tier Filter Tabs */}
@@ -515,11 +512,6 @@ export default function AdminDirectory() {
                 </IconButton>
               </Flex>
 
-              {notice && (
-                <Callout.Root color="green" aria-live="polite" aria-atomic="true" mb="4">
-                  <Callout.Text>{notice}</Callout.Text>
-                </Callout.Root>
-              )}
 
               <div className={s.detailIdentity}>
                 <span className={`${s.avatar} ${s.detailAvatar} ${roleStyleClass(selected.role)}`} aria-hidden="true">

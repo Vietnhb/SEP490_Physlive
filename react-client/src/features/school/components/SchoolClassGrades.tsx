@@ -11,6 +11,7 @@ import { TableLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
 import modal from "../../../shared/ui/ModalScroll.module.css";
 import s from "./SchoolClassGrades.module.css";
 import RefreshButton from "../../../shared/ui/RefreshButton";
+import { NoticeToast } from "../../../shared/ui/NoticeToast";
 
 const STATES: Record<string, string> = { MISSED_DEADLINE: "Quá hạn · Không nộp", NOT_ASSIGNED: "Không được giao", NOT_STARTED: "Chưa làm", IN_PROGRESS: "Đang làm", SUBMITTED: "Chưa chấm", RETURNED: "Trả làm lại", AI_GRADED: "Điểm tạm tính", TEACHER_CONFIRMED: "Đã xác nhận" };
 const STATE_COLORS: Record<string, "gray" | "blue" | "amber" | "red" | "purple" | "green"> = { MISSED_DEADLINE: "red", NOT_STARTED: "gray", IN_PROGRESS: "blue", SUBMITTED: "amber", RETURNED: "red", AI_GRADED: "purple", TEACHER_CONFIRMED: "green" };
@@ -99,7 +100,7 @@ export default function SchoolClassGrades({ schoolId, classId, teacherMode = fal
       <label>Thành viên<Select.Root value={membership} onValueChange={value => { setMembership(value); setPage(0); setSelected(null); }}><Select.Trigger aria-label="Thành viên lớp" /><Select.Content><Select.Item value="ALL">Tất cả học sinh</Select.Item><Select.Item value="CURRENT">Đang học trong lớp</Select.Item><Select.Item value="FORMER">Đã rời lớp</Select.Item></Select.Content></Select.Root></label>
       <label className={s.assignmentChooser}>Xem riêng một bài<Select.Root value={assignmentId} onValueChange={value => { setAssignmentId(value); resetPages(); }}><Select.Trigger aria-label="Lọc bài tập" className={s.assignmentFilter} /><Select.Content position="popper" className={s.assignmentOptions}><Select.Item value="ALL">Tất cả bài phù hợp</Select.Item>{assignments.map(item => <Select.Item value={item.id} key={item.id}><span className={s.filterOption} title={item.title}>{item.title}</span></Select.Item>)}</Select.Content></Select.Root></label>
     </div>
-    {error && <p role="alert" className="admin-error-banner">{error}</p>}{notice && <p aria-live="polite" aria-atomic="true" className={s.success}>{notice}</p>}
+    {error && <p role="alert" className="admin-error-banner">{error}</p>}<NoticeToast message={notice} onDismiss={() => setNotice("")} />
     {assignmentId !== "ALL" && <p className={s.recipientHint}>Chỉ hiển thị học sinh được giao bài tập đã chọn, theo bộ lọc thành viên lớp.</p>}
     <fieldset className={s.assignmentPager} data-ui="group" aria-label="Phân trang bài tập"><span aria-live="polite">Bài tập <strong>{totalAssignments ? currentAssignmentPage * (book?.assignmentSize ?? 1) + 1 : 0}–{Math.min((currentAssignmentPage + 1) * (book?.assignmentSize ?? 1), totalAssignments)} / {totalAssignments}</strong></span><div><Button size="1" variant="outline" disabled={loading || invalidDates || currentAssignmentPage === 0} onClick={() => { setAssignmentPage(currentAssignmentPage - 1); setSelected(null); }}>Bài trước</Button><span>Trang bài {currentAssignmentPage + 1}/{assignmentPages}</span><Button size="1" variant="outline" disabled={loading || invalidDates || currentAssignmentPage + 1 >= assignmentPages} onClick={() => { setAssignmentPage(currentAssignmentPage + 1); setSelected(null); }}>Bài tiếp</Button></div></fieldset>
     {loading && !book && !invalidDates ? <TableLoadingSkeleton headers={["Học sinh", "Bài tập", "Điểm"]} /> : !invalidDates && (pickAssignments())}

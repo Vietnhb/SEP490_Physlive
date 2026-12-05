@@ -30,6 +30,16 @@ public class AuthController {
         return authService.login(request.getEmail(), request.getPassword());
     }
 
+    @GetMapping("google/start")
+    public java.util.Map<String, String> googleStart(@org.springframework.web.bind.annotation.RequestParam String origin) {
+        return authService.googleStart(origin);
+    }
+
+    @PostMapping("google")
+    public LoginResponse google(@RequestBody com.example.backend.system.account.service.IdentityLinkService.TokenRequest request) {
+        return authService.loginWithGoogle(request == null ? null : request.accessToken());
+    }
+
     @PostMapping("logout")
     public ResponseEntity<Void> logout() {
         org.springframework.security.core.context.SecurityContextHolder.clearContext();
