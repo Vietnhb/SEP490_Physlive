@@ -1,5 +1,6 @@
 package com.example.backend.system.school.service;
 
+import com.example.backend.config.SecurityProperties;
 import com.example.backend.config.VnpayProperties;
 import com.example.backend.exception.ApiException;
 import com.example.backend.security.PasswordPolicy;
@@ -48,6 +49,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 @Service @RequiredArgsConstructor
 public class SchoolPaymentService {
@@ -76,6 +79,7 @@ public class SchoolPaymentService {
     private final AccountAccessService accountAccess;
     private final jakarta.persistence.EntityManager entityManager;
     private final VnpayProperties vnpay;
+    private final SecurityProperties security;
     private final HttpClient http;
     private final ApplicationEventPublisher events;
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
@@ -135,10 +139,23 @@ public class SchoolPaymentService {
         // VNPAY accepts an alphanumeric merchant reference only. Keep the
         // internal UUID mapping while removing hyphens from the provider ref.
         params.put(VNP_TXN_REF, providerTxnRef(payment.getId())); params.put(VNP_ORDER_INFO, "PhysLive" + payment.getPlanCode());
-        params.put("vnp_ReturnUrl", vnpay.returnUrl()); params.put("vnp_IpAddr", clientIp(ip));
+        params.put("vnp_ReturnUrl", returnUrl()); params.put("vnp_IpAddr", clientIp(ip));
         params.put("vnp_CreateDate", now.format(format)); params.put("vnp_ExpireDate", now.plusMinutes(15).format(format));
         String query = canonical(params);
         return vnpay.paymentUrl() + "?" + query + "&" + VNP_SECURE_HASH + "=" + sign(query);
+    }
+
+    /**
+     * Where VNPAY sends the browser back: the result page on the web origin that asked for the payment, when that
+     * origin is one the API serves, so a payment started on the deployed site does not land on localhost.
+     * Without such an origin (the mobile app, a server call) the configured page is used.
+     */
+    private String returnUrl() {
+        String configured = vnpay.returnUrl();
+        if (!(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes)) return configured;
+        String origin = attributes.getRequest().getHeader("Origin");
+        if (origin == null || !security.allowedOrigins().contains(origin)) return configured;
+        return origin + URI.create(configured).getRawPath();
     }
 
     static String canonical(Map<String, String> fields) {
