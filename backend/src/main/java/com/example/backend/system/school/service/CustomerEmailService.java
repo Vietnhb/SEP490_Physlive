@@ -18,8 +18,8 @@ public class CustomerEmailService {
  static Instant instant(ResultSet r,String column)throws SQLException{
   return r.getTimestamp(column)==null?null:r.getTimestamp(column).toInstant();
  }
- static final RowMapper<Mail> MAIL=(r,i)->new Mail(r.getObject("id",UUID.class),r.getString("actor_name"),r.getString("recipient"),r.getString("subject"),r.getString("body"),r.getString("reason"),r.getString("status"),r.getString("last_error"),r.getInt("attempts"),instant(r,"created_at"),instant(r,"sent_at"),instant(r,"status_at"),r.getLong("reply_count"),false);
- static final String SELECT="SELECT e.*,(SELECT count(*) FROM school_customer_email_replies r WHERE r.email_id=e.id) AS reply_count FROM school_customer_emails e ";
+ static final RowMapper<Mail> MAIL=(r,i)->new Mail(r.getObject("id",UUID.class),r.getString("actor_name"),r.getString("recipient"),r.getString("subject"),r.getString("body"),r.getString("reason"),r.getString("status"),r.getString("last_error"),r.getInt("attempts"),instant(r,"created_at"),instant(r,"sent_at"),instant(r,"status_at"),false);
+ static final String SELECT="SELECT e.* FROM school_customer_emails e ";
  static boolean validAddress(String address){
   return address!=null&&address.length()<=255&&wellFormed(address)&&!address.contains("\r")&&!address.contains("\n")&&!address.toLowerCase(Locale.ROOT).endsWith(".invalid");
  }
@@ -50,17 +50,10 @@ public class CustomerEmailService {
  Mail find(UUID schoolId,UUID emailId){
   return jdbc.query(SELECT+"WHERE e.school_id=:school AND e.id=:id",Map.of("school",schoolId,"id",emailId),MAIL).stream().findFirst().orElseThrow(()->ApiException.notFound("Không tìm thấy email của trường."));
  }
- @Transactional(readOnly=true) public ThreadDetail thread(UUID schoolId,UUID emailId,int page){
+ /** One email of the log, as it was sent and how far its delivery got. */
+ @Transactional(readOnly=true) public Mail detail(UUID schoolId,UUID emailId){
   contacts.manager();
-  var email=find(schoolId,emailId);
-  var p=new HashMap<String,Object>();
-  p.put("id",emailId);
-  long total=Objects.requireNonNullElse(jdbc.queryForObject("SELECT count(*) FROM school_customer_email_replies WHERE email_id=:id",p,Long.class),0L);
-  int pages=Math.max(1,(int)((total+19)/20));
-  page=Math.clamp(page,0,pages-1);
-  p.put("offset",page*20);
-  var replies=jdbc.query("SELECT * FROM school_customer_email_replies WHERE email_id=:id ORDER BY created_at DESC,id DESC LIMIT 20 OFFSET :offset",p,(r,i)->new Reply(r.getObject("id",UUID.class),r.getString("sender"),r.getString("subject"),r.getString("body"),r.getString("attachments"),instant(r,"received_at")));
-  return new ThreadDetail(email,replies,total,page,20,pages);
+  return find(schoolId,emailId);
  }
  @Transactional public Mail compose(UUID schoolId,Compose input){
   contacts.manager();

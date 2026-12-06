@@ -12,7 +12,6 @@ import 'package:physlive_mobile/core/models.dart';
 import 'package:physlive_mobile/core/session.dart';
 import 'package:physlive_mobile/ui/theme.dart';
 import 'package:physlive_mobile/ui/widgets.dart';
-import 'package:physlive_mobile/features/manager/manager_modules_screen.dart';
 import 'package:physlive_mobile/features/student/student_assignment_screen.dart';
 
 /// What the bell brings this account, in its own words (the server builds each role's notices).
@@ -828,7 +827,6 @@ class _NotifItem {
     'SUBMISSION_GRADED' => Icons.check_rounded,
     'ASSIGNMENT_DUE' || 'ASSIGNMENT_OVERDUE' => Icons.schedule_rounded,
     'ASSIGNMENT_NEW' || 'SUBMISSION_RETURNED' => Icons.assignment_outlined,
-    'EMAIL_REPLY' => Icons.mark_email_unread_outlined,
     'SUPPORT_ANSWER' || 'SUPPORT_WAITING' => Icons.chat_bubble_outline_rounded,
     'PAYMENT_PAID' || 'PAYMENT_REVIEW' => Icons.payments_outlined,
     'LICENSE' || 'AI_QUOTA' => Icons.warning_amber_rounded,
@@ -843,7 +841,6 @@ class _NotifItem {
     'ASSIGNMENT_OVERDUE' ||
     'ASSIGNMENT_NEW' => ref != null,
     'SUPPORT_ANSWER' => ref != null,
-    'EMAIL_REPLY' => true,
     _ => false,
   };
 
@@ -879,10 +876,6 @@ class _NotifItem {
           throw const FormatException('Không tìm thấy yêu cầu hỗ trợ này.');
         await navigator.push(
           MaterialPageRoute(builder: (_) => MySupportDetailScreen(item: match)),
-        );
-      case 'EMAIL_REPLY':
-        await navigator.push(
-          MaterialPageRoute(builder: (_) => const ManagerEmailsScreen()),
         );
     }
   }
@@ -1206,7 +1199,10 @@ class _MySupportScreenState extends State<MySupportScreen> {
 
   /// A suspended account learns that its appeal was decided from the realtime change signal, not from a timer.
   Future<void> _refreshStatus() async {
-    if (!mounted || _refreshingStatus || SessionScope.read(context).user?.suspended != true) return;
+    if (!mounted ||
+        _refreshingStatus ||
+        SessionScope.read(context).user?.suspended != true)
+      return;
     _refreshingStatus = true;
     final session = SessionScope.read(context);
     try {

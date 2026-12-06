@@ -19,8 +19,7 @@
 .title { color: var(--accent-11); background: none; padding: 0; border: 0; font: inherit; font-size: 13px; cursor: pointer; max-width: 75%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
 .title:hover { text-decoration: underline; }
 .thread { border: 1px solid var(--gray-6); border-radius: 10px; padding: 14px; margin: 16px 0; }
-.message, .reply { padding: 12px; border-radius: 8px; background: var(--gray-2); margin: 12px 0; font-size: 13px; }
-.reply { background: var(--blue-2); border-left: 3px solid var(--blue-8); }
+.message { padding: 12px; border-radius: 8px; background: var(--gray-2); margin: 12px 0; font-size: 13px; }
 .messageTop strong { overflow-wrap: anywhere; min-width: 0; }
 .body { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; font-size: 13px; max-height: 320px; overflow-y: auto; margin-bottom: 0; }
 .error, .notice, .failure { font-size: 12px; line-height: 1.5; border-radius: 8px; padding: 10px 12px; }
@@ -33,7 +32,7 @@
  .editor { padding: 12px; } .editor textarea { min-height: 200px; }
 }
 
-.quoted{margin-top:12px;color:var(--gray-11);font-size:13px}.quoted summary{cursor:pointer;color:var(--accent-11);padding:6px 0}
+
 
 .panel .title.title,.panel .title.title:hover:not(:disabled){display:inline-block;min-height:0;height:auto;padding:2px 0;border:0;border-radius:3px;background:transparent;color:var(--accent-11);box-shadow:none;transform:none;filter:none;line-height:1.6;font-weight:500}
 .panel .title.title:hover:not(:disabled){text-decoration:underline;text-underline-offset:3px}

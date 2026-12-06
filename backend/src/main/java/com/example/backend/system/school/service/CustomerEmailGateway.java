@@ -57,7 +57,4 @@ public class CustomerEmailGateway {
    throw new GatewayException(true);
   }
  }
- public JsonNode received(UUID providerId){
-  return invoke(Map.of("action","receive","id",providerId));
- }
 }
