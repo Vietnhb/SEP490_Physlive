@@ -2,10 +2,8 @@ package com.example.backend.system.operations.service;
 
 import com.example.backend.exception.ApiException;
 import com.example.backend.system.curriculum.dto.CurriculumTreeResponse;
-import com.example.backend.system.curriculum.repository.TopicRepository;
 import com.example.backend.system.curriculum.service.CurriculumService;
 import com.example.backend.system.operations.dto.OperationsContracts.PlanRequest;
-import com.example.backend.system.operations.dto.OperationsContracts.TopicStatus;
 import com.example.backend.system.operations.dto.OperationsContracts.ValidationMetrics;
 import com.example.backend.system.operations.dto.OperationsContracts.ValidationRow;
 import com.example.backend.system.school.dto.SchoolContracts;
@@ -30,7 +28,6 @@ public class AdminOperationsService {
     private final SimulationRunRepository simulationRunRepository;
     private final CurriculumService curriculumService;
     private final LicensePlanRepository planRepository;
-    private final TopicRepository topicRepository;
     private final com.example.backend.system.account.repository.UserRepository users;
     private final com.example.backend.system.school.service.AiQuotaService aiQuota;
 
@@ -125,15 +122,6 @@ public class AdminOperationsService {
     @Transactional(readOnly = true)
     public CurriculumTreeResponse curriculum() {
         return curriculumService.getTree(true);
-    }
-
-    @Transactional
-    public TopicStatus toggleTopic(UUID id) {
-        var topic = topicRepository.findById(id)
-                .orElseThrow(() -> ApiException.notFound("Không tìm thấy chủ đề"));
-        topic.setEnabled(!topic.isEnabled());
-        topicRepository.save(topic);
-        return new TopicStatus(topic.getId(), topic.getName(), topic.isEnabled());
     }
 
     @Transactional(readOnly = true)

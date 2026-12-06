@@ -18,7 +18,7 @@ import static org.mockito.Mockito.*;
 
 class ValidationFiltersTest {
     private final SimulationRunRepository runs = mock(SimulationRunRepository.class);
-    private final AdminOperationsService service = new AdminOperationsService(null, runs, null, null, null, null, null);
+    private final AdminOperationsService service = new AdminOperationsService(null, runs, null, null, null, null);
 
     @Test void filtersAreAppliedBeforePaginationAndEndDateIncludesTheEntireVietnameseDay() {
         when(runs.readValidationPage(anyString(), anyString(), any(), any(), any())).thenAnswer(call -> Page.empty(call.getArgument(4, Pageable.class)));

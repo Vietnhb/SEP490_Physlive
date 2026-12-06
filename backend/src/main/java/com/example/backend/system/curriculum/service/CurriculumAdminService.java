@@ -78,34 +78,6 @@ public class CurriculumAdminService {
         return tree();
     }
 
-    @Transactional
-    public CurriculumTreeResponse toggle(String type, UUID id) {
-        switch (type.toLowerCase()) {
-            case "topic" -> {
-                Topic item = topic(id);
-                item.setEnabled(!item.isEnabled());
-                topicRepository.save(item);
-            }
-            case "module" -> {
-                ContentModule item = module(id);
-                item.setActive(!item.isActive());
-                moduleRepository.save(item);
-            }
-            case "level" -> {
-                GradeLevel item = level(id);
-                item.setActive(!item.isActive());
-                levelRepository.save(item);
-            }
-            case "lesson" -> {
-                Lesson item = lesson(id);
-                item.setActive(!item.isActive());
-                lessonRepository.save(item);
-            }
-            default -> throw ApiException.badRequest("Loại mục trong chương trình học không được hỗ trợ");
-        }
-        return tree();
-    }
-
     private CurriculumTreeResponse tree() {
         return curriculumService.getTree(true);
     }
@@ -133,10 +105,6 @@ public class CurriculumAdminService {
 
     private GradeLevel level(UUID id) {
         return levelRepository.findById(id).orElseThrow(missing("cấp độ"));
-    }
-
-    private Lesson lesson(UUID id) {
-        return lessonRepository.findById(id).orElseThrow(missing("bài học"));
     }
 
     private static java.util.function.Supplier<ApiException> missing(String type) {

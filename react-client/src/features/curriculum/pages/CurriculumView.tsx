@@ -2,11 +2,9 @@ import { Fragment, useState } from "react";
 import { useResource } from "../../../shared/hooks/operationsData";
 import { Button, Select, TextField } from "@radix-ui/themes";
 import { ChevronDownIcon, ChevronRightIcon, MagnifyingGlassIcon } from "@radix-ui/react-icons";
-import { toggleCurriculum, type CurriculumTree, type CurriculumTopic, type CurriculumModule } from "../api/curriculumApi";
-import { apiMessage } from "../../../shared/lib/apiError";
+import { type CurriculumTree, type CurriculumTopic, type CurriculumModule } from "../api/curriculumApi";
 import { topicLabel } from "../../../shared/lib/topicLabel";
 import type { LocalizedName } from "../../../shared/types/localization";
-import { type CurriculumKind } from "../model/curriculumUtils";
 import { extractGradeNumber, formatTopicCode, formatGradeCode, formatLessonCode } from "../model/curriculumCodeGenerator";
 import { Loading, ErrorNotice } from "../../../shared/ui/ManagementUI";
 import { compareCodeUnits } from "../../../shared/lib/compareText";
@@ -14,7 +12,6 @@ import RefreshButton from "../../../shared/ui/RefreshButton";
 import LearningIcon from "../../../shared/ui/LearningIcon";
 import CurriculumArt from "../components/CurriculumArt";
 import s from "./CurriculumView.module.css";
-import { NoticeToast } from "../../../shared/ui/NoticeToast";
 
 const normalize = (value: string) =>
   value.toLocaleLowerCase("vi").normalize("NFD").replaceAll(/[\u0300-\u036f]/g, "").replaceAll("đ", "d");
@@ -53,7 +50,7 @@ function filterLevels(module: CurriculumModule, topic: CurriculumTopic, code: st
 }
 
 /** The lessons of an open module, level by level; the level is named only when the module spans several. */
-function ModuleLessons({ levels, busy, onToggle }: Readonly<{ levels: ReturnType<typeof filterLevels>; busy: boolean; onToggle: (lessonId: string) => void }>) {
+function ModuleLessons({ levels }: Readonly<{ levels: ReturnType<typeof filterLevels> }>) {
   return <>{levels.flatMap(level =>
     level.lessons.map(lesson => (
       <li key={lesson.id} className={`${s.row} ${s.depth2}`}>
@@ -71,18 +68,6 @@ function ModuleLessons({ levels, busy, onToggle }: Readonly<{ levels: ReturnType
           {lesson.active ? <CheckCircleIcon /> : <span className={s.statusDot} aria-hidden="true" />}
           {lesson.active ? "Áp dụng" : "Đã ẩn"}
         </span>
-
-        <Button
-          type="button"
-          size="2"
-          variant="ghost"
-          color="gray"
-          className={s.toggleBtn}
-          disabled={busy}
-          onClick={() => onToggle(lesson.id)}
-        >
-          {lesson.active ? "Ẩn" : "Áp dụng"}
-        </Button>
       </li>
     )),
   )}</>;
@@ -107,9 +92,6 @@ function topicStats(topic: CurriculumTopic) {
 }
 
 export function CurriculumView() {
-  const [busy, setBusy] = useState(false);
-  const [actionError, setActionError] = useState("");
-  const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
   const [grade, setGrade] = useState("ALL");
   const [openTopics, setOpenTopics] = useState<Record<string, boolean>>({});
@@ -117,29 +99,10 @@ export function CurriculumView() {
 
   const curriculumResource = useResource<CurriculumTree>("/admin/curriculum", true);
   const tree = curriculumResource.data ?? null;
-  const setTree = curriculumResource.setData;
   const known = tree !== null;
   const loading = curriculumResource.loading && !known;
-  const error = actionError || curriculumResource.error || "";
-  const load = () => {
-    setActionError("");
-    return curriculumResource.refresh();
-  };
-
-  const toggle = async (type: CurriculumKind, id: string) => {
-    if (busy) return;
-    setBusy(true);
-    setActionError("");
-    setNotice("");
-    try {
-      setTree(await toggleCurriculum(type, id));
-      setNotice("Đã cập nhật trạng thái nội dung.");
-    } catch (e) {
-      setActionError(apiMessage(e, "Không thể cập nhật trạng thái chương trình học."));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const error = curriculumResource.error || "";
+  const load = () => curriculumResource.refresh();
 
   const search = normalize(query.trim());
   const filtering = Boolean(search) || grade !== "ALL";
@@ -233,18 +196,6 @@ export function CurriculumView() {
             {topic.enabled ? <CheckCircleIcon /> : <span className={s.statusDot} aria-hidden="true" />}
             {topic.enabled ? "Áp dụng" : "Đã ẩn"}
           </span>
-
-          <Button
-            type="button"
-            size="2"
-            variant="ghost"
-            color="gray"
-            className={s.toggleBtn}
-            disabled={busy}
-            onClick={() => void toggle("topic", topic.id)}
-          >
-            {topic.enabled ? "Ẩn" : "Áp dụng"}
-          </Button>
         </li>
 
         {topicOpen && visibleModules.map(({ module, levels }, modIndex) => {
@@ -275,21 +226,9 @@ export function CurriculumView() {
                   {module.active ? <CheckCircleIcon /> : <span className={s.statusDot} aria-hidden="true" />}
                   {module.active ? "Áp dụng" : "Đã ẩn"}
                 </span>
-
-                <Button
-                  type="button"
-                  size="2"
-                  variant="ghost"
-                  color="gray"
-                  className={s.toggleBtn}
-                  disabled={busy}
-                  onClick={() => void toggle("module", module.id)}
-                >
-                  {module.active ? "Ẩn" : "Áp dụng"}
-                </Button>
               </li>
 
-              {modOpen && <ModuleLessons levels={levels} busy={busy} onToggle={id => void toggle("lesson", id)} />}
+              {modOpen && <ModuleLessons levels={levels} />}
             </Fragment>
           );
         })}
@@ -314,7 +253,7 @@ export function CurriculumView() {
   };
   return (
     <div className={`admin-content ${s.page}`}>
-      <RefreshButton onClick={() => void load()} disabled={curriculumResource.refreshing || busy} />
+      <RefreshButton onClick={() => void load()} disabled={curriculumResource.refreshing} />
 
       <header className={s.heading}>
         <div className={s.headingText}>
@@ -327,7 +266,6 @@ export function CurriculumView() {
       </header>
 
       {error && <ErrorNotice error={error} onRetry={() => void load()} />}
-      <NoticeToast message={notice} onDismiss={() => setNotice("")} />
 
       <section className={s.stats} aria-label="Chỉ số chương trình học">
         <article className={`${s.stat} ${s.plum}`}>

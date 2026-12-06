@@ -2,7 +2,6 @@ package com.example.backend.system.operations.controller;
 
 import com.example.backend.system.curriculum.dto.CurriculumTreeResponse;
 import com.example.backend.system.operations.dto.OperationsContracts.PlanRequest;
-import com.example.backend.system.operations.dto.OperationsContracts.TopicStatus;
 import com.example.backend.system.operations.dto.OperationsContracts.ValidationMetrics;
 import com.example.backend.system.operations.dto.OperationsContracts.ValidationRow;
 import com.example.backend.system.operations.service.AdminOperationsService;
@@ -96,11 +95,6 @@ public class AdminOperationsController {
     @GetMapping("/curriculum")
     public CurriculumTreeResponse curriculum() {
         return service.curriculum();
-    }
-
-    @PutMapping("/topics/{id}/toggle")
-    public TopicStatus toggleTopic(@PathVariable UUID id) {
-        return service.toggleTopic(id);
     }
 
     @GetMapping("/metrics/validation")

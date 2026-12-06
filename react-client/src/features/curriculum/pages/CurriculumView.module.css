@@ -350,11 +350,6 @@ button.rowTrigger:focus-visible {
   background: var(--gray-9);
 }
 
-.toggleBtn {
-  min-width: 66px;
-  flex-shrink: 0;
-}
-
 .empty {
   display: flex;
   flex-direction: column;
