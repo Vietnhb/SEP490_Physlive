@@ -51,7 +51,8 @@ public class UserService {
         if (!PasswordPolicy.matches(currentPassword, user.getPassword(), passwordEncoder)) {
             throw ApiException.badRequest("Mật khẩu hiện tại không đúng");
         }
-        PasswordPolicy.requireValid(newPassword);
+        if (user.isMustChangePassword()) PasswordPolicy.requireStrong(newPassword);
+        else PasswordPolicy.requireValid(newPassword);
         if (PasswordPolicy.matches(newPassword, user.getPassword(), passwordEncoder)) {
             throw ApiException.badRequest("Mật khẩu mới phải khác mật khẩu hiện tại");
         }
@@ -63,7 +64,7 @@ public class UserService {
     @Transactional
     public UserResponse updateAvatar(String email, String avatarUrl) {
         User user = findCurrent(email);
-        user.setAvatarUrl(avatarUrl);
+        user.setAvatarUrl(AvatarPolicy.normalize(avatarUrl));
         return toResponse(userRepository.save(user));
     }
 

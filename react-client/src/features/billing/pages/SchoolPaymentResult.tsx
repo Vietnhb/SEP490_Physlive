@@ -4,20 +4,22 @@ import axios from "axios";
 import { getSchoolPaymentStatus, recoverSchoolCheckout } from "../api/billingApi";
 import "../../auth/styles/account.css";
 import BrandMark from "../../../shared/ui/BrandMark";
+import { useSessionStore } from "../../../shared/auth/sessionStore";
+import { ROLE_NAMES } from "../../../shared/auth/roles";
 
 /** The headline for where the payment stands, or the recovery prompt when there is no payment to look up. */
-function resultHeading(id: string | null, status: string) {
+function resultHeading(id: string | null, status: string, signedIn: boolean) {
   if (!id) return "Tiếp tục đăng ký trường";
-  if (status === "PAID") return "Nhà trường đã sẵn sàng";
+  if (status === "PAID") return signedIn ? "Thanh toán thành công" : "Nhà trường đã sẵn sàng";
   if (status === "FAILED") return "Thanh toán chưa thành công";
   if (status === "EXPIRED") return "Phiên thanh toán đã hết hạn";
   if (status === "REQUIRES_REVIEW") return "Giao dịch cần đối soát";
   return "Đang xác nhận thanh toán";
 }
 
-function resultMessage(id: string | null, status: string) {
+function resultMessage(id: string | null, status: string, signedIn: boolean) {
   if (!id) return "Dùng email và mật khẩu đã đăng ký để khôi phục phiên thanh toán.";
-  if (status === "PAID") return "Gói đã được cập nhật. Quản trị viên đã nhận thông báo thanh toán của trường.";
+  if (status === "PAID") return signedIn ? "Gói của trường đã được cập nhật." : "Gói đã được cập nhật. Quản trị viên đã nhận thông báo thanh toán của trường.";
   if (status === "REQUIRES_REVIEW") return "Quản trị viên cần đối soát giao dịch này trước khi cập nhật gói. Vui lòng cung cấp mã giao dịch bên dưới khi liên hệ hỗ trợ.";
   if (status === "FAILED" || status === "EXPIRED") return "Bạn có thể tiếp tục đăng ký. PhysLive sẽ xác minh giao dịch trước khi tạo thanh toán mới.";
   return "PhysLive đang chờ xác nhận từ VNPAY. Bạn có thể kiểm tra lại sau ít phút.";
@@ -35,13 +37,18 @@ function RecoveryForm({ email, password, busy, onEmail, onPassword, onSubmit }: 
   return <form onSubmit={onSubmit}><div className="school-signup-fields"><label className="school-signup-wide">Email quản lý<input type="email" autoComplete="email" required value={email} onChange={e => onEmail(e.target.value)} /></label><label className="school-signup-wide">Mật khẩu<input type="password" autoComplete="current-password" required value={password} onChange={e => onPassword(e.target.value)} /></label></div><button type="submit" className="school-signup-primary" disabled={busy}>{busy ? "Đang xác minh…" : "Tiếp tục thanh toán"}</button><p>Đã kích hoạt trường? <Link to="/school/billing">Quản lý gói và lấy báo giá mới</Link></p></form>;
 }
 
-function ResultAction({ paid, checking, canCheck, onCheck }: Readonly<{ paid: boolean; checking: boolean; canCheck: boolean; onCheck: () => void }>) {
+const FINAL_STATUSES = new Set(["PAID", "FAILED", "EXPIRED", "REQUIRES_REVIEW"]);
+
+function ResultAction({ paid, signedIn, checking, canCheck, onCheck }: Readonly<{ paid: boolean; signedIn: boolean; checking: boolean; canCheck: boolean; onCheck: () => void }>) {
+  if (paid && signedIn) return <Link className="school-signup-primary" to="/school/billing">Về trang gói dịch vụ</Link>;
   if (paid) return <Link className="school-signup-primary" to="/login">Đăng nhập tài khoản quản lý</Link>;
   return <button type="button" className="school-signup-primary" disabled={checking || !canCheck} onClick={onCheck}>{checking ? "Đang kiểm tra…" : "Kiểm tra trạng thái"}</button>;
 }
 
 export default function SchoolPaymentResult() {
   const [params] = useSearchParams();
+  // A signed-in school manager lands here after renewing or upgrading, not after signing the school up.
+  const signedIn = useSessionStore(state => state.user?.role === ROLE_NAMES.SCHOOL);
   const id = params.get("vnp_TxnRef") || sessionStorage.getItem("physlive.schoolPayment");
   const [status, setStatus] = useState("PENDING");
   const [error, setError] = useState("");
@@ -69,21 +76,26 @@ export default function SchoolPaymentResult() {
   useEffect(() => {
     let active = true;
     if (!id) return;
-    // Browser redirects cannot activate a subscription; wait for the verified IPN.
-    const poll = () => void getSchoolPaymentStatus(id).then(value => { if (active) { setStatus(value.status); setError(""); } }).catch(() => { if (active) setError("Không thể kiểm tra giao dịch. Vui lòng thử lại."); });
+    // Browser redirects cannot activate a subscription; wait for the verified IPN, then stop asking.
+    let settled = false;
+    const poll = () => void getSchoolPaymentStatus(id).then(value => {
+      if (!active) return;
+      setStatus(value.status); setError("");
+      settled = FINAL_STATUSES.has(value.status);
+    }).catch(() => { if (active) setError("Không thể kiểm tra giao dịch. Vui lòng thử lại."); });
     poll();
-    const interval = globalThis.setInterval(poll, 3000);
+    const interval = globalThis.setInterval(() => { if (settled) globalThis.clearInterval(interval); else poll(); }, 3000);
     const deadline = globalThis.setTimeout(() => globalThis.clearInterval(interval), 60000);
     return () => { active = false; globalThis.clearInterval(interval); globalThis.clearTimeout(deadline); };
   }, [id]);
-  return <main className="school-signup"><header className="school-signup-header"><Link to="/" className="school-signup-brand" aria-label="PhysLive — về trang chủ"><BrandMark size={28} caption="Dành cho nhà trường" /></Link><Link to="/login">Đăng nhập</Link></header>
-    <section className="school-signup-payment-result"><p className="school-signup-eyebrow">Kết quả thanh toán</p><div aria-live="polite"><h1>{resultHeading(id, status)}</h1>
-      <p>{resultMessage(id, status)}</p></div>
+  return <main className="school-signup"><header className="school-signup-header"><Link to="/" className="school-signup-brand" aria-label="PhysLive — về trang chủ"><BrandMark size={28} caption="Dành cho nhà trường" /></Link>{signedIn ? <Link to="/school/billing">Gói dịch vụ</Link> : <Link to="/login">Đăng nhập</Link>}</header>
+    <section className="school-signup-payment-result"><p className="school-signup-eyebrow">Kết quả thanh toán</p><div aria-live="polite"><h1>{resultHeading(id, status, signedIn)}</h1>
+      <p>{resultMessage(id, status, signedIn)}</p></div>
       {id && <small>Mã giao dịch: {id}</small>}{error && <p role="alert">{error}</p>}
-      {status !== "PAID" && status !== "REQUIRES_REVIEW" && <div className="school-signup-recovery">{recoveryOpen
+      {!signedIn && status !== "PAID" && status !== "REQUIRES_REVIEW" && <div className="school-signup-recovery">{recoveryOpen
         ? <RecoveryForm email={email} password={password} busy={busy} onEmail={setEmail} onPassword={setPassword} onSubmit={recover} />
         : <button type="button" className="school-signup-secondary" onClick={() => setRecoveryOpen(true)}>Tiếp tục đăng ký / thanh toán lại</button>}</div>}
-      <div className="school-signup-form-footer"><ResultAction paid={status === "PAID"} checking={checking} canCheck={Boolean(id)} onCheck={() => void check()} /><Link to="/">Về trang chủ</Link></div>
+      <div className="school-signup-form-footer"><ResultAction paid={status === "PAID"} signedIn={signedIn} checking={checking} canCheck={Boolean(id)} onCheck={() => void check()} />{signedIn ? null : <Link to="/">Về trang chủ</Link>}</div>
     </section>
   </main>;
 }

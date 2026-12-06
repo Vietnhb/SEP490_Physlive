@@ -13,7 +13,7 @@ public record CreateManagedUserRequest(
         @NotBlank String role,
         String institutionId,
         @PastOrPresent LocalDate dateOfBirth,
-        @Size(max = 2_500_000) String avatarUrl,
+        @Size(max = 100_000) String avatarUrl,
         java.util.List<String> permissions) {
     public CreateManagedUserRequest(String email, String password, String fullName, String role, String institutionId) {
         this(email, password, fullName, role, institutionId, null, null, null);

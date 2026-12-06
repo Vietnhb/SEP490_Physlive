@@ -52,3 +52,9 @@
 @media (prefers-reduced-motion: reduce) { .planOption { transition: none; } }
 
 .currentPanel, .historyPanel, .planPanel { min-width: 0; }
+
+.paymentDetails { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px 16px; margin: 16px 0 0; font-size: 14px; }
+.paymentDetails dt { color: var(--admin-muted); }
+.paymentDetails dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.paymentDetails code { font-size: 12px; }
+.dialogActions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }

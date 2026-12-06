@@ -81,9 +81,12 @@ class Session extends ChangeNotifier {
     final payload = <String, dynamic>{
       'fullName': fullName.trim(),
       if (dateOfBirth != null && dateOfBirth.trim().isNotEmpty) 'dateOfBirth': dateOfBirth.trim(),
-      if (avatarUrl != null && avatarUrl.trim().isNotEmpty) 'avatarUrl': avatarUrl.trim(),
     };
     _user = User(asJson(await api.put('/user/me/profile', payload)));
+    // /me/profile keeps name and birth date only; a newly picked photo is a data URL saved through /me/avatar
+    if (avatarUrl != null && avatarUrl.startsWith('data:') && avatarUrl != _user?.avatarUrl) {
+      _user = User(asJson(await api.put('/user/me/avatar', {'avatarUrl': avatarUrl})));
+    }
     notifyListeners();
   }
 

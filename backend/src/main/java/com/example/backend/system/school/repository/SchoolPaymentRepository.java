@@ -109,6 +109,7 @@ public interface SchoolPaymentRepository extends JpaRepository<SchoolPayment, UU
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from SchoolPayment p where p.id = :id")
     Optional<SchoolPayment> findLockedById(@Param("id") UUID id);
+    @EntityGraph(attributePaths = "school")
     List<SchoolPayment> findTop20ByStatusInOrderByPaidAtDesc(List<String> statuses);
     Optional<SchoolPayment> findFirstByManagerIdOrderByCreatedAtDesc(Integer managerId);
     Optional<SchoolPayment> findFirstByRegistrationEmailIgnoreCaseOrderByCreatedAtDesc(String registrationEmail);

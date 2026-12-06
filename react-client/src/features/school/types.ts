@@ -11,7 +11,7 @@ export interface SchoolBilling {
   studentsUsed: number;
   monthlyTokenQuota: number | null;
   tokensUsed: number;
-  payments: { id: string; planCode: string; purpose: string; amountVnd: number; status: string; createdAt: string; paidAt: string | null }[];
+  payments: { id: string; planCode: string; previousPlanCode: string | null; purpose: string; amountVnd: number; status: string; createdAt: string; paidAt: string | null }[];
   planChoices: { planCode: string; allowed: boolean; purpose: "UPGRADE" | "RENEWAL" | null; reason: string | null }[];
 }
 export interface PlanQuote {

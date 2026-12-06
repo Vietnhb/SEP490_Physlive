@@ -38,14 +38,13 @@ export function AccountProfileFields({ value, onChange, name, disabled, idPrefix
       <TextField.Root id={`${idPrefix}-dob`} name="dateOfBirth" size="3" type="date" max={maximumDate} value={value.dateOfBirth} disabled={disabled} onChange={event => onChange({ dateOfBirth: event.target.value })} />
     </div>
     <div style={{ display: "grid", gap: 10, gridColumn: "1 / -1" }}>
-      <Text as="label" size="2" weight="medium" htmlFor={`${idPrefix}-avatar`}>Ảnh đại diện</Text>
+      <Text as="p" size="2" weight="medium">Ảnh đại diện</Text>
       <Flex align="center" gap="3" wrap="wrap">
         <Avatar size="4" radius="full" src={value.avatarUrl || undefined} fallback={name.trim().slice(0, 1).toUpperCase() || "U"} />
         <Button type="button" variant="surface" disabled={disabled || reading} loading={reading} onClick={() => fileInput.current?.click()}><UploadIcon />Tải ảnh</Button>
         {value.avatarUrl && <Button type="button" variant="ghost" color="gray" disabled={disabled || reading} onClick={() => onChange({ avatarUrl: "" })}>Xóa ảnh</Button>}
-        <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={disabled || reading} onChange={chooseImage} />
+        <input ref={fileInput} id={`${idPrefix}-avatar`} aria-label="Tải ảnh đại diện" type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={disabled || reading} onChange={chooseImage} />
       </Flex>
-      <TextField.Root id={`${idPrefix}-avatar`} name="avatarUrl" size="3" type="url" placeholder="https://…" value={value.avatarUrl.startsWith("data:") ? "" : value.avatarUrl} disabled={disabled || reading} onChange={event => { setUploadError(""); onChange({ avatarUrl: event.target.value }); }} aria-label="URL ảnh đại diện" />
       <Text size="1" color="gray">JPG, PNG, WebP · tối đa 10 MB, ảnh được thu nhỏ trước khi lưu</Text>
       {uploadError && <Callout.Root size="1" color="red" role="alert"><Callout.Text>{uploadError}</Callout.Text></Callout.Root>}
     </div>

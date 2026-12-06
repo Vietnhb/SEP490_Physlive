@@ -13,5 +13,5 @@ public final class ProfileRequest {
     public record Password(@NotBlank String currentPassword,
                            @NotBlank @Size(min = 8, max = 120) String newPassword) { }
 
-    public record Avatar(@NotBlank @Size(max = 2_500_000) String avatarUrl) { }
+    public record Avatar(@NotBlank @Size(max = 100_000) String avatarUrl) { }
 }

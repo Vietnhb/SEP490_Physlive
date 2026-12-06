@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'package:physlive_mobile/core/format.dart';
+import 'package:physlive_mobile/core/password_rules.dart';
 import 'package:physlive_mobile/core/live_updates.dart';
 import 'package:physlive_mobile/core/models.dart';
 import 'package:physlive_mobile/core/session.dart';
@@ -1808,13 +1809,20 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
             TextFormField(
               controller: _next,
               obscureText: true,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Mật khẩu mới',
-                helperText: 'Ít nhất 8 ký tự.',
+                helperText: widget.forced
+                    ? strongPasswordHint
+                    : 'Ít nhất 8 ký tự.',
+                helperMaxLines: 2,
+                errorMaxLines: 2,
               ),
-              validator: (v) => v == null || v.length < 8
-                  ? 'Mật khẩu mới cần ít nhất 8 ký tự.'
-                  : null,
+              validator: (v) {
+                if (widget.forced) return strongPasswordError(v);
+                return v == null || v.length < 8
+                    ? 'Mật khẩu mới cần ít nhất 8 ký tự.'
+                    : null;
+              },
             ),
             const SizedBox(height: 14),
             TextFormField(

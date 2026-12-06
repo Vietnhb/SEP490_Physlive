@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:physlive_mobile/core/format.dart';
+import 'package:physlive_mobile/core/password_rules.dart';
 import 'package:physlive_mobile/core/models.dart';
 import 'package:physlive_mobile/core/session.dart';
 import 'package:physlive_mobile/ui/theme.dart';
@@ -820,6 +821,7 @@ class _SchoolSignupScreenState extends State<SchoolSignupScreen> {
   final _email = TextEditingController();
   final _phone = TextEditingController();
   final _password = TextEditingController();
+  final _passwordAgain = TextEditingController();
   bool _accepted = false;
   bool _hidden = true;
   bool _busy = false;
@@ -834,6 +836,7 @@ class _SchoolSignupScreenState extends State<SchoolSignupScreen> {
     _email.dispose();
     _phone.dispose();
     _password.dispose();
+    _passwordAgain.dispose();
     super.dispose();
   }
 
@@ -1014,10 +1017,12 @@ class _SchoolSignupScreenState extends State<SchoolSignupScreen> {
                       controller: _password,
                       enabled: !_busy,
                       obscureText: _hidden,
-                      textInputAction: TextInputAction.done,
+                      textInputAction: TextInputAction.next,
                       decoration: InputDecoration(
                         labelText: 'Mật khẩu quản lý',
-                        hintText: 'Từ 8 đến 72 ký tự',
+                        helperText: strongPasswordHint,
+                        helperMaxLines: 2,
+                        errorMaxLines: 2,
                         suffixIcon: IconButton(
                           onPressed: () => setState(() => _hidden = !_hidden),
                           icon: Icon(
@@ -1025,7 +1030,16 @@ class _SchoolSignupScreenState extends State<SchoolSignupScreen> {
                           ),
                         ),
                       ),
-                      validator: (v) => v == null || v.length < 8 ? 'Mật khẩu tối thiểu 8 ký tự.' : null,
+                      validator: strongPasswordError,
+                    ),
+                    const SizedBox(height: 14),
+                    TextFormField(
+                      controller: _passwordAgain,
+                      enabled: !_busy,
+                      obscureText: _hidden,
+                      textInputAction: TextInputAction.done,
+                      decoration: const InputDecoration(labelText: 'Xác nhận mật khẩu'),
+                      validator: (v) => v != _password.text ? 'Hai mật khẩu chưa khớp.' : null,
                     ),
                     const SizedBox(height: 12),
                     CheckboxListTile(

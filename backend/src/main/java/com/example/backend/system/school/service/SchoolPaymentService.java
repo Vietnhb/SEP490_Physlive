@@ -2,6 +2,7 @@ package com.example.backend.system.school.service;
 
 import com.example.backend.config.VnpayProperties;
 import com.example.backend.exception.ApiException;
+import com.example.backend.security.PasswordPolicy;
 import com.example.backend.system.account.model.entity.User;
 import com.example.backend.system.account.model.enums.RoleName;
 import com.example.backend.system.account.repository.RoleRepository;
@@ -103,6 +104,8 @@ public class SchoolPaymentService {
         }
         if (payments.hasPendingRegistrationConflict(email, code, request.schoolName().trim()))
             throw ApiException.conflict("Email hoặc trường đang có giao dịch chờ thanh toán.");
+        // checked only for a new registration, so one already waiting for payment can still be resumed
+        PasswordPolicy.requireStrong(request.password());
         SchoolPayment payment = new SchoolPayment();
         payment.setRegistrationSchoolName(request.schoolName().trim()); payment.setRegistrationSchoolCode(code);
         payment.setRegistrationAddress(request.address().trim()); payment.setRegistrationManagerName(request.fullName().trim());
@@ -395,7 +398,7 @@ public class SchoolPaymentService {
                 .map(payment -> new AdminPaymentRow(payment.getId(),
                     payment.getSchool() == null ? payment.getRegistrationSchoolName() : payment.getSchool().getName(),
                     payment.getManager() == null ? payment.getRegistrationEmail() : payment.getManager().getEmail(),
-                    payment.getPlanCode(), payment.getPurpose(), payment.getAmountVnd(), payment.getStatus(), payment.getCreatedAt(), payment.getPaidAt())).toList();
+                    payment.getPlanCode(), payment.getPreviousPlanCode(), payment.getPurpose(), payment.getAmountVnd(), payment.getStatus(), payment.getCreatedAt(), payment.getPaidAt())).toList();
     }
 
     @Transactional(readOnly = true)
@@ -471,7 +474,7 @@ public class SchoolPaymentService {
         }).toList();
         return new Billing(school.getPlanCode(), null, school.getLicenseStart(), school.getLicenseEnd(),
             school.getStudentQuota(), studentsUsed, school.getMonthlyTokenQuota(), used,
-            payments.findBySchoolIdOrderByCreatedAtDesc(school.getId()).stream().map(p -> new PaymentRow(p.getId(), p.getPlanCode(), p.getPurpose(), p.getAmountVnd(),
+            payments.findBySchoolIdOrderByCreatedAtDesc(school.getId()).stream().map(p -> new PaymentRow(p.getId(), p.getPlanCode(), p.getPreviousPlanCode(), p.getPurpose(), p.getAmountVnd(),
                 PENDING.equals(p.getStatus()) && p.getCreatedAt().plusSeconds(900).isBefore(Instant.now()) ? "EXPIRED" : p.getStatus(), p.getCreatedAt(), p.getPaidAt())).toList(), choices);
     }
 

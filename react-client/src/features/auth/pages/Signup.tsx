@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import axios from "axios";
 import { createSchoolCheckout, getRegistrationPlans, type LicensePlan } from "../../billing/api/billingApi";
 import PlanCard from "../../billing/components/PlanCard";
+import { STRONG_PASSWORD_HINT, strongPasswordError } from "../../../shared/lib/passwordRules";
 import BrandMark from "../../../shared/ui/BrandMark";
 import DotField from "../../../shared/effects/DotField";
 import Aurora from "../../../shared/effects/Aurora";
@@ -18,6 +19,7 @@ export default function Signup() {
   const navigate = useNavigate();
   const [plans, setPlans] = useState<LicensePlan[]>([]);
   const [form, setForm] = useState(initial);
+  const [confirmation, setConfirmation] = useState("");
   const [step, setStep] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -82,7 +84,8 @@ export default function Signup() {
           <fieldset><legend>Tài khoản quản lý</legend><div className="school-signup-fields">
             <label className="school-signup-wide">Họ và tên<input required maxLength={200} autoComplete="name" value={form.fullName} onChange={e => field("fullName", e.target.value)} /></label>
             <label className="school-signup-wide">Email liên hệ và đăng nhập<input required type="email" maxLength={100} autoComplete="email" value={form.email} onChange={e => field("email", e.target.value)} /></label>
-            <label className="school-signup-wide">Mật khẩu<input required type="password" minLength={8} maxLength={72} autoComplete="new-password" value={form.password} onChange={e => field("password", e.target.value)} /><small>Từ 8 đến 72 ký tự. Không chia sẻ tài khoản quản lý.</small></label>
+            <label className="school-signup-wide">Mật khẩu<input required type="password" minLength={8} maxLength={72} autoComplete="new-password" value={form.password} ref={input => input?.setCustomValidity(form.password ? strongPasswordError(form.password) : "")} onChange={e => field("password", e.target.value)} /><small>{STRONG_PASSWORD_HINT} Không chia sẻ tài khoản quản lý.</small></label>
+            <label className="school-signup-wide">Xác nhận mật khẩu<input required type="password" maxLength={72} autoComplete="new-password" value={confirmation} ref={input => input?.setCustomValidity(confirmation && confirmation !== form.password ? "Mật khẩu xác nhận chưa trùng khớp." : "")} onChange={e => setConfirmation(e.target.value)} />{confirmation && confirmation !== form.password && <small role="alert">Mật khẩu xác nhận chưa trùng khớp.</small>}</label>
           </div></fieldset><div className="school-signup-form-footer"><button type="button" className="school-signup-secondary" onClick={() => setStep(0)}>Quay lại</button><button className="school-signup-primary" type="submit">Tiếp tục thanh toán →</button></div>
         </form> : <div>
           <h2>Kiểm tra & thanh toán</h2><p className="school-signup-muted">Gói được kích hoạt sau khi thanh toán thành công.</p>

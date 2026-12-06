@@ -10,7 +10,7 @@ public record UpdateManagedUserRequest(
         @NotBlank String role,
         String institutionId,
         @PastOrPresent LocalDate dateOfBirth,
-        @Size(max = 2_500_000) String avatarUrl,
+        @Size(max = 100_000) String avatarUrl,
         java.util.List<String> permissions) {
     public UpdateManagedUserRequest(String fullName, String role, String institutionId) {
         this(fullName, role, institutionId, null, null, null);
