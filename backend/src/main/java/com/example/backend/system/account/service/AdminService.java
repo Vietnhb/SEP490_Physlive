@@ -378,7 +378,7 @@ public class AdminService {
     }
 
     private static String normalizeAvatar(String avatarUrl) {
-        return avatarUrl == null || avatarUrl.isBlank() ? null : avatarUrl.trim();
+        return AvatarPolicy.normalize(avatarUrl);
     }
 
     private void requireSchoolAccess(java.util.UUID schoolId) {

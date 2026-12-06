@@ -1,7 +1,7 @@
 import { useResource } from "../../../shared/hooks/operationsData";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Badge, Button, Card, Table } from "@radix-ui/themes";
+import { Badge, Button, Card, Dialog, Table } from "@radix-ui/themes";
 import { motion, useReducedMotion } from "motion/react";
 import { type LicensePlan } from "../api/billingApi";
 import { purchaseSchoolPlan, quoteSchoolPlan } from "../api/billingApi";
@@ -13,6 +13,7 @@ import BillingArt from "../components/BillingArt";
 import RefreshButton from "../../../shared/ui/RefreshButton";
 import { CheckCircledIcon } from "@radix-ui/react-icons";
 import s from "./SchoolBilling.module.css";
+import { paymentPurposeLabel } from "../lib/paymentPurpose";
 import { CardLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
 
 const money = (amount: number) => `${amount.toLocaleString("vi-VN")} ₫`;
@@ -27,11 +28,33 @@ const statuses: Record<string, string> = {
   EXPIRED: "Hết phiên",
   REQUIRES_REVIEW: "Cần đối soát",
 };
-const purposes: Record<string, string> = {
-  REGISTRATION: "Đăng ký",
-  UPGRADE: "Nâng gói",
-  RENEWAL: "Gia hạn",
-};
+type Payment = Billing["payments"][number];
+const dateTime = (value: string | null) => (value ? new Date(value).toLocaleString("vi-VN") : "—");
+
+/** Details of one past payment, shown in place so the manager stays on the billing page. */
+function PaymentDetails({ payment, planName, onClose }: Readonly<{ payment: Payment | null; planName: (code: string) => string; onClose: () => void }>) {
+  return <Dialog.Root open={payment !== null} onOpenChange={open => { if (!open) onClose(); }}>
+    <Dialog.Content maxWidth="460px" aria-describedby={undefined}>
+      <Dialog.Title>Chi tiết giao dịch</Dialog.Title>
+      {payment && <>
+        <dl className={s.paymentDetails}>
+          <dt>Mã giao dịch</dt><dd><code>{payment.id}</code></dd>
+          <dt>Gói</dt><dd>{planName(payment.planCode)}</dd>
+          <dt>Nội dung</dt><dd>{paymentPurposeLabel(payment)}</dd>
+          <dt>Số tiền</dt><dd>{money(payment.amountVnd)}</dd>
+          <dt>Trạng thái</dt><dd><Badge color={paymentColor(payment.status)}>{statuses[payment.status] || payment.status}</Badge></dd>
+          <dt>Tạo lúc</dt><dd>{dateTime(payment.createdAt)}</dd>
+          <dt>Thanh toán lúc</dt><dd>{dateTime(payment.paidAt)}</dd>
+        </dl>
+        {payment.status === "REQUIRES_REVIEW" && <p className={s.caption}>Giao dịch đang chờ quản trị viên đối soát. Gửi mã giao dịch trên khi liên hệ hỗ trợ.</p>}
+      </>}
+      <div className={s.dialogActions}>
+        {payment?.status === "PENDING" && <Button asChild variant="soft"><Link to={`/signup/payment-result?vnp_TxnRef=${encodeURIComponent(payment.id)}`}>Kiểm tra trạng thái</Link></Button>}
+        <Dialog.Close><Button type="button" variant="surface" color="gray">Đóng</Button></Dialog.Close>
+      </div>
+    </Dialog.Content>
+  </Dialog.Root>;
+}
 
 function paymentColor(status: string) {
   if (status === "PAID") return "green";
@@ -46,6 +69,7 @@ export default function SchoolBilling() {
   const [quote, setQuote] = useState<PlanQuote | null>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
+  const [viewing, setViewing] = useState<Payment | null>(null);
   const billingResource = useResource<Billing>("/school/billing");
   const plansResource = useResource<LicensePlan[]>("/auth/plans");
   const licenseResource = useResource<LicenseStatus>("/user/me/license");
@@ -103,7 +127,7 @@ export default function SchoolBilling() {
   };
   const renderHistory = (info: Billing) => (
     <Card asChild size="3"><section className={`admin-panel ${s.historyPanel}`}><div className={s.sectionHeading}><h2>Lịch sử thanh toán</h2><span className={s.caption}>{info.payments.length.toLocaleString("vi-VN")} giao dịch</span></div><div className={s.tableScroll}><Table.Root variant="surface" size="2"><Table.Header><Table.Row><Table.ColumnHeaderCell>Thời gian</Table.ColumnHeaderCell><Table.ColumnHeaderCell>Gói</Table.ColumnHeaderCell><Table.ColumnHeaderCell>Nội dung</Table.ColumnHeaderCell><Table.ColumnHeaderCell>Số tiền</Table.ColumnHeaderCell><Table.ColumnHeaderCell>Trạng thái</Table.ColumnHeaderCell><Table.ColumnHeaderCell>Giao dịch</Table.ColumnHeaderCell></Table.Row></Table.Header><Table.Body>
-      {info.payments.length === 0 ? <Table.Row><Table.Cell colSpan={6}><div className={s.emptyState}>Chưa có giao dịch thanh toán.</div></Table.Cell></Table.Row> : info.payments.map(payment => <Table.Row key={payment.id}><Table.Cell>{new Date(payment.createdAt).toLocaleString("vi-VN")}</Table.Cell><Table.Cell>{plans.find(plan => plan.code === payment.planCode)?.name || payment.planCode}</Table.Cell><Table.Cell>{purposes[payment.purpose] || payment.purpose}</Table.Cell><Table.Cell className={s.amount}>{money(payment.amountVnd)}</Table.Cell><Table.Cell><Badge color={paymentColor(payment.status)}>{statuses[payment.status] || payment.status}</Badge></Table.Cell><Table.Cell><Button asChild variant="ghost" size="1"><Link to={`/signup/payment-result?vnp_TxnRef=${encodeURIComponent(payment.id)}`}>Xem giao dịch</Link></Button></Table.Cell></Table.Row>)}
+      {info.payments.length === 0 ? <Table.Row><Table.Cell colSpan={6}><div className={s.emptyState}>Chưa có giao dịch thanh toán.</div></Table.Cell></Table.Row> : info.payments.map(payment => <Table.Row key={payment.id}><Table.Cell>{new Date(payment.createdAt).toLocaleString("vi-VN")}</Table.Cell><Table.Cell>{plans.find(plan => plan.code === payment.planCode)?.name || payment.planCode}</Table.Cell><Table.Cell>{paymentPurposeLabel(payment)}</Table.Cell><Table.Cell className={s.amount}>{money(payment.amountVnd)}</Table.Cell><Table.Cell><Badge color={paymentColor(payment.status)}>{statuses[payment.status] || payment.status}</Badge></Table.Cell><Table.Cell><Button type="button" variant="ghost" size="1" onClick={() => setViewing(payment)}>Xem giao dịch</Button></Table.Cell></Table.Row>)}
     </Table.Body></Table.Root></div></section></Card>
   );
 
@@ -138,6 +162,8 @@ export default function SchoolBilling() {
             const renderAllowed = () => {
               if (choice?.allowed) {
                 if (choice.purpose === "UPGRADE") return "Nâng cấp ngay sau thanh toán";
+                if (!billing.planCode) return "Kích hoạt gói trong một năm";
+                if (billing.planCode !== plan.code) return "Đổi sang gói này trong một năm";
                 return "Gia hạn thêm một năm";
               }
               return choice?.reason || "Chưa xác minh được gói khả dụng.";
@@ -153,11 +179,12 @@ export default function SchoolBilling() {
           })}
         </div>}
         <div className={s.checkout}>
-          <div className={s.quote} aria-live="polite">{quote ? <><p>Tổng thanh toán: <strong>{money(quote.amountVnd)}</strong></p><small>{purposes[quote.purpose]} · {date(quote.licenseStart)} — {date(quote.licenseEnd)}</small>{quote.purpose === "UPGRADE" && <small>Giữ ngày hết hạn hiện tại. Gói mới có hiệu lực sau thanh toán.</small>}</> : <p className={s.quoteHint}>Chọn gói và lấy báo giá để xem số tiền thanh toán.</p>}</div>
+          <div className={s.quote} aria-live="polite">{quote ? <><p>Tổng thanh toán: <strong>{money(quote.amountVnd)}</strong></p><small>{paymentPurposeLabel({ purpose: quote.purpose, planCode: quote.planCode, previousPlanCode: billing.planCode })} · {date(quote.licenseStart)} — {date(quote.licenseEnd)}</small>{quote.purpose === "UPGRADE" && <small>Giữ ngày hết hạn hiện tại. Gói mới có hiệu lực sau thanh toán.</small>}</> : <p className={s.quoteHint}>Chọn gói và lấy báo giá để xem số tiền thanh toán.</p>}</div>
           <div className={s.checkoutActions}><Button variant="outline" color="gray" disabled={!selected || busy || selectedChoice?.allowed !== true} loading={busy && !quote} onClick={() => void getQuote()}>Lấy báo giá</Button><Button className={s.payButton} disabled={!quote || busy} loading={busy && !!quote} onClick={() => void pay()}>Xác nhận và thanh toán qua VNPAY</Button></div>
         </div>
       </section></Card>
       {renderHistory(billing)}
+      <PaymentDetails payment={viewing} planName={code => plans.find(plan => plan.code === code)?.name || code} onClose={() => setViewing(null)} />
     </>}
   </motion.div>;
 }

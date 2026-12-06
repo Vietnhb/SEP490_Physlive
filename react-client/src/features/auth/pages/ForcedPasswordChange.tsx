@@ -9,6 +9,7 @@ import { logout } from "../api/authApi";
 import { clearToken } from "../../../shared/lib/token";
 import { useSessionStore } from "../../../shared/auth/sessionStore";
 import { userHome } from "../../../shared/auth/permissions";
+import { STRONG_PASSWORD_HINT, strongPasswordError } from "../../../shared/lib/passwordRules";
 import "./forced-password-change.css";
 
 export default function ForcedPasswordChange() {
@@ -28,8 +29,8 @@ export default function ForcedPasswordChange() {
     setError("");
     if (newPassword !== confirmation) { setError("Mật khẩu xác nhận chưa trùng khớp."); return; }
     if (newPassword === currentPassword) { setError("Mật khẩu mới phải khác mật khẩu khởi tạo."); return; }
-    if (newPassword.trim().length === 0 || newPassword.length < 8) { setError("Mật khẩu mới phải có ít nhất 8 ký tự."); return; }
-    if (new TextEncoder().encode(newPassword).length > 72) { setError("Mật khẩu quá dài. Vui lòng dùng mật khẩu ngắn hơn."); return; }
+    const weakness = strongPasswordError(newPassword);
+    if (weakness) { setError(weakness); return; }
     setSaving(true);
     try {
       const updated = await changePassword(currentPassword, newPassword);
@@ -77,7 +78,7 @@ export default function ForcedPasswordChange() {
               <Text as="label" htmlFor="new-password" size="2" weight="medium">Mật khẩu mới</Text>
               <TextField.Root id="new-password" mt="2" size="3" type={visible ? "text" : "password"} autoComplete="new-password" required minLength={8} maxLength={120}
                 value={newPassword} onChange={event => setNewPassword(event.target.value)} disabled={saving} aria-describedby="new-password-hint" />
-              <Text as="p" id="new-password-hint" size="1" color="gray" mt="2">Ít nhất 8 ký tự.</Text>
+              <Text as="p" id="new-password-hint" size="1" color="gray" mt="2">{STRONG_PASSWORD_HINT}</Text>
             </Box>
             <Box>
               <Text as="label" htmlFor="confirm-password" size="2" weight="medium">Xác nhận mật khẩu mới</Text>

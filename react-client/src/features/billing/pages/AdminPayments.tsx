@@ -18,6 +18,7 @@ import {
 import styles from "./AdminPayments.module.css";
 import { usePlanNames } from "../../../shared/hooks/usePlanNames";
 import { adminPlans } from "../api/billingApi";
+import { paymentPurposeLabel } from "../lib/paymentPurpose";
 import RefreshButton from "../../../shared/ui/RefreshButton";
 
 const STATUS_CONFIG: Record<PaymentStatus, { label: string; className: string; color: string }> = {
@@ -25,13 +26,6 @@ const STATUS_CONFIG: Record<PaymentStatus, { label: string; className: string; c
   PENDING: { label: "Chờ thanh toán", className: styles.pending, color: "#d97706" },
   REQUIRES_REVIEW: { label: "Cần đối soát", className: styles.review, color: "#7c3aed" },
   FAILED: { label: "Thanh toán thất bại", className: styles.failed, color: "#dc2626" },
-};
-
-const PURPOSE_LABELS: Record<string, string> = {
-  NEW: "Đăng ký mới",
-  REGISTRATION: "Đăng ký mới",
-  RENEWAL: "Gia hạn giấy phép",
-  UPGRADE: "Nâng cấp gói",
 };
 
 const PAGE_SIZES = [10, 25, 50] as const;
@@ -238,11 +232,11 @@ export default function AdminPayments() {
           <div className={`${styles.desktopTable} admin-table-scroll`}><table className={`${styles.table} admin-table`}><thead><tr><th>Trường học</th><th>Người đại diện</th><th>Gói dịch vụ</th><th className={styles.amountColumn}>Số tiền</th><th>Trạng thái</th><th>Thời gian</th><th>Thao tác</th></tr></thead><tbody>
             {visibleItems.length === 0 ? <tr><td colSpan={7} className="admin-empty-table">Không có giao dịch phù hợp với bộ lọc hiện tại.</td></tr> : visibleItems.map(item => {
               const status = normalizeStatus(item.status); const config = STATUS_CONFIG[status]; const relevantTime = status === "PAID" && item.paidAt ? item.paidAt : item.createdAt;
-              return <tr key={item.id}><td><strong>{item.schoolName || "Chưa xác định"}</strong><small className={styles.secondary}>Mã: {item.id.slice(0, 8).toUpperCase()}</small></td><td>{item.managerEmail || "—"}</td><td><strong>{planName(item.planCode)}</strong><small className={styles.secondary}>{PURPOSE_LABELS[item.purpose] ?? item.purpose}</small></td><td className={styles.amountColumn}><strong>{formatVnd(item.amountVnd)}</strong></td><td><span className={`${styles.status} ${config.className}`}>{config.label}</span></td><td><span>{new Date(relevantTime).toLocaleString("vi-VN")}</span><small className={styles.secondary}>{status === "PAID" && item.paidAt ? "Đã thanh toán" : "Khởi tạo"}</small></td><td>{status === "PENDING" ? <ThemeButton type="button" size="2" variant="ghost" loading={reconcilingId === item.id} disabled={reconcilingId !== null} onClick={() => void reconcile(item.id)}>Đối soát</ThemeButton> : <span className={styles.noAction}>—</span>}</td></tr>;
+              return <tr key={item.id}><td><strong>{item.schoolName || "Chưa xác định"}</strong><small className={styles.secondary}>Mã: {item.id.slice(0, 8).toUpperCase()}</small></td><td>{item.managerEmail || "—"}</td><td><strong>{planName(item.planCode)}</strong><small className={styles.secondary}>{paymentPurposeLabel(item)}</small></td><td className={styles.amountColumn}><strong>{formatVnd(item.amountVnd)}</strong></td><td><span className={`${styles.status} ${config.className}`}>{config.label}</span></td><td><span>{new Date(relevantTime).toLocaleString("vi-VN")}</span><small className={styles.secondary}>{status === "PAID" && item.paidAt ? "Đã thanh toán" : "Khởi tạo"}</small></td><td>{status === "PENDING" ? <ThemeButton type="button" size="2" variant="ghost" loading={reconcilingId === item.id} disabled={reconcilingId !== null} onClick={() => void reconcile(item.id)}>Đối soát</ThemeButton> : <span className={styles.noAction}>—</span>}</td></tr>;
             })}
           </tbody></table></div>
 
-          <div className={styles.mobileList}>{visibleItems.length === 0 ? <div className={styles.mobileEmpty}>Không có giao dịch phù hợp.</div> : visibleItems.map(item => { const status = normalizeStatus(item.status); const config = STATUS_CONFIG[status]; const relevantTime = status === "PAID" && item.paidAt ? item.paidAt : item.createdAt; return <article key={item.id} className={styles.mobilePayment}><div className={styles.mobilePaymentHeading}><div><strong>{item.schoolName || "Chưa xác định"}</strong><span>{item.managerEmail || "—"}</span></div><span className={`${styles.status} ${config.className}`}>{config.label}</span></div><dl><div><dt>Gói</dt><dd>{planName(item.planCode)} · {PURPOSE_LABELS[item.purpose] ?? item.purpose}</dd></div><div><dt>Số tiền</dt><dd>{formatVnd(item.amountVnd)}</dd></div><div><dt>Thời gian</dt><dd>{new Date(relevantTime).toLocaleString("vi-VN")}</dd></div><div><dt>Mã</dt><dd>{item.id.slice(0, 8).toUpperCase()}</dd></div></dl>{status === "PENDING" && <ThemeButton type="button" size="2" variant="soft" color="gray" loading={reconcilingId === item.id} disabled={reconcilingId !== null} onClick={() => void reconcile(item.id)}>Đối soát giao dịch</ThemeButton>}</article>; })}</div>
+          <div className={styles.mobileList}>{visibleItems.length === 0 ? <div className={styles.mobileEmpty}>Không có giao dịch phù hợp.</div> : visibleItems.map(item => { const status = normalizeStatus(item.status); const config = STATUS_CONFIG[status]; const relevantTime = status === "PAID" && item.paidAt ? item.paidAt : item.createdAt; return <article key={item.id} className={styles.mobilePayment}><div className={styles.mobilePaymentHeading}><div><strong>{item.schoolName || "Chưa xác định"}</strong><span>{item.managerEmail || "—"}</span></div><span className={`${styles.status} ${config.className}`}>{config.label}</span></div><dl><div><dt>Gói</dt><dd>{planName(item.planCode)} · {paymentPurposeLabel(item)}</dd></div><div><dt>Số tiền</dt><dd>{formatVnd(item.amountVnd)}</dd></div><div><dt>Thời gian</dt><dd>{new Date(relevantTime).toLocaleString("vi-VN")}</dd></div><div><dt>Mã</dt><dd>{item.id.slice(0, 8).toUpperCase()}</dd></div></dl>{status === "PENDING" && <ThemeButton type="button" size="2" variant="soft" color="gray" loading={reconcilingId === item.id} disabled={reconcilingId !== null} onClick={() => void reconcile(item.id)}>Đối soát giao dịch</ThemeButton>}</article>; })}</div>
 
           <div className="admin-table-pagination"><span aria-live="polite">{total === 0 ? "0 giao dịch" : `Hiển thị ${pageStart + 1}–${Math.min(pageStart + pageSize, total)} / ${total} giao dịch`}</span><div><label>Số dòng/trang<Select.Root size="2" value={String(pageSize)} onValueChange={value => { setPageSize(Number(value)); setPage(1); }}><Select.Trigger aria-label="Số giao dịch trên mỗi trang" /><Select.Content>{PAGE_SIZES.map(size => <Select.Item key={size} value={String(size)}>{size}</Select.Item>)}</Select.Content></Select.Root></label><ThemeButton type="button" size="2" variant="soft" color="gray" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Trước</ThemeButton><span>Trang {currentPage}/{pageCount}</span><ThemeButton type="button" size="2" variant="soft" color="gray" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}>Sau</ThemeButton></div></div>
         </>}

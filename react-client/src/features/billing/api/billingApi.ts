@@ -17,7 +17,7 @@ export const paymentNotifications = () => axiosClient.get<PaymentNotification[]>
 export type PaymentPeriod = "DAY" | "MONTH" | "QUARTER" | "YEAR";
 export type PaymentStatus = "PAID" | "PENDING" | "FAILED" | "REQUIRES_REVIEW";
 export type PaymentPeriodFilter = { period: PaymentPeriod; year: number; month?: number; quarter?: number; date?: string; timezone: string };
-export type AdminPayment = { id: string; schoolName: string; managerEmail: string; planCode: string; purpose: string; amountVnd: number; status: string; createdAt: string; paidAt: string | null };
+export type AdminPayment = { id: string; schoolName: string; managerEmail: string; planCode: string; previousPlanCode: string | null; purpose: string; amountVnd: number; status: string; createdAt: string; paidAt: string | null };
 export type PaymentAnalytics = {
     period: PaymentPeriod;
     year: number;

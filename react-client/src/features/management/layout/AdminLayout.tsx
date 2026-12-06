@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { paymentNotifications, type PaymentNotification } from "../../billing/api/billingApi";
 import AppSidebarLayout, { type SidebarGroup } from "../../../shared/layout/AppSidebar";
+import { affectedBy, type DataChange } from "../../../shared/api/queryClient";
 
 /** MANAGER area: platform operations. Every menu item is its own route under /manager; the shared bell sits in the top bar. */
 export default function AdminLayout() {
@@ -16,8 +17,11 @@ export default function AdminLayout() {
   useEffect(() => {
     let active = true;
     const load = () => void paymentNotifications().then(items => { if (active) setNotifications(items); }).catch(() => { /* the payments badge keeps its last count; the bell shows payments too */ });
-    load(); const timer = globalThis.setInterval(load, 30000);
-    return () => { active = false; globalThis.clearInterval(timer); };
+    load();
+    // the realtime stream announces every payment change (checkout, IPN, reconciliation), so no timer is needed
+    const changed = (event: Event) => { if (affectedBy("/api/admin/payment-notifications", (event as CustomEvent<DataChange>).detail?.path)) load(); };
+    globalThis.addEventListener("physlive:data-change", changed);
+    return () => { active = false; globalThis.removeEventListener("physlive:data-change", changed); };
   }, []);
   const toReconcile = notifications.filter(item => item.status === "REQUIRES_REVIEW").length;
 
