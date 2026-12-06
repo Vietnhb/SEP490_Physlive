@@ -18,7 +18,7 @@ import {
 import styles from "./AdminPayments.module.css";
 import { usePlanNames } from "../../../shared/hooks/usePlanNames";
 import { adminPlans } from "../api/billingApi";
-import { paymentPurposeLabel } from "../lib/paymentPurpose";
+import { paymentPurposeLabel } from "../model/paymentPurpose";
 import RefreshButton from "../../../shared/ui/RefreshButton";
 
 const STATUS_CONFIG: Record<PaymentStatus, { label: string; className: string; color: string }> = {

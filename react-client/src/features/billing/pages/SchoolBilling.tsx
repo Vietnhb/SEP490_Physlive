@@ -13,7 +13,7 @@ import BillingArt from "../components/BillingArt";
 import RefreshButton from "../../../shared/ui/RefreshButton";
 import { CheckCircledIcon } from "@radix-ui/react-icons";
 import s from "./SchoolBilling.module.css";
-import { paymentPurposeLabel } from "../lib/paymentPurpose";
+import { paymentPurposeLabel } from "../model/paymentPurpose";
 import { CardLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
 
 const money = (amount: number) => `${amount.toLocaleString("vi-VN")} ₫`;
