@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react";
-import { Badge, Button, Callout, IconButton, Select, Table, Text, TextField } from "@radix-ui/themes";
+import { Badge, Button, Callout, IconButton, Select, Text, TextField } from "@radix-ui/themes";
 import { CheckCircledIcon, DownloadIcon, FileTextIcon, ReloadIcon, TrashIcon, UploadIcon } from "@radix-ui/react-icons";
 import { apiMessage } from "../../../../shared/lib/apiError";
 import {
@@ -37,6 +37,13 @@ const STEPS = ["Chọn tệp", "Kiểm tra dữ liệu", "Xem trước & xác nh
 type Props = { schoolId: string; kind: ImportKind; label?: string; disabled?: boolean; onImported?: () => void | Promise<void> };
 export type ImportCompletion = { kind: ImportKind; filename: string; imported: number; warnings: number; completedAt: string };
 type WorkflowProps = Props & { showTemplateExample?: boolean; onCompleted?: (entry: ImportCompletion) => void; onPendingChange?: (pending: boolean) => void; onBusyChange?: (busy: boolean) => void };
+
+/** What the last check said about one row, as one badge. */
+function RowStatus({ errors, warnings }: Readonly<{ errors: string[]; warnings: string[] }>) {
+  if (errors.length) return <Badge color="red">{errors.length} lỗi</Badge>;
+  if (warnings.length) return <Badge color="amber">{warnings.length} cảnh báo</Badge>;
+  return <Badge color="green">Hợp lệ</Badge>;
+}
 
 export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChange, onBusyChange, showTemplateExample = false, onCompleted }: Readonly<WorkflowProps>) {
   const fileRef = useRef<HTMLInputElement>(null);
@@ -214,7 +221,6 @@ export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChan
         <input ref={fileRef} type="file" accept=".csv,text/csv" hidden aria-label="Chọn tệp CSV" disabled={busy} onChange={chooseFile} />
       </div>
       {showTemplateExample && <ImportTemplateExample kind={kind} />}
-      <div className={s.guide}>{kind === "USERS" ? <Text as="p" size="2">Ngày sinh dùng định dạng yyyy-MM-dd. Có thể để trống mật khẩu để hệ thống tạo tự động. Email phải duy nhất; mã lớp và năm học là tùy chọn.</Text> : <Text as="p" size="2">Mã lớp là tên lớp trong trường. Năm học gồm hai năm liên tiếp, ví dụ 2026-2027. Xếp lớp và phân công chỉ dùng email tài khoản đã tồn tại trong trường.</Text>}</div>
       <div className={s.actions}><span /><Button size="3" disabled={!selectedFile || busy} loading={busy} onClick={() => void inspectFile()}>Tiếp tục kiểm tra</Button></div>
     </section>}
 
@@ -233,18 +239,37 @@ export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChan
     {step === 3 && preview && <section className={s.stepContent} aria-labelledby="import-step-preview">
       <div className={s.sectionHeading}><div><h2 id="import-step-preview">Xem trước và xác nhận</h2><p>Có thể sửa hoặc loại bỏ dòng, sau đó phải kiểm tra lại trước khi xác nhận.</p></div><Button variant="soft" onClick={() => void validate()} loading={busy} disabled={busy || !preview.rows.length}><ReloadIcon />Kiểm tra lại</Button></div>
       <div className={s.previewMeta}><Badge color="indigo">{preview.rows.length} dòng</Badge>{dirty ? <Badge color="amber">Cần kiểm tra lại</Badge> : <><Badge color="green">{preview.validRows} hợp lệ</Badge>{preview.invalidRows > 0 && <Badge color="red">{preview.invalidRows} lỗi</Badge>}</>}</div>
-      <div className={s.tableScroll}><Table.Root size="2" variant="surface"><Table.Header><Table.Row><Table.ColumnHeaderCell>Dòng</Table.ColumnHeaderCell>{preview.columns.map(column => <Table.ColumnHeaderCell key={column}>{columnLabels[column] ?? column}<Text as="div" size="1" color="gray">{column}</Text></Table.ColumnHeaderCell>)}<Table.ColumnHeaderCell>Trạng thái</Table.ColumnHeaderCell><Table.ColumnHeaderCell>Xóa</Table.ColumnHeaderCell></Table.Row></Table.Header><Table.Body>{preview.rows.map(row => <Table.Row key={row.row}><Table.RowHeaderCell>{row.row}</Table.RowHeaderCell>{preview.columns.map(column => {
-        const options = selectOptions(column, row.data);
-        const label = `${columnLabels[column] ?? column}, dòng ${row.row}`;
-        const pickType = () => {
-          if (column === "initialPassword") return "password";
-          if (column === "dateOfBirth") return "date";
-          return "text";
-        };
-        return <Table.Cell key={column} className={s.cell}>{options ? <Select.Root size="2" value={row.data[column] || undefined} disabled={busy} onValueChange={value => edit(row.row, column, value)}><Select.Trigger aria-label={label} placeholder="Chọn…" style={{ width: "100%" }} /><Select.Content>{options.map(option => <Select.Item key={option.value} value={option.value}>{option.label}</Select.Item>)}</Select.Content></Select.Root> : <TextField.Root aria-label={label} disabled={busy || column === "staffType" && row.data.role !== "STAFF"} placeholder={column === "staffType" && row.data.role !== "STAFF" ? "Không áp dụng" : undefined} type={pickType()} value={row.data[column] ?? ""} onChange={event => edit(row.row, column, event.target.value)} />}</Table.Cell>;
-      })}<Table.Cell className={s.validation}>{dirty ? <Text size="2" color="gray">Cần kiểm tra lại</Text> : <>{row.errors.map(message => <Text as="p" color="red" size="2" key={message}>{message}</Text>)}{row.warnings.map(message => <Text as="p" color="amber" size="2" key={message}>{message}</Text>)}{row.matches.map(match => <Text as="p" size="2" color="gray" key={match.id}>{match.fullName} · {match.dateOfBirth} · {match.email}</Text>)}{!row.errors.length && !row.warnings.length && <Badge color="green">Hợp lệ</Badge>}</>}</Table.Cell><Table.Cell><IconButton variant="ghost" color="red" aria-label={`Xóa dòng ${row.row}`} disabled={busy} onClick={() => remove(row.row)}><TrashIcon /></IconButton></Table.Cell></Table.Row>)}</Table.Body></Table.Root></div>
+      <div className={s.rowList}>{preview.rows.map(row => {
+        const invalid = !dirty && row.errors.length > 0;
+        return <article key={row.row} className={`${s.rowCard} ${invalid ? s.rowInvalid : ""}`} aria-label={`Dòng ${row.row}`}>
+          <header className={s.rowHead}>
+            <strong>Dòng {row.row}</strong>
+            {dirty ? <Badge color="amber">Cần kiểm tra lại</Badge> : <RowStatus errors={row.errors} warnings={row.warnings} />}
+            <IconButton variant="ghost" color="red" aria-label={`Xóa dòng ${row.row}`} disabled={busy} onClick={() => remove(row.row)}><TrashIcon /></IconButton>
+          </header>
+          <div className={s.fieldGrid}>{preview.columns.map(column => {
+            const options = selectOptions(column, row.data);
+            const label = `${columnLabels[column] ?? column}, dòng ${row.row}`;
+            const pickType = () => {
+              if (column === "initialPassword") return "password";
+              if (column === "dateOfBirth") return "date";
+              return "text";
+            };
+            const notApplicable = column === "staffType" && row.data.role !== "STAFF";
+            return <div key={column} className={s.field}>
+              <span className={s.fieldLabel}>{columnLabels[column] ?? column}</span>
+              {options ? <Select.Root size="2" value={row.data[column] || undefined} disabled={busy} onValueChange={value => edit(row.row, column, value)}><Select.Trigger aria-label={label} placeholder="Chọn…" style={{ width: "100%" }} /><Select.Content>{options.map(option => <Select.Item key={option.value} value={option.value}>{option.label}</Select.Item>)}</Select.Content></Select.Root>
+                : <TextField.Root aria-label={label} disabled={busy || notApplicable} placeholder={notApplicable ? "Không áp dụng" : undefined} type={pickType()} value={row.data[column] ?? ""} onChange={event => edit(row.row, column, event.target.value)} />}
+            </div>;
+          })}</div>
+          {!dirty && (row.errors.length > 0 || row.warnings.length > 0 || row.matches.length > 0) && <div className={s.rowMessages}>
+            {row.errors.map(message => <Text as="p" color="red" size="2" key={message}>{message}</Text>)}
+            {row.warnings.map(message => <Text as="p" color="amber" size="2" key={message}>{message}</Text>)}
+            {row.matches.map(match => <Text as="p" size="2" color="gray" key={match.id}>Trùng với: {match.fullName} · {match.dateOfBirth} · {match.email}</Text>)}
+          </div>}
+        </article>;
+      })}</div>
       {!preview.rows.length && <Text as="p" size="2" color="gray">Không còn dòng nào. Hãy quay lại và chọn tệp khác.</Text>}
-      <div className={s.commitNote}>Toàn bộ lô chỉ được nhập khi mọi dòng hợp lệ. Hệ thống không tự suy đoán bản ghi tạo mới hoặc cập nhật ngoài kết quả API.</div>
       <div className={s.actions}><Button variant="soft" color="gray" disabled={busy} onClick={() => setStep(2)}>Quay lại</Button><Button size="3" disabled={busy || dirty || !preview.canCommit || !preview.rows.length} loading={busy} onClick={() => void commit()}><CheckCircledIcon />Xác nhận nhập {preview.rows.length} dòng</Button></div>
     </section>}
   </div>;

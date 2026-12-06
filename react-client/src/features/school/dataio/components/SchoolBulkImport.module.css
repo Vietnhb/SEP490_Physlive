@@ -20,8 +20,6 @@
 .dropzoneActive { border-color: var(--indigo-9); background: var(--indigo-3); transform: translateY(-1px); }
 .uploadIcon { display: grid; width: 52px; height: 52px; place-items: center; border-radius: 14px; background: var(--indigo-4); color: var(--indigo-11); }
 .uploadIcon svg { width: 25px; height: 25px; }
-.guide { padding: 14px 16px; border: 1px solid var(--gray-5); border-radius: 12px; background: var(--gray-2); color: var(--gray-11); }
-.guide p { margin: 0; line-height: 1.55; }
 .summaryGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .summaryGrid article { display: grid; gap: 8px; padding: 16px; border: 1px solid var(--gray-5); border-radius: 12px; background: var(--color-panel-solid); }
 .summaryGrid span { color: var(--gray-11); font-size: 13px; }
@@ -41,12 +39,17 @@
 .warningText { color: var(--amber-11); }
 .allValid { display: flex; align-items: center; gap: 8px; color: var(--green-11); font-size: 14px; }
 .previewMeta { display: flex; flex-wrap: wrap; gap: 8px; }
-.tableScroll { width: 100%; max-height: 52vh; overflow: auto; border: 1px solid var(--gray-6); border-radius: 12px; }
-.tableScroll th { white-space: nowrap; }
-.cell { min-width: 170px; vertical-align: top; }
-.validation { min-width: 260px; max-width: 330px; vertical-align: top; }
-.validation p + p { margin-top: 6px; }
-.commitNote { padding: 12px 14px; border-radius: 10px; background: var(--amber-2); color: var(--amber-11); font-size: 13px; line-height: 1.5; }
+.rowList { display: grid; gap: 12px; max-height: 60vh; overflow-y: auto; padding-right: 2px; }
+.rowCard { display: grid; gap: 14px; padding: 14px 16px 16px; border: 1px solid var(--gray-5); border-radius: 12px; background: var(--color-panel-solid); }
+.rowInvalid { border-color: var(--red-7); background: var(--red-1); }
+.rowHead { display: flex; align-items: center; gap: 10px; }
+.rowHead strong { font-size: 14px; color: var(--gray-12); }
+.rowHead > button { margin-left: auto; }
+.fieldGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px 14px; }
+.field { display: grid; gap: 6px; min-width: 0; }
+.fieldLabel { font-size: 12px; font-weight: 600; color: var(--gray-11); }
+.rowMessages { display: grid; gap: 4px; padding-top: 10px; border-top: 1px dashed var(--gray-6); }
+.rowMessages p { margin: 0; }
 .actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 2px; }
 .result { display: grid; justify-items: start; gap: 18px; padding: 22px 4px 8px; }
 .result p { margin: 0; }
@@ -65,8 +68,6 @@
   .sectionHeading { align-items: stretch; flex-direction: column; }
   .sectionHeading > button { width: 100%; }
   .dropzone { min-height: 220px; padding: 24px 16px; }
-  .cell { min-width: 150px; }
-  .validation { min-width: 220px; }
   .actions { align-items: stretch; flex-direction: column-reverse; }
   .actions > button { width: 100%; }
 }
@@ -88,8 +89,6 @@
 .pageWorkflow .uploadIcon svg { width: 23px; height: 23px; }
 .pageWorkflow .dropzone strong { font-size: 13px; }
 .pageWorkflow .dropzone button { border-radius: 8px; }
-.pageWorkflow .guide { border: 0; padding: 0; background: transparent; }
-.pageWorkflow .guide p { font-size: 12px; }
 .pageWorkflow .actions { border-top: 1px solid var(--gray-5); padding-top: 16px; }
 .templateExample { min-width: 0; }
 .templateExample h3 { font-size: 13px; font-weight: 500; margin: 0 0 5px; }
