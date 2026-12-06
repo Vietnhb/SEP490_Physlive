@@ -88,9 +88,6 @@ public class SupportService {
             boolean isOwner = simulation.getOwner() != null && sender.getId().equals(simulation.getOwner().getId());
             boolean isVisibleLibrary = library.findVisiblePublishedSimulation(
                     request.simulationId(),
-                    java.util.Set.of(com.example.backend.system.library.model.enums.Visibility.SHARED,
-                            com.example.backend.system.library.model.enums.Visibility.PUBLIC),
-                    com.example.backend.system.library.model.enums.Visibility.PUBLIC,
                     java.util.Set.of(com.example.backend.system.library.model.enums.LibraryModerationStatus.APPROVED,
                             com.example.backend.system.library.model.enums.LibraryModerationStatus.FEATURED),
                     sender.getInstitutionId()).isPresent();

@@ -6,14 +6,14 @@ import { deleteLibraryItem, moveLibraryItem, renameLibraryItem, shareLibraryItem
 import { teacherLibraryStore } from "../hooks/useTeacherLibrary";
 import { getToken } from "../../../shared/lib/token";
 import Icon from "../../../shared/ui/LearningIcon";
-import { shareStatus } from "../model/shareStatus";
+import { isPersonal, reviewLabel, sideComment, sideStatus, type ShareSide } from "../model/shareStatus";
 import "../styles/library-actions.css";
 import { useTopicName } from "../../../shared/hooks/useTopicName";
 
-const SHARE_OPTIONS: { value: LibraryItem["visibility"]; label: string; help: string }[] = [
-  { value: "PERSONAL", label: "Chỉ mình tôi", help: "Không chia sẻ với ai." },
-  { value: "SHARED", label: "Trong trường", help: "Tổ trưởng bộ môn Vật lý của trường duyệt trước khi hiển thị." },
-  { value: "PUBLIC", label: "Kho cộng đồng", help: "Người kiểm duyệt của PhysLive duyệt trước khi hiển thị." },
+/** The two shares are independent: an item can be in its school and in the community at the same time. */
+const SHARE_OPTIONS: { side: ShareSide; label: string; help: string }[] = [
+  { side: "school", label: "Trong trường", help: "Tổ trưởng bộ môn Vật lý của trường duyệt trước khi hiển thị." },
+  { side: "community", label: "Kho cộng đồng", help: "Người kiểm duyệt của PhysLive duyệt trước khi hiển thị." },
 ];
 
 export default function LibraryItemActions({ item, folders }: Readonly<{ item: LibraryItem; folders: LibraryFolder[] }>) {
@@ -66,10 +66,12 @@ export default function LibraryItemActions({ item, folders }: Readonly<{ item: L
   };
   const normalizedFolderQuery = folderQuery.trim().toLocaleLowerCase("vi");
   const matchingFolders = folders.filter(folder => folder.name.toLocaleLowerCase("vi").includes(normalizedFolderQuery));
-  const pickVisibility = () => {
-    if (item.visibility === "PUBLIC") return "Kho cộng đồng";
-    return "Trong trường";
-  };
+  const personal = isPersonal(item);
+  const sharedWith = { school: Boolean(item.schoolShared), community: item.visibility === "PUBLIC" };
+  const shareSummary = SHARE_OPTIONS.flatMap(option => {
+    const status = sideStatus(item, option.side);
+    return status ? [`${option.label} · ${reviewLabel(status).toLocaleLowerCase("vi")}`] : [];
+  }).join("; ");
   const renderValidationStatus = () => {
     if (item.validationStatus === "PASSED") return "Đã đạt";
     if (item.validationStatus === "FLAGGED") return "Cần kiểm tra lại: có kết quả chưa khớp định luật (vẫn dùng và giao bài được)";
@@ -118,23 +120,37 @@ export default function LibraryItemActions({ item, folders }: Readonly<{ item: L
           <div><dt>Thư mục</dt><dd>{folders.find(folder => folder.id === item.folderId)?.name ?? "Chưa phân loại"}</dd></div>
           <div><dt>Ngày lưu</dt><dd>{new Date(item.createdAt).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}</dd></div>
           <div><dt>Kiểm tra kết quả</dt><dd>{renderValidationStatus()}</dd></div>
-          <div><dt>Chia sẻ</dt><dd>{item.visibility === "PERSONAL" ? "Chỉ mình tôi" : `${pickVisibility()} · ${shareStatus(item).toLocaleLowerCase("vi")}`}</dd></div>
-          {item.visibility !== "PERSONAL" && item.moderationComment && <div><dt>Ghi chú của người duyệt</dt><dd>{item.moderationComment}</dd></div>}
+          <div><dt>Chia sẻ</dt><dd>{personal ? "Chỉ mình tôi" : shareSummary}</dd></div>
+          {SHARE_OPTIONS.map(option => sideStatus(item, option.side) && sideComment(item, option.side)
+            ? <div key={option.side}><dt>Ghi chú duyệt · {option.label.toLocaleLowerCase("vi")}</dt><dd>{sideComment(item, option.side)}</dd></div> : null)}
         </dl>
       </>}
       {mode === "share" && <>
         <button type="button" className="library-menu-back" disabled={busy} onClick={() => setMode("actions")}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6" /></svg>Chia sẻ mô phỏng</button>
+        <button type="button" className="library-share-option" disabled={busy || personal} aria-current={personal ? "true" : undefined}
+          onClick={() => void run(() => shareLibraryItem(item.id, { school: false, community: false }))}>
+          <span><strong>Chỉ mình tôi</strong><small>Thu hồi mọi chia sẻ.</small></span>
+          {personal && <em>Đang chọn</em>}
+        </button>
         {SHARE_OPTIONS.map(option => {
-          const current = item.visibility === option.value;
-          // A rejected request can be sent again from the same option.
-          const resend = current && item.moderationStatus === "REJECTED";
-          return <button type="button" key={option.value} className="library-share-option" disabled={busy || (current && !resend)} aria-current={current ? "true" : undefined}
-            onClick={() => void run(() => shareLibraryItem(item.id, option.value))}>
+          const status = sideStatus(item, option.side);
+          // a refused or removed share is sent again from the same option; any other click switches that share on or off
+          const resend = status === "REJECTED" || status === "REMOVED";
+          const next = { ...sharedWith, [option.side]: resend || !status };
+          return <button type="button" key={option.side} className="library-share-option" disabled={busy} aria-pressed={Boolean(status)}
+            onClick={() => void run(() => shareLibraryItem(item.id, next))}>
+            <i className="library-share-check" data-on={status ? "true" : undefined} aria-hidden="true" />
             <span><strong>{option.label}</strong><small>{option.help}</small></span>
-            {current && <em>{resend ? "Gửi lại" : shareStatus(item)}</em>}
+            {status && <em>{resend ? "Gửi lại" : reviewLabel(status)}</em>}
           </button>;
         })}
-        {item.visibility !== "PERSONAL" && item.moderationStatus === "REJECTED" && item.moderationComment && <p className="library-menu-error">Lý do từ chối: {item.moderationComment}</p>}
+        <p className="library-menu-label">Chọn được cả hai. Bấm lại mục đang chia sẻ để thu hồi.</p>
+        {SHARE_OPTIONS.map(option => {
+          const status = sideStatus(item, option.side);
+          const comment = sideComment(item, option.side);
+          return (status === "REJECTED" || status === "REMOVED") && comment
+            ? <p key={option.side} className="library-menu-error">Lý do · {option.label.toLocaleLowerCase("vi")}: {comment}</p> : null;
+        })}
       </>}
       {mode === "rename" && <form onSubmit={event => { event.preventDefault(); if (title.trim()) void run(() => renameLibraryItem(item.id, title.trim())); }}>
         <label htmlFor={`rename-${item.id}`}>Đổi tên mô phỏng</label>

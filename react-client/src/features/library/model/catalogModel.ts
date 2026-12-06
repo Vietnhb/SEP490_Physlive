@@ -1,5 +1,6 @@
 import type { Curriculum, LibraryItem } from "../../../shared/types/physlive";
 import { topicLabel } from "../../../shared/lib/topicLabel";
+import { inCommunity, inSchool } from "./shareStatus";
 
 export type CatalogLesson = { id: string; name: string };
 export type CatalogModule = { id: string; name: string; topicId: string; topic: string; lessons: CatalogLesson[] };
@@ -41,7 +42,7 @@ export function indexLessonPaths(catalog: CatalogSubject[]): Map<string, LessonP
 export function filterLibrary(items: LibraryItem[], paths: Map<string, LessonPath>, selection: CatalogSelection, scope: LibraryScope, query: string): LibraryItem[] {
   const search = normalizeSearch(query.trim());
   return items.filter(item => {
-    if (scope !== "ALL" && item.visibility !== scope) return false;
+    if ((scope === "PUBLIC" && !inCommunity(item)) || (scope === "SHARED" && !inSchool(item))) return false;
     const path = paths.get(item.lessonId);
     if (selection.subjectId && path?.subjectId !== selection.subjectId) return false;
     if (selection.grade && path?.grade !== selection.grade) return false;

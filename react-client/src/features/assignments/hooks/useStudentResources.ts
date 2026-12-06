@@ -6,6 +6,7 @@ import { indexAtTime } from "../../simulation/model/learningModel";
 import { useSessionStore } from "../../../shared/auth/sessionStore";
 import type { Curriculum, LibraryItem, Simulation } from "../../../shared/types/physlive";
 import type { ResourceDiscovery } from "../../library/components/ResourceDiscovery";
+import { inCommunity, inSchool } from "../../library/model/shareStatus";
 
 export function useStudentResources(userId: number | undefined, loadLibrary = true) {
   const [selectedItem, setSelectedItem] = useState<LibraryItem | null>(null);
@@ -22,7 +23,7 @@ export function useStudentResources(userId: number | undefined, loadLibrary = tr
   const libraryResource = useResource<LibraryItem[]>("/library/community", Boolean(userId && loadLibrary));
   const curriculumResource = useResource<Curriculum>("/curriculum", Boolean(userId && loadLibrary));
   const classesResource = useResource<StudentClassSummary[]>("/student/classes", Boolean(userId));
-  const items = useMemo(() => (libraryResource.data ?? []).filter(item => item.visibility === "SHARED" || item.visibility === "PUBLIC"), [libraryResource.data]);
+  const items = useMemo(() => (libraryResource.data ?? []).filter(item => inSchool(item) || inCommunity(item)), [libraryResource.data]);
   const catalog = curriculumResource.data ?? null;
   const classes = classesResource.data ?? [];
   const loading = loadLibrary && (libraryResource.loading || curriculumResource.loading);

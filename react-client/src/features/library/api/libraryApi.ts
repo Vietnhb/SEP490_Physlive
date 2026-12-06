@@ -6,9 +6,9 @@ import type { LibraryFolder, LibraryItem } from "../../../shared/types/physlive"
  * Handles personal library, shared library, folders, and library items
  */
 
-/** PERSONAL: only the owner. SHARED: the school, after the department head approves. PUBLIC: the community, after a reviewer approves. */
-export const shareLibraryItem = (id: string, visibility: LibraryItem["visibility"]) =>
-  axiosClient.patch<LibraryItem>(`/library/${id}/visibility`, { visibility }).then(r => r.data);
+/** Both shares at once: the school (the department head approves) and the community (a reviewer approves); neither is personal. */
+export const shareLibraryItem = (id: string, share: { school: boolean; community: boolean }) =>
+  axiosClient.patch<LibraryItem>(`/library/${id}/visibility`, share).then(r => r.data);
 
 type LibraryComment = {
   id: string;

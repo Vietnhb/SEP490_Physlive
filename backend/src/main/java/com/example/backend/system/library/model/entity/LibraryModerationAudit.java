@@ -30,4 +30,6 @@ public class LibraryModerationAudit extends AuditedEntity {
     @Enumerated(EnumType.STRING) @Column(name = "to_status", nullable = false, length = 16) private LibraryModerationStatus toStatus;
     @Column(columnDefinition = "text") private String comment;
     @Column(nullable = false) private Instant decidedAt = Instant.now();
+    /** COMMUNITY: a reviewer's decision on the community share; SCHOOL: the department head's on the school share. */
+    @Column(nullable = false, length = 16) private String scope = "COMMUNITY";
 }

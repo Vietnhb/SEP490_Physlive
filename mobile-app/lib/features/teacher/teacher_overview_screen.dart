@@ -1068,8 +1068,9 @@ class _TeacherDepartmentScreenState extends State<TeacherDepartmentScreen> {
                         else
                           for (final item in filteredLibrary) ...[
                             () {
+                              // the department head decides the school share; the community share is a reviewer's
                               final st =
-                                  asString(item['moderationStatus']) ??
+                                  asString(item['schoolModerationStatus']) ??
                                   _libStatus;
                               final own = asInt(item['sharedById']) == user.id;
                               return Card(
@@ -1117,13 +1118,13 @@ class _TeacherDepartmentScreenState extends State<TeacherDepartmentScreen> {
                                         ),
                                       ),
                                       if ((asString(
-                                                item['moderationComment'],
+                                                item['schoolModerationComment'],
                                               ) ??
                                               '')
                                           .isNotEmpty) ...[
                                         const SizedBox(height: 6),
                                         Text(
-                                          'Ghi chú: ${asString(item['moderationComment'])}',
+                                          'Ghi chú: ${asString(item['schoolModerationComment'])}',
                                           style: TextStyle(
                                             color: p.muted,
                                             fontSize: 12,

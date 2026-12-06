@@ -177,15 +177,33 @@ public class LibraryModerationService {
         User actor = requireSchoolReviewer(schoolId);
         LibraryItem item = items.findByIdForUpdate(id)
                 .orElseThrow(() -> ApiException.notFound("Không tìm thấy tài nguyên của trường."));
-        if (item.getVisibility() != Visibility.SHARED || item.getOwner() == null || item.getOwner().getSchool() == null
+        if (!item.isSchoolShared() || item.getOwner() == null || item.getOwner().getSchool() == null
                 || !schoolId.equals(item.getOwner().getSchool().getId())
                 || StringUtils.hasText(item.getSharedInstitutionId()) && !schoolId.toString().equals(item.getSharedInstitutionId()))
             throw ApiException.forbidden("Chỉ được duyệt nội dung chia sẻ trong trường của mình.");
-        if (actor.getId().equals(item.getOwner().getId()))
-            throw ApiException.conflict("Không thể tự duyệt mô phỏng của mình.");
+        // The department head may approve their own school share; the community share still needs another reviewer.
         if (status == LibraryModerationStatus.FEATURED)
             throw ApiException.badRequest("Nội dung cấp trường không được đưa lên trang chủ.");
-        return decide(actor, item, status, comment);
+        if (!item.isActive())
+            throw ApiException.conflict("Tài nguyên đã được chủ sở hữu gỡ khỏi thư viện.");
+        requireDecision(status, comment);
+        LibraryModerationAudit audit = new LibraryModerationAudit(); audit.setLibraryItem(item); audit.setReviewer(actor);
+        audit.setScope("SCHOOL");
+        audit.setFromStatus(item.getSchoolModerationStatus()); audit.setToStatus(status); audit.setComment(comment == null ? null : comment.trim()); audits.save(audit);
+        // a school decision changes only the school share: removing it there leaves the item and its community share alone
+        item.setSchoolModerationStatus(status);
+        item.setSchoolModerationComment(comment == null ? null : comment.trim());
+        item.setSchoolModeratedAt(Instant.now()); item.setSchoolModeratedBy(actor);
+        return response(items.save(item));
+    }
+
+    private static void requireDecision(LibraryModerationStatus status, String comment) {
+        if (status == null || status == LibraryModerationStatus.PENDING)
+            throw ApiException.badRequest("Vui lòng chọn quyết định kiểm duyệt.");
+        if ((status == LibraryModerationStatus.REJECTED || status == LibraryModerationStatus.REMOVED)
+                && !StringUtils.hasText(comment)) {
+            throw ApiException.badRequest("Cần nhập lý do khi từ chối hoặc gỡ nội dung.");
+        }
     }
 
     private User requirePublicReviewer() {
@@ -204,12 +222,7 @@ public class LibraryModerationService {
     private LibraryItemResponse decide(User actor, LibraryItem item, LibraryModerationStatus status, String comment) {
         if (!item.isActive() && item.getModerationStatus() != LibraryModerationStatus.REMOVED)
             throw ApiException.conflict("Tài nguyên đã được chủ sở hữu gỡ khỏi thư viện.");
-        if (status == null || status == LibraryModerationStatus.PENDING)
-            throw ApiException.badRequest("Vui lòng chọn quyết định kiểm duyệt.");
-        if ((status == LibraryModerationStatus.REJECTED || status == LibraryModerationStatus.REMOVED)
-                && !StringUtils.hasText(comment)) {
-            throw ApiException.badRequest("Cần nhập lý do khi từ chối hoặc gỡ nội dung.");
-        }
+        requireDecision(status, comment);
         LibraryModerationAudit audit = new LibraryModerationAudit(); audit.setLibraryItem(item); audit.setReviewer(actor);
         audit.setFromStatus(item.getModerationStatus()); audit.setToStatus(status); audit.setComment(comment == null ? null : comment.trim()); audits.save(audit);
         item.setModerationStatus(status);
@@ -225,7 +238,7 @@ public class LibraryModerationService {
         requirePublicReviewer();
         items.findById(id).filter(item -> item.getVisibility() == Visibility.PUBLIC)
                 .orElseThrow(() -> ApiException.notFound("Không tìm thấy mô phỏng công khai."));
-        return audits.findTop100ByLibraryItemIdOrderByDecidedAtDesc(id).stream().map(item -> new LibraryModeration.Audit(item.getId(), item.getLibraryItem().getId(), item.getReviewer().getEmail(), item.getFromStatus(), item.getToStatus(), item.getComment(), item.getDecidedAt())).toList();
+        return audits.findTop100ByLibraryItemIdOrderByDecidedAtDesc(id).stream().filter(item -> !"SCHOOL".equals(item.getScope())).map(item -> new LibraryModeration.Audit(item.getId(), item.getLibraryItem().getId(), item.getReviewer().getEmail(), item.getFromStatus(), item.getToStatus(), item.getComment(), item.getDecidedAt())).toList();
     }
 
     private LibraryItemResponse response(LibraryItem item) {

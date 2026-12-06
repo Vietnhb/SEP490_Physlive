@@ -104,7 +104,7 @@ public class LibraryDiscussionService {
         return comment.getAuthor().getId().equals(viewer.getId())
                 || RoleName.MANAGER.matches(viewer.getRole().getName())
                 || item.getVisibility() == Visibility.PUBLIC && access.canReviewPublic(viewer)
-                || item.getVisibility() == Visibility.SHARED && access.isDepartmentHead(viewer)
+                || item.isSchoolShared() && access.isDepartmentHead(viewer)
                     && LibraryService.sharedWithSchool(viewer, item);
     }
 
