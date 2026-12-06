@@ -68,13 +68,13 @@
         <mxCell id="m_f3" value="simulation (assets/player/player.html)" style="shape=folder;fontStyle=0;tabWidth=36;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#E1F5FE;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="m_l1">
           <mxGeometry x="25" y="172" width="310" height="52" as="geometry" />
         </mxCell>
-        <mxCell id="m_f4" value="school &amp; manager" style="shape=folder;fontStyle=0;tabWidth=36;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#E1F5FE;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="m_l1">
+        <mxCell id="m_f4" value="school, manager, reviewer &amp; admin" style="shape=folder;fontStyle=0;tabWidth=36;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#E1F5FE;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="m_l1">
           <mxGeometry x="25" y="234" width="310" height="52" as="geometry" />
         </mxCell>
         <mxCell id="m_l2" value="Mobile Core &amp; UI Layer" style="shape=folder;fontStyle=1;tabWidth=85;tabHeight=18;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=top;spacingTop=22;fillColor=#81D4FA;strokeColor=#0F172A;strokeWidth=1.3;fontFamily=Arial;fontSize=12;fontColor=#0F172A;" vertex="1" parent="m_root">
           <mxGeometry x="25" y="425" width="360" height="120" as="geometry" />
         </mxCell>
-        <mxCell id="m_c1" value="core (API, JWT, Server)" style="shape=folder;fontStyle=0;tabWidth=36;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#E1F5FE;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="m_l2">
+        <mxCell id="m_c1" value="core (API, JWT, Live Updates)" style="shape=folder;fontStyle=0;tabWidth=36;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#E1F5FE;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="m_l2">
           <mxGeometry x="20" y="48" width="155" height="56" as="geometry" />
         </mxCell>
         <mxCell id="m_c2" value="ui (Theme &amp; Widgets)" style="shape=folder;fontStyle=0;tabWidth=36;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#E1F5FE;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="m_l2">

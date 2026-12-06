@@ -273,3 +273,16 @@
   - `Report5`: **`19` trang** (`blips=1`, `tables=18`, `words=6,262`)
   - `Report6`: **`42` trang** (`blips=54`, `tables=25`, `words=5,146`)
   - `Report7`: **`205` trang** (`blips=145`, `tables=137`, `words=38,074`, `TOC=114`, `TOF_Fig=144`, `TOF_Tbl=100`, `ext_links=['https://dbdiagram.io/d/6b09e1184af980b2fbaed270']`).
+
+### 6.10. Đồng bộ `origin/main` (`c4adc63`), Xóa khung Callout & Định dạng Hội đồng chuẩn Calibri (05/12/2026)
+- **Kiểm thử thực tế trên `origin/main` `c4adc63` (0 thay đổi mã nguồn)**:
+  - **Backend (`backend/`)**: `.\mvnw.cmd test` — **49** Surefire test classes (`261` run, **`252` PASS**, **`0` FAIL**, **`0` ERRORS**, `9` Docker IT skip; JaCoCo 0.8.13 phân tích **`494` classes**; `BUILD SUCCESS`).
+  - **Web (`react-client/`)**: `npm run test` (`6/6 PASS` trong `942.83ms`), `tsc --noEmit` (`0 errors`), `npm run lint` (`0 errors, 0 warnings`), `npm run check:architecture` (`PASSED`), `npm run build` (**`1152` modules**, `11.99s`).
+  - **Mobile (`mobile-app/`)**: `flutter analyze` — `No issues found! (45.3s)`, `42` file Dart (realtime SSE `live_updates.dart`, `appeal_screens.dart`, `school_classes_view.dart`, `web_feature.dart`).
+- **Đồng bộ Code (`c4adc63`) vs Reports 1–7**:
+  - Cập nhật **Flyway `V1–V77`**, **`45` bảng active** (xóa `benchmark_problems`/`gold_annotations`/`evaluation_runs`/`benchmark_adjudications` V71, `school_customer_contacts` V72, `account_administration_audits` V73, rollback Web Push V75–V76; bổ sung `notification_reads` V68, `user_identities` V69, `library_items` origin attribution V70, `simulation_label_changes` V74, `quick_examples` V77) và **`40` REST Controllers** (`+NotificationController`, `+QuickExampleController`, `+ReviewerRecheckController`).
+  - Cập nhật **Google OAuth2 Sign-In/Link** (`GoogleIdentityService`, `IdentityLinkService`, `/auth/google`), **AnthropicMessages SDK**, `DerivedQuantities`, `ReviewerWaivers`, **Admin Quick Examples** (`/admin/quick-examples`), và **Notification Bell** đồng bộ Web & Mobile.
+  - Cập nhật 8 file `.drawio` liên quan (`SD01`, `SD02`, `SD03`, `SD05`, `SD07`, `Diagram-System Architecture`, `D11_package_backend_edge`, `Tree Diagram`) + xuất `Fix Report & Diagram/Drawio/dbdiagram_V77_45tables.dbml` (`45` bảng, `84` Ref).
+- **Xóa khung Callout/Code & Định dạng Báo cáo (`apply_defense_format.py`)**:
+  - Loại bỏ toàn bộ **1×1 callout/code tables (`1x1=0`)** về văn bản thường; rã bảng layout `1×2` ảnh mobile để chuẩn hóa `100` bảng dữ liệu thật (`bad_rows=0, bad_cells=0`).
+  - Áp chuẩn toàn văn bản trừ trang bìa: **Calibri 11pt**, text `1.5` spacing / `before 6 / after 6` / **First line `0.5"`**; table `1.0` spacing / `before 6 / after 6` / **min height `0.8 cm`** / **Pin header row 1** / **Middle vertical align**; **Heading 1–6** (`14/13/12/11/11 center/11 center`); Table caption = `Heading 5`, Figure caption = `Heading 6`; **Footer tên đề tài + số trang** trên mọi section `I..VI` (Next Page Section Break riêng cho từng mục `I..VI` trong Report 7); **Word COM (`COM_RC=0`)** cập nhật R1 (`15p`), R2 (`14p`), R3 (`100p`), R4 (`80p`), R5 (`29p`), R6 (`51p`), R7 (`265p`, `H5=98`, `H6=144`, `TOC=250/29/77`, `non_calibri=0`, `forb=[]`, `stale=[]`, `ph=0`).

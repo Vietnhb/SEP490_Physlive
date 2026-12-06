@@ -17,7 +17,7 @@
         <mxCell id="p_base" value="base (base.web, base.crud)" style="shape=folder;fontStyle=0;tabWidth=36;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#E1F5FE;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="l_pres">
           <mxGeometry x="220" y="48" width="220" height="56" as="geometry" />
         </mxCell>
-        <mxCell id="p_ctrl" value="REST Controllers (37) &amp; system.realtime" style="shape=folder;fontStyle=0;tabWidth=36;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#E1F5FE;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="l_pres">
+        <mxCell id="p_ctrl" value="REST Controllers (40) &amp; system.realtime" style="shape=folder;fontStyle=0;tabWidth=36;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#E1F5FE;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="l_pres">
           <mxGeometry x="465" y="48" width="255" height="56" as="geometry" />
         </mxCell>
         <mxCell id="l_biz" value="Business Domain Layer (system.*)" style="shape=folder;fontStyle=1;tabWidth=85;tabHeight=18;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=top;spacingTop=22;fillColor=#81D4FA;strokeColor=#0F172A;strokeWidth=1.3;fontFamily=Arial;fontSize=12;fontColor=#0F172A;" vertex="1" parent="be_root">
@@ -32,7 +32,7 @@
         <mxCell id="b_cur" value="system.curriculum, library &amp; reviewer" style="shape=folder;fontStyle=0;tabWidth=36;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#E1F5FE;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="l_biz">
           <mxGeometry x="20" y="118" width="340" height="58" as="geometry" />
         </mxCell>
-        <mxCell id="b_gov" value="system.account, school, operations &amp; support" style="shape=folder;fontStyle=0;tabWidth=36;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#E1F5FE;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="l_biz">
+        <mxCell id="b_gov" value="system.account, school, operations, support, notification &amp; example" style="shape=folder;fontStyle=0;tabWidth=36;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#E1F5FE;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="l_biz">
           <mxGeometry x="380" y="118" width="340" height="58" as="geometry" />
         </mxCell>
         <mxCell id="l_data" value="Data Access &amp; Integration Layer" style="shape=folder;fontStyle=1;tabWidth=85;tabHeight=18;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=top;spacingTop=22;fillColor=#81D4FA;strokeColor=#0F172A;strokeWidth=1.3;fontFamily=Arial;fontSize=12;fontColor=#0F172A;" vertex="1" parent="be_root">
@@ -44,7 +44,7 @@
         <mxCell id="d_ai" value="integration.ai (AI Support Adapters)" style="shape=folder;fontStyle=0;tabWidth=36;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#E1F5FE;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="l_data">
           <mxGeometry x="260" y="50" width="225" height="58" as="geometry" />
         </mxCell>
-        <mxCell id="d_pay" value="VNPAY &amp; Resend Clients" style="shape=folder;fontStyle=0;tabWidth=36;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#E1F5FE;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="l_data">
+        <mxCell id="d_pay" value="VNPAY &amp; Brevo/Resend Clients" style="shape=folder;fontStyle=0;tabWidth=36;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#E1F5FE;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="l_data">
           <mxGeometry x="510" y="50" width="210" height="58" as="geometry" />
         </mxCell>
         <mxCell id="l_cross" value="Cross-Cutting Layer" style="shape=folder;fontStyle=1;tabWidth=85;tabHeight=18;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=top;spacingTop=22;fillColor=#81D4FA;strokeColor=#0F172A;strokeWidth=1.3;fontFamily=Arial;fontSize=12;fontColor=#0F172A;" vertex="1" parent="be_root">
@@ -77,13 +77,13 @@
         <mxCell id="e_c3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;dashed=1;dashPattern=6 4;endArrow=open;endFill=0;endSize=8;strokeColor=#0F172A;strokeWidth=1.3;fontFamily=Arial;fontSize=10;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0;entryY=0.88;" edge="1" parent="1" source="l_data" target="l_cross">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="ext_pg" value="PostgreSQL 15/16 (Flyway V1-V66, RLS)" style="shape=folder;fontStyle=1;tabWidth=44;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#E2E8F0;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="1">
+        <mxCell id="ext_pg" value="PostgreSQL 15/16 (Flyway V1-V77, 45 Tables)" style="shape=folder;fontStyle=1;tabWidth=44;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#E2E8F0;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="1">
           <mxGeometry x="45" y="665" width="235" height="74" as="geometry" />
         </mxCell>
         <mxCell id="ext_ai" value="AI Support API (OCR &amp; Spec Parsing)" style="shape=folder;fontStyle=1;tabWidth=44;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#E2E8F0;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="1">
           <mxGeometry x="305" y="665" width="235" height="74" as="geometry" />
         </mxCell>
-        <mxCell id="ext_vp" value="VNPAY Sandbox &amp; Resend Gateway" style="shape=folder;fontStyle=1;tabWidth=44;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#E2E8F0;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="1">
+        <mxCell id="ext_vp" value="VNPAY Sandbox &amp; Brevo/Resend Gateway" style="shape=folder;fontStyle=1;tabWidth=44;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#E2E8F0;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="1">
           <mxGeometry x="565" y="665" width="235" height="74" as="geometry" />
         </mxCell>
         <mxCell id="ext_edge" value="supabase/functions/customer-mail (Edge)" style="shape=folder;fontStyle=1;tabWidth=44;tabHeight=14;tabPosition=left;html=1;whiteSpace=wrap;verticalAlign=middle;spacingTop=12;fillColor=#F3E8FF;strokeColor=#0F172A;strokeWidth=1.2;fontFamily=Arial;fontSize=11;fontColor=#0F172A;" vertex="1" parent="1">

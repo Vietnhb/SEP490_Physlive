@@ -427,8 +427,8 @@ def build():
     tiers = [
         ("1. Clients", "React Web (42 pages) & Android (23 screens)", TEAL_LIGHT, TEAL),
         ("2. Security", "JWT auth, 6 roles & school isolation", BLUE_LIGHT, NAVY),
-        ("3. Backend", "Spring Boot API (37 controllers) & SSE", GREEN_LIGHT, GREEN),
-        ("4. Data & Physics", "Supabase (47 tables) & RK4 Core", AMBER_LIGHT, AMBER),
+        ("3. Backend", "Spring Boot API (40 controllers) & SSE", GREEN_LIGHT, GREEN),
+        ("4. Data & Physics", "Supabase (45 tables) & RK4 Core", AMBER_LIGHT, AMBER),
         ("5. Cloud Services", "OCR, VNPAY, Brevo & Resend", PURPLE_LIGHT, PURPLE),
     ]
     for i, (tname, tdesc, tbg, tacc) in enumerate(tiers):
@@ -457,9 +457,9 @@ def build():
     stacks = [
         ("Web Portal", NAVY, [
             "React 19 & TypeScript",
-            "Tailwind & KaTeX",
+            "Radix UI & KaTeX",
             "PixiJS v8 (60 FPS)",
-            "42 Live Pages",
+            "43 Live Pages",
         ]),
         ("Android App", TEAL, [
             "Flutter (Android 16)",
@@ -469,13 +469,13 @@ def build():
         ]),
         ("Backend", GREEN, [
             "Java 21 & Spring Boot",
-            "Adaptive RK4 Solver",
+            "RK4 Step-Refinement",
             "PDFBox Worksheets",
-            "37 REST APIs",
+            "40 REST APIs",
         ]),
         ("Cloud & DB", PURPLE, [
             "Supabase PostgreSQL",
-            "47 Tables (Flyway)",
+            "45 Tables (Flyway)",
             "VNPAY IPN",
             "Brevo & Resend",
         ]),
@@ -489,9 +489,9 @@ def build():
         add_bullets(s5, sx + 0.16, 2.28, sw - 0.32, 2.60, sbullets, size=12.5, space_after=13, bullet_color=sacc)
 
     add_rect(s5, 0.55, 5.32, 12.23, 1.50, fill=DEEP_NAVY, rounded=True)
-    add_textbox(s5, 0.78, 5.42, 11.80, 0.28, text="VERIFIED BASELINE (1ad1c06)", size=10.5, bold=True, color=CYAN_TEXT)
+    add_textbox(s5, 0.78, 5.42, 11.80, 0.28, text="VERIFIED BASELINE (c4adc63)", size=10.5, bold=True, color=CYAN_TEXT)
     kpis = [
-        ("255 / 255", "Backend Tests"),
+        ("252 / 252", "Backend Tests"),
         ("0 Errors", "Web CI"),
         ("0 Issues", "Flutter"),
         ("59.4 FPS", "2D Canvas"),
@@ -589,7 +589,7 @@ def build():
     add_rect(s7, 0.55, 6.46, 12.23, 0.46, fill=DEEP_NAVY, rounded=True)
     add_textbox(
         s7, 0.70, 6.46, 11.93, 0.46,
-        text="42 Web Pages  |  23 Android Screens  |  37 APIs  |  47 DB Tables",
+        text="43 Web Pages  |  23 Android Screens  |  40 APIs  |  45 DB Tables",
         size=12.0, bold=True, color=CYAN_TEXT, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE,
     )
 
@@ -790,8 +790,8 @@ def build():
             "All 6 user roles",
         ]),
         ("3. System Check", AMBER, [
-            "47 DB tables & RLS",
-            "255/255 tests pass",
+            "45 DB tables & RLS",
+            "252/252 tests pass",
             "PDF & HTML export",
         ]),
     ]

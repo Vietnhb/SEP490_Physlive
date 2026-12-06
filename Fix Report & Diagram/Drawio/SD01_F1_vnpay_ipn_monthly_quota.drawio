@@ -98,10 +98,10 @@
             <mxPoint x="1225" y="1306" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="box_t_26" value=":PostgreSQL&lt;br/&gt;(Supabase V1-V67)" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fontStyle=1;fillColor=#FEF2F2;strokeColor=#DC2626;strokeWidth=1.4;fontFamily=Arial;fontSize=10.5;fontColor=#0F172A;" vertex="1" parent="1">
+        <mxCell id="box_t_26" value=":PostgreSQL&lt;br/&gt;(Supabase V1-V77, 45 Tables)" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fontStyle=1;fillColor=#FEF2F2;strokeColor=#DC2626;strokeWidth=1.4;fontFamily=Arial;fontSize=10.5;fontColor=#0F172A;" vertex="1" parent="1">
           <mxGeometry x="1149.0" y="24" width="152" height="40" as="geometry" />
         </mxCell>
-        <mxCell id="box_b_27" value=":PostgreSQL&lt;br/&gt;(Supabase V1-V67)" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fontStyle=1;fillColor=#FEF2F2;strokeColor=#DC2626;strokeWidth=1.4;fontFamily=Arial;fontSize=10.5;fontColor=#0F172A;" vertex="1" parent="1">
+        <mxCell id="box_b_27" value=":PostgreSQL&lt;br/&gt;(Supabase V1-V77, 45 Tables)" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fontStyle=1;fillColor=#FEF2F2;strokeColor=#DC2626;strokeWidth=1.4;fontFamily=Arial;fontSize=10.5;fontColor=#0F172A;" vertex="1" parent="1">
           <mxGeometry x="1149.0" y="1306" width="152" height="40" as="geometry" />
         </mxCell>
         <mxCell id="actbar_28" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0891B2;strokeWidth=1.3;" vertex="1" parent="1">
