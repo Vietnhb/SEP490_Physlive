@@ -145,13 +145,27 @@ class _ShelfViewState extends State<_ShelfView>
   String? _topic;
   int _reload = 0;
 
-  Future<void> _share(LibraryItem item, String visibility) async {
+  /// PERSONAL withdraws both shares; SCHOOL and COMMUNITY switch that share on or off (or send a refused one again).
+  Future<void> _share(LibraryItem item, String action) async {
+    bool next(String? status) => status == null || status == 'REJECTED' || status == 'REMOVED';
+    final school = switch (action) {
+      'PERSONAL' => false,
+      'SCHOOL' => next(item.schoolStatus),
+      _ => item.schoolShared,
+    };
+    final community = switch (action) {
+      'PERSONAL' => false,
+      'COMMUNITY' => next(item.communityStatus),
+      _ => item.communityShared,
+    };
     try {
-      await SessionScope.api(context).patch('/library/${item.id}/visibility', {'visibility': visibility});
+      await SessionScope.api(context).patch('/library/${item.id}/visibility', {'school': school, 'community': community});
       if (!mounted) return;
-      final msg = switch (visibility) {
-        'SHARED' => 'Đã gửi chia sẻ trong trường (chờ Tổ trưởng duyệt).',
-        'PUBLIC' => 'Đã gửi chia sẻ kho cộng đồng (chờ Reviewer duyệt).',
+      final msg = switch (action) {
+        'SCHOOL' when school => 'Đã gửi chia sẻ trong trường (chờ Tổ trưởng duyệt).',
+        'SCHOOL' => 'Đã thu hồi chia sẻ trong trường.',
+        'COMMUNITY' when community => 'Đã gửi chia sẻ kho cộng đồng (chờ Reviewer duyệt).',
+        'COMMUNITY' => 'Đã thu hồi chia sẻ kho cộng đồng.',
         _ => 'Đã chuyển về chế độ Chỉ mình tôi.',
       };
       showMessage(context, msg);
@@ -237,17 +251,25 @@ class _ItemCard extends StatelessWidget {
   const _ItemCard({required this.item, this.topic, this.onShare});
   final LibraryItem item;
   final String? topic;
-  final void Function(String visibility)? onShare;
+  final void Function(String action)? onShare;
 
-  Pill _sharePill() {
-    final vis = item.visibility;
-    final mod = (asString(item.json['moderationStatus']) ?? '').toUpperCase();
-    if (vis == 'PERSONAL') return const Pill('Chỉ mình tôi');
-    final scope = vis == 'PUBLIC' ? 'Cộng đồng' : 'Trong trường';
-    if (mod == 'PENDING') return Pill('$scope · Chờ duyệt', tone: Tone.warning);
-    if (mod == 'REJECTED') return Pill('$scope · Từ chối', tone: Tone.danger);
-    if (mod == 'REMOVED') return Pill('$scope · Đã gỡ', tone: Tone.danger);
-    return Pill(scope, tone: vis == 'PUBLIC' ? Tone.success : Tone.accent);
+  /// One pill per share; an item shared nowhere says so.
+  Widget _sharePills() {
+    if (item.personal) return const Pill('Chỉ mình tôi');
+    Pill pill(String scope, String status, Tone approved) => switch (status) {
+      'PENDING' => Pill('$scope · Chờ duyệt', tone: Tone.warning),
+      'REJECTED' => Pill('$scope · Từ chối', tone: Tone.danger),
+      'REMOVED' => Pill('$scope · Đã gỡ', tone: Tone.danger),
+      _ => Pill(scope, tone: approved),
+    };
+    return Wrap(
+      spacing: 4,
+      runSpacing: 4,
+      children: [
+        if (item.schoolStatus != null) pill('Trong trường', item.schoolStatus!, Tone.accent),
+        if (item.communityStatus != null) pill('Cộng đồng', item.communityStatus!, Tone.success),
+      ],
+    );
   }
 
   @override
@@ -327,7 +349,7 @@ class _ItemCard extends StatelessWidget {
                       Row(
                         children: [
                           if (onShare != null) ...[
-                            Expanded(child: Align(alignment: Alignment.centerLeft, child: _sharePill())),
+                            Expanded(child: Align(alignment: Alignment.centerLeft, child: _sharePills())),
                             PopupMenuButton<String>(
                               tooltip: 'Đổi phạm vi chia sẻ',
                               padding: EdgeInsets.zero,
@@ -335,7 +357,7 @@ class _ItemCard extends StatelessWidget {
                               itemBuilder: (_) => [
                                 PopupMenuItem(
                                   value: 'PERSONAL',
-                                  enabled: item.visibility != 'PERSONAL',
+                                  enabled: !item.personal,
                                   child: const Row(
                                     children: [
                                       Icon(Icons.lock_outline_rounded, size: 18),
@@ -344,27 +366,16 @@ class _ItemCard extends StatelessWidget {
                                     ],
                                   ),
                                 ),
-                                PopupMenuItem(
-                                  value: 'SHARED',
-                                  enabled: item.visibility != 'SHARED',
-                                  child: const Row(
-                                    children: [
-                                      Icon(Icons.apartment_rounded, size: 18),
-                                      SizedBox(width: 8),
-                                      Text('Chia sẻ trong trường'),
-                                    ],
-                                  ),
+                                // both shares can be on at once: a tick shows which, tapping one switches it
+                                CheckedPopupMenuItem(
+                                  value: 'SCHOOL',
+                                  checked: item.schoolShared,
+                                  child: const Text('Chia sẻ trong trường'),
                                 ),
-                                PopupMenuItem(
-                                  value: 'PUBLIC',
-                                  enabled: item.visibility != 'PUBLIC',
-                                  child: const Row(
-                                    children: [
-                                      Icon(Icons.public_rounded, size: 18),
-                                      SizedBox(width: 8),
-                                      Text('Chia sẻ kho cộng đồng'),
-                                    ],
-                                  ),
+                                CheckedPopupMenuItem(
+                                  value: 'COMMUNITY',
+                                  checked: item.communityShared,
+                                  child: const Text('Chia sẻ kho cộng đồng'),
                                 ),
                               ],
                               child: Padding(
@@ -393,8 +404,7 @@ class _ItemCard extends StatelessWidget {
                               ),
                             ] else
                               const Spacer(),
-                            if (item.visibility == 'PERSONAL')
-                              const Pill('Riêng tư'),
+                            if (item.personal) const Pill('Riêng tư'),
                           ],
                         ],
                       ),

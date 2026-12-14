@@ -23,7 +23,7 @@ class SchoolSubscriptionDetailsTest {
         var plans = mock(LicensePlanRepository.class);
         var users = mock(UserRepository.class);
         var quota = mock(AiQuotaService.class);
-        var service = new AdminOperationsService(schools, null, null, plans, null, users, quota);
+        var service = new AdminOperationsService(schools, null, null, plans, users, quota);
         UUID id = UUID.randomUUID();
         School school = new School(); school.setId(id); school.setPlanCode("STARTER"); school.setUsedTokens(9999L);
         LicensePlan plan = new LicensePlan(); plan.setName("Gói khởi đầu");

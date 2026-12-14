@@ -8,6 +8,6 @@ public class CustomerEmailController {
  private final CustomerEmailService service;
  @GetMapping public CustomerEmailContracts.Page list(@PathVariable UUID schoolId,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="10") int size){return service.list(schoolId,page,size);}
  @PostMapping public CustomerEmailContracts.Mail send(@PathVariable UUID schoolId,@Valid @RequestBody CustomerEmailContracts.Compose input){return service.compose(schoolId,input);}
- @GetMapping("/{emailId}") public CustomerEmailContracts.ThreadDetail thread(@PathVariable UUID schoolId,@PathVariable UUID emailId,@RequestParam(defaultValue="0") int page){return service.thread(schoolId,emailId,page);}
+ @GetMapping("/{emailId}") public CustomerEmailContracts.Mail detail(@PathVariable UUID schoolId,@PathVariable UUID emailId){return service.detail(schoolId,emailId);}
  @PostMapping("/{emailId}/retry") public CustomerEmailContracts.Mail retry(@PathVariable UUID schoolId,@PathVariable UUID emailId){return service.retry(schoolId,emailId);}
 }

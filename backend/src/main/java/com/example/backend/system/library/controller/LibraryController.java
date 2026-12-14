@@ -61,7 +61,7 @@ public class LibraryController {
 
     @org.springframework.web.bind.annotation.PatchMapping("/{id}/visibility")
     public LibraryItemResponse share(@PathVariable UUID id, @Valid @RequestBody LibraryRequests.Share request) {
-        return libraryService.share(id, request.visibility());
+        return libraryService.share(id, request.toSchool(), request.toCommunity());
     }
     @PostMapping
     public LibraryItemResponse save(@Valid @RequestBody LibraryRequests.Save request) {

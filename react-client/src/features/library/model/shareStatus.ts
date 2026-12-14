@@ -1,24 +1,53 @@
 import type { LibraryItem } from "../../../shared/types/physlive";
 
-/** Short review state of a shared item, shown in the share menu and on the library row. */
-export function shareStatus(item: LibraryItem) {
-  if (item.visibility === "PERSONAL") return "Đang chọn";
-  if (item.moderationStatus === "PENDING") return "Chờ duyệt";
-  if (item.moderationStatus === "REJECTED") return "Bị từ chối";
+/** The two independent shares of an item: with the school (department head reviews) and with the community (a reviewer reviews). */
+export type ShareSide = "school" | "community";
+type ReviewState = "PENDING" | "APPROVED" | "REJECTED" | "FEATURED" | "REMOVED";
+
+/** Where one side of the share stands, or null when the item is not shared that way. */
+export function sideStatus(item: LibraryItem, side: ShareSide): ReviewState | null {
+  if (side === "school") return item.schoolShared ? item.schoolModerationStatus ?? "PENDING" : null;
+  return item.visibility === "PUBLIC" ? item.moderationStatus ?? "PENDING" : null;
+}
+
+export function sideComment(item: LibraryItem, side: ShareSide) {
+  return side === "school" ? item.schoolModerationComment : item.moderationComment;
+}
+
+export const isPersonal = (item: LibraryItem) => !item.schoolShared && item.visibility !== "PUBLIC";
+
+/** Shown to the school's teachers: shared with the school and approved there. */
+export const inSchool = (item: LibraryItem) => sideStatus(item, "school") === "APPROVED";
+
+/** Shown to everyone: offered to the community and approved by a reviewer. */
+export const inCommunity = (item: LibraryItem) => ["APPROVED", "FEATURED"].includes(sideStatus(item, "community") ?? "");
+
+/** Short review state of one side, shown in the share menu. */
+export function reviewLabel(status: ReviewState) {
+  if (status === "PENDING") return "Chờ duyệt";
+  if (status === "REJECTED") return "Bị từ chối";
+  if (status === "REMOVED") return "Đã gỡ";
+  if (status === "FEATURED") return "Nổi bật";
   return "Đã duyệt";
 }
 
 type ShareBadge = { state: "APPROVED" | "FEATURED" | "PENDING" | "REJECTED"; label: string; title: string };
 
+const WHERE: Record<ShareSide, string> = { school: "giáo viên trong trường", community: "kho cộng đồng" };
+const SHORT: Record<ShareSide, string> = { school: "Trong trường", community: "Công khai" };
+
 /**
- * Who sees a shared item, as one short badge on its library row (the full sentence is the tooltip). An approved
- * item simply says where it is shared; only waiting and refused items speak of the review.
+ * Who sees a shared item, as short badges on its library row (one per share; the full sentence is the tooltip). An
+ * approved share simply says where it is; only waiting and refused shares speak of the review.
  */
-export function shareBadge(item: LibraryItem): ShareBadge | null {
-  if (item.visibility === "PERSONAL") return null;
-  const where = item.visibility === "PUBLIC" ? "kho cộng đồng" : "giáo viên trong trường";
-  if (item.moderationStatus === "PENDING") return { state: "PENDING", label: "Chờ duyệt", title: `Đang chờ duyệt để chia sẻ với ${where}` };
-  if (item.moderationStatus === "REJECTED") return { state: "REJECTED", label: "Bị từ chối", title: `Chưa được chia sẻ với ${where}. Mở menu ••• để xem lý do` };
-  if (item.moderationStatus === "FEATURED") return { state: "FEATURED", label: "Nổi bật", title: `Đã chia sẻ với ${where} và được chọn nổi bật` };
-  return { state: "APPROVED", label: item.visibility === "PUBLIC" ? "Công khai" : "Trong trường", title: `Đã chia sẻ với ${where}` };
+export function shareBadges(item: LibraryItem): ShareBadge[] {
+  return (["school", "community"] as const).flatMap((side): ShareBadge[] => {
+    const status = sideStatus(item, side);
+    if (!status) return [];
+    const where = WHERE[side];
+    if (status === "PENDING") return [{ state: "PENDING", label: `${SHORT[side]} · chờ duyệt`, title: `Đang chờ duyệt để chia sẻ với ${where}` }];
+    if (status === "REJECTED" || status === "REMOVED") return [{ state: "REJECTED", label: `${SHORT[side]} · bị từ chối`, title: `Chưa được chia sẻ với ${where}. Mở menu ••• để xem lý do` }];
+    if (status === "FEATURED") return [{ state: "FEATURED", label: "Nổi bật", title: `Đã chia sẻ với ${where} và được chọn nổi bật` }];
+    return [{ state: "APPROVED", label: SHORT[side], title: `Đã chia sẻ với ${where}` }];
+  });
 }

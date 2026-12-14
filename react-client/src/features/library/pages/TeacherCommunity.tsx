@@ -5,6 +5,7 @@ import { ResourceViewerDialog } from "../components/ResourceDiscovery";
 import { useCommunityLibrary } from "../hooks/useCommunityLibrary";
 import { buildCatalog, filterLibrary, indexLessonPaths, type CatalogLesson, type CatalogModule, type CatalogSelection, type LibraryScope } from "../model/catalogModel";
 
+import { inCommunity } from "../model/shareStatus";
 const icon = (name: string) => <svg className="icon" aria-hidden="true"><use href={`#i-${name}`} /></svg>;
 type Sort = "latest" | "featured" | "title";
 type TocRow = { key: string; label: string; count: number; depth: number; selection: CatalogSelection; current: boolean; grade?: boolean };
@@ -87,7 +88,7 @@ export default function TeacherCommunity() {
               <span className="card-b">
                 <span style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "flex-start" }}><b className="clamp-2" style={{ fontWeight: 500 }} title={item.title}>{item.title}</b>{item.moderationStatus === "FEATURED" && <span className="badge b-brand">Nổi bật</span>}</span>
                 <small className="muted clamp-1" style={{ fontSize: 13 }}>{[path?.module ?? item.topic, path?.grade].filter(Boolean).join(" · ") || "Mô phỏng vật lý"}</small>
-                <small className="muted clamp-1" style={{ fontSize: 12 }}>{item.sharedByName || "Giáo viên"} · {item.visibility === "PUBLIC" ? item.schoolName || "PhysLive" : "Trong trường"}</small>
+                <small className="muted clamp-1" style={{ fontSize: 12 }}>{item.sharedByName || "Giáo viên"} · {inCommunity(item) ? item.schoolName || "PhysLive" : "Trong trường"}</small>
               </span>
             </button>;
           })}</div>;

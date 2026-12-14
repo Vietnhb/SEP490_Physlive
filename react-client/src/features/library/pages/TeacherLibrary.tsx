@@ -6,16 +6,22 @@ import type { Assignment, LibraryItem } from "../../../shared/types/physlive";
 import StudioTableSkeleton from "../../assignments/components/StudioTableSkeleton";
 import { picture, verification } from "../model/libraryVisuals";
 
+import { inCommunity, inSchool, isPersonal, sideStatus } from "../model/shareStatus";
 const icon = (name: string) => <svg className="icon" aria-hidden="true"><use href={`#i-${name}`} /></svg>;
 const DAY = 86_400_000;
 
+/** One badge per share (school, community); someone else's item only says where it reached the viewer. */
 const sharing = (item: LibraryItem, own: boolean) => {
-  if (item.visibility === "PERSONAL") return { label: "Chỉ mình tôi", tone: "" };
-  const scope = item.visibility === "PUBLIC" ? "Kho cộng đồng" : "Trong trường";
-  if (!own) return { label: scope, tone: item.visibility === "PUBLIC" ? "b-success" : "b-info" };
-  if (item.moderationStatus === "PENDING") return { label: scope + " · chờ duyệt", tone: "b-warn" };
-  if (item.moderationStatus === "REJECTED") return { label: scope + " · bị từ chối", tone: "b-danger" };
-  return { label: scope + (item.visibility === "PUBLIC" ? " · đã duyệt" : ""), tone: item.visibility === "PUBLIC" ? "b-success" : "b-info" };
+  if (!own) return [inCommunity(item) ? { label: "Kho cộng đồng", tone: "b-success" } : { label: "Trong trường", tone: "b-info" }];
+  if (isPersonal(item)) return [{ label: "Chỉ mình tôi", tone: "" }];
+  return (["school", "community"] as const).flatMap(side => {
+    const status = sideStatus(item, side);
+    if (!status) return [];
+    const scope = side === "community" ? "Kho cộng đồng" : "Trong trường";
+    if (status === "PENDING") return [{ label: scope + " · chờ duyệt", tone: "b-warn" }];
+    if (status === "REJECTED" || status === "REMOVED") return [{ label: scope + " · bị từ chối", tone: "b-danger" }];
+    return [{ label: scope + " · đã duyệt", tone: side === "community" ? "b-success" : "b-info" }];
+  });
 };
 const spark = (vals: number[]) => {
   const w = 120, ht = 32, max = Math.max(...vals), min = Math.min(...vals), r = max - min || 1;
@@ -64,7 +70,7 @@ export default function TeacherLibrary() {
   const [now] = useState(() => Date.now());
   const mine = useMemo(() => [...(mineResource.data ?? [])].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)), [mineResource.data]);
   const mineIds = useMemo(() => new Set(mine.map(item => item.id)), [mine]);
-  const shared = (accessibleResource.data ?? []).filter(item => item.visibility !== "PERSONAL" && !mineIds.has(item.id));
+  const shared = (accessibleResource.data ?? []).filter(item => (inSchool(item) || inCommunity(item)) && !mineIds.has(item.id));
   const month = new Date(now); month.setDate(1); month.setHours(0, 0, 0, 0);
   const thisMonth = mine.filter(item => Date.parse(item.createdAt) >= month.getTime()).length;
   const community = mine.filter(item => item.visibility === "PUBLIC");
@@ -83,7 +89,7 @@ export default function TeacherLibrary() {
   ];
   const byTopic = Object.entries(mine.reduce<Record<string, number>>((acc, item) => { const name = topicName(item.topic) || "Khác"; acc[name] = (acc[name] ?? 0) + 1; return acc; }, {}))
     .sort((a, b) => b[1] - a[1]).slice(0, 5);
-  const scopes: [string, number][] = [["Chỉ mình tôi", mine.filter(item => item.visibility === "PERSONAL").length], ["Trong trường", mine.filter(item => item.visibility === "SHARED").length], ["Kho cộng đồng", community.length]];
+  const scopes: [string, number][] = [["Chỉ mình tôi", mine.filter(isPersonal).length], ["Trong trường", mine.filter(item => item.schoolShared).length], ["Kho cộng đồng", community.length]];
   const rows = tab === "mine" ? mine : shared;
   const loading = tab === "mine" ? mineResource.loading : accessibleResource.loading;
   const error = mineResource.error || accessibleResource.error;
@@ -102,7 +108,7 @@ export default function TeacherLibrary() {
                     {tab === "mine" ? <Link to={`/workspace?simulationId=${encodeURIComponent(item.simulationId)}`} style={{ whiteSpace: "normal" }}>{item.title}</Link> : <span style={{ whiteSpace: "normal" }}>{item.title}</span>}
                     <span className={"badge " + v.tone} title={v.hint} style={{ fontSize: 11 }}>{v.label}</span></span></span></th>
                 <td>{topicName(item.topic) || "—"}</td>
-                <td><span className={"badge " + s.tone}>{s.label}</span></td>
+                <td><span style={{ display: "inline-flex", flexWrap: "wrap", gap: 4 }}>{s.map(badge => <span key={badge.label} className={"badge " + badge.tone}>{badge.label}</span>)}</span></td>
                 {tab === "shared" && <td>{item.sharedByName || "—"}{item.schoolName && <small className="muted" style={{ display: "block" }}>{item.schoolName}</small>}</td>}
                 <td className="muted">{new Date(item.createdAt).toLocaleDateString("vi-VN")}</td>
                 {tab === "mine" && <td className="num"><span className="actions" style={{ justifyContent: "flex-end" }}><Link className="btn btn-sm btn-primary" to={`/assignments/workspace?libraryItemId=${encodeURIComponent(item.id)}`}>Giao bài</Link><RowMenu item={item} /></span></td>}

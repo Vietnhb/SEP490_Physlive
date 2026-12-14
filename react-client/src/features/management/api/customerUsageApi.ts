@@ -13,4 +13,4 @@ export type CustomerUsageReport = {
   plans: string[]; firstRecordedAt: string | null; asOf: string;
 };
 
-export const contactOutcomes: Record<string,string> = { EMAIL_SENT:"Đã gửi email", EMAIL_DELIVERED:"Email đã chuyển đến", EMAIL_REPLIED:"Trường đã phản hồi email", EMAIL_DELAYED:"Email chuyển chậm", EMAIL_BOUNCED:"Email bị trả lại", EMAIL_COMPLAINED:"Email bị báo spam", EMAIL_FAILED:"Email gửi thất bại" };
+export const contactOutcomes: Record<string,string> = { EMAIL_SENT:"Đã gửi email", EMAIL_DELIVERED:"Email đã chuyển đến", EMAIL_DELAYED:"Email chuyển chậm", EMAIL_BOUNCED:"Email bị trả lại", EMAIL_COMPLAINED:"Email bị báo spam", EMAIL_FAILED:"Email gửi thất bại" };

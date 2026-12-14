@@ -114,7 +114,7 @@ public class SimulationService {
             reviewItem = library.findBySimulationIdAndVisibilityOrderByCreatedAtDesc(id, Visibility.PUBLIC).stream()
                     .filter(this::canPreviewModerationItem).findFirst().orElse(null);
         } else if (access.isDepartmentHead(user) && user.getSchool() != null) {
-            reviewItem = library.findBySimulationIdAndVisibilityOrderByCreatedAtDesc(id, Visibility.SHARED).stream()
+            reviewItem = library.findBySimulationIdAndSchoolSharedTrueOrderByCreatedAtDesc(id).stream()
                     .filter(this::canPreviewModerationItem)
                     .filter(item -> item.getOwner() != null && item.getOwner().getSchool() != null
                             && user.getSchool().getId().equals(item.getOwner().getSchool().getId())
@@ -129,7 +129,6 @@ public class SimulationService {
             return simulations.findById(id).orElseThrow(() -> ApiException.notFound("Không tìm thấy mô phỏng đính kèm khiếu nại"));
         }
         LibraryItem item = library.findVisiblePublishedSimulation(id,
-                user == null ? Set.of(Visibility.PUBLIC) : Set.of(Visibility.SHARED, Visibility.PUBLIC), Visibility.PUBLIC,
                 Set.of(LibraryModerationStatus.APPROVED, LibraryModerationStatus.FEATURED), user == null ? null : user.getInstitutionId())
                 .orElseThrow(() -> ApiException.notFound("Không tìm thấy mô phỏng chia sẻ"));
         return item.getSimulation();

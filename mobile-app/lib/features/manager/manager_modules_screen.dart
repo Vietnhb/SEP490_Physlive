@@ -21,25 +21,6 @@ class ManagerMoreScreen extends StatefulWidget {
 }
 
 class _ManagerMoreScreenState extends State<ManagerMoreScreen> {
-  int _unreadEmails = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadUnread());
-  }
-
-  Future<void> _loadUnread() async {
-    try {
-      // school replies come from the bell's own feed, like on the web
-      final feed = asJson(await SessionScope.api(context).get('/notifications'));
-      final unread = asJsonList(feed['items'])
-          .where((item) => item['kind'] == 'EMAIL_REPLY' && item['unread'] == true)
-          .length;
-      if (mounted) setState(() => _unreadEmails = unread);
-    } catch (_) {}
-  }
-
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -104,16 +85,12 @@ class _ManagerMoreScreenState extends State<ManagerMoreScreen> {
                 _MoreTile(
                   icon: Icons.mail_outline_rounded,
                   title: 'Nhật ký email tự động',
-                  subtitle: 'Theo dõi trạng thái gửi và phản hồi từ trường',
-                  badge: _unreadEmails > 0 ? '$_unreadEmails' : null,
-                  onTap: () async {
-                    await Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const ManagerEmailsScreen(),
-                      ),
-                    );
-                    if (mounted) unawaited(_loadUnread());
-                  },
+                  subtitle: 'Theo dõi trạng thái gửi email nhắc cho trường',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const ManagerEmailsScreen(),
+                    ),
+                  ),
                 ),
                 Divider(height: 1, indent: 68, color: p.line),
                 _MoreTile(
@@ -1224,40 +1201,17 @@ class ManagerEmailDetailScreen extends StatefulWidget {
 }
 
 class _ManagerEmailDetailScreenState extends State<ManagerEmailDetailScreen> {
-  int _page = 0;
-
   Future<Json> _load() async {
     final schoolId = asString(widget.mail['schoolId']) ?? '';
     final emailId = asString(widget.mail['id']) ?? '';
     if (schoolId.isEmpty || emailId.isEmpty) {
-      throw StateError('Không tìm thấy email này. Vui lòng làm mới thông báo.');
+      throw StateError('Không tìm thấy email này. Vui lòng làm mới danh sách.');
     }
-    final session = SessionScope.read(context);
-    final detail = asJson(
-      await session.api.get(
-        '/reports/customer-usage/$schoolId/emails/$emailId',
-        query: {'page': '$_page'},
-      ),
+    return asJson(
+      await SessionScope.api(
+        context,
+      ).get('/reports/customer-usage/$schoolId/emails/$emailId'),
     );
-    if (!mounted) return detail;
-    final replies = asJsonList(detail['replies']);
-    final replyIds = [
-      for (final r in replies)
-        if (asString(r['id']) != null) asString(r['id'])!,
-    ];
-    bool readFailed = false;
-    if (replyIds.isNotEmpty) {
-      try {
-        await session.api.post(
-          '/reports/customer-usage/email-inbox/$emailId/read',
-          {'replyIds': replyIds},
-        );
-        unawaited(syncNotifications(session));
-      } catch (_) {
-        readFailed = true;
-      }
-    }
-    return {...detail, 'readFailed': readFailed};
   }
 
   @override
@@ -1267,12 +1221,7 @@ class _ManagerEmailDetailScreenState extends State<ManagerEmailDetailScreen> {
       appBar: const RoleTopBar(subtitle: 'Chi tiết email', showBack: true),
       body: Loader<Json>(
         load: _load,
-        reloadKey: _page,
-        builder: (context, detail, reload) {
-          final mail = asJson(detail['email']);
-          final replies = asJsonList(detail['replies']);
-          final total = asInt(detail['totalElements']) ?? replies.length;
-          final pages = asInt(detail['totalPages']) ?? 1;
+        builder: (context, mail, reload) {
           return RefreshIndicator(
             onRefresh: reload,
             child: ListView(
@@ -1321,76 +1270,6 @@ class _ManagerEmailDetailScreenState extends State<ManagerEmailDetailScreen> {
                     style: const TextStyle(height: 1.5),
                   ),
                 ),
-                const SizedBox(height: 18),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Phản hồi từ trường ($total)',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                    ),
-                    TextButton(onPressed: reload, child: const Text('Làm mới')),
-                  ],
-                ),
-                if (detail['readFailed'] == true)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 8),
-                    child: Text(
-                      'Chưa cập nhật được trạng thái đã đọc. Hãy thử làm mới.',
-                    ),
-                  ),
-                if (replies.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 12),
-                    child: Text('Chưa có thư trả lời từ trường.'),
-                  ),
-                for (final reply in replies) ...[
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            asString(reply['sender']) ?? 'Nhà trường',
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            formatDateTime(asDate(reply['receivedAt'])),
-                            style: TextStyle(color: p.muted, fontSize: 12),
-                          ),
-                          const Divider(height: 24),
-                          SelectableText(
-                            asString(reply['body']) ?? '',
-                            style: const TextStyle(height: 1.5),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                ],
-                if (pages > 1)
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      TextButton(
-                        onPressed: _page > 0
-                            ? () => setState(() => _page--)
-                            : null,
-                        child: const Text('Trước'),
-                      ),
-                      Text('${_page + 1}/$pages'),
-                      TextButton(
-                        onPressed: _page + 1 < pages
-                            ? () => setState(() => _page++)
-                            : null,
-                        child: const Text('Sau'),
-                      ),
-                    ],
-                  ),
               ],
             ),
           );
@@ -1409,7 +1288,6 @@ class ManagerEmailsScreen extends StatefulWidget {
 }
 
 class _ManagerEmailsScreenState extends State<ManagerEmailsScreen> {
-  String _filter = 'ALL';
   String _query = '';
   DateTime? _from;
   DateTime? _to;
@@ -1443,7 +1321,6 @@ class _ManagerEmailsScreenState extends State<ManagerEmailsScreen> {
     await SessionScope.api(context).get(
       '/reports/customer-usage/email-inbox',
       query: {
-        'filter': _filter,
         if (_query.trim().isNotEmpty) 'query': _query.trim(),
         if (_from != null) 'from': _isoDate(_from!),
         if (_to != null) 'to': _isoDate(_to!),
@@ -1528,20 +1405,6 @@ class _ManagerEmailsScreenState extends State<ManagerEmailsScreen> {
                       ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                ChoiceRow<String>(
-                  selected: _filter,
-                  onSelected: (v) => setState(() {
-                    _filter = v;
-                    _page = 0;
-                    _reload++;
-                  }),
-                  options: const [
-                    ('ALL', 'Tất cả', null),
-                    ('REPLIED', 'Có phản hồi', null),
-                    ('UNREAD', 'Chưa đọc', null),
-                  ],
-                ),
               ],
             ),
           ),
@@ -1582,34 +1445,19 @@ class _ManagerEmailsScreenState extends State<ManagerEmailsScreen> {
                                               asString(m['deliveryStatus']) ??
                                               '')
                                           .toUpperCase();
-                                  final replies = asInt(m['replyCount']) ?? 0;
-                                  final unread = asInt(m['unreadCount']) ?? 0;
                                   return ListTile(
                                     onTap: () => _openEmail(m),
-                                    title: Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            asString(m['subject']) ?? 'Email',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontWeight: unread > 0
-                                                  ? FontWeight.w800
-                                                  : FontWeight.w600,
-                                            ),
-                                          ),
-                                        ),
-                                        if (unread > 0) ...[
-                                          const SizedBox(width: 6),
-                                          const Pill('Mới', tone: Tone.accent),
-                                        ],
-                                      ],
+                                    title: Text(
+                                      asString(m['subject']) ?? 'Email',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                      ),
                                     ),
                                     subtitle: Text(
                                       '${asString(m['schoolName']) ?? asString(m['recipient']) ?? ''}'
-                                      '${replies > 0 ? ' · $replies phản hồi' : ''}'
-                                      ' · ${formatDateTime(asDate(m['activityAt']) ?? asDate(m['createdAt']))}',
+                                      ' · ${formatDateTime(asDate(m['createdAt']))}',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
@@ -2206,13 +2054,11 @@ class _MoreTile extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.onTap,
-    this.badge,
   });
   final IconData icon;
   final String title;
   final String subtitle;
   final VoidCallback onTap;
-  final String? badge;
 
   @override
   Widget build(BuildContext context) {
@@ -2252,10 +2098,6 @@ class _MoreTile extends StatelessWidget {
                 ],
               ),
             ),
-            if (badge != null) ...[
-              const SizedBox(width: 8),
-              Pill(badge!, tone: Tone.accent),
-            ],
             const SizedBox(width: 4),
             Icon(Icons.chevron_right_rounded, color: p.muted, size: 20),
           ],

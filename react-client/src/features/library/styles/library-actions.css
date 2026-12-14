@@ -39,6 +39,8 @@
 .library-action-popover button.library-share-option { align-items: flex-start; }
 .library-share-option > span { display: grid; gap: 2px; min-width: 0; white-space: normal !important; }
 .library-share-option strong { font-weight: 600; }
+.library-share-check { flex: 0 0 auto; width: 16px; height: 16px; margin-top: 2px; border: 1.5px solid var(--line-strong); border-radius: 4px; background: var(--surface); }
+.library-share-check[data-on] { border-color: var(--accent); background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.2 6.6 11 12.5 5' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 14px no-repeat; }
 .library-share-option small { color: var(--muted); font-size: 12px; line-height: 1.4; white-space: normal; }
 .library-share-option em { flex: 0 0 auto; margin-left: auto; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 11px; font-style: normal; font-weight: 600; }
 .library-action-popover button.library-share-option[aria-current="true"]:disabled { opacity: 1; cursor: default; }

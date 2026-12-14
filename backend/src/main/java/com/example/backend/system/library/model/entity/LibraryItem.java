@@ -72,6 +72,24 @@ public class LibraryItem extends AuditedEntity {
     @JoinColumn(name = "moderated_by")
     private User moderatedBy;
 
+    /** Shared with the owner's school; reviewed by its physics department head, independently of the community review. */
+    @Column(name = "school_shared", nullable = false)
+    private boolean schoolShared;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "school_moderation_status", length = 16)
+    private LibraryModerationStatus schoolModerationStatus;
+
+    @Column(name = "school_moderation_comment", columnDefinition = "text")
+    private String schoolModerationComment;
+
+    @Column(name = "school_moderated_at")
+    private java.time.Instant schoolModeratedAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "school_moderated_by")
+    private User schoolModeratedBy;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "assigned_to_id")
     private User assignedTo;

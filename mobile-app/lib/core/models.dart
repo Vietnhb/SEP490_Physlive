@@ -173,6 +173,15 @@ class LibraryItem {
   String get title => asString(json['title']) ?? 'Mô phỏng';
   String? get topic => asString(json['topic']);
   String get visibility => asString(json['visibility']) ?? 'PERSONAL';
+
+  /// The two shares are independent: with the school (department head reviews) and the community (a reviewer reviews).
+  bool get schoolShared => json['schoolShared'] == true;
+  bool get communityShared => visibility == 'PUBLIC';
+  bool get personal => !schoolShared && !communityShared;
+
+  /// Review state of one share, or null when the item is not shared that way.
+  String? get schoolStatus => schoolShared ? (asString(json['schoolModerationStatus']) ?? 'PENDING').toUpperCase() : null;
+  String? get communityStatus => communityShared ? (asString(json['moderationStatus']) ?? 'PENDING').toUpperCase() : null;
   String? get sharedByName => asString(json['sharedByName']);
   String? get schoolName => asString(json['schoolName']);
   DateTime? get createdAt => asDate(json['createdAt']);

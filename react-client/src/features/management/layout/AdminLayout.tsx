@@ -1,19 +1,13 @@
-import { useCustomerEmailAlerts } from "../components/useCustomerEmailAlerts";
-import s from "./EmailAlerts.module.css";
 import { usePendingSupport } from "../../../shared/hooks/usePendingSupport";
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { paymentNotifications, type PaymentNotification } from "../../billing/api/billingApi";
 import AppSidebarLayout, { type SidebarGroup } from "../../../shared/layout/AppSidebar";
 import { affectedBy, type DataChange } from "../../../shared/api/queryClient";
 
 /** MANAGER area: platform operations. Every menu item is its own route under /manager; the shared bell sits in the top bar. */
 export default function AdminLayout() {
-  const navigate = useNavigate();
   const [notifications, setNotifications] = useState<PaymentNotification[]>([]);
   const pendingSupport = usePendingSupport();
-  const emailAlerts = useCustomerEmailAlerts();
-  const unreadEmails = emailAlerts.unreadCount;
   useEffect(() => {
     let active = true;
     const load = () => void paymentNotifications().then(items => { if (active) setNotifications(items); }).catch(() => { /* the payments badge keeps its last count; the bell shows payments too */ });
@@ -36,7 +30,7 @@ export default function AdminLayout() {
     ] },
     { label: "Hỗ trợ", items: [
       { to: "/manager/support", label: "Yêu cầu hỗ trợ", icon: "message", badge: pendingSupport },
-      { to: "/manager/emails", label: "Nhật ký email", icon: "message", badge: unreadEmails },
+      { to: "/manager/emails", label: "Nhật ký email", icon: "message" },
     ] },
     { label: "Nội dung", items: [
       { to: "/manager/curriculum", label: "Chương trình học", icon: "file" },
@@ -44,5 +38,5 @@ export default function AdminLayout() {
     ] },
   ];
 
-  return <>{emailAlerts.notice&&<div className={s.toast} aria-live="polite" aria-atomic="true"><div><strong>{emailAlerts.notice.title}</strong><span>{emailAlerts.notice.body}</span></div><button onClick={()=>{navigate(emailAlerts.notice!.link);emailAlerts.dismiss();}}>Xem thư</button><button aria-label="Đóng thông báo email" onClick={emailAlerts.dismiss}>×</button></div>}<AppSidebarLayout id="manager" subtitle="Vận hành" home="/manager" groups={groups} contentClassName="admin-shell" /></>;
+  return <AppSidebarLayout id="manager" subtitle="Vận hành" home="/manager" groups={groups} contentClassName="admin-shell" />;
 }

@@ -85,21 +85,16 @@ public class CustomerUsageReportService {
             WHEN t.last_activity IS NULL THEN 'UNKNOWN' ELSE 'NONE' END AS attention,contact.contacted_at AS last_contact_at,contact.outcome AS last_contact_outcome
         FROM school_scope s LEFT JOIN totals t ON t.school_id=s.id
         LEFT JOIN LATERAL (
-          SELECT greatest(em.sent_at,reply.received_at) AS contacted_at,
-            CASE WHEN reply.received_at IS NOT NULL THEN 'EMAIL_REPLIED'
-              WHEN em.status='DELIVERED' THEN 'EMAIL_DELIVERED'
+          SELECT em.sent_at AS contacted_at,
+            CASE WHEN em.status='DELIVERED' THEN 'EMAIL_DELIVERED'
               WHEN em.status='DELAYED' THEN 'EMAIL_DELAYED'
               WHEN em.status='BOUNCED' THEN 'EMAIL_BOUNCED'
               WHEN em.status='COMPLAINED' THEN 'EMAIL_COMPLAINED'
               WHEN em.status='FAILED' THEN 'EMAIL_FAILED'
               ELSE 'EMAIL_SENT' END AS outcome
           FROM school_customer_emails em
-          LEFT JOIN LATERAL (
-            SELECT r.received_at FROM school_customer_email_replies r
-            WHERE r.email_id=em.id ORDER BY r.received_at DESC,r.id DESC LIMIT 1
-          ) reply ON true
           WHERE em.school_id=s.id AND em.sent_at IS NOT NULL
-          ORDER BY greatest(em.sent_at,reply.received_at) DESC,em.created_at DESC,em.id DESC LIMIT 1
+          ORDER BY em.sent_at DESC,em.created_at DESC,em.id DESC LIMIT 1
         ) contact ON true
         """;
     static final RowMapper<Row> ROW = (rs,i) -> new Row(rs.getObject("id",UUID.class),rs.getString("name"),

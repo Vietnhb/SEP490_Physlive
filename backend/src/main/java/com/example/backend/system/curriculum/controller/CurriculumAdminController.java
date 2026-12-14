@@ -34,9 +34,4 @@ public class CurriculumAdminController {
     public CurriculumTreeResponse lesson(@PathVariable UUID levelId, @Valid @RequestBody CurriculumNodeRequest request) {
         return service.createLesson(levelId, request);
     }
-
-    @PutMapping("/{type}/{id}/toggle")
-    public CurriculumTreeResponse toggle(@PathVariable String type, @PathVariable UUID id) {
-        return service.toggle(type, id);
-    }
 }

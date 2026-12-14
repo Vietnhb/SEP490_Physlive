@@ -14,6 +14,3 @@ export type CurriculumModule = { id: string; name: string; slug: string; active:
 export type CurriculumTopic = { id: string; name: LocalizedName; slug: string; enabled: boolean; sortOrder: number; modules: CurriculumModule[] };
 
 export type CurriculumTree = { topics: CurriculumTopic[] };
-
-export const toggleCurriculum = (type: "topic" | "module" | "level" | "lesson", id: string) =>
-  axiosClient.put<CurriculumTree>(`/admin/curriculum/${type}/${id}/toggle`).then(r => r.data);

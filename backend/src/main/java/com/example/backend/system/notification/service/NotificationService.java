@@ -48,7 +48,6 @@ public class NotificationService {
     private static final String ME = "me";
     private static final String NOW = "now";
     private static final String SINCE = "since";
-    private static final String MAIL = "mail:";
 
     private final NamedParameterJdbcTemplate jdbc;
     private final CurrentUserService currentUser;
@@ -63,10 +62,8 @@ public class NotificationService {
     public record Feed(long unreadCount, List<Item> items) { }
     public record Read(List<String> keys) { }
 
-    /** A notice before its read state is known; {@code unread} is set only for those whose read state lives elsewhere (email threads). */
-    private record Draft(String key, String kind, String title, String body, String link, Instant at, Boolean unread) {
-        Draft(String key, String kind, String title, String body, String link, Instant at) { this(key, kind, title, body, link, at, null); }
-    }
+    /** A notice before its read state is known. */
+    private record Draft(String key, String kind, String title, String body, String link, Instant at) { }
 
     @Transactional(readOnly = true)
     public Feed feed() {
@@ -79,10 +76,10 @@ public class NotificationService {
     @Transactional(readOnly = true)
     public List<Item> items(User user) {
         List<Draft> drafts = drafts(user, Instant.now());
-        Set<String> read = readKeys(user.getId(), drafts.stream().filter(draft -> draft.unread() == null).map(Draft::key).toList());
+        Set<String> read = readKeys(user.getId(), drafts.stream().map(Draft::key).toList());
         List<Item> items = drafts.stream()
                 .map(draft -> new Item(draft.key(), draft.kind(), draft.title(), draft.body(), draft.link(), draft.at(),
-                        draft.unread() != null ? draft.unread() : !read.contains(draft.key()), ref(draft.key())))
+                        !read.contains(draft.key()), ref(draft.key())))
                 .sorted(Comparator.comparing(Item::at, Comparator.nullsLast(Comparator.reverseOrder())))
                 .toList();
         return items;
@@ -109,8 +106,7 @@ public class NotificationService {
     private boolean mark(User user, List<Draft> drafts) {
         int changed = 0;
         for (Draft draft : drafts) {
-            if (draft.key().startsWith(MAIL)) changed += readMail(user, draft.key());
-            else changed += jdbc.update("""
+            changed += jdbc.update("""
                     INSERT INTO notification_reads(user_id,notification_key) VALUES(:me,:key)
                     ON CONFLICT(user_id,notification_key) DO NOTHING
                     """, Map.of(ME, user.getId(), "key", draft.key()));
@@ -373,17 +369,7 @@ public class NotificationService {
     // ---- manager --------------------------------------------------------------------------------------------------
 
     private List<Draft> manager(Map<String, Object> p) {
-        List<Draft> drafts = new ArrayList<>(jdbc.query("""
-                SELECT e.id,e.school_id,e.subject,s.name AS school_name,latest.id AS reply_id,latest.created_at AS at,left(latest.body,160) AS preview,
-                  EXISTS(SELECT 1 FROM school_customer_email_replies r WHERE r.email_id=e.id AND NOT EXISTS(
-                    SELECT 1 FROM school_customer_email_reads rd WHERE rd.reply_id=r.id AND rd.actor_id=:me)) AS unread
-                FROM school_customer_emails e JOIN schools s ON s.id=e.school_id
-                JOIN LATERAL (SELECT r.id,r.body,r.created_at FROM school_customer_email_replies r WHERE r.email_id=e.id
-                  ORDER BY r.created_at DESC,r.id DESC LIMIT 1) latest ON true
-                WHERE (e.actor_id=:me OR e.actor_id IS NULL) AND latest.created_at>=:since
-                """, p, (r, i) -> new Draft(MAIL + r.getObject("id") + ":" + r.getObject("reply_id"), "EMAIL_REPLY",
-                "Trường " + r.getString("school_name") + " trả lời email", quote(r.getString("subject"), r.getString("preview")),
-                "/manager/emails?thread=" + r.getObject("id") + "&threadSchool=" + r.getObject("school_id"), time(r, "at"), r.getBoolean("unread"))));
+        List<Draft> drafts = new ArrayList<>();
         drafts.addAll(jdbc.query("""
                 SELECT id,status,amount_vnd,plan_code,coalesce(paid_at,created_at) AS at,
                   coalesce(registration_school_name,(SELECT name FROM schools s WHERE s.id=school_id)) AS school_name
@@ -412,27 +398,6 @@ public class NotificationService {
                     "Góp ý, tin nhắn và kháng nghị tài khoản gửi đến hệ thống.", "/manager/support", latest));
         });
         return drafts;
-    }
-
-    /** Marks every reply of an email thread up to the one the notice showed as read, in the email inbox's own receipts. */
-    private int readMail(User user, String key) {
-        String[] parts = key.substring(MAIL.length()).split(":");
-        if (parts.length != 2) return 0;
-        UUID email;
-        UUID reply;
-        try {
-            email = UUID.fromString(parts[0]);
-            reply = UUID.fromString(parts[1]);
-        } catch (IllegalArgumentException invalid) {
-            return 0;
-        }
-        return jdbc.update("""
-                INSERT INTO school_customer_email_reads(actor_id,reply_id)
-                SELECT :me,r.id FROM school_customer_email_replies r JOIN school_customer_emails e ON e.id=r.email_id
-                WHERE e.id=:email AND (e.actor_id=:me OR e.actor_id IS NULL)
-                  AND r.created_at<=(SELECT created_at FROM school_customer_email_replies WHERE id=:reply AND email_id=:email)
-                ON CONFLICT(actor_id,reply_id) DO NOTHING
-                """, Map.of(ME, user.getId(), "email", email, "reply", reply));
     }
 
     // ---- text -----------------------------------------------------------------------------------------------------

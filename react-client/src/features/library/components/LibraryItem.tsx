@@ -1,7 +1,7 @@
 import { memo } from "react";
 import type { LibraryFolder, LibraryItem as LibraryItemModel } from "../../../shared/types/physlive";
 import LibraryItemActions from "./LibraryItemActions";
-import { shareBadge } from "../model/shareStatus";
+import { shareBadges } from "../model/shareStatus";
 import { useTopicName } from "../../../shared/hooks/useTopicName";
 
 /** Drag payload type: the id of the library item being moved to another folder. */
@@ -24,7 +24,7 @@ const LibraryItem = memo(function LibraryItem({
   onOpen,
 }: Props) {
   const topicName = useTopicName();
-  const badge = shareBadge(item);
+  const badges = shareBadges(item);
   return (
     <div className="learn-library-item" draggable /* NOSONAR: drag source for moving the item; opening and actions are its buttons */ title="Kéo vào một thư mục để chuyển"
       onDragStart={event => {
@@ -36,14 +36,14 @@ const LibraryItem = memo(function LibraryItem({
         className={item.simulationId === currentSimulationId ? "active" : ""}
         // the full name on hover: the list shows at most two lines of it
         title={`${item.title}
-${topicName(item.topic) || "Vật lý"}${badge ? " · " + badge.label : ""}`}
+${[topicName(item.topic) || "Vật lý", ...badges.map(badge => badge.label)].join(" · ")}`}
         disabled={opening}
         onClick={() => void onOpen(item)}
       >
         <span>{opening ? "Đang mở…" : item.title}</span>
         <small className="library-item-meta">
           <span>{topicName(item.topic) || "Vật lý"}</span>
-          {badge && <span className="library-share-tag" data-state={badge.state} title={badge.title} aria-label={badge.title}>{badge.label}</span>}
+          {badges.map(badge => <span key={badge.label} className="library-share-tag" data-state={badge.state} title={badge.title} aria-label={badge.title}>{badge.label}</span>)}
         </small>
       </button>
       <LibraryItemActions item={item} folders={folders} />

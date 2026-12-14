@@ -23,6 +23,8 @@ import { NoticeToast } from "../../../shared/ui/NoticeToast";
 type Assignment = { id: string; title: string; classId: string | null; className: string | null; schoolYear: string | null; teacherId: number; teacherName: string; studentCount: number; status: string; assignedAt: string; dueAt: string | null };
 type AssignmentPage = { content: Assignment[]; totalElements: number; totalPages: number; number: number };
 type ModeratedItem = Omit<LibraryItem, "moderationStatus"> & { moderationStatus?: string; moderationComment?: string | null };
+/** The school review of an item, read as its review here: the community review is a reviewer's, not the department head's. */
+const schoolSide = (item: ModeratedItem): ModeratedItem => ({ ...item, moderationStatus: item.schoolModerationStatus ?? "PENDING", moderationComment: item.schoolModerationComment ?? null });
 type Tab = "classes" | "assignments" | "library";
 
 const icon = (name: string) => <svg className="icon" aria-hidden="true"><use href={`#i-${name}`} /></svg>;
@@ -183,7 +185,6 @@ function Classes({ schoolId }: Readonly<{ schoolId: string }>) {
 
 function Moderation({ schoolId, portal, onChanged }: Readonly<{ schoolId: string; portal: HTMLElement; onChanged: () => void }>) {
   const topicName = useTopicName();
-  const user = useSessionStore(state => state.user);
   const [filter, setFilter] = useState("PENDING");
   const [query, setQuery] = useState("");
   const [preview, setPreview] = useState<ModeratedItem | null>(null);
@@ -194,7 +195,7 @@ function Moderation({ schoolId, portal, onChanged }: Readonly<{ schoolId: string
   const [notice, setNotice] = useState("");
   const endpoint = `/schools/${schoolId}/library`;
   const resource = useResource<ModeratedItem[]>(`${endpoint}?status=${filter}`);
-  const rows = (resource.data ?? []).filter(item => (item.moderationStatus || "PENDING") === filter
+  const rows = (resource.data ?? []).map(schoolSide).filter(item => (item.moderationStatus || "PENDING") === filter
     && `${item.title} ${topicName(item.topic)} ${item.sharedByName ?? ""}`.toLocaleLowerCase("vi").includes(query.trim().toLocaleLowerCase("vi")));
   const decide = async (item: ModeratedItem, status: "APPROVED" | "REJECTED" | "REMOVED", comment?: string) => {
     if (busy) return false;
@@ -221,14 +222,13 @@ function Moderation({ schoolId, portal, onChanged }: Readonly<{ schoolId: string
       emptyView={<p className="muted" style={{ padding: 20, margin: 0 }}>{moderationEmpty(query, filter)}</p>}>{() => <div className="table-scroll"><table className="table">
         <thead><tr><th scope="col">Nội dung</th><th scope="col">Người chia sẻ</th><th scope="col">Trạng thái</th><th scope="col"><span className="sr">Thao tác</span></th></tr></thead>
         <tbody>{rows.map(item => {
-          const own = item.sharedById === user?.id;
           return <tr key={item.id}>
             <th scope="row" style={{ whiteSpace: "normal", minWidth: 220 }}><span className="row-sub"><span className="clamp-2" title={item.title}>{item.title}</span><small>{topicName(item.topic) || "—"}{item.moderationComment ? " · " + item.moderationComment : ""}</small></span></th>
             <td className="muted">{item.sharedByName || "—"}</td>
             <td><span className={"badge " + moderationTone(item.moderationStatus)}>{MODERATION[item.moderationStatus || "PENDING"] ?? item.moderationStatus}</span></td>
             <td className="num"><span className="actions" style={{ gap: 6, justifyContent: "flex-end", flexWrap: "nowrap" }}>
               <button type="button" className="btn btn-sm btn-ghost" aria-haspopup="dialog" onClick={() => setPreview(item)}>Xem</button>
-              {item.moderationStatus !== "APPROVED" && <button type="button" className="btn btn-sm" disabled={busy || own} title={own ? "Không tự duyệt nội dung của mình" : undefined} onClick={() => void decide(item, "APPROVED")}>Duyệt</button>}
+              {item.moderationStatus !== "APPROVED" && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void decide(item, "APPROVED")}>Duyệt</button>}
               {item.moderationStatus !== "REJECTED" && item.moderationStatus !== "REMOVED" && <button type="button" className="btn btn-sm btn-ghost" disabled={busy} aria-haspopup="dialog" onClick={() => { setError(""); setReason(""); setDecision({ item, status: item.moderationStatus === "APPROVED" ? "REMOVED" : "REJECTED" }); }}>{item.moderationStatus === "APPROVED" ? "Gỡ" : "Từ chối"}</button>}
             </span></td>
           </tr>;

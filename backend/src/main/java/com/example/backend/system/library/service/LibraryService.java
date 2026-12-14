@@ -29,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class LibraryService {
     private static final String FOLDER_NOT_FOUND = "Không tìm thấy thư mục thư viện";
     private static final String LIBRARY_ITEM_NOT_FOUND = "Không tìm thấy mục thư viện";
+    private static final String SCHOOL_ACCOUNT_REQUIRED = "Chia sẻ cấp trường cần tài khoản thuộc một trường.";
     private static final Set<LibraryModerationStatus> PUBLISHED_STATUSES = Set.of(
             LibraryModerationStatus.APPROVED, LibraryModerationStatus.FEATURED);
     private final LibraryItemRepository libraryRepository;
@@ -57,28 +58,17 @@ public class LibraryService {
         }
         LibraryItem item = libraryRepository.findBySimulationIdAndOwnerId(simulation.getId(), user.getId())
                 .orElseGet(LibraryItem::new);
-        Visibility nextVisibility = request.visibility() == null ? Visibility.PERSONAL : request.visibility();
-        if (nextVisibility == Visibility.SHARED && (user.getInstitutionId() == null || user.getInstitutionId().isBlank()))
-            throw ApiException.badRequest("Chia sẻ cấp trường cần tài khoản thuộc một trường.");
-        boolean publishingPersonalItem = item.getId() != null && item.getVisibility() != nextVisibility
-                && nextVisibility != Visibility.PERSONAL;
+        Visibility requested = request.visibility() == null ? Visibility.PERSONAL : request.visibility();
+        boolean school = requested == Visibility.SHARED;
+        if (school && !hasSchool(user))
+            throw ApiException.badRequest(SCHOOL_ACCOUNT_REQUIRED);
         item.setSimulation(simulation);
         item.setFolder(folder);
         item.setLesson(lesson);
         item.setSpecification(specification);
         item.setOwner(user);
         item.setTitle(request.title().trim());
-        item.setVisibility(nextVisibility);
-        item.setSharedInstitutionId(item.getVisibility() == Visibility.SHARED ? user.getInstitutionId() : null);
-        if (item.getVisibility() != Visibility.PERSONAL && (item.getId() == null || publishingPersonalItem)) {
-            item.setModerationStatus(LibraryModerationStatus.PENDING);
-            item.setModerationComment(null);
-            item.setModeratedAt(null);
-            item.setModeratedBy(null);
-        }
-        if (item.getVisibility() == Visibility.PERSONAL) item.setModerationStatus(LibraryModerationStatus.APPROVED);
-        if (item.getVisibility() != Visibility.PERSONAL && item.getModerationStatus() == LibraryModerationStatus.REJECTED)
-            item.setModerationStatus(LibraryModerationStatus.PENDING);
+        applyShare(item, user, school, requested == Visibility.PUBLIC);
         item.setActive(true);
         return toResponse(libraryRepository.save(item));
     }
@@ -115,7 +105,7 @@ public class LibraryService {
     public List<LibraryItemResponse> search(String topic) {
         User user = currentUserService.requireCurrentUser();
         return libraryRepository.findSearchVisibleItems(user.getId(), user.getInstitutionId(),
-                        Visibility.PERSONAL, Visibility.PUBLIC, PUBLISHED_STATUSES, normalizedTopic(topic))
+                        PUBLISHED_STATUSES, normalizedTopic(topic))
                 .stream().map(this::toResponse).toList();
     }
 
@@ -125,7 +115,7 @@ public class LibraryService {
         if (user == null) return libraryRepository.findCommunityItems(Visibility.PUBLIC, PUBLISHED_STATUSES, normalizedTopic(topic))
                 .stream().filter(item -> isPublishedFor(null, item)).map(this::toResponse).toList();
         return libraryRepository.findSearchVisibleItems(user.getId(), user.getInstitutionId(),
-                        Visibility.PERSONAL, Visibility.PUBLIC, PUBLISHED_STATUSES, normalizedTopic(topic))
+                        PUBLISHED_STATUSES, normalizedTopic(topic))
                 .stream()
                 .filter(item -> isPublishedFor(user, item))
                 .map(this::toResponse).toList();
@@ -185,35 +175,59 @@ public class LibraryService {
     }
 
     /**
-     * Changes who can see an item the caller owns. School sharing waits for the school's physics
-     * department head; community sharing waits for a reviewer. Going back to personal needs no review.
+     * Changes who can see an item the caller owns. The school share and the community share are independent:
+     * the school's physics department head reviews the first, a PhysLive reviewer the second. Turning a share off
+     * needs no review; turning one on (or resubmitting a rejected one) waits for its reviewer.
      */
     @Transactional
-    public LibraryItemResponse share(java.util.UUID id, Visibility visibility) {
+    public LibraryItemResponse share(java.util.UUID id, boolean school, boolean community) {
         User user = currentUserService.requireCurrentUser();
         LibraryItem item = libraryRepository.findById(id)
                 .filter(value -> value.isActive() && value.getOwner().getId().equals(user.getId()))
                 .orElseThrow(() -> ApiException.notFound(LIBRARY_ITEM_NOT_FOUND));
-        if (visibility != Visibility.PERSONAL) requireShareable(item, user, visibility);
-        if (item.getVisibility() == visibility && item.getModerationStatus() != LibraryModerationStatus.REJECTED)
-            return toResponse(item);
-        item.setVisibility(visibility);
-        item.setSharedInstitutionId(visibility == Visibility.SHARED ? user.getInstitutionId() : null);
-        item.setModerationStatus(visibility == Visibility.PERSONAL ? LibraryModerationStatus.APPROVED : LibraryModerationStatus.PENDING);
-        item.setModerationComment(null);
-        item.setModeratedAt(null);
-        item.setModeratedBy(null);
+        if (school || community) requireShareable(item, user, school);
+        applyShare(item, user, school, community);
         return toResponse(libraryRepository.save(item));
     }
+
+    /** Sets both shares; a share that is switched on, or was rejected or removed and is asked again, goes back to review. */
+    private static void applyShare(LibraryItem item, User user, boolean school, boolean community) {
+        Visibility next = community ? Visibility.PUBLIC : Visibility.PERSONAL;
+        if (next != item.getVisibility() || community && resubmitted(item.getModerationStatus())) {
+            item.setVisibility(next);
+            item.setModerationStatus(community ? LibraryModerationStatus.PENDING : LibraryModerationStatus.APPROVED);
+            item.setModerationComment(null);
+            item.setModeratedAt(null);
+            item.setModeratedBy(null);
+            item.setAssignedTo(null);
+        }
+        if (school != item.isSchoolShared() || school && resubmitted(item.getSchoolModerationStatus())) {
+            item.setSchoolShared(school);
+            item.setSharedInstitutionId(school ? user.getInstitutionId() : null);
+            item.setSchoolModerationStatus(school ? LibraryModerationStatus.PENDING : null);
+            item.setSchoolModerationComment(null);
+            item.setSchoolModeratedAt(null);
+            item.setSchoolModeratedBy(null);
+        }
+    }
+
+    private static boolean resubmitted(LibraryModerationStatus status) {
+        return status == LibraryModerationStatus.REJECTED || status == LibraryModerationStatus.REMOVED;
+    }
+
+    private static boolean hasSchool(User user) {
+        return user.getInstitutionId() != null && !user.getInstitutionId().isBlank();
+    }
+
     /** Only the author's own validated simulation is shared, and school sharing needs an account of a school. */
-    private static void requireShareable(LibraryItem item, User user, Visibility visibility) {
+    private static void requireShareable(LibraryItem item, User user, boolean school) {
         Simulation simulation = item.getSimulation();
         if (simulation == null || simulation.getOwner() == null || !user.getId().equals(simulation.getOwner().getId()))
             throw ApiException.forbidden("Chỉ chia sẻ được mô phỏng do chính bạn tạo, không chia sẻ được bản sao lấy từ người khác.");
         if (simulation.getStatus() != SimulationStatus.READY || !java.util.Set.of("PASSED", "FLAGGED").contains(item.getSpecification().getValidationStatus()))
             throw ApiException.conflict("Chỉ chia sẻ được mô phỏng đã kiểm định.");
-        if (visibility == Visibility.SHARED && (user.getInstitutionId() == null || user.getInstitutionId().isBlank()))
-            throw ApiException.badRequest("Chia sẻ cấp trường cần tài khoản thuộc một trường.");
+        if (school && !hasSchool(user))
+            throw ApiException.badRequest(SCHOOL_ACCOUNT_REQUIRED);
     }
 
     private LibraryItemResponse toResponse(LibraryItem item) {
@@ -227,17 +241,15 @@ public class LibraryService {
                 item.getOwner() == null ? null : item.getOwner().getFullName(),
                 item.getOwner() == null || item.getOwner().getSchool() == null ? null : item.getOwner().getSchool().getId(),
                 item.getOwner() == null || item.getOwner().getSchool() == null ? null : item.getOwner().getSchool().getName(),
-                null, null, item.getClonedFromId(), item.getOriginAuthorName(), item.getOriginSchoolName());
+                null, null, item.getClonedFromId(), item.getOriginAuthorName(), item.getOriginSchoolName(),
+                item.isSchoolShared(), item.getSchoolModerationStatus(), item.getSchoolModerationComment());
     }
 
+    /** Whether the item is out for this viewer: approved for the community, or approved for the viewer's school. */
     static boolean isPublishedFor(User user, LibraryItem item) {
-        return item != null && item.isActive() && PUBLISHED_STATUSES.contains(item.getModerationStatus())
-                && visibleTo(user, item);
-    }
-
-    private static boolean visibleTo(User user, LibraryItem item) {
-        if (item.getVisibility() == Visibility.PUBLIC) return true;
-        return item.getVisibility() == Visibility.SHARED && sharedWithSchool(user, item);
+        if (item == null || !item.isActive()) return false;
+        if (item.getVisibility() == Visibility.PUBLIC && PUBLISHED_STATUSES.contains(item.getModerationStatus())) return true;
+        return item.isSchoolShared() && PUBLISHED_STATUSES.contains(item.getSchoolModerationStatus()) && sharedWithSchool(user, item);
     }
 
     private String normalizedTopic(String topic) {
