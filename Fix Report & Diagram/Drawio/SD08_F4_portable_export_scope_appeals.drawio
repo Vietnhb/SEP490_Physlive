@@ -1,4 +1,3 @@
-<?xml version='1.0' encoding='utf-8'?>
 <mxfile host="Electron" modified="2026-11-28T03:46:00.000Z" agent="PhysLive Enterprise UML Sequence Generator" version="24.7.17" type="device">
   <diagram id="diag1" name="SD08_Export_Scope_Appeals">
     <mxGraphModel dx="1422" dy="820" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1125" pageHeight="1360" background="#FFFFFF" math="0" shadow="0">
@@ -92,7 +91,7 @@
         <mxCell id="box_b_24" value=":PostgreSQL &amp;amp;&lt;br/&gt;Supabase Storage" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fontStyle=1;fillColor=#FEF2F2;strokeColor=#DC2626;strokeWidth=1.4;fontFamily=Arial;fontSize=10.5;fontColor=#0F172A;" vertex="1" parent="1">
           <mxGeometry x="954.0" y="1280" width="152" height="40" as="geometry" />
         </mxCell>
-        <mxCell id="actbar_25" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0891B2;strokeWidth=1.3;" vertex="1" parent="1">
+        <mxCell id="actbar_actor_main" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0891B2;strokeWidth=1.5;" vertex="1" parent="1"><mxGeometry x="49" y="131" width="12" height="1083" as="geometry" /></mxCell><mxCell id="actbar_25" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0891B2;strokeWidth=1.3;" vertex="1" parent="1">
           <mxGeometry x="244" y="122" width="12" height="310" as="geometry" />
         </mxCell>
         <mxCell id="actbar_26" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0891B2;strokeWidth=1.3;" vertex="1" parent="1">
@@ -198,7 +197,7 @@
         <mxCell id="msg_51" value="Download offline artifact" style="html=1;verticalAlign=bottom;labelPosition=center;verticalLabelPosition=top;endArrow=open;endFill=0;dashed=1;dashPattern=5 3;endSize=7;strokeColor=#334155;strokeWidth=1.2;fontFamily=Arial;fontSize=9.5;fontColor=#1E293B;labelBackgroundColor=#FFFFFF;rounded=0;" edge="1" parent="1">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="241" y="432" as="sourcePoint" />
-            <mxPoint x="55" y="432" as="targetPoint" />
+            <mxPoint x="61" y="432" as="targetPoint" />
           </mxGeometry>
         </mxCell>
         <mxCell id="bdg_52" value="8" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#0F172A;strokeColor=none;fontFamily=Arial;fontSize=8.5;fontStyle=1;fontColor=#FFFFFF;align=center;verticalAlign=middle;" vertex="1" parent="1">
@@ -315,7 +314,7 @@
         <mxCell id="msg_77" value="Full role write capabilities restored" style="html=1;verticalAlign=bottom;labelPosition=center;verticalLabelPosition=top;endArrow=open;endFill=0;dashed=1;dashPattern=5 3;endSize=7;strokeColor=#334155;strokeWidth=1.2;fontFamily=Arial;fontSize=9.5;fontColor=#1E293B;labelBackgroundColor=#FFFFFF;rounded=0;" edge="1" parent="1">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="241" y="1054" as="sourcePoint" />
-            <mxPoint x="55" y="1054" as="targetPoint" />
+            <mxPoint x="61" y="1054" as="targetPoint" />
           </mxGeometry>
         </mxCell>
         <mxCell id="bdg_78" value="21" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#0F172A;strokeColor=none;fontFamily=Arial;fontSize=8.5;fontStyle=1;fontColor=#FFFFFF;align=center;verticalAlign=middle;" vertex="1" parent="1">
@@ -342,7 +341,7 @@
         <mxCell id="msg_83" value="Show HTTP 403 scope isolation error" style="html=1;verticalAlign=bottom;labelPosition=center;verticalLabelPosition=top;endArrow=open;endFill=0;dashed=1;dashPattern=5 3;endSize=7;strokeColor=#334155;strokeWidth=1.2;fontFamily=Arial;fontSize=9.5;fontColor=#1E293B;labelBackgroundColor=#FFFFFF;rounded=0;" edge="1" parent="1">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="241" y="1204" as="sourcePoint" />
-            <mxPoint x="55" y="1204" as="targetPoint" />
+            <mxPoint x="61" y="1204" as="targetPoint" />
           </mxGeometry>
         </mxCell>
         <mxCell id="bdg_84" value="24" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#0F172A;strokeColor=none;fontFamily=Arial;fontSize=8.5;fontStyle=1;fontColor=#FFFFFF;align=center;verticalAlign=middle;" vertex="1" parent="1">

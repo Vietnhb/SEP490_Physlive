@@ -1,4 +1,3 @@
-<?xml version='1.0' encoding='utf-8'?>
 <mxfile host="Electron" modified="2026-11-28T03:46:00.000Z" agent="PhysLive Enterprise UML Sequence Generator" version="24.7.17" type="device">
   <diagram id="diag1" name="SD02_Customer_Email">
     <mxGraphModel dx="1422" dy="820" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1320" pageHeight="1336" background="#FFFFFF" math="0" shadow="0">
@@ -95,7 +94,7 @@
         <mxCell id="box_b_25" value=":PostgreSQL&lt;br/&gt;(Flyway V64-V77)" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fontStyle=1;fillColor=#FEF2F2;strokeColor=#DC2626;strokeWidth=1.4;fontFamily=Arial;fontSize=10.5;fontColor=#0F172A;" vertex="1" parent="1">
           <mxGeometry x="1149.0" y="1256" width="152" height="40" as="geometry" />
         </mxCell>
-        <mxCell id="actbar_26" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0891B2;strokeWidth=1.3;" vertex="1" parent="1">
+        <mxCell id="actbar_actor_main" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0891B2;strokeWidth=1.5;" vertex="1" parent="1"><mxGeometry x="49" y="131" width="12" height="843" as="geometry" /></mxCell><mxCell id="actbar_26" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0891B2;strokeWidth=1.3;" vertex="1" parent="1">
           <mxGeometry x="244" y="122" width="12" height="234" as="geometry" />
         </mxCell>
         <mxCell id="actbar_27" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0891B2;strokeWidth=1.3;" vertex="1" parent="1">
