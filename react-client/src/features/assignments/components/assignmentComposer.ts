@@ -1,8 +1,9 @@
 import type { FormEvent } from "react";
-import type { AssignmentActivityType, LibraryItem, Simulation, StudentOption, TeacherClassOption } from "../../../shared/types/physlive";
+import type { AssignmentActivityType, AssignmentQuestions, LibraryItem, PersonalizationRequest, Simulation, StudentOption, TeacherClassOption } from "../../../shared/types/physlive";
 import { prettyUnit, type SceneDescriptor } from "../../simulation/model/sceneModel";
 import type { SolverTimeline } from "../../simulation/model/svgScene";
 import { withoutUnitSuffix } from "../../../shared/lib/textEdges";
+import { sceneParameters } from "../model/personalVersions";
 
 export type TeacherAssignmentFormProps = {
   workspaceLayout: boolean;
@@ -46,7 +47,19 @@ export type TeacherAssignmentFormProps = {
   onToggleStudent: (id: number) => void;
   onSelectAll: () => void;
   onClassChange: (id: string) => void;
+  /** "Mỗi học sinh một đề" (the canvas composer only); null when everyone gets the same numbers. */
+  personalization?: PersonalizationRequest | null;
+  onPersonalizationChange?: (value: PersonalizationRequest | null) => void;
+  /** The task as it would be sent, for checking the per-student answers before sending. */
+  questions?: AssignmentQuestions;
 };
+
+/** The sliders a teacher can choose from: the run's own controls, else the sliders of a saved scene. */
+export function parameterControls(simulation: Simulation | null) {
+  const listed = simulation?.visualization?.controls ?? [];
+  if (listed.length) return listed.map(control => ({ key: control.key, label: control.label, unit: control.unit ?? "" }));
+  return sceneParameters(simulation).map(parameter => ({ key: parameter.name, label: parameter.label, unit: parameter.unit }));
+}
 
 export const ACTIVITIES: { value: AssignmentActivityType; label: string; help: string; icon: "bulb" | "chart" | "sliders" | "play"; prompt: string }[] = [
   { value: "PREDICT_OBSERVE_EXPLAIN", label: "Dự đoán – giải thích", help: "Học sinh dự đoán trước, rồi mở mô phỏng để đối chiếu.", icon: "bulb", prompt: "Câu hỏi dự đoán" },
@@ -75,7 +88,7 @@ export function assignmentChecks(p: Pick<TeacherAssignmentFormProps, "selectedLi
 }
 
 type MeasurableSeries = { source: string; label: string; unit: string };
-type StoredScene = { presentation?: { scene?: SceneDescriptor }; simulationSpec?: { solverTimeline?: SolverTimeline } };
+type StoredScene = { presentation?: { scene?: SceneDescriptor }; simulationSpec?: { solverTimeline?: SolverTimeline; solverFieldMeta?: Record<string, { label?: string; unit?: string; participantLabel?: string }> } };
 
 /** The stored solver timeline of a scene built by the new pipeline (its run carries no `time` series of its own). */
 const storedTimeline = (simulation: Simulation | null) => (simulation?.result as StoredScene | undefined)?.simulationSpec?.solverTimeline;
@@ -89,9 +102,10 @@ export function measurableSeries(simulation: Simulation | null): MeasurableSerie
   if (listed.length) return listed.map(item => ({ source: item.source, label: item.label, unit: item.unit ?? "" }));
   const scene = (simulation?.result as StoredScene | undefined)?.presentation?.scene;
   const frame = storedTimeline(simulation)?.frames?.[0]?.values;
-  if (!scene?.fields || !frame) return [];
   const frames = storedTimeline(simulation)?.frames ?? [];
-  const varies = (key: string) => frames.some(item => item.values[key] !== frame[key]);
+  const varies = (key: string) => frames.some(item => item.values[key] !== frame?.[key]);
+  if (!frame) return [];
+  if (!scene?.fields) return solverSeries(simulation, frame, varies);
   // values that change over time come first: a constant (a stopping time, say) reads the same at every instant
   const keys = [...new Set([...(scene.observables ?? []), ...Object.keys(scene.fields)])]
     .filter(key => scene.fields[key] && typeof frame[key] === "number")
@@ -103,6 +117,19 @@ export function measurableSeries(simulation: Simulation | null): MeasurableSerie
     const name = withoutUnitSuffix(field.caption || field.label || key).trim() || key;
     return { source: `timeline.${key}`, label: field.object ? `${name} · ${field.object}` : name, unit };
   });
+}
+
+/** Saved scenes without a stored presentation still name every solved value in the solver's field metadata. */
+function solverSeries(simulation: Simulation | null, frame: Record<string, number>, varies: (key: string) => boolean): MeasurableSeries[] {
+  const meta = (simulation?.result as StoredScene | undefined)?.simulationSpec?.solverFieldMeta ?? {};
+  return Object.keys(meta).filter(key => typeof frame[key] === "number")
+    .sort((a, b) => Number(varies(b)) - Number(varies(a)))
+    .map(key => {
+      const field = meta[key];
+      const raw = withoutUnitSuffix(field.label || key).trim() || key;
+      const name = raw.charAt(0).toLocaleUpperCase("vi") + raw.slice(1);
+      return { source: `timeline.${key}`, label: field.participantLabel ? `${name} · ${field.participantLabel}` : name, unit: prettyUnit(field.unit ?? "") };
+    });
 }
 
 /** The last time a measurement can be taken at, in seconds, rounded to the millisecond (solver ends land on 7.4999…). */

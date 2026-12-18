@@ -7,6 +7,8 @@ import { apiMessage } from "../../../shared/lib/apiError";
 import { classReportUrl, downloadClassReport, type ClassReport, type ClassReportFilters } from "../api/classReportApi";
 import StudioTableSkeleton from "../components/StudioTableSkeleton";
 import { NoticeToast } from "../../../shared/ui/NoticeToast";
+import type { ExportFormat } from "../../../shared/lib/spreadsheet";
+import ExportMenu from "../../../shared/ui/ExportMenu";
 
 const defaults: ClassReportFilters = { query: "", status: "ALL", from: "", to: "" };
 const number = (value: number | null | undefined) => value == null ? "—" : value.toLocaleString("vi-VN", { maximumFractionDigits: 2 });
@@ -38,7 +40,7 @@ function Report({ classId, permitted }: Readonly<{ classId: string; permitted: b
   const data = report.data, summary = data?.summary;
   const submit = (event: React.FormEvent) => { event.preventDefault(); setNotice(""); if (draft.from && draft.to && draft.from > draft.to) { setError("Từ ngày phải trước hoặc bằng đến ngày."); return; } setError(""); setPage(0); setFilters({ ...draft, query: draft.query.trim() }); };
   const clear = () => { setDraft(defaults); setFilters(defaults); setPage(0); setError(""); setNotice(""); };
-  const exportCsv = async () => { if (exportLock.current) { return; } exportLock.current = true; setExporting(true); setError(""); setNotice(""); try { await downloadClassReport(classId, filters); setNotice("Đã xuất CSV toàn bộ bài tập theo bộ lọc đang áp dụng."); } catch (cause) { setError(apiMessage(cause, "Không thể xuất báo cáo. Vui lòng thử lại.")); } finally { exportLock.current = false; setExporting(false); } };
+  const exportCsv = async (format: ExportFormat) => { if (exportLock.current) { return; } exportLock.current = true; setExporting(true); setError(""); setNotice(""); try { await downloadClassReport(classId, filters, format); setNotice("Đã xuất " + format.toUpperCase() + " toàn bộ bài tập theo bộ lọc đang áp dụng."); } catch (cause) { setError(apiMessage(cause, "Không thể xuất báo cáo. Vui lòng thử lại.")); } finally { exportLock.current = false; setExporting(false); } };
   const busy = report.loading || Boolean(report.error);
   const kpis = [
     { l: "Bài tập", v: busy ? "—" : number(summary?.assignments), h: "Theo bộ lọc ngày giao bài" },
@@ -108,7 +110,7 @@ function Report({ classId, permitted }: Readonly<{ classId: string; permitted: b
       </div>}
       <section className="card" aria-label="Danh sách kết quả bài tập">
         <div className="card-h"><div><h2 className="h2">Kết quả bài tập{data?.className ? " · " + data.className : ""}</h2>{data && <p className="muted" style={{ fontSize: 12, marginTop: 2 }}>Năm học {data.schoolYear} · Cập nhật {new Date(data.asOf).toLocaleString("vi-VN")}</p>}</div>
-          <span className="actions" style={{ gap: 8 }}><button type="button" className="btn btn-sm" onClick={() => void exportCsv()} disabled={exporting || report.loading || Boolean(report.error) || !data?.totalElements}>{icon("download")}{exporting ? "Đang xuất…" : "Xuất CSV"}</button></span></div>
+          <span className="actions" style={{ gap: 8 }}><ExportMenu onSelect={format => void exportCsv(format)}><button type="button" className="btn btn-sm" disabled={exporting || report.loading || Boolean(report.error) || !data?.totalElements}>{icon("download")}{exporting ? "Đang xuất…" : "Xuất báo cáo"}</button></ExportMenu></span></div>
         <div className="toolbar" style={{ justifyContent: "space-between" }}><span className="muted" style={{ fontSize: 13 }}>{data?.totalElements ?? 0} bài tập phù hợp bộ lọc</span>
           <span className="muted" style={{ fontSize: 12, display: "inline-flex", gap: 6, alignItems: "center" }} title="Gồm học sinh đã rời lớp. Chưa nộp gồm bài trả làm lại và quá hạn không nộp. Điểm TB quy về thang 10, không tính điểm tạm tính.">{icon("alert")}Cách tính số liệu: gồm học sinh đã rời lớp · chưa nộp gồm trả làm lại và quá hạn · không tính điểm tạm</span></div>
         {renderError()}

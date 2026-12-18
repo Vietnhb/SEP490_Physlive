@@ -37,7 +37,7 @@ export default function SchoolImportPage() {
   };
 
   return <div className={`admin-content ${s.page}`}>
-    <header className={s.heading}><div><h1>Nhập dữ liệu</h1><p>Tải lên tệp CSV để kiểm tra, chỉnh sửa và xác nhận trước khi nhập.</p></div><ImportDataArt className={s.art} /></header>
+    <header className={s.heading}><div><h1>Nhập dữ liệu</h1><p>Tải lên tệp CSV hoặc Excel (.xlsx) để kiểm tra, chỉnh sửa và xác nhận trước khi nhập.</p></div><ImportDataArt className={s.art} /></header>
     <div className={s.layout}>
     <div className={s.main}>
     <div className={s.card}>

@@ -3,10 +3,11 @@ import { StudentAssignmentsArt } from "./StudentAssignmentsArt";
 import RefreshButton from "../../../shared/ui/RefreshButton";
 import { compareStudentWork, studentAssignmentState, studentAssignmentSummary } from "../model/studentAssignmentState";
 import { missedDeadline } from "../model/assignmentDeadline";
+import { activityLabels } from "../model/activityLabels";
 import { useState } from "react";
 import { Badge, Button, Callout, Card, Heading, SegmentedControl, Select, Table, Text, TextField, VisuallyHidden } from "@radix-ui/themes";
 import { motion, useReducedMotion } from "motion/react";
-import type { Assignment, AssignmentActivityType } from "../../../shared/types/physlive";
+import type { Assignment } from "../../../shared/types/physlive";
 import { useAssignmentClock } from "../hooks/useAssignmentClock";
 import LearningIcon from "../../../shared/ui/LearningIcon";
 import { TableLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
@@ -20,12 +21,6 @@ type AssignmentListProps = {
 };
 type Filter = "todo" | "submitted" | "expired" | "all";
 const needsWork = (item: Assignment, now: number) => studentAssignmentState(item, now).actionable;
-const activityLabels: Record<AssignmentActivityType, string> = {
-  PREDICT_OBSERVE_EXPLAIN: "Dự đoán · Quan sát · Giải thích",
-  MEASUREMENT: "Đo lường",
-  PARAMETER_INVESTIGATION: "Khảo sát thông số",
-  FREE_EXPLORATION: "Khám phá mô phỏng",
-};
 
 export function AssignmentList({ assignments, loading, error, onRefresh, onSelect }: Readonly<AssignmentListProps>) {
   const [filter, setFilter] = useState<Filter>("todo");

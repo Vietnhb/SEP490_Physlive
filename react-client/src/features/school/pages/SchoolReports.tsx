@@ -16,6 +16,8 @@ import { getRegistrationPlans } from "../../billing/api/billingApi";
 import { usePlanNames } from "../../../shared/hooks/usePlanNames";
 import RefreshButton from "../../../shared/ui/RefreshButton";
 import { NoticeToast } from "../../../shared/ui/NoticeToast";
+import type { ExportFormat } from "../../../shared/lib/spreadsheet";
+import ExportMenu from "../../../shared/ui/ExportMenu";
 
 const number = (value: number) => value.toLocaleString("vi-VN");
 const monthLabel = (value: string) => { const [year, month] = value.split("-"); return `Tháng ${Number(month)}/${year}`; };
@@ -93,12 +95,12 @@ export default function SchoolReports() {
   const visibleClasses = filteredClasses.slice(currentClassPage * 10, currentClassPage * 10 + 10);
   const hasTokenFilters = !!tokenQuery.trim() || tokenOperation !== "ALL" || tokenMonth !== "ALL";
 
-  const exportClasses = async () => {
+  const exportClasses = async (format: ExportFormat) => {
     if (!schoolId || exporting) return;
     setExporting(true); setActionError(""); setNotice("");
     try {
-      await downloadSchoolClassesCsv(schoolId, { query: classQuery.trim() || undefined, grade: classGrade === "ALL" ? undefined : Number(classGrade), year: classYear === "ALL" ? undefined : classYear });
-      setNotice("Đã xuất CSV các lớp phù hợp với bộ lọc.");
+      await downloadSchoolClassesCsv(schoolId, { query: classQuery.trim() || undefined, grade: classGrade === "ALL" ? undefined : Number(classGrade), year: classYear === "ALL" ? undefined : classYear }, format);
+      setNotice("Đã xuất " + format.toUpperCase() + " các lớp phù hợp với bộ lọc.");
     } catch (cause) { setActionError(apiMessage(cause, "Không thể xuất danh sách lớp.")); }
     finally { setExporting(false); }
   };
@@ -168,7 +170,7 @@ export default function SchoolReports() {
     {loading && !summary ? <DashboardLoadingSkeleton cards={4} label="Đang tải báo cáo…" /> : summary && <>
 
       <Card size="3" asChild><section data-panel className={`admin-panel ${s.dataPanel}`}>
-        <div className="admin-panel-heading"><div><h2 id="report-classes">Thống kê lớp học</h2><p className="admin-panel-description">{number(filteredClasses.length)} lớp đang hoạt động phù hợp bộ lọc. Biểu đồ và bảng dùng chung bộ lọc.</p></div><Button variant="soft" loading={exporting} disabled={exporting || loading || !filteredClasses.length} onClick={() => void exportClasses()}><LearningIcon name="download" />Xuất CSV</Button></div>
+        <div className="admin-panel-heading"><div><h2 id="report-classes">Thống kê lớp học</h2><p className="admin-panel-description">{number(filteredClasses.length)} lớp đang hoạt động phù hợp bộ lọc. Biểu đồ và bảng dùng chung bộ lọc.</p></div><ExportMenu onSelect={format => void exportClasses(format)}><Button variant="soft" loading={exporting} disabled={exporting || loading || !filteredClasses.length}><LearningIcon name="download" />Xuất danh sách lớp</Button></ExportMenu></div>
         <div className={s.classToolbar}>
           <TextField.Root value={classQuery} onChange={event => { setClassQuery(event.target.value); setClassPage(0); }} placeholder="Tìm tên lớp…" aria-label="Tìm lớp trong báo cáo"><TextField.Slot><LearningIcon name="search" /></TextField.Slot></TextField.Root>
           <Select.Root value={classGrade} onValueChange={value => { setClassGrade(value); setClassPage(0); }}><Select.Trigger aria-label="Khối lớp báo cáo" /><Select.Content position="popper"><Select.Item value="ALL">Tất cả khối</Select.Item>{[10, 11, 12].map(grade => <Select.Item key={grade} value={String(grade)}>Khối {grade}</Select.Item>)}</Select.Content></Select.Root>

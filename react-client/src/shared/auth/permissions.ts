@@ -16,6 +16,14 @@ export function isAccountSuspended(user: PermissionHolder | null | undefined): b
   return user?.active === false || user?.accountStatus === 'SUSPENDED_READ_ONLY';
 }
 
+/**
+ * Who may open the support page: a suspended account, to appeal, and a school, to ask about its plan and payments.
+ * Teachers follow simulation error reports on their own page; the other roles have no request to send.
+ */
+export function canUseSupport(user: PermissionHolder | null | undefined): boolean {
+  return isAccountSuspended(user) || user?.role === 'SCHOOL';
+}
+
 export const PERMISSION_LABELS: Record<PermissionCode, string> = {
   TEACH: 'Giáo viên',
   DEPARTMENT_HEAD_PHYSICS: 'Tổ trưởng bộ môn Vật Lý',

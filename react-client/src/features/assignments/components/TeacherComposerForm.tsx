@@ -4,7 +4,9 @@ import type { AssignmentActivityType } from "../../../shared/types/physlive";
 import { useAssignmentClock } from "../hooks/useAssignmentClock";
 import { StudioIcon } from "./StudioIcon";
 import SimulationPicker from "./SimulationPicker";
-import { ACTIVITIES, STEPS, assignmentChecks, localDateTime, type TeacherAssignmentFormProps, measurableSeries, simulationEnd } from "./assignmentComposer";
+import { ACTIVITIES, STEPS, assignmentChecks, localDateTime, type TeacherAssignmentFormProps, measurableSeries, parameterControls, simulationEnd } from "./assignmentComposer";
+import PersonalVersionsEditor from "./PersonalVersionsEditor";
+import { sceneParameters } from "../model/personalVersions";
 
 type Node = { icon: string; title: string; text: string; tone: "brand" | "info" | "success" };
 /** What a student goes through for each kind of activity (the "Học sinh sẽ trải qua" card of the canvas). */
@@ -54,13 +56,17 @@ export default function TeacherComposerForm(props: Readonly<TeacherAssignmentFor
     submitting, onSubmit, onLibraryChange, onTitleChange, onPromptChange, onActivityTypeChange, onTargetSeriesSourceChange,
     onSampleTimeChange, onMeasurementToleranceChange, onInvestigationParameterChange, onInvestigationOutcomeChange,
     onMaxScoreChange, onDueAtChange, onDescriptionChange, onToggleStudent, onSelectAll, onClassChange,
+    personalization = null, onPersonalizationChange, questions,
   } = props;
   const [step, setStep] = useState(0);
   const [search, setSearch] = useState("");
   const navigate = useNavigate();
   const now = useAssignmentClock();
   const series = measurableSeries(simulation);
-  const controls = simulation?.visualization?.controls ?? [];
+  const controls = parameterControls(simulation);
+  const sliders = sceneParameters(simulation);
+  const personalActivity = activityType === "MEASUREMENT" || activityType === "PARAMETER_INVESTIGATION" ? activityType : null;
+  const answerSeries = series.find(item => item.source === (activityType === "MEASUREMENT" ? targetSeriesSource : investigationOutcome));
   const activity = ACTIVITIES.find(item => item.value === activityType) ?? ACTIVITIES[0];
   const { typeConfigValid, contentValid, dueInPast, recipientsValid } = assignmentChecks(props, now);
   const selectedClass = classes.find(item => item.id === selectedClassId);
@@ -130,6 +136,7 @@ export default function TeacherComposerForm(props: Readonly<TeacherAssignmentFor
       <dt>Chấm điểm</dt><dd>Thầy cô chấm · thang {maxScore}</dd>
       {activityType === "MEASUREMENT" && <><dt>Phép đo</dt><dd>{series.find(item => item.source === targetSeriesSource)?.label} tại {sampleTime} s, sai số ±{measurementTolerance}</dd></>}
       {activityType === "PARAMETER_INVESTIGATION" && <><dt>Khảo sát</dt><dd>Thay đổi {controls.find(item => item.key === investigationParameter)?.label}{investigationOutcome ? `, quan sát ${series.find(item => item.source === investigationOutcome)?.label}` : ""}</dd></>}
+      {personalization && <><dt>Đề riêng</dt><dd>{Object.keys(personalization.students).length} đề khác nhau{activityType === "PARAMETER_INVESTIGATION" ? ", mỗi em một giá trị bí ẩn" : ""} · đáp án tính trên máy chủ khi giao{personalization.grading?.tolerancePercent !== undefined && personalization.grading?.nearPercent !== undefined ? ` · đúng khi lệch ≤ ${personalization.grading.tolerancePercent}%, gần đúng ≤ ${personalization.grading.nearPercent}%` : ""}</dd></>}
       {!wholeClass && <><dt>Nhận bài</dt><dd>{students.filter(student => selectedStudents.includes(student.id)).map(student => student.fullName).join(", ")}</dd></>}
     </dl>
   );
@@ -226,6 +233,9 @@ export default function TeacherComposerForm(props: Readonly<TeacherAssignmentFor
               {renderStudents()}
             </div>
           </div>
+          {personalActivity && sliders.length > 0 && onPersonalizationChange && questions && <PersonalVersionsEditor libraryItemId={libraryItemId} activity={personalActivity}
+            parameters={sliders} focusKey={investigationParameter} outcomeLabel={answerSeries?.label ?? ""} answerUnit={answerSeries?.unit ?? ""} questions={questions}
+            students={students.filter(student => selectedStudents.includes(student.id))} value={personalization} onChange={onPersonalizationChange} />}
         </fieldset>
 
         {step === 2 && <div className="card-b form" aria-label="Xem lại bài giao">

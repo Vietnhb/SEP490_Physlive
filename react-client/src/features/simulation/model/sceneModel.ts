@@ -162,6 +162,21 @@ export function formatNumber(value: number, significant = 4, scale = 0) {
   return String(rounded).replace("-", "−");
 }
 
+/**
+ * A reading of a quantity that changes while the run plays, like a digital meter: the number of decimals comes from the
+ * quantity's own range (scale), not from each value, so the digits stay in place (3.750, not 3.75). Only the display is
+ * rounded. A value too small for those decimals, or a range written with powers of ten, keeps its own significant digits.
+ */
+export function formatReading(value: number, significant: number, scale: number) {
+  if (!Number.isFinite(value)) return "—";
+  const magnitude = Math.abs(value);
+  const tiny = magnitude > scale * 1e-9 && magnitude < scale * 1e-3;
+  if (!(scale >= 1e-3 && scale < 1e5) || tiny) return formatNumber(value, significant, scale);
+  const decimals = Math.max(0, significant - 1 - Math.floor(Math.log10(scale) + 1e-9));
+  const text = value.toFixed(decimals);
+  return Number(text) === 0 ? text.replace("-", "") : text.replace("-", "−");
+}
+
 const TIME_UNITS: Array<[number, string]> = [[31557600, "năm"], [86400, "ngày"], [3600, "h"], [60, "min"], [1, "s"],
   [1e-3, "ms"], [1e-6, "µs"], [1e-9, "ns"]];
 const [SMALLEST_TIME_UNIT] = TIME_UNITS.slice(-1);

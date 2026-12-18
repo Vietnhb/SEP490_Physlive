@@ -3,12 +3,14 @@ import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useSessionStore } from "../shared/auth/sessionStore";
 import type { User } from "../shared/auth/types";
 import { isStudentRole, ROLE_NAMES, LEARNING_MANAGER_ROLES, CONTENT_REVIEW_ROLES, APPLICATION_ROLES } from "../shared/auth/roles";
-import { canTeach, isAccountSuspended, isDepartmentHead, userHome } from "../shared/auth/permissions";
+import { canTeach, canUseSupport, isAccountSuspended, isDepartmentHead, userHome } from "../shared/auth/permissions";
 import RequireAccess from "./RequireAccess";
 import NotFoundPage from "./NotFoundPage";
 import AccountSuspendedBanner from "../features/account/components/AccountSuspendedBanner";
 import { CardLoadingSkeleton } from "../shared/ui/LoadingSkeleton";
 import { inAndroidApp } from "../shared/lib/appShell";
+import { getToken } from "../shared/lib/token";
+import { landingPath } from "../features/auth/model/landing";
 
 const AdminDirectory = lazy(() => import("../features/account/pages/AdminDirectory"));
 const MySupport = lazy(() => import("../features/support/pages/MySupport"));
@@ -91,9 +93,10 @@ function forcedPath(user: User | null, pathname: string, search: string): string
   if (suspended && pathname !== "/support") return "/support";
   if (!suspended && user?.mustChangePassword && pathname !== "/change-password") return "/change-password";
   if (!user?.mustChangePassword && pathname === "/change-password" && user) return userHome(user);
+  if (user && pathname === "/support" && !canUseSupport(user)) return userHome(user);
   const inAdmin = pathname === "/admin" || pathname.startsWith("/admin/");
   if (user?.role === ROLE_NAMES.MANAGER && inAdmin) return `${pathname.replace(/^\/admin/, '/manager')}${search}`;
-  if (user?.role === ROLE_NAMES.ADMIN && !inAdmin && !["/", "/profile", "/support", "/change-password"].includes(pathname)) return "/admin";
+  if (user?.role === ROLE_NAMES.ADMIN && !inAdmin && !["/", "/profile", "/change-password"].includes(pathname)) return "/admin";
   if (billingOnly(user, pathname) && !user?.mustChangePassword) return "/school/billing";
   return null;
 }
@@ -131,6 +134,11 @@ export default function AppRoutes({ authReady }: Readonly<{ authReady: boolean }
       return <Home />;
     }
     return <RouteLoading />;
+  };
+  /** Someone already signed in (Back to this page, an old Google return address) goes to their own home, not to the form. */
+  const loginElement = () => {
+    if (user) return <Navigate to={landingPath(user)} replace />;
+    return !authReady && getToken() ? <RouteLoading /> : <Login />;
   };
   return <Suspense fallback={<RouteLoading />}>
         <AccountSuspendedBanner />
@@ -233,7 +241,7 @@ export default function AppRoutes({ authReady }: Readonly<{ authReady: boolean }
           <Route path="/support" element={<RequireAccess ready={authReady} roles={APPLICATION_ROLES}><MySupport /></RequireAccess>} />
           <Route path="/about" element={<SiteInfo kind="about" />} />
           <Route path="/terms" element={<SiteInfo kind="terms" />} />
-          <Route path="/login" element={<Login />} />
+          <Route path="/login" element={loginElement()} />
           <Route path="/auth/google" element={<GoogleCallback />} />
           <Route path="/signup" element={<Signup />} />
           <Route path="/signup/payment-result" element={<SchoolPaymentResult />} />

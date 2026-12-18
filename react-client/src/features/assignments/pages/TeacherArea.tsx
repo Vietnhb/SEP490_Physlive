@@ -112,7 +112,7 @@ export default function TeacherAreaLayout({ children, mini = false }: Readonly<{
       ...(isDepartmentHead(user) && user?.schoolId ? [{ to: "/lab/department", label: "Tổ bộ môn", icon: "shield" }] : []),
     ] },
     { label: "Hỗ trợ", items: [
-      { to: "/lab/complaints", label: "Khiếu nại đã gửi", icon: "message", count: answered },
+      { to: "/lab/complaints", label: "Báo lỗi mô phỏng", icon: "message", count: answered },
     ] },
   ] : [
     { label: "Quản lý chuyên môn", items: [{ to: "/department", label: "Tổ bộ môn", icon: "shield" }] },
@@ -162,8 +162,7 @@ export default function TeacherAreaLayout({ children, mini = false }: Readonly<{
         </div>
         <hr />
         <button type="button" role="menuitem" onClick={() => go("/profile")}><StudioIcon name="user" />Hồ sơ cá nhân</button>
-        {teaches ? <button type="button" role="menuitem" onClick={() => go("/lab/complaints")}><StudioIcon name="message" />Khiếu nại đã gửi</button>
-          : <button type="button" role="menuitem" onClick={() => go("/support")}><StudioIcon name="message" />Hỗ trợ</button>}
+        {teaches && <button type="button" role="menuitem" onClick={() => go("/lab/complaints")}><StudioIcon name="message" />Báo lỗi mô phỏng</button>}
         <hr />
         <button type="button" role="menuitem" className="danger" onClick={logout}><StudioIcon name="logout" />Đăng xuất</button>
       </div>, accountPortal)}
@@ -207,7 +206,6 @@ export default function TeacherAreaLayout({ children, mini = false }: Readonly<{
                 <div style={{ padding: "4px 6px 6px" }}><ThemeChoice /></div>
                 <hr />
                 <button type="button" role="menuitem" onClick={() => { setSettings(false); navigate("/profile"); }}><StudioIcon name="user" />Hồ sơ cá nhân</button>
-                <button type="button" role="menuitem" onClick={() => { setSettings(false); navigate("/support"); }}><StudioIcon name="message" />Hỗ trợ &amp; khiếu nại</button>
                 <hr />
                 <button type="button" role="menuitem" className="danger" onClick={logout}><StudioIcon name="logout" />Đăng xuất</button>
               </div>}

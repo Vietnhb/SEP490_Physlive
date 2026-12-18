@@ -1,7 +1,11 @@
 import { saveFile } from "../../../shared/lib/saveFile";
+import type { ExportFormat } from "../../../shared/lib/spreadsheet";
 import axiosClient from "../../../shared/api/client";
-import type { Assignment, AssignmentSubmission, CreateAssignment, UpdateAssignment } from "../../../shared/types/physlive";
+import type { Assignment, AssignmentQuestions, AssignmentSubmission, CreateAssignment, PersonalizationRequest, PersonalTemplate, UpdateAssignment } from "../../../shared/types/physlive";
 import { normalizeSimulation, type BackendSimulation } from "../../simulation/api/simulationApi";
+import type { SimulationValidation } from "../../simulation/api/simulationUnderstandingApi";
+import type { SolverTimeline } from "../../simulation/model/svgScene";
+import type { TeacherPresentation } from "../../simulation/model/teacherPresentation";
 
 /**
  * API endpoints for assignment management
@@ -11,11 +15,20 @@ import { normalizeSimulation, type BackendSimulation } from "../../simulation/ap
 export const createAssignment = (request: CreateAssignment) => 
   axiosClient.post<Assignment>("/assignments", request).then(r => r.data);
 
+/** Checks every student's version and solves its answer on the server before sending; nothing is stored. */
+export const previewPersonalization = (request: { libraryItemId: string; questions: AssignmentQuestions; studentIds: number[]; personalization: PersonalizationRequest }) =>
+  axiosClient.post<PersonalTemplate>("/assignments/personal-preview", request, { timeout: 120000 }).then(r => r.data);
+
 export const studentAssignments = () => 
   axiosClient.get<Assignment[]>("/assignments/mine/student").then(r => r.data);
 
 export const assignedSimulation = (assignmentId: string) =>
   axiosClient.get<BackendSimulation>(`/assignments/${assignmentId}/simulation`).then(r => normalizeSimulation(r.data));
+
+/** Solves the assigned simulation again with the student's slider values (the solver only, never an AI call). */
+export const computeAssignedSimulation = (assignmentId: string, parameters: Record<string, number>, signal: AbortSignal) =>
+  axiosClient.post<{ solverTimeline: SolverTimeline; validation: SimulationValidation; presentation: TeacherPresentation }>(
+    `/assignments/${assignmentId}/simulation/compute`, { parameters }, { signal, timeout: 30000 }).then(r => r.data);
 
 export const adjustAssignedSimulation = (
   assignmentId: string,
@@ -55,8 +68,8 @@ export const logStudentAction = (assignmentId: string, action: string, payload?:
 export const updateAssignment = (assignmentId: string, request: UpdateAssignment) =>
   axiosClient.put<Assignment>(`/assignments/${assignmentId}`, request).then(r => r.data);
 
-export async function downloadAssignmentGrades(assignmentId: string, title: string) {
-  const response = await axiosClient.get<Blob>("/assignments/" + assignmentId + "/grades.csv", { responseType: "blob" });
+export async function downloadAssignmentGrades(assignmentId: string, title: string, format: ExportFormat = "csv") {
+  const response = await axiosClient.get<Blob>("/assignments/" + assignmentId + "/grades.csv", { responseType: "blob", params: { format } });
   const name = title.replaceAll(/[^\p{L}\p{N}._-]/gu, "-").slice(0, 80) || assignmentId;
-  saveFile("diem-" + name + ".csv", response.data);
+  saveFile("diem-" + name + "." + format, response.data);
 }

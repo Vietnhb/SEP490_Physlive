@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import pixiBundle from "../../../../node_modules/pixi.js/dist/webworker.min.js?raw"; // NOSONAR: pixi.js does not export its prebuilt worker bundle, which the sandbox must inline as text
 import Icon from "../../../shared/ui/LearningIcon";
 import { sampleTimeline, type SolverTimeline, type PixiVisualProgram } from "../model/svgScene";
-import { describeScene, formatNumber, formatTime, sentenceCase, seriesColor,
+import { describeScene, formatNumber, formatReading, prettyUnit, formatTime, sentenceCase, seriesColor,
   type BackendFieldMeta, type SceneDescriptor, type SceneObservable, type SimulationModelRef } from "../model/sceneModel";
 import { PIXI_WORKER, PIXI_BRIDGE } from "../engine/pixiRuntime";
 import SimulationCharts from "./SimulationCharts";
@@ -204,13 +204,16 @@ function SceneReadouts({ scene, values, theme, exact = false }: Readonly<{
 }>) {
   if (!scene.participants.length) return null;
   const focus = scene.observables.map(key => ({ key, label: scene.fields[key].caption ?? scene.fields[key].label }));
-  const reading = (key: string) => {
+  const reading = (key: string, significant: number) => {
     const meta = scene.fields[key];
-    return formatNumber(values[key], exact ? 6 : 4, Math.max(Math.abs(meta.min), Math.abs(meta.max))) + (meta.unit ? " " + meta.unit : "");
+    const unit = prettyUnit(meta.unit);
+    return formatReading(values[key], significant, Math.max(Math.abs(meta.min), Math.abs(meta.max))) + (unit ? "\u00a0" + unit : "");
   };
+  // the cards are glanced at while the run plays: four significant digits; the fuller reading is one hover or the table away
+  const full = exact ? 6 : 4;
   return <section className="sim-measurements" aria-label="Số liệu mô phỏng">
     {focus.length > 0 && <dl className="sim-focus-readouts">
-      {focus.map(item => <div key={item.key}><dt>{sentenceCase(item.label)}</dt><dd>{reading(item.key)}</dd></div>)}
+      {focus.map(item => <div key={item.key}><dt>{sentenceCase(item.label)}</dt><dd title={reading(item.key, full)}>{reading(item.key, 4)}</dd></div>)}
     </dl>}
     <details className="sim-data-details">
       <summary>Toàn bộ đại lượng và kết quả tính ({Object.keys(scene.fields).length})</summary>
@@ -218,7 +221,7 @@ function SceneReadouts({ scene, values, theme, exact = false }: Readonly<{
         {scene.participants.map(participant => <div className="sim-readouts__row" key={participant.id}>
           <dt><span className="sim-readouts__dot" style={{ background: seriesColor(theme, participant.colorIndex) }} />{participant.label}</dt>
           {Object.values(scene.fields).filter(meta => meta.participantId === participant.id).map(meta =>
-            <dd key={meta.key}><span title={meta.label}>{meta.symbol}</span>{reading(meta.key)}</dd>)}
+            <dd key={meta.key}><span title={meta.label}>{meta.symbol}</span>{reading(meta.key, full)}</dd>)}
         </div>)}
       </dl>
     </details>

@@ -51,6 +51,10 @@ type CheckoutResult = { paymentId: string; paymentUrl: string | null };
 export const createSchoolCheckout = (payload: SchoolCheckout) =>
     axios.post<CheckoutResult>(`${API_URL}/auth/school-checkout`, payload).then(response => response.data);
 
+/** Used email or registered school, checked before the payment step: field name → message, empty when free. */
+export const checkSchoolRegistration = (payload: { email: string; schoolCode: string; schoolName: string }) =>
+    axios.post<Partial<Record<"email" | "schoolCode" | "schoolName", string>>>(`${API_URL}/auth/school-checkout/check`, payload).then(response => response.data);
+
 export const recoverSchoolCheckout = (email: string, password: string) =>
     axios.post<CheckoutResult>(`${API_URL}/auth/school-checkout/recover`, { email, password }).then(response => response.data);
 

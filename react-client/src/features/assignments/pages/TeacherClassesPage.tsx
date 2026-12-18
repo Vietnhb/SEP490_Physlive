@@ -15,6 +15,8 @@ import TeacherGradebook from "../components/TeacherGradebook";
 import { ClassReportPanel } from "./TeacherClassReport";
 import { apiMessage } from "../../../shared/lib/apiError";
 import { NoticeToast } from "../../../shared/ui/NoticeToast";
+import type { ExportFormat } from "../../../shared/lib/spreadsheet";
+import ExportMenu from "../../../shared/ui/ExportMenu";
 
 type Progress = { assignmentId: string; recipients: number; submitted: number; awaitingGrade: number; confirmed: number };
 const icon = (name: string) => <svg className="icon" aria-hidden="true"><use href={`#i-${name}`} /></svg>;
@@ -156,11 +158,11 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
     setParams(next);
   };
   const invalidateGrades = () => void queryClient.invalidateQueries({ predicate: query => String(query.queryKey[2]).startsWith("/assignments/mine/teacher/classes/" + classroom.id + "/grades/page?") });
-  const exportGrades = async () => {
+  const exportGrades = async (format: ExportFormat) => {
     if (!selected || exportLock.current) return;
     exportLock.current = true; setExporting(true); setExportError(""); setExportNotice("");
-    try { await downloadAssignmentGrades(selected.id, selected.title); setExportNotice("Đã xuất điểm CSV cho bài: " + selected.title + ". File gồm toàn bộ học sinh được giao bài."); }
-    catch (error) { setExportError(apiMessage(error, "Không thể xuất điểm CSV. Vui lòng thử lại.")); }
+    try { await downloadAssignmentGrades(selected.id, selected.title, format); setExportNotice("Đã xuất điểm (" + format.toUpperCase() + ") cho bài: " + selected.title + ". File gồm toàn bộ học sinh được giao bài."); }
+    catch (error) { setExportError(apiMessage(error, "Không thể xuất điểm. Vui lòng thử lại.")); }
     finally { exportLock.current = false; setExporting(false); }
   };
   const save = async (id: string, score: number, feedback: string, reason?: string) => {
@@ -220,7 +222,7 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
               {selected.canManage !== false && <button type="button" className="btn btn-sm" onClick={() => setEditingAssignment(selected)}>Sửa bài</button>}
               {selected.canManage !== false && <button type="button" className="btn btn-sm btn-ghost" onClick={() => openDuplicate(selected)}>Tạo bản sao</button>}
               {selected.canManage !== false && <button type="button" className="btn btn-sm btn-ghost" disabled={togglingOpen} onClick={() => void toggleOpen()}>{selected.status === "ACTIVE" ? "Đóng bài" : "Mở lại"}</button>}
-              <button type="button" className="btn btn-sm" disabled={exporting || selected.canManage === false} onClick={() => void exportGrades()}>{icon("download")}{exporting ? "Đang xuất…" : "Xuất điểm"}</button>
+              <ExportMenu onSelect={format => void exportGrades(format)}><button type="button" className="btn btn-sm" disabled={exporting || selected.canManage === false}>{icon("download")}{exporting ? "Đang xuất…" : "Xuất điểm"}</button></ExportMenu>
             </span>
           </div>
           <div className="card-b" style={{ display: "flex", flexDirection: "column", gap: 10, paddingBottom: 12 }}>

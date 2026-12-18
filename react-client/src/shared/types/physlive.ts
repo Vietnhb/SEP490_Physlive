@@ -163,10 +163,29 @@ export type AssignmentActivityType = "PREDICT_OBSERVE_EXPLAIN" | "MEASUREMENT" |
 
 export type AssignmentQuestions = { prompt: string; activityType?: AssignmentActivityType; measurement?: { seriesSource: string; seriesLabel: string; unit: string; sampleTime: number; tolerance: number }; investigation?: { parameterKey: string; parameterLabel: string; outcomeSource?: string; outcomeLabel?: string } };
 
-export type Assignment = { canManage?: boolean; assignedById?: number; assignedByName?: string; id: string; libraryItemId: string; libraryItemTitle?: string | null; classId?: string | null; className?: string | null; classGradeLevel?: number | null; specificationId: string; title: string; description?: string; questions: AssignmentQuestions | string; studentIds: number[]; status: string; assignedAt: string; dueAt?: string; allowLateSubmission?: boolean; hasStudentActivity?: boolean; predictionSubmitted?: boolean; submissionCompleted?: boolean; completedAt?: string | null; predictions?: { answerText?: string; reasoning?: string; estimatedValue?: number; conclusion?: string } | null; gradingCriteria?: unknown; maxScore?: number; score?: number | null; feedback?: string | null; gradingStatus?: "PENDING" | "AI_GRADED" | "TEACHER_CONFIRMED" | "RETURNED" | "MISSED_DEADLINE" | null; retryAllowed?: boolean };
+export type Assignment = { canManage?: boolean; returnReason?: string | null; assignedById?: number; assignedByName?: string; id: string; libraryItemId: string; libraryItemTitle?: string | null; classId?: string | null; className?: string | null; classGradeLevel?: number | null; specificationId: string; title: string; description?: string; questions: AssignmentQuestions | string; studentIds: number[]; status: string; assignedAt: string; dueAt?: string; allowLateSubmission?: boolean; hasStudentActivity?: boolean; predictionSubmitted?: boolean; submissionCompleted?: boolean; completedAt?: string | null; predictions?: { answerText?: string; reasoning?: string; estimatedValue?: number; conclusion?: string } | null; gradingCriteria?: unknown; maxScore?: number; score?: number | null; feedback?: string | null; gradingStatus?: "PENDING" | "AI_GRADED" | "TEACHER_CONFIRMED" | "RETURNED" | "MISSED_DEADLINE" | null; retryAllowed?: boolean; personal?: PersonalVersion | PersonalTemplate | null };
 
-export type CreateAssignment = { libraryItemId: string; classId?: string; title: string; description?: string; questions: AssignmentQuestions; studentIds: number[]; dueAt?: string; allowLateSubmission?: boolean; gradingCriteria?: { expectedValue?: number; tolerance?: number; seriesSource?: string; sampleTime?: number; unit?: string }; maxScore?: number };
+/** "Mỗi học sinh một đề": one parameter the teacher varies per student, within the simulation's own bounds. */
+export type PersonalRange = { name: string; label: string; unit: string; min: number; max: number; step: number };
+/** The mystery value of an investigation: the student works out the outcome there without running it. */
+export type PersonalChallenge = PersonalRange & { outcome: string; outcomeLabel?: string; tolerancePercent: number; window: number; value?: number };
+/** One student's version: what the student sees (no answer), or what the teacher grades with (with `expected`). */
+/** The two percentages the teacher set for a personal answer: right within the tolerance, "almost" within the near band. */
+export type PersonalGrading = { tolerancePercent: number; nearPercent?: number; reference?: number };
+export type PersonalVersion = { code: number; varied: PersonalRange[]; values: Record<string, number>; challenge?: PersonalChallenge; expected?: number; grading?: PersonalGrading };
+/** Every version of an assignment, as its teacher sees them. */
+export type PersonalTemplate = { varied: PersonalRange[]; challenge?: PersonalChallenge; grading?: PersonalGrading; students: Record<string, { code: number; values: Record<string, number>; challenge?: number; expected?: number }> };
+/** What the composer sends: the ranges and each student's values. */
+export type PersonalizationRequest = {
+  varied: { name: string; min: number; max: number; step: number }[];
+  challenge?: { min: number; max: number; step: number };
+  /** Entered by the teacher; nothing is assumed. */
+  grading: { tolerancePercent?: number; nearPercent?: number };
+  students: Record<string, { values: Record<string, number>; challenge?: number }>;
+};
+
+export type CreateAssignment = { libraryItemId: string; classId?: string; title: string; description?: string; questions: AssignmentQuestions; studentIds: number[]; dueAt?: string; allowLateSubmission?: boolean; gradingCriteria?: { expectedValue?: number; tolerance?: number; seriesSource?: string; sampleTime?: number; unit?: string }; maxScore?: number; personalization?: PersonalizationRequest };
 
 export type UpdateAssignment = { libraryItemId?: string; title?: string; description?: string | null; questions?: AssignmentQuestions; studentIds?: number[]; dueAt?: string | null; allowLateSubmission?: boolean; maxScore?: number };
 
-export type AssignmentSubmission = { id: string; assignmentId: string; studentId: number; studentName: string; studentAvatarUrl?: string | null; predictions: unknown; submittedAt: string; completedAt?: string | null; score?: number | null; maxScore?: number | null; feedback?: string | null; gradingStatus?: "PENDING" | "AI_GRADED" | "TEACHER_CONFIRMED" | "RETURNED" | "MISSED_DEADLINE"; gradedAt?: string | null; gradedById?: number | null; gradedByName?: string | null; retryAllowed?: boolean };
+export type AssignmentSubmission = { id: string; assignmentId: string; studentId: number; studentName: string; studentAvatarUrl?: string | null; predictions: unknown; submittedAt: string; completedAt?: string | null; score?: number | null; maxScore?: number | null; feedback?: string | null; gradingStatus?: "PENDING" | "AI_GRADED" | "TEACHER_CONFIRMED" | "RETURNED" | "MISSED_DEADLINE"; gradedAt?: string | null; gradedById?: number | null; gradedByName?: string | null; retryAllowed?: boolean; personal?: PersonalVersion | null };

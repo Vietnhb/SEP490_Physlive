@@ -591,3 +591,38 @@ body:has(.studio-root.app) :is(.rt-SelectContent, .rt-PopperContent) { z-index: 
 .studio-root .page .gb-dates { align-items: center; }
 .studio-root .page .gb-dates .seg { align-self: stretch; align-items: stretch; }
 .studio-root .page .gb-dates .seg button { height: auto; }
+
+/* "Mỗi học sinh một đề" in the composer. */
+.studio-root .page .personal-pitch { display:flex; align-items:center; gap:14px; }
+.studio-root .page .personal-pitch > span:nth-child(2) { display:flex; flex-direction:column; gap:3px; flex:1; min-width:0; }
+.studio-root .page .personal-pitch small { color:var(--text-2); font-size:13px; line-height:1.45; }
+.studio-root .page .personal-dice { display:grid; place-items:center; width:48px; height:48px; flex:0 0 48px; border-radius:12px; background:#E3F2F3; }
+.studio-root .page .personal-icon { display:inline-block; flex-shrink:0; vertical-align:-0.2em; }
+.studio-root .page .personal-range > b, .studio-root .page .personal-actions .btn, .studio-root .page .personal-table th { gap:6px; }
+.studio-root .page .personal-range > b { display:flex; align-items:center; }
+.studio-root .page .personal-actions .btn { display:inline-flex; align-items:center; }
+.studio-root .page .personal-on { border-color:var(--brand-border, var(--border)); }
+.studio-root .page .personal-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.studio-root .page .personal-chips { display:flex; flex-wrap:wrap; gap:6px; }
+.studio-root .page .personal-chips .chip { padding:5px 10px; border:1px solid var(--border); border-radius:999px; background:var(--surface); color:var(--text-2); font:inherit; font-size:13px; cursor:pointer; }
+.studio-root .page .personal-chips .chip.on { border-color:var(--brand); background:var(--brand-soft); color:var(--brand-text); font-weight:600; }
+.studio-root .page .personal-chips .chip:disabled { opacity:.45; cursor:not-allowed; }
+.studio-root .page .personal-range { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:10px 12px; border:1px solid var(--border); border-radius:var(--r-md); background:var(--surface); }
+.studio-root .page .personal-range > b { flex:1 1 100%; font-size:13.5px; font-weight:600; }
+.studio-root .page .personal-range label, .studio-root .page .personal-range > span { display:inline-flex; align-items:center; gap:6px; font-size:13px; color:var(--text-2); }
+.studio-root .page .personal-range .input { width:96px; }
+.studio-root .page .personal-range.is-mystery { border-color:#E8A33D; background:#FDF3E1; }
+.studio-root .page .personal-range small { flex:1 1 100%; }
+.studio-root .page .personal-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.studio-root .page .personal-stats { flex:1; min-width:200px; }
+.studio-root .page .personal-table { max-height:420px; overflow:auto; }
+.studio-root .page .personal-table th, .studio-root .page .personal-table td { white-space:nowrap; }
+.studio-root .page .personal-cell { width:92px; padding-top:4px; padding-bottom:4px; font-variant-numeric:tabular-nums; }
+.studio-root .page .personal-cell.is-mystery { border-color:#E8A33D; background:#FFFBF3; }
+.studio-root .page .personal-code { display:inline-block; padding:2px 7px; border-radius:6px; background:#E3F2F3; color:#0B3262; font-weight:700; font-variant-numeric:tabular-nums; }
+.studio-root .page .personal-grading { display:flex; flex-wrap:wrap; align-items:center; gap:8px 18px; margin:0; padding:10px 12px; border:1px solid var(--border); border-radius:var(--r-md); background:var(--surface); }
+.studio-root .page .personal-grading legend { padding:0 4px; font-size:13.5px; font-weight:600; color:var(--text); }
+.studio-root .page .personal-grading label { display:inline-flex; align-items:center; gap:8px; font-size:13px; color:var(--text-2); }
+.studio-root .page .personal-grading label > span { display:inline-flex; align-items:center; gap:6px; }
+.studio-root .page .personal-grading .input { width:84px; }
+.studio-root .page .personal-grading small, .studio-root .page .personal-grading .err { flex:1 1 100%; }

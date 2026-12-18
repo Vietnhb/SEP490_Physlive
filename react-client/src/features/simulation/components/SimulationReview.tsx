@@ -81,7 +81,7 @@ function BindingTable({ bindings }: Readonly<{ bindings: SimulationFormulaBindin
   </table>;
 }
 
-export function FormulaReview({ intent }: Readonly<{ intent: IntentResult }>) {
+export function FormulaReview({ intent }: Readonly<{ intent: Pick<IntentResult, "formulas" | "simulationSpec"> }>) {
   const labels = new Map((intent.simulationSpec?.physicsModels ?? []).map(model => [model.id, model.label]));
   return <div className="simulation-formulas">
     <h3>Công thức áp dụng</h3>

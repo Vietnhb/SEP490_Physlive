@@ -12,6 +12,8 @@ import modal from "../../../shared/ui/ModalScroll.module.css";
 import s from "./SchoolClassGrades.module.css";
 import RefreshButton from "../../../shared/ui/RefreshButton";
 import { NoticeToast } from "../../../shared/ui/NoticeToast";
+import type { ExportFormat } from "../../../shared/lib/spreadsheet";
+import ExportMenu from "../../../shared/ui/ExportMenu";
 
 const STATES: Record<string, string> = { MISSED_DEADLINE: "Quá hạn · Không nộp", NOT_ASSIGNED: "Không được giao", NOT_STARTED: "Chưa làm", IN_PROGRESS: "Đang làm", SUBMITTED: "Chưa chấm", RETURNED: "Trả làm lại", AI_GRADED: "Điểm tạm tính", TEACHER_CONFIRMED: "Đã xác nhận" };
 const STATE_COLORS: Record<string, "gray" | "blue" | "amber" | "red" | "purple" | "green"> = { MISSED_DEADLINE: "red", NOT_STARTED: "gray", IN_PROGRESS: "blue", SUBMITTED: "amber", RETURNED: "red", AI_GRADED: "purple", TEACHER_CONFIRMED: "green" };
@@ -76,10 +78,10 @@ export default function SchoolClassGrades({ schoolId, classId, teacherMode = fal
   const currentPage = book?.studentPage ?? 0, pages = book?.studentPages ?? 1, shownPageSize = book?.studentSize ?? pageSize;
   const totalStudents = book?.totalStudents ?? 0, totalAssignments = book?.totalAssignments ?? 0;
   const currentAssignmentPage = book?.assignmentPage ?? 0, assignmentPages = book?.assignmentPages ?? 1;
-  const exportCsv = async () => {
+  const exportCsv = async (format: ExportFormat) => {
     if (!book || !schoolId || exporting) return;
     setExporting(true); setActionError(""); setNotice("");
-    try { await downloadClassGrades(schoolId, classId, book.className); setNotice("Đã xuất toàn bộ bảng điểm của lớp, bao gồm lịch sử học sinh đã rời lớp."); }
+    try { await downloadClassGrades(schoolId, classId, book.className, format); setNotice("Đã xuất toàn bộ bảng điểm của lớp, bao gồm lịch sử học sinh đã rời lớp."); }
     catch (err) { setActionError(apiMessage(err, "Không thể xuất bảng điểm.")); }
     finally { setExporting(false); }
   };
@@ -90,7 +92,7 @@ export default function SchoolClassGrades({ schoolId, classId, teacherMode = fal
     return <p className={s.empty}>Không có bài tập phù hợp. Thử đổi tên bài hoặc khoảng ngày giao.</p>;
   };
   return <section ref={panel} className={s.panel} aria-label="Bảng điểm lớp học">
-    <Flex className={s.heading} justify="between" align="center" gap="3" wrap="wrap"><div><h2>Bảng điểm{!embedded && " " + (book?.className ?? "")}</h2><p>{!embedded && <>Năm học {book?.schoolYear ?? "…"} · </>}{teacherMode ? "Chọn kết quả để xem bài nộp" : "Bảng điểm chỉ xem"}</p>{assignedBy && <p className={s.assignedBy}>Giáo viên giao bài: {assignedBy}</p>}</div><Flex gap="3"><RefreshButton onClick={() => void load()} disabled={loading || invalidDates} />{!teacherMode && <Button variant="soft" loading={exporting} disabled={!book || exporting} onClick={() => void exportCsv()}><DownloadIcon />Xuất toàn bộ CSV</Button>}</Flex></Flex>
+    <Flex className={s.heading} justify="between" align="center" gap="3" wrap="wrap"><div><h2>Bảng điểm{!embedded && " " + (book?.className ?? "")}</h2><p>{!embedded && <>Năm học {book?.schoolYear ?? "…"} · </>}{teacherMode ? "Chọn kết quả để xem bài nộp" : "Bảng điểm chỉ xem"}</p>{assignedBy && <p className={s.assignedBy}>Giáo viên giao bài: {assignedBy}</p>}</div><Flex gap="3"><RefreshButton onClick={() => void load()} disabled={loading || invalidDates} />{!teacherMode && <ExportMenu onSelect={format => void exportCsv(format)}><Button variant="soft" loading={exporting} disabled={!book || exporting}><DownloadIcon />Xuất bảng điểm</Button></ExportMenu>}</Flex></Flex>
     <div className={s.filters}>
       <label>Tìm bài tập<TextField.Root aria-label="Tìm bài tập trong bảng điểm" placeholder="Nhập tên bài tập…" value={title} onChange={event => { setTitle(event.target.value); setAssignmentId("ALL"); resetPages(); }} /></label>
       <label>Ngày giao từ<input type="date" aria-label="Ngày giao từ" value={from} onChange={event => { setFrom(event.target.value); setAssignmentId("ALL"); resetPages(); }} /></label>

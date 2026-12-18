@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { sampleTimeline, type SolverTimeline } from "../model/svgScene";
-import { formatNumber, niceStep, sentenceCase, seriesColor, type FieldMeta, type SceneDescriptor, type ThemeName } from "../model/sceneModel";
+import { formatNumber, formatReading, niceStep, prettyUnit, sentenceCase, seriesColor, type FieldMeta, type SceneDescriptor, type ThemeName } from "../model/sceneModel";
 
 type Series = { key: string; name: string; color: string; dashed: boolean; meta: FieldMeta; points: Array<[number, number]> };
 type Group = { id: string; title: string; axis: string; unit: string; series: Series[] };
@@ -26,7 +26,7 @@ function buildGroups(scene: SceneDescriptor, timeline: SolverTimeline, theme: Th
   const several = scene.participants.length > 1;
   metas.forEach((meta, index) => {
     const id = "unit:" + meta.unit;
-    const group = groups.get(id) ?? { id, title: "", axis: "", unit: meta.unit, series: [] };
+    const group = groups.get(id) ?? { id, title: "", axis: "", unit: prettyUnit(meta.unit), series: [] };
     groups.set(id, group);
     const who = labelOf.get(meta.participantId) ?? meta.participantId;
     group.series.push({
@@ -148,7 +148,7 @@ export default function SimulationCharts({ scene, timeline, time, theme, onSeek,
     try { return sampleTimeline(timeline, time); } catch { return {} as Record<string, number>; }
   }, [timeline, time, backendSample]);
   // a sample read back from the server keeps more digits than an interpolated one, but never the raw float
-  const labelNumber = (value: number, scale = 0) => formatNumber(value, backendSample ? 6 : 4, scale);
+  const labelNumber = (value: number, scale: number) => formatReading(value, backendSample ? 6 : 4, scale);
   if (!groups.length) return null;
   const labelOf = new Map(scene.participants.map(item => [item.id, item.label]));
   return <section className="sim-analysis" aria-label="Đồ thị và số liệu">
@@ -162,7 +162,7 @@ export default function SimulationCharts({ scene, timeline, time, theme, onSeek,
         {active.series.map(series => {
           return <span key={series.key} className="sim-legend__item">
             <i style={{ background: series.color }} data-dashed={series.dashed || undefined} />
-            {sentenceCase(series.name)}<b>{labelNumber(values[series.key], Math.max(Math.abs(series.meta.min), Math.abs(series.meta.max)))} {series.meta.unit}</b>
+            {sentenceCase(series.name)}<b>{labelNumber(values[series.key], Math.max(Math.abs(series.meta.min), Math.abs(series.meta.max)))} {prettyUnit(series.meta.unit)}</b>
           </span>;
         })}
       </div>
@@ -177,15 +177,16 @@ export default function SimulationCharts({ scene, timeline, time, theme, onSeek,
         s (từ 0 đến {formatNumber(timeline.durationSeconds, 4)} s)
       </label>
       <table className="sim-table">
-        <thead><tr><th>Đối tượng</th><th>Đại lượng</th><th>Tại t = {backendSample ? formatNumber(backendSample.t, 6) : time.toFixed(2)} s</th><th>Nhỏ nhất</th><th>Lớn nhất</th></tr></thead>
+        <thead><tr><th>Đối tượng</th><th>Đại lượng</th><th>Đơn vị</th><th className="sim-num">Tại t = {backendSample ? formatReading(backendSample.t, 4, timeline.durationSeconds) : time.toFixed(2)} s</th><th className="sim-num">Nhỏ nhất</th><th className="sim-num">Lớn nhất</th></tr></thead>
         <tbody>{Object.values(scene.fields).map(meta => {
           const scale = Math.max(Math.abs(meta.min), Math.abs(meta.max));
           return <tr key={meta.key}>
             <td>{sentenceCase(meta.object ?? labelOf.get(meta.participantId) ?? meta.participantId)}</td>
             <td>{sentenceCase(meta.caption ?? meta.label)}{!meta.caption && meta.symbol.toLowerCase() !== meta.label.toLowerCase() && <> <span className="sim-muted">({meta.symbol})</span></>}</td>
-            <td className="sim-num">{labelNumber(values[meta.key], scale)} {meta.unit}</td>
-            <td className="sim-num">{labelNumber(meta.min, scale)} {meta.unit}</td>
-            <td className="sim-num">{labelNumber(meta.max, scale)} {meta.unit}</td>
+            <td className="sim-table__unit">{prettyUnit(meta.unit) || "—"}</td>
+            <td className="sim-num">{labelNumber(values[meta.key], scale)}</td>
+            <td className="sim-num">{labelNumber(meta.min, scale)}</td>
+            <td className="sim-num">{labelNumber(meta.max, scale)}</td>
           </tr>;
         })}</tbody>
       </table>

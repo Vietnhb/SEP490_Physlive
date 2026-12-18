@@ -6,11 +6,20 @@ import PhysicsScene from "../../simulation/components/BackendSimulationView";
 import LearningIcon from "../../../shared/ui/LearningIcon";
 import type { Assignment, AssignmentActivityType, Simulation } from "../../../shared/types/physlive";
 import SavedScene from "../../simulation/components/SavedScene";
+import SvgPixiScene from "../../simulation/components/SvgPixiScene";
+import { FormulaReview, SimulationParameterControl } from "../../simulation/components/SimulationReview";
+import { useStudentSceneLab } from "../hooks/useStudentSceneLab";
+import { StudentLabNotebook } from "./StudentLabNotebook";
 import { hasSavedScene } from "../../simulation/api/simulationUnderstandingApi";
 import { interpolateAtTime, learningSeries, numberLabel, type LearningControl } from "../../simulation/model/learningModel";
 import { StudentParameterPanel } from "./StudentParameterPanel";
 import { StudentSlider } from "./StudentSlider";
 import type { VectorVisibility } from "../model/studentTypes";
+import { activityLabels } from "../model/activityLabels";
+import { studentVersion, viNumber } from "../model/personalVersions";
+import { PersonalTicket } from "./PersonalTicket";
+import { PersonalIcon } from "./PersonalIcon";
+import { useState } from "react";
 
 type AssignmentWorkbenchProps = {
   assignment: Assignment;
@@ -72,10 +81,12 @@ function stepClass(index: number, active: number) {
 type AssignmentQuestionSet = Extract<Assignment["questions"], object>;
 
 /** The measurement or investigation the teacher set, or the prediction already sent. */
-function TaskDetails({ activityType, measurement, investigation, submittedPredictionText }: Readonly<{
+function TaskDetails({ activityType, measurement, investigation, submittedPredictionText, tolerancePercent }: Readonly<{
   activityType: AssignmentActivityType; measurement?: AssignmentQuestionSet["measurement"]; investigation?: AssignmentQuestionSet["investigation"]; submittedPredictionText: string;
+  /** A personal version is judged by the teacher's percentage against the student's own answer. */
+  tolerancePercent?: number;
 }>) {
-  if (activityType === "MEASUREMENT") return measurement ? <Callout.Root color="cyan" size="1" className="student-task-details"><Callout.Text><strong>Nhiệm vụ đo</strong><span>{measurement.seriesLabel} tại t = {measurement.sampleTime} s</span><small>Đơn vị: {measurement.unit || "không đơn vị"} · Sai số: ±{measurement.tolerance}</small></Callout.Text></Callout.Root> : null;
+  if (activityType === "MEASUREMENT") return measurement ? <Callout.Root color="cyan" size="1" className="student-task-details"><Callout.Text><strong>Nhiệm vụ đo</strong><span>{measurement.seriesLabel} tại t = {measurement.sampleTime} s</span><small>Đơn vị: {measurement.unit || "không đơn vị"} · Sai số: {tolerancePercent === undefined ? `±${measurement.tolerance}` : `±${viNumber(tolerancePercent, 3)}% so với đáp án đề em`}</small></Callout.Text></Callout.Root> : null;
   if (activityType === "PARAMETER_INVESTIGATION") return investigation ? <Callout.Root size="1" className="student-task-details"><Callout.Text><strong>Nhiệm vụ khảo sát</strong><span>Thay đổi {investigation.parameterLabel}</span>{investigation.outcomeLabel && <small>Quan sát {investigation.outcomeLabel}</small>}</Callout.Text></Callout.Root> : null;
   if (activityType === "PREDICT_OBSERVE_EXPLAIN") return <details className="student-prediction-record" open><summary>Dự đoán đã gửi</summary><p>{submittedPredictionText}</p></details>;
   return null;
@@ -133,6 +144,12 @@ export function AssignmentWorkbench({
   onParameterReset,
 }: Readonly<AssignmentWorkbenchProps>) {
   const savedScene = simulation && hasSavedScene(simulation.result) ? simulation.result : null;
+  // the sliders of a saved scene, like the teacher's; a measurement keeps the values its answer was computed with
+  const measuring = activityType === "MEASUREMENT";
+  const version = studentVersion(assignment.personal);
+  const mystery = version?.challenge && typeof version.challenge.value === "number" ? version.challenge as Required<NonNullable<typeof version.challenge>> : null;
+  const lab = useStudentSceneLab(assignment.id, savedScene, measuring, version?.values);
+  const [mysteryHit, setMysteryHit] = useState(false);
   const questions = typeof assignment.questions === "object" ? assignment.questions : null;
   const measurement = questions?.measurement;
   const investigation = questions?.investigation;
@@ -150,11 +167,23 @@ export function AssignmentWorkbench({
   const deadlineNow = useAssignmentClock();
   const missed = missedDeadline(assignment, deadlineNow);
   const activeStep = progressStep(assignmentSubmitted, predictionSubmitted, conclusionInput);
+  // a prompt the title already repeats word for word is not shown twice
+  const sameText = (a: string, b: string) => a.trim().replace(/\s+/g, " ") === b.trim().replace(/\s+/g, " ");
+  const promptParagraphs = [assignment.description && assignment.description !== teacherPrompt ? assignment.description : "", teacherPrompt]
+    .filter(text => text?.trim() && !sameText(text, assignment.title));
 
   const renderSimulation = () => {
     if (simLoading) return <div className="student-simulation-state" aria-live="polite" aria-atomic="true"><Spinner size="3" /><Text color="gray">Đang tải mô phỏng…</Text></div>;
     if (simError) return <div className="student-simulation-state" role="alert"><Text as="p" color="red">{simError}</Text><Button type="button" variant="soft" onClick={onRetrySimulation}>Thử lại</Button></div>;
-    if (savedScene) return <SavedScene scene={savedScene} />;
+    if (savedScene) return <div className="student-scene-frame" aria-busy={lab.recomputing}>
+      {lab.run ? <SvgPixiScene program={savedScene.simulationSpec.visualProgram ?? { code: "" }} timeline={lab.run.timeline}
+        presentation={lab.run.presentation} parameters={lab.values} parameterInfo={savedScene.parameters}
+        models={savedScene.simulationSpec.physicsModels}
+        fieldMeta={savedScene.simulationSpec.solverFieldMeta as Record<string, { unit?: string; label?: string }> | undefined}
+        observables={savedScene.simulationSpec.observables} verificationStatus={lab.run.validation?.status ?? "UNKNOWN"} />
+        : <SavedScene scene={savedScene} />}
+      {lab.recomputing && <Text as="p" size="2" color="gray" className="student-recomputing" aria-live="polite">Đang tính lại với thông số mới…</Text>}
+    </div>;
     if (!simulation) return <div className="student-simulation-state"><Text color="gray">Không có dữ liệu mô phỏng.</Text></div>;
     return <>
           <div className="student-simulation-stage"><PhysicsScene simulation={simulation} index={frame} overlays={vectors} time={time} seekRevision={seekRevision} playing={playing} onTimeChange={onTimeChange} onPlaybackEnd={onPlaybackEnd} /></div>
@@ -163,29 +192,82 @@ export function AssignmentWorkbench({
         </>;
   };
 
+  // the cheer belongs to a submission still waiting for the teacher, not to one already marked
+  const awaitingGrade = !assignment.gradingStatus || assignment.gradingStatus === "PENDING" || assignment.gradingStatus === "AI_GRADED";
   const renderAnswer = () => assignmentSubmitted
-    ? <div className="student-submitted-answer" aria-live="polite"><Heading as="h3" size="3">Kết luận</Heading><Text as="p" size="3">{conclusionInput}</Text>{assignment.completedAt && <Text size="1" color="gray">Nộp lúc {new Date(assignment.completedAt).toLocaleString("vi-VN")}</Text>}</div>
+    ? <motion.div className="student-submitted-answer" aria-live="polite" initial={reducedMotion ? false : { opacity: 0, scale: .96 }} animate={{ opacity: 1, scale: 1 }} transition={{ type: "spring", stiffness: 260, damping: 20 }}>
+      <motion.div className="student-submitted-celebration" initial={reducedMotion ? false : { scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 320, damping: 14, delay: .1 }}><LearningIcon name="check" /></motion.div>
+      {awaitingGrade ? <><Heading as="h3" size="4">Đã nộp bài — làm tốt lắm!</Heading><Text as="p" size="2" color="gray">Giáo viên sẽ chấm và gửi nhận xét cho bạn.</Text></> : <Heading as="h3" size="4">Đã nộp bài</Heading>}
+      {typeof assignment.predictions?.estimatedValue === "number" && <Text as="p" size="3"><strong>{mystery && activityType !== "MEASUREMENT" ? "Đáp số bí ẩn của em" : "Kết quả đo của em"}:</strong> {viNumber(assignment.predictions.estimatedValue, 6)}</Text>}
+      <Heading as="h3" size="3">Kết luận</Heading><Text as="p" size="3">{conclusionInput}</Text>{assignment.completedAt && <Text size="1" color="gray">Nộp lúc {new Date(assignment.completedAt).toLocaleString("vi-VN")}</Text>}</motion.div>
     : <form className="student-form" onSubmit={onSubmitAssignment}>
+            {mystery && activityType !== "MEASUREMENT" && <div className="student-form-field student-mystery-answer"><Text as="label" size="2" weight="medium" htmlFor="student-final-measurement"><PersonalIcon name="mystery" size={18} />Đáp số bí ẩn: {mystery.outcomeLabel || "đại lượng quan sát"} khi {mystery.label} = {viNumber(mystery.value)} {mystery.unit} <span aria-hidden="true">*</span></Text><TextField.Root id="student-final-measurement" type="number" size="3" step="any" required value={estimatedValue} placeholder="Suy ra từ quy luật em tìm được" onChange={event => onEstimatedValueChange(event.target.value)} disabled={isSubmittingAssignment} /></div>}
             {activityType === "MEASUREMENT" && <div className="student-form-field"><Text as="label" size="2" weight="medium" htmlFor="student-final-measurement">Kết quả đo ({measurement?.unit || "giá trị số"}) <span aria-hidden="true">*</span></Text><TextField.Root id="student-final-measurement" type="number" size="3" step="any" required value={estimatedValue} onChange={event => onEstimatedValueChange(event.target.value)} disabled={isSubmittingAssignment} /></div>}
             <Text as="label" size="2" weight="medium" htmlFor="student-conclusion">Kết luận <span aria-hidden="true">*</span></Text>
             <TextArea id="student-conclusion" size="3" rows={6} required maxLength={4000} value={conclusionInput} onChange={event => onConclusionChange(event.target.value)} disabled={isSubmittingAssignment} placeholder={activityType === "PREDICT_OBSERVE_EXPLAIN" ? "So sánh quan sát với dự đoán và giải thích kết quả…" : "Ghi kết quả quan sát và giải thích…"} />
             {submissionError && <Text as="p" size="2" color="red" role="alert">{submissionError}</Text>}
-            <div className="student-form-actions"><Button type="submit" size="3" loading={isSubmittingAssignment} disabled={isSubmittingAssignment || !conclusionInput.trim() || (activityType === "MEASUREMENT" && !estimatedValue.trim())}>{isSubmittingAssignment ? "Đang nộp…" : "Nộp bài"}<LearningIcon name="upload" /></Button></div>
+            <div className="student-form-actions"><Button type="submit" size="3" loading={isSubmittingAssignment} disabled={isSubmittingAssignment || !conclusionInput.trim() || ((activityType === "MEASUREMENT" || Boolean(mystery)) && !estimatedValue.trim())}>{isSubmittingAssignment ? "Đang nộp…" : "Nộp bài"}<LearningIcon name="upload" /></Button></div>
           </form>;
+
+  type SceneParameter = NonNullable<typeof savedScene>["parameters"][number];
+  // the mystery value stays a mystery: the run near it is never solved, the student has to work it out
+  const updateParameter = (parameter: SceneParameter, value: number) => {
+    if (mystery && parameter.name === mystery.name && Math.abs(value - mystery.value) < mystery.window) { setMysteryHit(true); return; }
+    setMysteryHit(false);
+    lab.update(parameter, value);
+  };
+  const parameterControl = (parameter: SceneParameter) => {
+    const control = <SimulationParameterControl key={parameter.name} parameter={parameter} value={lab.values[parameter.name] ?? parameter.value} onChange={value => updateParameter(parameter, value)} />;
+    if (!version || !(parameter.name in version.values)) return control;
+    return <fieldset key={parameter.name} className="student-param-own" disabled><span className="student-param-own-tag"><PersonalIcon name="ticket" size={14} />Số của đề #{String(version.code).padStart(2, "0")}</span>{control}</fieldset>;
+  };
+  // an investigation is about one parameter: it stays in view and the others wait behind a fold
+  const renderParameters = (parameters: readonly SceneParameter[]) => {
+    const focus = parameters.find(parameter => parameter.name === investigation?.parameterKey);
+    const others = parameters.filter(parameter => parameter !== focus);
+    if (!focus || others.length === 0) return <fieldset className="student-scene-params" disabled={measuring}>{parameters.map(parameterControl)}</fieldset>;
+    return <fieldset className="student-scene-params" disabled={measuring}>
+      <div className="student-scene-param-focus"><Text as="p" size="1" weight="bold" color="indigo">Thông số cần khảo sát</Text>{parameterControl(focus)}</div>
+      <details className="student-scene-param-more"><summary>Thông số khác ({others.length})</summary><div className="student-scene-params">{others.map(parameterControl)}</div></details>
+    </fieldset>;
+  };
 
   const renderExperiment = () => <motion.div className="student-experiment-layout" initial={reducedMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .18 }}>
       <Card asChild className="student-panel student-simulation-panel" size="3"><section>
-        <header className="student-panel-heading"><Heading as="h2" size="4">2. {steps[1]}</Heading><Badge color="cyan" size="2">Mô phỏng</Badge></header>
+        <header className="student-panel-heading"><Heading as="h2" size="4">2. {steps[1]}</Heading>{!savedScene && <Badge color="cyan" size="2">Mô phỏng</Badge>}</header>
         {!savedScene && <fieldset className="student-view-toggles" data-ui="group" aria-label="Thành phần hiển thị">{([
           ["grid", "Lưới"], ["trajectory", "Đường đi"], ["velocity", "Vận tốc"], ["acceleration", "Gia tốc"],
         ] as [keyof VectorVisibility, string][]).map(([key, label]) => <Button key={key} type="button" size="1" variant={vectors[key] ? "soft" : "surface"} color={vectors[key] ? "indigo" : "gray"} aria-pressed={vectors[key]} onClick={() => onToggleVector(key)}><span className={`student-overlay-dot ${key}`} aria-hidden="true" />{label}</Button>)}</fieldset>}
         {renderSimulation()}
       </section></Card>
       <div className="student-response-column">
+        {version && <PersonalTicket version={version} />}
+        {savedScene && savedScene.parameters.length > 0 && <Card asChild className="student-panel" size="3"><section aria-label="Thông số mô phỏng">
+          <header className="student-panel-heading"><Heading as="h2" size="4">Thông số</Heading>{lab.changed && <Button type="button" size="1" variant="soft" onClick={lab.reset}><LearningIcon name="reset" />Về thông số của đề</Button>}</header>
+          {measuring
+            ? <Text as="p" size="2" color="gray">{version ? "Thông số đã cố định theo đề riêng của em." : "Bài đo lường giữ nguyên thông số của đề để kết quả đo khớp với đáp án."}</Text>
+            : <Text as="p" size="2" color="gray">Kéo thanh trượt để thử với thông số khác; mô phỏng tính lại và chạy từ đầu.</Text>}
+          {mysteryHit && mystery && <motion.p className="student-mystery-hit" role="alert" initial={reducedMotion ? false : { x: -8 }} animate={{ x: [8, -6, 4, 0] }} transition={{ duration: .35 }}>
+            <PersonalIcon name="mystery" size={18} />Vùng bí ẩn! Từ {viNumber(mystery.value - mystery.window)} đến {viNumber(mystery.value + mystery.window)} {mystery.unit} bị khoá — hãy thử giá trị khác rồi suy ra.</motion.p>}
+          {renderParameters(savedScene.parameters)}
+          {lab.error && <Text as="p" size="2" color="red" role="alert">{lab.error}</Text>}
+        </section></Card>}
+        {savedScene && !assignmentSubmitted && (activityType === "PARAMETER_INVESTIGATION" || activityType === "FREE_EXPLORATION") && savedScene.parameters.length > 0
+          && <Card className="student-panel student-notebook-card" size="3"><StudentLabNotebook assignmentId={assignment.id} parameters={savedScene.parameters} values={lab.values}
+            timeline={lab.run?.timeline ?? savedScene.simulationSpec.solverTimeline}
+            fieldMeta={(savedScene.simulationSpec.solverFieldMeta ?? {}) as Record<string, { label?: string; unit?: string; participantLabel?: string }>}
+            focusKey={investigation?.parameterKey} outcomeKey={investigation?.outcomeSource} busy={lab.recomputing}
+            onInsert={text => onConclusionChange(conclusionInput.trim() ? conclusionInput.trimEnd() + "\n\n" + text : text)} /></Card>}
+        {savedScene && (savedScene.explanation || (savedScene.formulas?.length ?? 0) > 0) && <Card className="student-panel" size="3">
+          <details className="student-formulas"><summary>Công thức &amp; giải thích</summary>
+            {savedScene.explanation && <Text as="p" size="2" className="simulation-explanation">{savedScene.explanation}</Text>}
+            <FormulaReview intent={savedScene} />
+          </details>
+        </Card>}
         {parameterControls.length > 0 && <Card className="student-panel" size="3"><StudentParameterPanel controls={parameterControls} initialValues={parameterInitialValues} draft={parameterDraft} error={parameterError} onChange={onParameterChange} onReset={onParameterReset} /></Card>}
         <Card asChild className="student-panel" size="3"><section>
           <header className="student-panel-heading"><Heading as="h2" size="4">3. {assignmentSubmitted ? "Bài đã nộp" : steps[2]}</Heading>{assignmentSubmitted && <Badge color="cyan" size="2">Đã nộp</Badge>}</header>
-          <TaskDetails activityType={activityType} measurement={measurement} investigation={investigation} submittedPredictionText={submittedPredictionText} />
+          <TaskDetails activityType={activityType} measurement={measurement} investigation={investigation} submittedPredictionText={submittedPredictionText} tolerancePercent={version?.grading?.tolerancePercent} />
           {renderAnswer()}
         </section></Card>
       </div>
@@ -211,19 +293,27 @@ export function AssignmentWorkbench({
     </div>;
 
   const renderStage = () => {
-    if (missed) return <Card size="3"><Callout.Root color="red"><Callout.Text>Đã hết hạn nộp bài. Bài này không cho phép nộp trễ. Bạn chưa nộp bài hoàn chỉnh nên được ghi nhận 0/{assignment.maxScore ?? 10} điểm.</Callout.Text></Callout.Root></Card>;
+    if (missed) return <>
+      <Card size="3"><Callout.Root color="red"><Callout.Text>Đã hết hạn nộp bài. Bài này không cho phép nộp trễ. Bạn chưa nộp bài hoàn chỉnh nên được ghi nhận 0/{assignment.maxScore ?? 10} điểm. Bạn vẫn có thể xem lại mô phỏng bên dưới.</Callout.Text></Callout.Root></Card>
+      <Card asChild className="student-panel student-missed-review" size="3"><section aria-label="Xem lại mô phỏng">
+        <header className="student-panel-heading"><Heading as="h2" size="4">Xem lại mô phỏng</Heading><Badge color="gray" size="2">Chỉ xem</Badge></header>
+        {renderSimulation()}
+      </section></Card>
+    </>;
     return predictionSubmitted ? renderExperiment() : renderPrediction();
   };
 
   return <motion.section className="student-workbench" initial={reducedMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .18 }}>
     <Button type="button" variant="ghost" className="student-back-button" onClick={onBack}><LearningIcon name="back" />Bài tập được giao</Button>
-    <header className="student-workbench-heading">
-      <div><Badge variant="soft" size="2">{assignment.className || "Bài tập mô phỏng"}</Badge><Heading as="h1" size="6">{assignment.title}</Heading></div>
-      <dl className="student-workbench-meta"><div><dt>Hạn nộp</dt><dd>{assignment.dueAt ? new Date(assignment.dueAt).toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "Không giới hạn"}</dd></div><div><dt>Thang điểm</dt><dd>{assignment.maxScore ?? 10}</dd></div></dl>
-    </header>
-    <Card className="student-progress-card" size="3"><ol className="student-progress" aria-label="Tiến trình bài tập">{steps.map((step, index) => <li key={step} className={stepClass(index, activeStep)} aria-current={index === activeStep ? "step" : undefined}><span className="student-step-marker" aria-hidden="true">{index < activeStep ? <LearningIcon name="check" /> : index + 1}</span><Text size="2" weight={index === activeStep ? "bold" : "medium"}>{step}</Text></li>)}</ol><Progress size="1" value={activeStep / 3 * 100} aria-label="Hoàn thành bài tập" /></Card>
-    <Card asChild className="student-task-prompt" size="3"><section aria-label="Yêu cầu bài tập"><div className="student-task-title"><span className="student-task-icon"><LearningIcon name="book" /></span><Heading as="h2" size="3">Yêu cầu</Heading></div>{assignment.description && assignment.description !== teacherPrompt && <Text as="p" size="3">{assignment.description}</Text>}<Text as="p" size="3">{teacherPrompt}</Text></section></Card>
-    {assignment.retryAllowed && <Callout.Root color="amber" size="1" className="student-inline-alert"><Callout.Icon><LearningIcon name="message" /></Callout.Icon><Callout.Text>Bài được trả lại. Xem nhận xét và gửi lại bài làm.</Callout.Text></Callout.Root>}
+    <Card asChild className="student-hero" size="3"><header>
+      <div className="student-workbench-heading">
+        <div className="student-hero-title"><div className="student-hero-tags"><Badge variant="soft" size="2">{assignment.className || "Bài tập mô phỏng"}</Badge><Badge variant="surface" color="gray" size="2">{activityLabels[activityType]}</Badge></div><Heading as="h1" size="6">{assignment.title}</Heading></div>
+        <dl className="student-workbench-meta"><div><dt>Hạn nộp</dt><dd>{assignment.dueAt ? new Date(assignment.dueAt).toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "Không giới hạn"}</dd></div><div><dt>Thang điểm</dt><dd>{assignment.maxScore ?? 10}</dd></div></dl>
+      </div>
+      {promptParagraphs.length > 0 && <section className="student-task-prompt" aria-label="Yêu cầu bài tập"><span className="student-task-icon" aria-hidden="true"><LearningIcon name="book" /></span><div><Text as="p" size="1" weight="bold" color="gray" className="student-task-label">Yêu cầu</Text>{promptParagraphs.map(text => <Text as="p" size="3" key={text}>{text}</Text>)}</div></section>}
+      <div className="student-progress-wrap"><ol className="student-progress" aria-label="Tiến trình bài tập">{steps.map((step, index) => <li key={step} className={stepClass(index, activeStep)} aria-current={index === activeStep ? "step" : undefined}><span className="student-step-marker" aria-hidden="true">{index < activeStep ? <LearningIcon name="check" /> : index + 1}</span><Text size="2" weight={index === activeStep ? "bold" : "medium"}>{step}</Text></li>)}</ol><Progress size="1" value={activeStep / 3 * 100} aria-label="Hoàn thành bài tập" /></div>
+    </header></Card>
+    {assignment.retryAllowed && <Callout.Root color="amber" size="1" className="student-inline-alert"><Callout.Icon><LearningIcon name="message" /></Callout.Icon><Callout.Text>Bài được trả lại để làm lại.{assignment.returnReason ? <> Lý do của giáo viên: <strong>{assignment.returnReason}</strong></> : " Xem nhận xét và gửi lại bài làm."}</Callout.Text></Callout.Root>}
     {!missed && (assignment.feedback || (assignment.score != null && !assignment.retryAllowed)) && <AssignmentResult assignment={assignment} />}
     {renderStage()}
   </motion.section>;

@@ -10,6 +10,31 @@ import GradeHistory from "./GradeHistory";
 import { useStudioPortal } from "./useStudioPortal";
 import { apiMessage } from "../../../shared/lib/apiError";
 import { NoticeToast } from "../../../shared/ui/NoticeToast";
+import { answerVerdict, teacherTemplate, viNumber } from "../model/personalVersions";
+
+/** The student's own version and how close their number came, for an assignment with one version per student. */
+function versionVerdict(submission: AssignmentSubmission | undefined, measurementTolerance: number | undefined) {
+  const version = submission?.personal;
+  if (!version) return null;
+  const answer = predictionDetails(submission?.predictions).estimatedValue;
+  let tolerance: { absolute?: number; percent?: number; nearPercent?: number; reference?: number } = { absolute: measurementTolerance };
+  if (version.grading) tolerance = { percent: version.grading.tolerancePercent, nearPercent: version.grading.nearPercent, reference: version.grading.reference };
+  else if (version.challenge) tolerance = { percent: version.challenge.tolerancePercent };
+  const verdict = answerVerdict(answer, version.expected, tolerance);
+  return { version, answer, verdict, code: "#" + String(version.code).padStart(2, "0") };
+}
+
+const capitalised = (text: string) => text.charAt(0).toLocaleUpperCase("vi") + text.slice(1);
+
+const verdictMark = (verdict: NonNullable<ReturnType<typeof answerVerdict>>) => {
+  if (verdict.allowed) return "✓";
+  return verdict.near ? "≈" : "✗";
+};
+
+const verdictTone = (verdict: NonNullable<ReturnType<typeof answerVerdict>>) => {
+  if (verdict.allowed) return "b-success";
+  return verdict.near ? "b-warn" : "b-danger";
+};
 
 function gradingLabel(submission: AssignmentSubmission) {
   if (submission.gradingStatus === "MISSED_DEADLINE") return "Quá hạn · Không nộp";
@@ -67,22 +92,27 @@ type RowProps = Readonly<{
   hasProfile: boolean;
   canManage: boolean;
   maxScore: number;
+  /** The measurement's absolute tolerance, for judging each student's own answer. */
+  measurementTolerance?: number;
+  /** The student's version number when each student has their own, shown before they start too. */
+  versionCode?: number;
   avatarUrl?: string | null;
   onProfile: (studentId: number) => void;
   onOpen: (submission: AssignmentSubmission, view?: string) => void;
 }>;
 
 /** One student in the canvas (studio) table. */
-function CanvasRow({ studentId, studentName, submission, dueAt, hasProfile, canManage, maxScore, onProfile, onOpen }: RowProps) {
+function CanvasRow({ studentId, studentName, submission, dueAt, hasProfile, canManage, maxScore, measurementTolerance, versionCode, onProfile, onOpen }: RowProps) {
   const details = predictionDetails(submission?.predictions);
   const text = (details.conclusion || details.answer).replaceAll(/\s+/g, " ").trim();
   const completed = Boolean(submission?.completedAt);
   const missed = submission?.gradingStatus === "MISSED_DEADLINE";
   const late = submittedLate(submission, dueAt);
   const grade = canManage && completed && submission?.gradingStatus !== "TEACHER_CONFIRMED";
+  const own = versionVerdict(submission, measurementTolerance);
   return <tr>
-    <th scope="row" style={{ whiteSpace: "normal", minWidth: 140, lineHeight: 1.35 }}><button type="button" className="link" style={{ font: "inherit", fontWeight: 500, color: "var(--text)", background: "none", border: 0, padding: 0, textAlign: "left", cursor: hasProfile ? "pointer" : "default" }} disabled={!hasProfile} aria-label={"Xem hồ sơ " + studentName} onClick={() => onProfile(studentId)}>{studentName}</button></th>
-    <td className={text && !missed ? "" : "muted"} style={{ minWidth: 160, maxWidth: 260, whiteSpace: "normal", lineHeight: 1.45, paddingTop: 10, paddingBottom: 10 }}>{answerSummary(submission, missed, text)}</td>
+    <th scope="row" style={{ whiteSpace: "normal", minWidth: 140, lineHeight: 1.35 }}><button type="button" className="link" style={{ font: "inherit", fontWeight: 500, color: "var(--text)", background: "none", border: 0, padding: 0, textAlign: "left", cursor: hasProfile ? "pointer" : "default" }} disabled={!hasProfile} aria-label={"Xem hồ sơ " + studentName} onClick={() => onProfile(studentId)}>{studentName}</button>{(own || versionCode !== undefined) && <span className="badge" style={{ marginLeft: 6 }} title="Đề riêng của học sinh">{own?.code ?? "#" + String(versionCode).padStart(2, "0")}</span>}</th>
+    <td className={text && !missed ? "" : "muted"} style={{ minWidth: 160, maxWidth: 260, whiteSpace: "normal", lineHeight: 1.45, paddingTop: 10, paddingBottom: 10 }}>{own?.verdict && completed && <span className={"badge " + verdictTone(own.verdict)} style={{ marginRight: 6 }} title={`${own.verdict.label} · đáp số ${viNumber(own.answer, 6)} · đáp án ${viNumber(own.version.expected, 6)} · lệch ${viNumber(own.verdict.relative, 3)}%\n${own.verdict.rule}`}>{verdictMark(own.verdict)} {viNumber(own.answer)}</span>}{answerSummary(submission, missed, text)}</td>
     <td className="muted" style={{ whiteSpace: "normal", minWidth: 92, lineHeight: 1.4 }}>{submission?.completedAt ? <>{formatDateTime(submission.completedAt)}{late && <><br /><span className="badge b-warn">Nộp muộn</span></>}</> : "—"}</td>
     <td><span className={"badge " + canvasTone(submission)}>{submission ? gradingLabel(submission) : "Chưa bắt đầu"}</span>{(completed || missed) && submission?.score != null && <b style={{ marginLeft: 8, fontWeight: 500 }}>{submission.score}/{submission.maxScore ?? maxScore}</b>}</td>
     <td className="num">{submission && !missed ? <span className="actions" style={{ justifyContent: "flex-end", gap: 6 }}>
@@ -119,14 +149,18 @@ function ClassicRow({ studentId, studentName, submission, dueAt, hasProfile, can
 }
 
 /** Everything the student handed in, as the grading dialog shows it. */
-function SubmittedWork({ submission, details, reference }: Readonly<{ submission: AssignmentSubmission; details: ReturnType<typeof predictionDetails>; reference: string }>) {
+function SubmittedWork({ submission, details, reference, measurementTolerance }: Readonly<{ submission: AssignmentSubmission; details: ReturnType<typeof predictionDetails>; reference: string; measurementTolerance?: number }>) {
+  const own = versionVerdict(submission, measurementTolerance);
   return <section className="grade-answer" aria-label="Nội dung bài làm đầy đủ">
     <span style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}><span className={"badge " + canvasTone(submission)}>{gradingLabel(submission)}</span>
       <small className="muted">{submission.completedAt ? "Nộp lúc " + formatDateTime(submission.completedAt) : "Học sinh chưa nộp bài"}</small></span>
     <dl className="grade-facts">
       <div><dt>Dự đoán / câu trả lời ban đầu</dt><dd>{details.answer || "—"}</dd></div>
-      {details.estimatedValue !== undefined && <div><dt>Giá trị đo</dt><dd>{details.estimatedValue}</dd></div>}
-      {reference && <div><dt>Giá trị đúng từ mô phỏng</dt><dd>{reference}</dd></div>}
+      {own && <div><dt>Đề riêng {own.code}</dt><dd>{[...own.version.varied.map(range => `${capitalised(range.label)} = ${viNumber(own.version.values[range.name], 6)} ${range.unit}`.trim()),
+        ...(own.version.challenge ? [`Bí ẩn: ${own.version.challenge.label.charAt(0).toLocaleLowerCase("vi") + own.version.challenge.label.slice(1)} = ${viNumber(own.version.challenge.value, 6)} ${own.version.challenge.unit}`.trim()] : [])].join(" · ")}</dd></div>}
+      {details.estimatedValue !== undefined && <div><dt>{own?.version.challenge ? "Đáp số bí ẩn của học sinh" : "Giá trị đo"}</dt><dd>{own ? viNumber(details.estimatedValue, 6) : details.estimatedValue}</dd></div>}
+      {own ? <div><dt>Đáp án của đề này (từ mô phỏng)</dt><dd>{viNumber(own.version.expected, 6)}{own.verdict && <span className={"badge " + verdictTone(own.verdict)} style={{ marginLeft: 8 }}>{own.verdict.label} · lệch {viNumber(own.verdict.relative, 3)}%</span>}{own.verdict && <small className="muted" style={{ display: "block", marginTop: 4 }}>{own.verdict.rule}</small>}</dd></div>
+        : reference && <div><dt>Giá trị đúng từ mô phỏng</dt><dd>{reference}</dd></div>}
       <div><dt>Lập luận</dt><dd className={details.reasoning ? "" : "muted"}>{details.reasoning || "Chưa có lập luận."}</dd></div>
       <div><dt>Kết luận</dt><dd className={details.conclusion ? "" : "muted"}>{details.conclusion || "Chưa có kết luận."}</dd></div>
     </dl>
@@ -185,6 +219,9 @@ export function TeacherSubmissionTable({ record, students, filter, query, onGrad
   // a measurement keeps the simulation's own value as the teacher's reference (no automatic score)
   const reference = referenceText(record.assignment.gradingCriteria as { expectedValue?: number; tolerance?: number; unit?: string } | null | undefined);
   const selectedDetails = predictionDetails(selected?.predictions);
+  const tolerance = (record.assignment.gradingCriteria as { tolerance?: number } | null | undefined)?.tolerance;
+  const measurementTolerance = typeof tolerance === "number" ? tolerance : undefined;
+  const template = teacherTemplate(record.assignment.personal);
 
   const rows = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase("vi-VN");
@@ -231,7 +268,7 @@ export function TeacherSubmissionTable({ record, students, filter, query, onGrad
   };
 
   const rowShared = {
-    dueAt: record.assignment.dueAt, hasProfile: Boolean(record.assignment.classId), canManage, maxScore,
+    dueAt: record.assignment.dueAt, hasProfile: Boolean(record.assignment.classId), canManage, maxScore, measurementTolerance,
     onProfile: setProfileId, onOpen: openGrading,
   };
   const pages = Math.max(1, Math.ceil(rows.length / size));
@@ -245,7 +282,7 @@ export function TeacherSubmissionTable({ record, students, filter, query, onGrad
     {canvas ? <><div className="table-scroll"><table className="table">
       <thead><tr><th scope="col">Học sinh</th><th scope="col">Kết luận / bài làm</th><th scope="col">Nộp lúc</th><th scope="col">Trạng thái</th><th scope="col"><span className="sr">Thao tác</span></th></tr></thead>
       <tbody>{rows.slice((current - 1) * size, current * size).map(({ studentId, studentName, submission }) =>
-        <CanvasRow key={studentId} studentId={studentId} studentName={studentName} submission={submission} {...rowShared} />)}{rows.length === 0 && <tr><td colSpan={5} className="muted">Không có học sinh phù hợp với bộ lọc hiện tại.</td></tr>}</tbody>
+        <CanvasRow key={studentId} studentId={studentId} studentName={studentName} submission={submission} versionCode={template?.students[String(studentId)]?.code} {...rowShared} />)}{rows.length === 0 && <tr><td colSpan={5} className="muted">Không có học sinh phù hợp với bộ lọc hiện tại.</td></tr>}</tbody>
     </table></div>
       {rows.length > 0 && <div className="pager"><span aria-live="polite">Hiển thị {(current - 1) * size + 1}–{Math.min(current * size, rows.length)} / {rows.length} học sinh</span>
         <span className="actions" style={{ gap: 8, alignItems: "center" }}><label className="pager-size">Số dòng <select className="input" style={{ width: 72 }} aria-label="Số học sinh mỗi trang" value={size} onChange={event => { setSize(Number(event.target.value)); setPage(1); }}>{[10, 25, 50].map(value => <option key={value} value={value}>{value}</option>)}</select></label>
@@ -271,7 +308,7 @@ export function TeacherSubmissionTable({ record, students, filter, query, onGrad
             <Tabs.List className="tabs" aria-label="Nội dung bài nộp" style={{ padding: "0 20px" }}><Tabs.Trigger value="work">Bài làm & chấm điểm</Tabs.Trigger><Tabs.Trigger value="history">Lịch sử điểm</Tabs.Trigger></Tabs.List>
             <Tabs.Content value="work" className="card-b dialog-scroll">
               {selected && <div className="grade-grid">
-                <SubmittedWork submission={selected} details={selectedDetails} reference={reference} />
+                <SubmittedWork submission={selected} details={selectedDetails} reference={reference} measurementTolerance={measurementTolerance} />
                 {canManage && selected.completedAt ? <form className="grade-form" onSubmit={event => void submitGrade(event)}>
                   <div><b style={{ fontWeight: 600 }}>Chấm điểm</b><small className="muted" style={{ display: "block" }}>Thang điểm tối đa: {maxScore}</small></div>
                   <label className="field"><span>Điểm</span><input className="input" type="number" min="0" max={maxScore} step="0.1" required disabled={busy} value={score} onChange={event => setScore(event.target.value)} /></label>

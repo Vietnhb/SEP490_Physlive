@@ -1,3 +1,4 @@
+import { studentVersion } from "../model/personalVersions";
 import { studentAssignmentSummary } from "../model/studentAssignmentState";
 import { useAssignmentClock } from "./useAssignmentClock";
 import { missedDeadline } from "../model/assignmentDeadline";
@@ -181,7 +182,8 @@ export function useAssignmentPractice(userId: number | undefined) {
     setPlaying(false);
     setIsSubmittingPrediction(false);
     setSimError("");
-    if (predictionReady && !missedDeadline(item)) await loadAssignedSimulation(item.id, requestId);
+    // a closed deadline leaves nothing to hand in, so the simulation opens for review even without a prediction
+    if (predictionReady || missedDeadline(item)) await loadAssignedSimulation(item.id, requestId);
   };
 
   useEffect(() => {
@@ -329,8 +331,11 @@ export function useAssignmentPractice(userId: number | undefined) {
     if (!isCurrentSession() || !selectedAssignment || !predictionSubmitted || !conclusionInput.trim() || completionLockRef.current) return;
     if (missedDeadline(selectedAssignment)) { setSubmissionError("Đã hết hạn nộp bài. Hệ thống ghi nhận 0 điểm vì chưa nộp bài hoàn chỉnh."); return; }
     const activityType = activityTypeOf(selectedAssignment);
-    if (activityType === "MEASUREMENT" && !isNumberText(estimatedValue)) {
-      setSubmissionError("Vui lòng nhập kết quả đo bằng số trước khi nộp bài.");
+    // a measurement, and an investigation with a mystery value of the student's own, are answered with a number
+    const mystery = Boolean(studentVersion(selectedAssignment.personal)?.challenge);
+    const numeric = activityType === "MEASUREMENT" || mystery;
+    if (numeric && !isNumberText(estimatedValue)) {
+      setSubmissionError(mystery ? "Vui lòng nhập đáp số cho giá trị bí ẩn trước khi nộp bài." : "Vui lòng nhập kết quả đo bằng số trước khi nộp bài.");
       return;
     }
     const assignmentId = selectedAssignment.id;
@@ -343,7 +348,7 @@ export function useAssignmentPractice(userId: number | undefined) {
       const submission = await completeAssignment(assignmentId, {
         conclusion: conclusionInput.trim(),
         answerText: activityType === "PREDICT_OBSERVE_EXPLAIN" ? selectedAssignment.predictions?.answerText : conclusionInput.trim(),
-        estimatedValue: activityType === "MEASUREMENT" ? Number(estimatedValue) : undefined,
+        estimatedValue: numeric ? Number(estimatedValue) : undefined,
       });
       if (!stillShowing(requestId, assignmentId)) return;
       const updated: Assignment = {
@@ -354,7 +359,7 @@ export function useAssignmentPractice(userId: number | undefined) {
           ...selectedAssignment.predictions,
           conclusion: conclusionInput.trim(),
           ...(activityType === "PREDICT_OBSERVE_EXPLAIN" ? {} : { answerText: conclusionInput.trim() }),
-          ...(activityType === "MEASUREMENT" ? { estimatedValue: Number(estimatedValue) } : {}),
+          ...(numeric ? { estimatedValue: Number(estimatedValue) } : {}),
         },
         score: submission.score,
         feedback: submission.feedback,

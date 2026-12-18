@@ -25,6 +25,8 @@ import { NoticeToast } from "../../../shared/ui/NoticeToast";
 import SchoolAccountProfileDialog from "../../account/components/SchoolAccountProfileDialog";
 import s from "../components/SchoolClasses.module.css";
 import layout from "./SchoolClassDetailPage.module.css";
+import type { ExportFormat } from "../../../shared/lib/spreadsheet";
+import ExportMenu from "../../../shared/ui/ExportMenu";
 
 function MemberAvatar({ name, src, onOpen }: Readonly<{ name: string; src?: string | null; onOpen: () => void }>) {
   return <button type="button" className={layout.avatarButton} aria-label={"Xem ảnh và hồ sơ của " + name} title={"Xem hồ sơ " + name} onClick={onOpen}><Avatar size="3" radius="full" src={src || undefined} alt="" fallback={<PersonIcon width="22" height="22" aria-hidden="true" />} /></button>;
@@ -133,12 +135,12 @@ export default function SchoolClassDetailPage() {
     void runAction(() => updateSchoolClass(schoolId, classId, form), "Đã lưu thông tin lớp học.");
   };
 
-  const exportStudents = async () => {
+  const exportStudents = async (format: ExportFormat) => {
     if (!schoolId || !detail || exporting || busy) return;
     setExporting(true); setFeedback(null);
     try {
-      await downloadSchoolClassStudentsCsv(schoolId, detail.id, detail.name, detail.schoolYear);
-      setFeedback({ type: "success", message: "Đã tải CSV toàn bộ danh sách học sinh của lớp." });
+      await downloadSchoolClassStudentsCsv(schoolId, detail.id, detail.name, detail.schoolYear, format);
+      setFeedback({ type: "success", message: "Đã tải " + format.toUpperCase() + " toàn bộ danh sách học sinh của lớp." });
     } catch (cause) {
       setFeedback({ type: "error", message: apiMessage(cause, "Không thể xuất danh sách học sinh. Vui lòng thử lại.") });
     } finally { setExporting(false); }
@@ -160,7 +162,7 @@ export default function SchoolClassDetailPage() {
   };
   const renderStudentSection = (classroom: SchoolClassDetail) => (
     <section className={`${s.memberSection} ${layout.studentSection} ${editMode ? s.editSection : ""}`} aria-labelledby="detail-students-heading">
-      <div className={s.sectionHeading}><h3 id="detail-students-heading">Học sinh</h3><div className={s.sectionActions}><Button type="button" size="2" variant="soft" loading={exporting} disabled={busy || exporting || classroom.students.length === 0} title={classroom.students.length ? "Xuất toàn bộ học sinh của lớp, gồm cả các trang khác" : "Lớp chưa có học sinh để xuất"} onClick={() => void exportStudents()}><DownloadIcon />Xuất danh sách học sinh</Button></div></div>
+      <div className={s.sectionHeading}><h3 id="detail-students-heading">Học sinh</h3><div className={s.sectionActions}><ExportMenu onSelect={format => void exportStudents(format)}><Button type="button" size="2" variant="soft" loading={exporting} disabled={busy || exporting || classroom.students.length === 0} title={classroom.students.length ? "Xuất toàn bộ học sinh của lớp, gồm cả các trang khác" : "Lớp chưa có học sinh để xuất"}><DownloadIcon />Xuất danh sách học sinh</Button></ExportMenu></div></div>
       {editMode && <div className="admin-member-add"><AccountPicker value={studentId} disabled={busy} label="Chọn học sinh" placeholder="Chọn học sinh" emptyLabel="Không tìm thấy học sinh phù hợp." options={students.filter(user => !classroom.students.some(item => item.id === user.id)).map(user => ({ value: String(user.id), label: `${user.fullName} · ${user.email}` }))} onValueChange={setStudentId} /><Button variant="soft" color="cyan" disabled={!studentId || busy} onClick={() => void runAction(async () => { await enrollClassStudent(schoolId, classroom.id, Number(studentId)); setStudentId(""); }, "Đã thêm học sinh vào lớp.")}>Thêm vào lớp</Button></div>}
       <div className={layout.studentSearch}><TextField.Root aria-label="Tìm học sinh trong lớp" placeholder="Tìm tên hoặc email học sinh…" value={studentQuery} onChange={event => { setStudentQuery(event.target.value); setStudentPage(1); }}><TextField.Slot><MagnifyingGlassIcon /></TextField.Slot></TextField.Root><span>{filteredStudents.length} học sinh</span></div>
       {classroom.students.length === 0 ? <p className={s.empty}>Lớp chưa có học sinh.</p> : <>
