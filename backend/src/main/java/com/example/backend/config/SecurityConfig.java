@@ -107,7 +107,9 @@ public class SecurityConfig {
                     "/api/assignments/*/submissions", "/api/assignments/*/report",
                     "/api/assignments/*/submissions/*/grade", "/api/assignments/*/submissions/*/reopen").hasAnyRole(STAFF, MANAGER)
                 .requestMatchers("/api/assignments/mine/student", "/api/assignments/*/predictions",
-                    "/api/assignments/*/submit", "/api/assignments/*/simulation", "/api/assignments/*/simulation/adjust").hasRole(STUDENT)
+                    "/api/assignments/*/submit", "/api/assignments/*/simulation", "/api/assignments/*/simulation/adjust",
+                    "/api/assignments/*/simulation/compute").hasRole(STUDENT)
+                .requestMatchers(POST, "/api/assignments/personal-preview").hasRole(STAFF)
                 .requestMatchers(POST, "/api/assignments").hasAnyRole(STAFF, MANAGER)
                 .requestMatchers("/api/assignments", "/api/assignments/**").hasAnyRole(STAFF, STUDENT, MANAGER)
                 // Community interaction must precede library content-management rules.

@@ -21,13 +21,11 @@ public class TeacherClassReportController {
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size) {
         return reports.page(classId, query, status, from, to, page, size);
     }
-    @GetMapping(value = "/csv", produces = "text/csv")
-    public ResponseEntity<byte[]> csv(@PathVariable UUID classId,
+    @GetMapping("/csv")
+    public ResponseEntity<byte[]> csv(@PathVariable UUID classId, @RequestParam(defaultValue = "csv") String format,
             @RequestParam(defaultValue = "") String query, @RequestParam(defaultValue = "ALL") String status,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        return ResponseEntity.ok().contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))
-            .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename("ket-qua-lop-" + classId + ".csv").build().toString())
-            .body(reports.csv(classId, query, status, from, to));
+        return com.example.backend.common.export.TabularFile.download(reports.csv(classId, query, status, from, to), "ket-qua-lop-" + classId, format);
     }
 }

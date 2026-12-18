@@ -16,18 +16,12 @@ import com.example.backend.system.simulation.service.SimulationService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
-import org.apache.pdfbox.pdmodel.PDDocument;
-import org.apache.pdfbox.pdmodel.PDPage;
-import org.apache.pdfbox.pdmodel.PDPageContentStream;
-import org.apache.pdfbox.pdmodel.font.PDType1Font;
-import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,6 +39,7 @@ public class ExportService {
     private final SchemaService schemaService;
     private final ProblemResponseMapper problemMapper;
     private final ObjectMapper objectMapper;
+    private final com.example.backend.system.curriculum.repository.TopicRepository topicRepository;
 
     @Transactional(readOnly = true)
     public byte[] specificationJson(java.util.UUID specificationId) {
@@ -103,45 +98,17 @@ public class ExportService {
         Simulation simulation = findSimulation(specificationId, user);
         SimulationResponse response = simulationService.get(simulation.getId());
         Series series = series(simulation, response);
-        try (PDDocument document = new PDDocument(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
-            PDPage page = new PDPage();
-            document.addPage(page);
-            try (PDPageContentStream stream = new PDPageContentStream(document, page)) {
-                stream.beginText();
-                stream.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD), 16);
-                stream.newLineAtOffset(50, 750);
-                stream.showText("PhysLive simulation report");
-                stream.endText();
-                stream.beginText();
-                stream.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 10);
-                stream.newLineAtOffset(50, 720);
-                stream.showText("Schema: " + response.schemaId());
-                stream.newLineAtOffset(0, -16);
-                stream.showText("Validation: " + response.validationPassed());
-                stream.newLineAtOffset(0, -16);
-                stream.showText("Samples: " + series.time().size());
-                stream.newLineAtOffset(0, -24);
-                int samples = series.time().size();
-                int rows = Math.min(samples, 32);
-                List<String> columns = new ArrayList<>(series.values().keySet());
-                for (int k = 0; k < rows; k++) {
-                    // spread the printed rows over the whole run instead of its first instants
-                    int i = rows == 1 ? 0 : (int) Math.round(k * (samples - 1) / (double) (rows - 1));
-                    StringBuilder line = new StringBuilder("t=")
-                            .append(String.format(java.util.Locale.ROOT, "%.3f", series.time().get(i)));
-                    for (String column : columns) {
-                        Object value = cell(series.values().get(column), i);
-                        if (value instanceof Double number)
-                            line.append(" ").append(column).append("=")
-                                    .append(String.format(java.util.Locale.ROOT, "%.3f", number));
-                    }
-                    stream.showText(line.toString());
-                    stream.newLineAtOffset(0, -14);
-                }
-                stream.endText();
-            }
-            document.save(output);
-            return output.toByteArray();
+        var specification = simulation.getSpecification();
+        var submission = specification.getSubmission();
+        String problem = submission == null ? null
+                : submission.getEditableText() != null && !submission.getEditableText().isBlank() ? submission.getEditableText() : submission.getOriginalText();
+        JsonNode raw = response.rawResult() != null && !response.rawResult().isEmpty() ? response.rawResult()
+                : simulationRunRepository.findFirstBySimulationIdOrderByCreatedAtDesc(simulation.getId()).map(run -> run.getResult()).orElse(null);
+        JsonNode fieldMeta = raw == null ? null : raw.path("simulationSpec").path("solverFieldMeta");
+        String topic = topicName(specification.getTopic());
+        try {
+            return SimulationPdfWriter.write(new SimulationPdfWriter.Report(problem, topic, response.validationPassed(), inputs(raw),
+                    response.scalarOutputs() == null ? Map.of() : response.scalarOutputs(), series, fieldMeta));
         } catch (Exception ex) {
             throw ApiException.internal("Không thể xuất báo cáo PDF");
         }
@@ -258,6 +225,33 @@ public class ExportService {
         node.set("time", objectMapper.valueToTree(series.time()));
         node.set("values", objectMapper.valueToTree(series.values()));
         return node;
+    }
+
+    /**
+     * The inputs the saved run was played with: the problem's parameters, each at the value the teacher saved
+     * (savedParameters) when they moved its slider before saving, with the problem's own value kept beside it.
+     */
+    static List<SimulationPdfWriter.Input> inputs(JsonNode raw) {
+        if (raw == null) return List.of();
+        JsonNode declared = raw.path("parameters").isArray() ? raw.path("parameters") : raw.path("simulationSpec").path("parameters");
+        JsonNode saved = raw.path("savedParameters");
+        List<SimulationPdfWriter.Input> inputs = new ArrayList<>();
+        for (JsonNode parameter : declared) {
+            String name = parameter.path("name").asText("");
+            if (name.isEmpty() || !parameter.path("value").isNumber()) continue;
+            double original = parameter.path("value").asDouble();
+            double used = saved.path(name).isNumber() ? saved.path(name).asDouble() : original;
+            inputs.add(new SimulationPdfWriter.Input(parameter.path("label").asText(name), parameter.path("unit").asText(""), used, original));
+        }
+        return inputs;
+    }
+
+    /** The Vietnamese name of the problem's topic, by its slug or code; the code itself if the catalogue lacks it. */
+    private String topicName(String code) {
+        if (code == null || code.isBlank()) return null;
+        String slug = code.strip().toLowerCase(java.util.Locale.ROOT).replace('_', '-');
+        return topicRepository.findBySlug(slug).map(topic -> topic.getName() == null ? null : topic.getName().vi())
+                .filter(name -> name != null && !name.isBlank()).orElse(code);
     }
 
     private Simulation findSimulation(java.util.UUID specificationId, User user) {

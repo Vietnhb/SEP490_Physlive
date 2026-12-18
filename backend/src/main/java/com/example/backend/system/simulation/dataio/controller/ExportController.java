@@ -24,8 +24,8 @@ public class ExportController {
     }
 
     @GetMapping("/{specificationId}/csv")
-    public ResponseEntity<byte[]> csv(@PathVariable UUID specificationId) {
-        return download(exportService.simulationCsv(specificationId), "simulation.csv", MediaType.parseMediaType("text/csv"));
+    public ResponseEntity<byte[]> csv(@PathVariable UUID specificationId, @org.springframework.web.bind.annotation.RequestParam(defaultValue = "csv") String format) {
+        return com.example.backend.common.export.TabularFile.download(exportService.simulationCsv(specificationId), "simulation", format);
     }
 
     @GetMapping("/{specificationId}/pdf")

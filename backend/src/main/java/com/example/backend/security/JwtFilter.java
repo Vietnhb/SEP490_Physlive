@@ -82,7 +82,9 @@ public class JwtFilter extends OncePerRequestFilter {
     private boolean signInSuspended(com.example.backend.system.account.model.entity.User user, String email, String method, String path,
                                     HttpServletResponse response) throws IOException {
         if (!isSuspendedPortalPath(method, path)) {
-            String reasonMsg = user.getSuspensionReason() != null ? " Lý do: " + user.getSuspensionReason() : "";
+            String reason = user.getSuspensionReason() == null ? "" : user.getSuspensionReason().trim();
+            // the reason is free text: close it as a sentence so the next one does not run into it
+            String reasonMsg = reason.isEmpty() ? "" : " Lý do: " + reason + (reason.matches(".*[.!?…]$") ? "" : ".");
             writeForbidden(response, "Tài khoản đang bị tạm khóa." + reasonMsg + " Bạn chỉ có thể gửi và theo dõi khiếu nại tài khoản.");
             return false;
         }

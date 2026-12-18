@@ -24,6 +24,12 @@ public class SchoolPaymentController {
         return payments.checkout(request, http.getRemoteAddr());
     }
 
+    /** Used email or registered school, checked before the payment step (nothing is stored). */
+    @PostMapping("/api/auth/school-checkout/check")
+    public Map<String, String> checkRegistration(@RequestBody Map<String, String> request) {
+        return payments.registrationConflicts(request.get("email"), request.get("schoolCode"), request.get("schoolName"));
+    }
+
     @GetMapping("/api/auth/payments/vnpay/ipn")
     public Map<String, String> ipn(@RequestParam Map<String, String> fields) {
         return payments.ipn(fields);

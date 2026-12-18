@@ -7,9 +7,6 @@ import com.example.backend.system.school.dto.SchoolClassContracts;
 import com.example.backend.system.school.service.SchoolClassService;
 import com.example.backend.system.school.dataio.service.SchoolClassCsv;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.MediaType;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.ContentDisposition;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
@@ -42,11 +39,9 @@ public class SchoolClassController {
         return grades.get(schoolId, classId);
     }
 
-    @GetMapping(value = "/{classId}/grades.csv", produces = "text/csv")
-    public ResponseEntity<byte[]> exportGrades(@PathVariable UUID schoolId, @PathVariable UUID classId) {
-        return ResponseEntity.ok().contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=class-grades-" + classId + ".csv")
-                .body(grades.csv(schoolId, classId));
+    @GetMapping("/{classId}/grades.csv")
+    public ResponseEntity<byte[]> exportGrades(@PathVariable UUID schoolId, @PathVariable UUID classId, @org.springframework.web.bind.annotation.RequestParam(defaultValue = "csv") String format) {
+        return com.example.backend.common.export.TabularFile.download(grades.csv(schoolId, classId), "bang-diem-lop-" + classId, format);
     }
 
     @GetMapping
@@ -71,14 +66,11 @@ public class SchoolClassController {
     }
     @GetMapping("/{classId}")
     public SchoolClassContracts.ClassDetail get(@PathVariable UUID schoolId, @PathVariable UUID classId) { return service.get(schoolId, classId); }
-    @GetMapping(value = "/{classId}/students.csv", produces = "text/csv")
-    public ResponseEntity<byte[]> exportStudents(@PathVariable UUID schoolId, @PathVariable UUID classId) {
+    @GetMapping("/{classId}/students.csv")
+    public ResponseEntity<byte[]> exportStudents(@PathVariable UUID schoolId, @PathVariable UUID classId, @org.springframework.web.bind.annotation.RequestParam(defaultValue = "csv") String format) {
         // Reuse the detail access check: the class must belong to a school the actor can read.
         var detail = service.get(schoolId, classId);
-        return ResponseEntity.ok().contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))
-                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
-                        .filename("danh-sach-hoc-sinh-" + classId + ".csv").build().toString())
-                .body(SchoolClassCsv.students(detail));
+        return com.example.backend.common.export.TabularFile.download(SchoolClassCsv.students(detail), "danh-sach-hoc-sinh-" + classId, format);
     }
     @PostMapping
     public SchoolClassContracts.ClassDetail create(@PathVariable UUID schoolId, @Valid @RequestBody SchoolClassRequest request) { return service.create(schoolId, request); }

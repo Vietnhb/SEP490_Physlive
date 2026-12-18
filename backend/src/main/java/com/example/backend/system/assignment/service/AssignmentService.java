@@ -66,6 +66,36 @@ public class AssignmentService {
     private final ClassTeacherAssignmentRepository classTeacherAssignments;
     private final com.example.backend.system.assignment.repository.AssignmentGradeChangeRepository gradeChanges;
     private final com.example.backend.system.school.repository.SchoolRepository schools;
+    private AssignmentPersonalization personalization;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setPersonalization(AssignmentPersonalization personalization) {
+        this.personalization = personalization;
+    }
+
+    private AssignmentPersonalization personalization() {
+        if (personalization == null) throw ApiException.badRequest("Chưa hỗ trợ đề riêng cho từng học sinh.");
+        return personalization;
+    }
+
+    /** The stored result of the run students get: where the sliders and the signed plan of a saved scene live. */
+    private JsonNode savedResult(LibraryItem libraryItem, UUID runId) {
+        return simulationService.replay(libraryItem.getSimulation(), runId).rawResult();
+    }
+
+    /**
+     * Teacher-only check of the per-student versions before sending: validates them and solves every answer, stores
+     * nothing.
+     */
+    @Transactional(readOnly = true, noRollbackFor = Exception.class)
+    public JsonNode previewPersonalization(com.example.backend.system.assignment.dto.AssignmentContracts.PersonalPreviewRequest request) {
+        User teacher = currentUserService.requireCurrentUser();
+        LibraryItem libraryItem = ownAssignableItem(request.libraryItemId(), teacher);
+        for (Integer studentId : request.studentIds()) requireStudentOf(teacher, studentId);
+        UUID runId = simulationService.latestRunId(libraryItem.getSimulation());
+        return personalization().build(request.personalization(), activityType(request.questions()), request.questions(),
+                savedResult(libraryItem, runId), request.studentIds());
+    }
 
     private static String activityType(JsonNode questions) {
         String value = questions == null ? "" : questions.path("activityType").asText("");
@@ -73,6 +103,19 @@ public class AssignmentService {
             case MEASUREMENT, ACTIVITY_PARAMETER_INVESTIGATION, "FREE_EXPLORATION" -> value;
             default -> "PREDICT_OBSERVE_EXPLAIN";
         };
+    }
+
+    /**
+     * Whether the simulation of a predict-observe-explain task is open to the student: after they sent a prediction
+     * (the zero the deadline settlement writes is not one), or once a strict deadline has closed the task, when
+     * nothing can be handed in any more and watching gives nothing away.
+     */
+    private boolean predicted(Assignment assignment, Integer studentId) {
+        if (AssignmentDeadlinePolicy.expired(assignment, Instant.now())) return true;
+        return submissionRepository.findByAssignmentIdAndStudentId(assignment.getId(), studentId)
+                .map(work -> work.getPredictions() != null && work.getPredictions().path(ANSWER_TEXT).isTextual()
+                        && !work.getPredictions().path(ANSWER_TEXT).asText().isBlank())
+                .orElse(false);
     }
 
     private static boolean requiresPrediction(Assignment assignment) {
@@ -161,6 +204,9 @@ public class AssignmentService {
         assignment.setDescription(request.description());
         assignment.setQuestions(request.questions());
         assignment.setGradingCriteria(gradingCriteriaFor(request.questions(), request.gradingCriteria(), libraryItem, assignedRunId));
+        if (AssignmentPersonalization.requested(request.personalization()))
+            assignment.setParameterTemplate(personalization().build(request.personalization(), activityType(request.questions()),
+                    request.questions(), savedResult(libraryItem, assignedRunId), request.studentIds()));
         assignment.setMaxScore(request.maxScore() == null || request.maxScore().signum() <= 0 ? BigDecimal.TEN : request.maxScore());
         assignment.setAutoGrade(false);
         assignment.setAssignedStudentIds(request.studentIds());
@@ -186,8 +232,15 @@ public class AssignmentService {
             throw ApiException.badRequest("Hạn nộp phải sau thời điểm hiện tại");
         }
 
+        JsonNode questionsBefore = assignment.getQuestions();
+        Set<Integer> studentsBefore = Set.copyOf(assignment.getAssignedStudentIds());
         if (hasActivity) applyLockedChanges(teacher, assignment, request);
         else applyFullChanges(teacher, assignment, request);
+        // the versions follow only a changed task or class list; a new due date leaves them as they are
+        boolean versionsStale = !java.util.Objects.equals(questionsBefore, assignment.getQuestions())
+                || !studentsBefore.equals(Set.copyOf(assignment.getAssignedStudentIds()));
+        if (request.personalization() != null || versionsStale)
+            refreshPersonalization(assignment, request.personalization(), hasActivity);
 
         // Các trường an toàn cho phép sửa ở cả 2 trạng thái
         assignment.setDescription(request.description());
@@ -265,11 +318,32 @@ public class AssignmentService {
         if (ACTIVITY_PARAMETER_INVESTIGATION.equals(activityType)) {
             String parameterKey = questions.path("investigation").path("parameterKey").asText("");
             SimulationResponse snapshot = simulationService.replay(libraryItem.getSimulation(), assignedRunId);
-            if (parameterKey.isBlank() || snapshot.adjustableParams() == null || !snapshot.adjustableParams().containsKey(parameterKey))
+            boolean adjustable = snapshot.adjustableParams() != null && snapshot.adjustableParams().containsKey(parameterKey);
+            boolean sceneSlider = snapshot.rawResult() != null && java.util.stream.StreamSupport.stream(snapshot.rawResult().path("parameters").spliterator(), false)
+                    .anyMatch(parameter -> parameterKey.equals(parameter.path("name").asText()));
+            if (parameterKey.isBlank() || !(adjustable || sceneSlider))
                 throw ApiException.badRequest("Không thể điều chỉnh tham số khảo sát trong mô phỏng này");
             return null;
         }
         return requested;
+    }
+
+    /**
+     * New per-student versions when the teacher sends them (only before anyone started), otherwise the current ones
+     * follow the assignment: kept for its students, drawn for students added later, answers solved again.
+     */
+    private void refreshPersonalization(Assignment assignment, JsonNode requested, boolean hasActivity) {
+        if (requested != null && !requested.isNull()) {
+            if (hasActivity) throw ApiException.conflict("Đã có học sinh bắt đầu làm bài, không thể đổi đề riêng của từng học sinh.");
+            assignment.setParameterTemplate(AssignmentPersonalization.requested(requested)
+                    ? personalization().build(requested, activityType(assignment.getQuestions()), assignment.getQuestions(),
+                            savedResult(assignment.getLibraryItem(), assignment.getAssignedSimulationRunId()), assignment.getAssignedStudentIds())
+                    : null);
+            return;
+        }
+        if (assignment.getParameterTemplate() == null || assignment.getParameterTemplate().isNull()) return;
+        assignment.setParameterTemplate(personalization().rebuild(assignment.getParameterTemplate(), activityType(assignment.getQuestions()),
+                assignment.getQuestions(), savedResult(assignment.getLibraryItem(), assignment.getAssignedSimulationRunId()), assignment.getAssignedStudentIds()));
     }
 
     /** Students have started: the task, simulation, activity and scale stay; students can only be added. */
@@ -456,6 +530,39 @@ public class AssignmentService {
                 .toList();
     }
 
+    /**
+     * What to solve when a student moves a slider of the simulation they were assigned: the plan stored with that
+     * simulation (never one sent by the client) and the slider values, limited to the parameters the plan declares.
+     * Same gate as viewing it; a measurement keeps the values its expected answer was computed with.
+     */
+    @Transactional(readOnly = true, noRollbackFor = Exception.class)
+    public ObjectNode studentComputeRequest(java.util.UUID assignmentId, JsonNode parameters) {
+        Assignment assignment = assignmentRepository.findById(assignmentId)
+                .orElseThrow(() -> ApiException.notFound(ASSIGNMENT_NOT_FOUND));
+        Integer studentId = currentUserService.requireCurrentUser().getId();
+        boolean personal = AssignmentPersonalization.entry(assignment.getParameterTemplate(), studentId) != null;
+        // a measurement keeps the stored values, or the student's own version when the teacher gave one
+        if (MEASUREMENT.equals(activityType(assignment.getQuestions())) && !personal)
+            throw ApiException.badRequest("Bài đo lường giữ nguyên thông số để kết quả đo khớp với đề.");
+        JsonNode saved = simulationForStudent(assignmentId).rawResult();
+        if (saved == null || !saved.path("planSignature").isTextual() || !saved.path("simulationSpec").isObject())
+            throw ApiException.badRequest("Mô phỏng này không hỗ trợ điều chỉnh thông số.");
+        java.util.Set<String> declared = new java.util.HashSet<>();
+        saved.path("parameters").forEach(parameter -> declared.add(parameter.path("name").asText()));
+        ObjectNode values = JsonNodeFactory.instance.objectNode();
+        if (parameters != null) parameters.fields().forEachRemaining(entry -> {
+            if (!declared.contains(entry.getKey()) || !entry.getValue().isNumber() || !Double.isFinite(entry.getValue().asDouble()))
+                throw ApiException.badRequest("Thông số không hợp lệ: " + entry.getKey());
+            values.put(entry.getKey(), entry.getValue().asDouble());
+        });
+        AssignmentPersonalization.enforce(values, assignment.getParameterTemplate(), studentId, activityType(assignment.getQuestions()), saved);
+        ObjectNode request = JsonNodeFactory.instance.objectNode();
+        for (String field : java.util.List.of("schemaId", "schemaVersion", "description", "planSignature", "simulationSpec"))
+            request.set(field, saved.path(field));
+        request.set("parameters", values);
+        return request;
+    }
+
     @Transactional(readOnly = true, noRollbackFor = Exception.class)
     public SimulationResponse simulationForStudent(java.util.UUID assignmentId) {
         User student = currentUserService.requireCurrentUser();
@@ -464,7 +571,7 @@ public class AssignmentService {
         if (!assignment.getAssignedStudentIds().contains(student.getId())) {
             throw ApiException.forbidden(NOT_ASSIGNED_TO_STUDENT);
         }
-        if (requiresPrediction(assignment) && !submissionRepository.existsByAssignmentIdAndStudentId(assignmentId, student.getId())) {
+        if (requiresPrediction(assignment) && !predicted(assignment, student.getId())) {
             throw ApiException.forbidden("Vui lòng nộp dự đoán trước khi xem mô phỏng");
         }
         if (assignment.getLibraryItem() == null || assignment.getLibraryItem().getSimulation() == null) {
@@ -490,7 +597,7 @@ public class AssignmentService {
         if (!assignment.getAssignedStudentIds().contains(student.getId())) {
             throw ApiException.forbidden(NOT_ASSIGNED_TO_STUDENT);
         }
-        if (requiresPrediction(assignment) && !submissionRepository.existsByAssignmentIdAndStudentId(assignmentId, student.getId())) {
+        if (requiresPrediction(assignment) && !predicted(assignment, student.getId())) {
             throw ApiException.forbidden("Vui lòng nộp dự đoán trước khi điều chỉnh mô phỏng");
         }
         if (assignment.getLibraryItem() == null || assignment.getLibraryItem().getSimulation() == null) {
@@ -565,6 +672,13 @@ public class AssignmentService {
         recordAnswer(prediction, request, requiresPrediction(assignment));
         if (MEASUREMENT.equals(activityType(assignment.getQuestions())) && !finiteNumber(prediction.path(ESTIMATED_VALUE)))
             throw ApiException.badRequest("Vui lòng nhập kết quả đo dạng số cho bài tập này");
+        JsonNode version = AssignmentPersonalization.forTeacher(assignment.getParameterTemplate(), student.getId());
+        if (version != null) {
+            if (!finiteNumber(prediction.path(ESTIMATED_VALUE)))
+                throw ApiException.badRequest("Vui lòng nhập đáp số cho thử thách giá trị bí ẩn của em");
+            // the version and its answer as they were when the work was handed in
+            submission.setAssignedParameters(version);
+        }
         submission.setCompletedAt(Instant.now());
         submission.setRetryAllowed(false);
         submission.setGradingStatus(com.example.backend.system.assignment.model.enums.GradingStatus.PENDING);
@@ -780,7 +894,24 @@ public class AssignmentService {
                 shownScore(ownSubmission, missed), shownFeedback(ownSubmission, missed),
                 shownGradingStatus(ownSubmission, missed), !missed && ownSubmission != null && ownSubmission.isRetryAllowed(),
                 ownSubmission == null ? null : ownSubmission.getPredictions(), canManage,
-                item.getTeacher().getId(), item.getTeacher().getFullName(), item.isAllowLateSubmission(), hasStudentActivity);
+                item.getTeacher().getId(), item.getTeacher().getFullName(), item.isAllowLateSubmission(), hasStudentActivity,
+                returnReason(ownSubmission, missed), personalFor(item, current, isStudent, canManage));
+    }
+
+    /** The student's own version without its answer; every version with its answer for whoever manages the work. */
+    private static JsonNode personalFor(Assignment item, User current, boolean isStudent, boolean canManage) {
+        JsonNode template = item.getParameterTemplate();
+        if (template == null || template.isNull()) return null;
+        if (isStudent) return AssignmentPersonalization.forStudent(template, current.getId());
+        return canManage ? template : null;
+    }
+
+    /** Why the teacher handed the student's work back, while it is waiting to be redone; null otherwise. */
+    private String returnReason(AssignmentSubmission own, boolean missed) {
+        if (missed || own == null || own.getGradingStatus() != GradingStatus.RETURNED) return null;
+        return gradeChanges.findFirstBySubmissionIdAndEventTypeOrderByCreatedAtDesc(own.getId(), "REOPENED")
+                .map(com.example.backend.system.assignment.model.entity.AssignmentGradeChange::getReason)
+                .filter(reason -> !reason.isBlank()).orElse(null);
     }
 
     @Transactional(readOnly = true)
@@ -873,6 +1004,8 @@ public class AssignmentService {
                 item.getStudent().getFullName(), item.getPredictions(), item.getSubmittedAt(), item.getCompletedAt(), missed ? BigDecimal.ZERO : item.getScore(), item.getMaxScore() == null ? item.getAssignment().getMaxScore() : item.getMaxScore(),
                 missed ? AssignmentDeadlinePolicy.FEEDBACK : item.getFeedback(), missed ? GradingStatus.MISSED_DEADLINE : item.getGradingStatus(), item.getGradedAt(), !missed && item.isRetryAllowed(),
                 item.getGradedBy() == null ? null : item.getGradedBy().getId(),
-                item.getGradedBy() == null ? null : item.getGradedBy().getFullName(), item.getStudent().getAvatarUrl());
+                item.getGradedBy() == null ? null : item.getGradedBy().getFullName(), item.getStudent().getAvatarUrl(),
+                item.getAssignedParameters() != null ? item.getAssignedParameters()
+                        : AssignmentPersonalization.forTeacher(item.getAssignment().getParameterTemplate(), item.getStudent().getId()));
     }
 }

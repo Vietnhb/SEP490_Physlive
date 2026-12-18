@@ -244,16 +244,25 @@ public class ReviewerVersionService {
             if (!referencedRoles.contains(roleKey)) continue;
             JsonNode roleDef = entry.getValue();
             boolean isNewRole = !approvedRoleKeys.isEmpty() && !approvedRoleKeys.contains(roleKey);
+            // a catalogue role is usually just its description ("lực căng dây (of)"): its label is the text before the
+            // bracket and it declares no unit; an object role may carry both
             String roleUnit = roleDef.path("unit").asText("").trim().toLowerCase(Locale.ROOT);
-            String roleLabel = roleDef.path("label").asText("").trim().toLowerCase(Locale.ROOT);
+            String roleLabel = roleLabel(roleDef);
             boolean unitMatch = !gapUnit.isBlank() && !roleUnit.isBlank() && gapUnit.equals(roleUnit);
             boolean labelMatch = !gapLabel.isBlank() && !roleLabel.isBlank()
                     && (roleLabel.contains(gapLabel) || gapLabel.contains(roleLabel));
-            if ((isNewRole && (gapUnit.isBlank() || unitMatch || labelMatch)) || unitMatch || labelMatch) {
+            // a new role a law now uses answers the gap unless its declared unit says it is another quantity
+            if ((isNewRole && (gapUnit.isBlank() || roleUnit.isBlank() || unitMatch || labelMatch)) || labelMatch) {
                 return true;
             }
         }
         return false;
+    }
+
+    private static String roleLabel(JsonNode roleDef) {
+        String text = roleDef.isTextual() ? roleDef.asText("") : roleDef.path("label").asText("");
+        int bracket = text.indexOf(" (");
+        return (bracket >= 0 ? text.substring(0, bracket) : text).trim().toLowerCase(Locale.ROOT);
     }
 
     private static void collectRoles(JsonNode node, Set<String> out) {

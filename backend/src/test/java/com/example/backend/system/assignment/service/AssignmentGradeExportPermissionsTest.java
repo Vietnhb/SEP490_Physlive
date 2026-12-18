@@ -50,7 +50,7 @@ class AssignmentGradeExportPermissionsTest {
     }
     @Test void controllerReturnsAnAttachmentWithUtf8CsvContentType() {
         AssignmentService stub = mock(AssignmentService.class); byte[] csv = "sample".getBytes(); when(stub.exportGrades(assignment.getId())).thenReturn(csv);
-        var result = new AssignmentController(stub).exportGrades(assignment.getId());
+        var result = new AssignmentController(stub).exportGrades(assignment.getId(), "csv");
         assertEquals("text/csv;charset=UTF-8", result.getHeaders().getContentType().toString()); assertEquals("attachment", result.getHeaders().getContentDisposition().getType()); assertArrayEquals(csv, result.getBody());
     }
 }

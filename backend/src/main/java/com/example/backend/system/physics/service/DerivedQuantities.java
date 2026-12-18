@@ -19,6 +19,8 @@ import static com.example.backend.system.physics.model.SpecKeys.VALUE;
  * <ul>
  *   <li>another name for a checked quantity or a setting (the stopping distance written as the position, {@code s = x});</li>
  *   <li>a sum or difference of checked quantities and settings of its own unit (the mass of two bodies, {@code m1 + m2});</li>
+ *   <li>the direction (sign) of a checked quantity, written without a unit (the direction of an alternating current,
+ *       {@code sign(i)}): it holds no physics of its own, so it is right whenever the quantity is;</li>
  *   <li>an instant at which a checked motion stops or turns, or a stage of it ends (the time to the top, {@code v0·sinθ/g},
  *       where the vertical velocity is zero);</li>
  *   <li>a value a checked quantity of its unit reaches at the end of the run, at the end of a stage or at its
@@ -37,6 +39,7 @@ final class DerivedQuantities {
     private final double[] time;
     private final double[] breaks;
     private final String timeUnit;
+    private final String noUnit;
     private final Map<String, LawChecks.Symbol> computed = new LinkedHashMap<>();
     private final Map<String, String> unitOf = new HashMap<>();
     private final Map<String, String> labelOf = new HashMap<>();
@@ -51,6 +54,7 @@ final class DerivedQuantities {
         this.time = time;
         this.breaks = breaks;
         this.timeUnit = canonical.apply("s");
+        this.noUnit = canonical.apply("1");
         for (LawChecks.Symbol symbol : symbols) if (!symbol.given()) computed.putIfAbsent(symbol.id(), symbol);
         unitOf.putAll(inputs);
         unitOf.put("t", timeUnit);
@@ -96,6 +100,9 @@ final class DerivedQuantities {
         if (value.isTextual() && trusted.contains(value.asText()) && unit.equals(unitOf.get(value.asText())))
             return "chính là " + labelOf.getOrDefault(value.asText(), value.asText()) + " (" + value.asText() + ")";
         if (value.isArray() && additive(value, unit)) return "là tổng, hiệu của các đại lượng đã đối chiếu cùng đơn vị";
+        if (noUnit.equals(unit) && value.isArray() && value.size() == 2 && "sign".equals(value.get(0).asText())
+                && value.get(1).isTextual() && trusted.contains(value.get(1).asText()))
+            return "là chiều (dấu) của " + labelOf.getOrDefault(value.get(1).asText(), value.get(1).asText()) + " (" + value.get(1).asText() + ") đã đối chiếu";
         LawChecks.Symbol own = computed.get(id);
         if (own == null || own.values().length < 2 || !steady(own.values())) return null;
         double level = own.values()[0];

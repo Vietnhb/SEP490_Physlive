@@ -19,20 +19,20 @@ import org.springframework.web.multipart.MultipartFile;
 public class SchoolImportController {
     private final SchoolImportService service;
 
-    @GetMapping(value = "/template", produces = "text/csv")
-    public ResponseEntity<byte[]> template(@PathVariable UUID schoolId, @RequestParam SchoolImport.Kind kind) {
-        return ResponseEntity.ok().contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))
-                .header("Content-Disposition", "attachment; filename=\"school-" + kind.name().toLowerCase(Locale.ROOT) + "-template.csv\"")
-                .body(service.template(schoolId, kind));
+    /** The import template as CSV, or as an Excel workbook with ?format=xlsx: both are accepted back by the import. */
+    @GetMapping("/template")
+    public ResponseEntity<byte[]> template(@PathVariable UUID schoolId, @RequestParam SchoolImport.Kind kind,
+                                           @RequestParam(defaultValue = "csv") String format) {
+        return com.example.backend.common.export.TabularFile.download(service.template(schoolId, kind), "mau-" + kind.name().toLowerCase(Locale.ROOT), format);
     }
 
     @PostMapping(value = "/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public SchoolImport.Preview previewFile(@PathVariable UUID schoolId, @RequestParam SchoolImport.Kind kind,
                                            @RequestPart("file") MultipartFile file) {
-        if (file.isEmpty()) throw ApiException.badRequest("Chọn tệp CSV.");
-        if (file.getSize() > SchoolCsvParser.MAX_BYTES) throw ApiException.badRequest("Tệp CSV tối đa 1 MB.");
+        if (file.isEmpty()) throw ApiException.badRequest("Chọn tệp CSV hoặc Excel (.xlsx).");
+        if (file.getSize() > SchoolCsvParser.MAX_BYTES) throw ApiException.badRequest("Tệp nhập tối đa 1 MB.");
         try { return service.previewFile(schoolId, kind, file.getBytes()); }
-        catch (IOException ex) { throw ApiException.badRequest("Không thể đọc tệp CSV."); }
+        catch (IOException ex) { throw ApiException.badRequest("Không thể đọc tệp CSV hoặc Excel."); }
     }
 
     @PostMapping(value = "/preview", consumes = MediaType.APPLICATION_JSON_VALUE)

@@ -6,7 +6,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -53,17 +52,17 @@ public class SchoolReportController {
         return service.tokenOptions(schoolId);
     }
 
-    @GetMapping(value = "/classes.csv", produces = "text/csv")
-    public ResponseEntity<byte[]> exportClasses(@PathVariable UUID schoolId,
+    @GetMapping("/classes.csv")
+    public ResponseEntity<byte[]> exportClasses(@PathVariable UUID schoolId, @org.springframework.web.bind.annotation.RequestParam(defaultValue = "csv") String format,
             @RequestParam(required = false) Integer grade, @RequestParam(required = false) String year,
             @RequestParam(required = false) String query) {
-        StringBuilder csv = new StringBuilder("\uFEFFname,gradeLevel,schoolYear,teachers,students\r\n");
+        // headed in Vietnamese like the other school exports; the columns are only read by people
+        StringBuilder csv = new StringBuilder("\uFEFFLớp,Khối,Năm học,Số giáo viên,Số học sinh\r\n");
         service.filteredClasses(schoolId, grade, year, query)
                 .forEach(row -> csv.append(csv(row.name())).append(',').append(row.gradeLevel()).append(',')
                         .append(csv(row.schoolYear())).append(',').append(row.teachers()).append(',')
                         .append(row.students()).append("\r\n"));
-        return ResponseEntity.ok().contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))
-                .body(csv.toString().getBytes(StandardCharsets.UTF_8));
+        return com.example.backend.common.export.TabularFile.download(csv.toString().getBytes(StandardCharsets.UTF_8), "danh-sach-lop", format);
     }
 
     private static String csv(String value) {

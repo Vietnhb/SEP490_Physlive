@@ -165,7 +165,11 @@ public class AIService {
 
     public ObjectNode generate(JsonNode request) {
         requireSignedPlan(request);
-        SchemaVersion schema = selectedSchema(request);
+        // redrawing a saved plan keeps the topic version it was verified with, even after a newer one was approved;
+        // a new simulation is always planned on the current version
+        SchemaVersion schema = request.has(RENDER_DIAGNOSTICS)
+                ? schemas.requireRecordedVersion(request.path(SCHEMA_ID).asText(), request.path(SCHEMA_VERSION).asText())
+                : selectedSchema(request);
         JsonNode brief = request.path(SIMULATION_SPEC);
         boolean written = written(brief);
         JsonNode definition = written ? context(schema) : definition(request, schema);
@@ -287,7 +291,8 @@ public class AIService {
 
     public ObjectNode compute(JsonNode request) {
         requireSignedPlan(request);
-        SchemaVersion schema = selectedSchema(request);
+        // a saved plan is solved again against the version it was verified with, even after that version was replaced
+        SchemaVersion schema = schemas.requireRecordedVersion(request.path(SCHEMA_ID).asText(), request.path(SCHEMA_VERSION).asText());
         String key = computeKey(request, schema);
         byte[] kept = key == null ? null : resultCache.get(key);
         if (kept != null) {

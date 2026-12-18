@@ -85,7 +85,36 @@ public class SimulationService {
                 .orElseThrow(() -> ApiException.notFound("Không tìm thấy lượt chạy mô phỏng đã giao"));
         if (run.getSimulation() == null || !simulation.getId().equals(run.getSimulation().getId()))
             throw ApiException.forbidden("Lượt chạy mô phỏng đã giao chưa sẵn sàng");
-        return response(simulation, run);
+        SimulationResponse pinned = response(simulation, run);
+        JsonNode drawn = withLatestDrawing(simulation, run);
+        if (drawn == null) return pinned;
+        return new SimulationResponse(pinned.simulationId(), pinned.simulationRunId(), pinned.specificationId(), pinned.schemaId(),
+                pinned.success(), pinned.validationPassed(), pinned.time(), pinned.positions(), pinned.velocities(),
+                pinned.accelerations(), pinned.values(), pinned.scalarOutputs(), pinned.scalarFields(), pinned.adjustableParams(),
+                pinned.visualization(), pinned.validation(), drawn, pinned.resolvedEnd(), pinned.computationTimeMs(), pinned.message());
+    }
+
+    /**
+     * A pinned run keeps its numbers, but a drawing the author redrew later for the same signed plan (only the
+     * picture changed) is shown with them: the pinned result with the newest visual program of that plan. Null when
+     * there is nothing newer to show.
+     */
+    private JsonNode withLatestDrawing(Simulation simulation, SimulationRun pinned) {
+        JsonNode result = pinned.getResult();
+        if (result == null || !result.path("planSignature").isTextual()) return null;
+        SimulationRun latest = runs.findFirstBySimulationIdOrderByCreatedAtDesc(simulation.getId()).orElse(null);
+        if (latest == null || latest.getId().equals(pinned.getId()) || latest.getResult() == null) return null;
+        JsonNode newer = latest.getResult();
+        JsonNode program = newer.path("simulationSpec").path("visualProgram");
+        if (!result.path("planSignature").equals(newer.path("planSignature")) || !program.isObject()
+                || program.equals(result.path("simulationSpec").path("visualProgram"))) return null;
+        com.fasterxml.jackson.databind.node.ObjectNode copy = result.deepCopy();
+        com.fasterxml.jackson.databind.node.ObjectNode spec = (com.fasterxml.jackson.databind.node.ObjectNode) copy.path("simulationSpec");
+        spec.set("visualProgram", program.deepCopy());
+        JsonNode design = newer.path("simulationSpec").get("visualDesign");
+        if (design == null) spec.remove("visualDesign"); else spec.set("visualDesign", design.deepCopy());
+        if (copy.has("code")) copy.put("code", program.path("code").asText(""));
+        return copy;
     }
 
     @Transactional(readOnly = true)

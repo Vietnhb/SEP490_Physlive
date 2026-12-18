@@ -8,4 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface AssignmentGradeChangeRepository extends JpaRepository<AssignmentGradeChange, UUID> {
     Page<AssignmentGradeChange> findBySubmissionId(UUID submissionId, Pageable pageable);
+
+    /** The latest change of one kind on a submission, e.g. why the teacher last handed it back (REOPENED). */
+    java.util.Optional<AssignmentGradeChange> findFirstBySubmissionIdAndEventTypeOrderByCreatedAtDesc(UUID submissionId, String eventType);
 }

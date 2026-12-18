@@ -56,7 +56,7 @@ class SchoolClassCsvExportTest {
             User student = new User(); student.setId(index); student.setFullName("Học sinh " + index); student.setEmail("hs" + index + "@example.test");
             ClassEnrollment enrollment = new ClassEnrollment(); enrollment.setStudent(student); return enrollment;
         }).toList());
-        var response = controller.exportStudents(schoolId, classId);
+        var response = controller.exportStudents(schoolId, classId, "csv");
         byte[] bytes = response.getBody(); assertNotNull(bytes);
         assertArrayEquals(new byte[] {(byte) 0xef, (byte) 0xbb, (byte) 0xbf}, java.util.Arrays.copyOf(bytes, 3));
         String csv = new String(bytes, StandardCharsets.UTF_8);
@@ -69,11 +69,11 @@ class SchoolClassCsvExportTest {
     @Test
     void deniedSchoolOrForeignClassCannotExport() {
         when(roles.canManageSchool(actor, schoolId)).thenReturn(false);
-        assertThrows(ApiException.class, () -> controller.exportStudents(schoolId, classId));
+        assertThrows(ApiException.class, () -> controller.exportStudents(schoolId, classId, "csv"));
         verifyNoInteractions(enrollments, assignments);
         when(roles.canManageSchool(actor, schoolId)).thenReturn(true);
         School other = new School(); other.setId(UUID.randomUUID()); classroom.setSchool(other);
-        assertThrows(ApiException.class, () -> controller.exportStudents(schoolId, classId));
+        assertThrows(ApiException.class, () -> controller.exportStudents(schoolId, classId, "csv"));
         verifyNoInteractions(enrollments, assignments);
     }
 
@@ -90,7 +90,7 @@ class SchoolClassCsvExportTest {
     @Test
     void archivedClassIsNotExportedAsACurrentRoster() {
         classroom.setIsActive(false);
-        assertThrows(ApiException.class, () -> controller.exportStudents(schoolId, classId));
+        assertThrows(ApiException.class, () -> controller.exportStudents(schoolId, classId, "csv"));
         verifyNoInteractions(enrollments, assignments);
     }
 }
