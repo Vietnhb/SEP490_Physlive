@@ -210,7 +210,7 @@ public class CustomerUsageReportService {
         var rows=jdbc.query(ROWS,ctx.params(),ROW).stream().filter(r->"ALL".equals(attention)||attention.equals(r.attention())).sorted(order(sort)).toList();
         StringBuilder csv=new StringBuilder("\uFEFF");
         ClassAssignmentReportService.csvRow(csv,"Năm","Tháng","Trường","Mã trường","Gói hiện tại","Người dùng hoạt động","Lượt dùng AI","Bài giao","Bài nộp","Token AI","Doanh thu đã thanh toán (đ)","Hoạt động gần nhất","Chăm sóc hiện tại");
-        for(var row:rows)ClassAssignmentReportService.csvRow(csv,year,month==null?"Cả năm":month,row.name(),row.code(),row.plan(),row.activeUsers(),row.aiCalls(),row.assignments(),row.submissions(),row.tokens(),row.revenue(),row.lastActivity()==null?"Chưa ghi nhận":row.lastActivity().atZone(ZONE).toLocalDateTime(),attentionLabel(row.attention()));
+        for(var row:rows)ClassAssignmentReportService.csvRow(csv,year,month==null?"Cả năm":month,row.name(),row.code(),row.plan(),row.activeUsers(),row.aiCalls(),row.assignments(),row.submissions(),row.tokens(),row.revenue(),row.lastActivity()==null?"Chưa ghi nhận":java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm").format(row.lastActivity().atZone(ZONE)),attentionLabel(row.attention()));
         return csv.toString().getBytes(StandardCharsets.UTF_8);
     }
     private static String attentionLabel(String key){

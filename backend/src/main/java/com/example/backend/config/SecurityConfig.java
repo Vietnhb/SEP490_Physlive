@@ -54,6 +54,9 @@ public class SecurityConfig {
                 .accessDeniedHandler((request, response, error) ->
                     writeError(response, 403, "Bạn không có quyền thực hiện thao tác này")))
             .authorizeHttpRequests(auth -> auth
+                // The request itself was authorized on its first pass; the pass that ends an event stream (or renders an
+                // error) carries no token and would only be logged as a refused request.
+                .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ASYNC, jakarta.servlet.DispatcherType.ERROR).permitAll()
                 // Anonymous read access is restricted further by publication scope in the services.
                 .requestMatchers(GET, "/api/library/community", "/api/library/*/discussion",
                     "/api/simulations/shared/*", "/api/curriculum").permitAll()

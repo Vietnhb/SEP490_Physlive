@@ -29,7 +29,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.annotation.Propagation;
 
 @Service
 @RequiredArgsConstructor
@@ -58,7 +57,7 @@ public class StudentActionLogService {
                 .map(submission -> submission.getGradingStatus() == GradingStatus.TEACHER_CONFIRMED)
                 .orElse(false);
         if (gradeConfirmed) {
-            throw ApiException.conflict("Bài đã được giáo viên chấm. Timeline chỉ ghi tiếp khi giáo viên trả bài làm lại.");
+            throw ApiException.conflict("Bài đã được giáo viên chấm. Hoạt động chỉ được ghi tiếp khi giáo viên trả bài làm lại.");
         }
         return StudentActionLogResponse.from(record(assignment, student.getId(), student, action,
                 safeStudentPayload(action, request.payload())));
@@ -86,8 +85,12 @@ public class StudentActionLogService {
                 .stream().map(StudentActionLogResponse::from).toList();
     }
 
-    /** Records a server-confirmed event independently so audit storage cannot roll back the learning operation. */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    /**
+     * Records a server-confirmed event together with the change it describes: both are saved, or neither. A transaction
+     * of its own would need a second database connection for every hand-in, and a class handing in at the same moment
+     * would leave the requests waiting for each other.
+     */
+    @Transactional
     public StudentActionLog record(Assignment assignment, Integer studentId, User actor, String action, JsonNode payload) {
         StudentActionLog log = new StudentActionLog();
         log.setStudentId(studentId);
@@ -100,9 +103,12 @@ public class StudentActionLogService {
         return logRepository.save(log);
     }
 
+    /** A value a student tried, with the name and unit the simulation gives it. */
+    public record TimelineParameter(String label, String unit, double value) { }
+    /** {@code studentId} and {@code studentName} are null for an event of everyone the work was given to. */
     public record TimelineItem(UUID id, Instant occurredAt, String action, JsonNode payload,
                                Integer studentId, String studentName, UUID assignmentId, String assignmentTitle,
-                               Integer actorId, String actorName) { }
+                               Integer actorId, String actorName, List<TimelineParameter> parameters) { }
     public record TimelinePage(UUID classId, List<TimelineItem> items, int page, int size,
                                int totalPages, long totalElements) { }
 
@@ -124,21 +130,52 @@ public class StudentActionLogService {
             return new TimelinePage(classId, List.of(), safePage, safeSize, 1, 0);
         var result = logRepository.timeline(visibleAssignmentIds, assignmentId, studentId,
                 PageRequest.of(safePage, safeSize));
+        // the students, and whoever acted before their name was kept with the event
         Set<Integer> studentIds = new java.util.HashSet<>();
-        result.forEach(item -> { if (item.getStudentId() != null) studentIds.add(item.getStudentId()); });
+        Set<UUID> triedIn = new java.util.HashSet<>();
+        result.forEach(item -> {
+            if (item.getStudentId() != null) studentIds.add(item.getStudentId());
+            if (isBlank(item.getActorName()) && item.getActor() != null) studentIds.add(item.getActor().getId());
+            if (triedParameters(item).isObject()) triedIn.add(item.getAssignmentId());
+        });
         Map<Integer, String> names = new java.util.HashMap<>();
-        users.findAllById(studentIds).forEach(user -> names.put(user.getId(), user.getFullName()));
+        if (!studentIds.isEmpty()) users.findNames(studentIds).forEach(person -> names.put(person.getId(), person.getFullName()));
+        Map<UUID, Map<String, StudentActionLogRepository.ParameterLabel>> labels = new java.util.HashMap<>();
+        if (!triedIn.isEmpty()) logRepository.parameterLabels(triedIn).forEach(label ->
+                labels.computeIfAbsent(label.getAssignmentId(), id -> new java.util.HashMap<>()).put(label.getName(), label));
         List<TimelineItem> items = result.stream().map(log -> {
             Assignment assignment = byId.get(log.getAssignmentId());
             User eventActor = log.getActor();
+            String actorName = log.getActorName();
+            if (isBlank(actorName) && eventActor != null) actorName = names.get(eventActor.getId());
+            if (isBlank(actorName) && STUDENT_ACTIONS.contains(log.getAction())) actorName = names.get(log.getStudentId());
             return new TimelineItem(log.getId(), log.getOccurredAt(), log.getAction(), log.getPayload(),
-                    log.getStudentId(), names.getOrDefault(log.getStudentId(), "Cả lớp"), log.getAssignmentId(),
-                    assignment == null ? "Bài tập" : assignment.getTitle(), eventActor == null ? null : eventActor.getId(),
-                    log.getActorName() == null || log.getActorName().isBlank()
-                            ? eventActor == null ? "Hệ thống" : eventActor.getFullName() : log.getActorName());
+                    log.getStudentId(), log.getStudentId() == null ? null : names.getOrDefault(log.getStudentId(), "Học sinh đã xóa"),
+                    log.getAssignmentId(), assignment == null ? "Bài tập" : assignment.getTitle(),
+                    eventActor == null ? null : eventActor.getId(),
+                    isBlank(actorName) ? "Hệ thống" : actorName,
+                    named(triedParameters(log), labels.getOrDefault(log.getAssignmentId(), Map.of())));
         }).toList();
         return new TimelinePage(classId, items, result.getNumber(), result.getSize(),
                 Math.max(1, result.getTotalPages()), result.getTotalElements());
+    }
+
+    private static boolean isBlank(String text) { return text == null || text.isBlank(); }
+
+    private static JsonNode triedParameters(StudentActionLog log) {
+        return log.getPayload() == null ? com.fasterxml.jackson.databind.node.MissingNode.getInstance() : log.getPayload().path("parameters");
+    }
+
+    /** The tried values under the simulation's own names; one it no longer declares keeps its key. */
+    private static List<TimelineParameter> named(JsonNode values, Map<String, StudentActionLogRepository.ParameterLabel> labels) {
+        List<TimelineParameter> named = new java.util.ArrayList<>();
+        values.fields().forEachRemaining(field -> {
+            var label = labels.get(field.getKey());
+            boolean known = label != null && label.getLabel() != null && !label.getLabel().isBlank();
+            named.add(new TimelineParameter(known ? label.getLabel() : field.getKey(),
+                    label == null || label.getUnit() == null ? "" : label.getUnit(), field.getValue().asDouble()));
+        });
+        return named;
     }
 
     private User requireTeacher(UUID classId) {
@@ -146,13 +183,13 @@ public class StudentActionLogService {
         boolean teacher = actor.getRole() != null && RoleName.STAFF.matches(actor.getRole().getName())
                 && Boolean.TRUE.equals(actor.getActive()) && !actor.isSuspendedReadOnly()
                 && actor.hasPermission(PermissionCode.TEACH) && actor.getSchool() != null;
-        if (!teacher) throw ApiException.forbidden("Tài khoản không có quyền xem timeline lớp học");
+        if (!teacher) throw ApiException.forbidden("Tài khoản không có quyền xem dòng thời gian của lớp");
         var classroom = classes.findById(classId)
                 .filter(item -> item.getSchool() != null && actor.getSchool().getId().equals(item.getSchool().getId()))
                 .orElseThrow(() -> ApiException.notFound("Không tìm thấy lớp học"));
         if (!Boolean.TRUE.equals(classroom.getIsActive())
                 || !teacherAssignments.existsBySchoolClassIdAndTeacherIdAndIsActiveTrue(classId, actor.getId()))
-            throw ApiException.forbidden("Bạn chỉ được xem timeline của lớp đang phụ trách");
+            throw ApiException.forbidden("Bạn chỉ được xem dòng thời gian của lớp đang phụ trách");
         return actor;
     }
 }

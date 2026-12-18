@@ -52,6 +52,15 @@ public interface ClassEnrollmentRepository extends JpaRepository<ClassEnrollment
     @Query("SELECT e FROM ClassEnrollment e WHERE e.schoolClass.id = :classId AND e.status = 'ACTIVE'")
     List<ClassEnrollment> findActiveStudentsByClassId(@Param("classId") UUID classId);
     
+    @Query("SELECT e.student.id FROM ClassEnrollment e WHERE e.schoolClass.id = :classId AND e.status = 'ACTIVE'")
+    java.util.Set<Integer> findActiveStudentIdsByClassId(@Param("classId") UUID classId);
+
+    /** Which of these students the teacher teaches now: enrolled in a class of the school that the teacher is assigned to. */
+    @Query("SELECT DISTINCT e.student.id FROM ClassEnrollment e, ClassTeacherAssignment a WHERE a.schoolClass = e.schoolClass AND a.isActive = true "
+            + "AND a.teacher.id = :teacherId AND e.schoolClass.school.id = :schoolId AND e.status = 'ACTIVE' AND e.student.id IN :studentIds")
+    java.util.Set<Integer> findTaughtStudentIds(@Param("teacherId") Integer teacherId, @Param("schoolId") UUID schoolId,
+            @Param("studentIds") java.util.Collection<Integer> studentIds);
+
     @Query("SELECT COUNT(DISTINCT e.student.id) FROM ClassEnrollment e WHERE e.schoolClass.school.id = :schoolId AND e.status = 'ACTIVE'")
     Long countActiveStudentsBySchoolId(@Param("schoolId") UUID schoolId);
 

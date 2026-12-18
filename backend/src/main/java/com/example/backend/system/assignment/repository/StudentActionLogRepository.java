@@ -20,4 +20,18 @@ public interface StudentActionLogRepository extends JpaRepository<StudentActionL
                                     @Param("assignmentId") UUID assignmentId,
                                     @Param("studentId") Integer studentId,
                                     Pageable pageable);
+
+    /** A parameter of an assigned simulation as its author named it. */
+    interface ParameterLabel { UUID getAssignmentId(); String getName(); String getLabel(); String getUnit(); }
+
+    /** The names and units of the sliders of these assignments' simulations, without reading the stored runs. */
+    @Query(value = """
+            select a.id as "assignmentId", parameter ->> 'name' as "name", parameter ->> 'label' as "label", parameter ->> 'unit' as "unit"
+            from assignments a
+            join simulation_runs run on run.id = a.assigned_simulation_run_id
+            cross join lateral jsonb_array_elements(
+                case when jsonb_typeof(run.result -> 'parameters') = 'array' then run.result -> 'parameters' else '[]'::jsonb end) parameter
+            where a.id in (:assignmentIds)
+            """, nativeQuery = true)
+    List<ParameterLabel> parameterLabels(@Param("assignmentIds") java.util.Collection<UUID> assignmentIds);
 }

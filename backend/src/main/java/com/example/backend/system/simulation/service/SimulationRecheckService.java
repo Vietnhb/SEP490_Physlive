@@ -202,7 +202,7 @@ public class SimulationRecheckService {
         p.put("spec", flagged ? FLAGGED : "PASSED");
         jdbc.update("""
                 UPDATE simulation_runs SET result=jsonb_set(result,'{validation}',CAST(:validation AS jsonb)),
-                  validation_checkpoints=CAST(:validation AS jsonb), validation_passed=:passed WHERE id=:run
+                  validation_checkpoints=CAST(:validation AS jsonb), validation_passed=:passed, updated_at=now() WHERE id=:run
                 """, p);
         jdbc.update("""
                 UPDATE specifications SET validation_status=:spec, validation_result=CAST(:validation AS jsonb)

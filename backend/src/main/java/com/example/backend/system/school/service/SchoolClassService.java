@@ -46,6 +46,12 @@ public class SchoolClassService {
     private final AccountAccessService accountAccess;
     private final jakarta.persistence.EntityManager entityManager;
     private final com.example.backend.system.assignment.repository.AssignmentRepository assignments;
+    private com.example.backend.system.assignment.service.StudentActionLogService timeline;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setTimeline(com.example.backend.system.assignment.service.StudentActionLogService timeline) {
+        this.timeline = timeline;
+    }
 
     @Transactional(readOnly = true)
     public List<StudentClassSummary> mineForStudent() {
@@ -245,6 +251,8 @@ public class SchoolClassService {
                 .forEach(item -> {
                     item.setStatus(com.example.backend.system.assignment.model.enums.AssignmentStatus.CLOSED);
                     assignments.save(item);
+                    if (timeline != null) timeline.record(item, null, currentUser.requireCurrentUser(), "ASSIGNMENT_CLOSED",
+                            com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode().put("reason", "Nhà trường kết thúc lớp"));
                 });
     }
 

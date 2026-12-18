@@ -68,6 +68,17 @@ public interface SimulationRunRepository extends JpaRepository<SimulationRun, UU
     @org.springframework.data.jpa.repository.Query("select distinct spec.topic from SimulationRun r join r.simulation simulation join simulation.specification spec where spec.topic is not null order by spec.topic")
     java.util.List<String> validationTopics();
 
+    /** A run without its result, which is hundreds of kilobytes long. */
+    interface RunHead { UUID getId(); UUID getSimulationId(); Instant getUpdatedAt(); boolean getValidationPassed(); }
+
+    @org.springframework.data.jpa.repository.Query("select r.id as id, r.simulation.id as simulationId, r.updatedAt as updatedAt, "
+            + "r.validationPassed as validationPassed from SimulationRun r where r.id = :id")
+    Optional<RunHead> findHead(@org.springframework.data.repository.query.Param("id") UUID id);
+
+    @org.springframework.data.jpa.repository.Query("select r.id as id, r.simulation.id as simulationId, r.updatedAt as updatedAt, "
+            + "r.validationPassed as validationPassed from SimulationRun r where r.simulation.id = :simulationId order by r.createdAt desc limit 1")
+    Optional<RunHead> findLatestHead(@org.springframework.data.repository.query.Param("simulationId") UUID simulationId);
+
     Optional<SimulationRun> findFirstBySimulationIdOrderByCreatedAtDesc(UUID simulationId);
     Optional<SimulationRun> findFirstBySimulationIdAndCreatedAtLessThanEqualOrderByCreatedAtDesc(
             UUID simulationId, Instant timestamp);

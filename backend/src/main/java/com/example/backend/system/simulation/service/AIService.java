@@ -305,14 +305,14 @@ public class AIService {
     }
 
     private ObjectNode computePlan(JsonNode request) {
-        // a saved plan is solved again against the version it was verified with, even after that version was replaced
-        SchemaVersion schema = schemas.requireRecordedVersion(request.path(SCHEMA_ID).asText(), request.path(SCHEMA_VERSION).asText());
-        String key = computeKey(request, schema);
+        Rules rules = rules();
+        SchemaVersion schema = recordedSchema(request, rules.approved());
+        String key = computeKey(request, schema, rules);
         byte[] kept = key == null ? null : resultCache.get(key);
         if (kept != null) {
             try { return (ObjectNode) json.readTree(kept); } catch (java.io.IOException ignored) { /* solved again below */ }
         }
-        ObjectNode result = solve(request, schema, request.path(PARAMETERS));
+        ObjectNode result = solve(request, schema, request.path(PARAMETERS), rules);
         JsonNode spec = request.path(SIMULATION_SPEC);
         JsonNode fieldMeta = written(spec) ? models.fieldMeta(spec) : solverFieldMeta(definition(request, schema, true), spec);
         result.set(PRESENTATION, TeacherSimulationPresentation.create((ObjectNode) result.path(SOLVER_TIMELINE), spec, perMember(fieldMeta), request.path(PARAMETERS)));
@@ -326,16 +326,15 @@ public class AIService {
      * What decides a solved result: the signed plan, the topic version, the slider values and the approved laws it is
      * checked against. Null when results are not kept.
      */
-    private String computeKey(JsonNode request, SchemaVersion schema) {
-        Approved now = current();
-        if (resultCache == null || now == null) return null;
+    private String computeKey(JsonNode request, SchemaVersion schema, Rules rules) {
+        if (resultCache == null || rules.approved() == null) return null;
         java.util.TreeMap<String, String> sliders = new java.util.TreeMap<>();
         request.path(PARAMETERS).fields().forEachRemaining(entry -> sliders.put(entry.getKey(), entry.getValue().asText()));
         try {
             var digest = java.security.MessageDigest.getInstance("SHA-256");
             // a reviewer's "no law needed" decision changes the verdict as much as a new catalogue does
-            String waived = gaps == null ? "" : String.join(",", new java.util.TreeSet<>(gaps.dismissedKeys()));
-            for (String part : java.util.List.of(schema.getSchemaId() + "@" + schema.getVersion(), now.mark() + "|" + waived, request.path(PLAN_SIGNATURE).asText(),
+            String waived = String.join(",", new java.util.TreeSet<>(rules.waived()));
+            for (String part : java.util.List.of(schema.getSchemaId() + "@" + schema.getVersion(), rules.approved().mark() + "|" + waived, request.path(PLAN_SIGNATURE).asText(),
                     request.path(SIMULATION_SPEC).toString(), sliders.toString())) {
                 digest.update(part.getBytes(StandardCharsets.UTF_8));
                 digest.update((byte) 0);
@@ -344,6 +343,28 @@ public class AIService {
         } catch (java.security.NoSuchAlgorithmException impossible) {
             return null;
         }
+    }
+
+    /**
+     * What a run is checked against, looked up once for a whole computation: each look is several round trips to the
+     * database, and a student moving a slider waited for the same answers again and again.
+     */
+    private record Rules(Approved approved, ObjectNode catalogue, java.util.Set<String> waived) {}
+
+    private Rules rules() {
+        Approved now = current();
+        return new Rules(now, now == null ? mergedCatalogue() : now.catalogue(), waived());
+    }
+
+    /** The gaps a reviewer decided need no law. */
+    private java.util.Set<String> waived() { return gaps == null ? java.util.Set.of() : gaps.dismissedKeys(); }
+
+    /** The version a saved plan was verified with, even after that version was replaced; kept apart from those new plans may use. */
+    private SchemaVersion recordedSchema(JsonNode request, Approved now) {
+        String id = request.path(SCHEMA_ID).asText();
+        String version = request.path(SCHEMA_VERSION).asText();
+        if (now == null) return schemas.requireRecordedVersion(id, version);
+        return now.versions().computeIfAbsent("recorded:" + id + "@" + version, ignored -> schemas.requireRecordedVersion(id, version));
     }
 
     /** The approved schemas as they are now: rebuilt only when their change mark moves. Null where no mark is kept. */
@@ -399,9 +420,9 @@ public class AIService {
     }
 
     /** Applies the reviewers' "no law needed" decisions to a checked run, so new and saved runs read the same way. */
-    private void waive(ObjectNode computed, JsonNode spec, String schemaId) {
-        if (gaps != null && computed.path(VALIDATION).isObject())
-            ReviewerWaivers.apply((ObjectNode) computed.path(VALIDATION), spec, schemaId, gaps.dismissedKeys());
+    private static void waive(ObjectNode computed, JsonNode spec, String schemaId, java.util.Set<String> waived) {
+        if (computed.path(VALIDATION).isObject())
+            ReviewerWaivers.apply((ObjectNode) computed.path(VALIDATION), spec, schemaId, waived);
     }
 
     /** True for a plan whose physics was written for its description; false for a plan saved when plans bound library laws. */
@@ -411,10 +432,14 @@ public class AIService {
 
     /** Computes a signed plan with the given slider values and checks the run against the laws of every approved topic. */
     private ObjectNode solve(JsonNode request, SchemaVersion schema, JsonNode sliders) {
+        return solve(request, schema, sliders, rules());
+    }
+
+    private ObjectNode solve(JsonNode request, SchemaVersion schema, JsonNode sliders, Rules rules) {
         JsonNode spec = request.path(SIMULATION_SPEC);
-        ObjectNode result = written(spec) ? models.compute(catalogue(), spec, sliders)
+        ObjectNode result = written(spec) ? models.compute(rules.catalogue(), spec, sliders)
                 : equations.compute(definition(request, schema), spec, sliders);
-        if (written(spec)) waive(result, spec, schema.getSchemaId());
+        if (written(spec)) waive(result, spec, schema.getSchemaId(), rules.waived());
         ((ObjectNode) result.path(VALIDATION)).put(TOPIC_VERSION, schema.getVersion());
         return result;
     }
@@ -633,7 +658,7 @@ public class AIService {
         ObjectNode computed = settleModel(description, selected, response);
         // the reviewers' list counts every gap met; the teacher's label leaves out what a reviewer decided needs no law
         JsonNode raw = computed.path(VALIDATION).deepCopy();
-        waive(computed, response.path(SIMULATION_SPEC), selected.getSchemaId());
+        waive(computed, response.path(SIMULATION_SPEC), selected.getSchemaId(), waived());
         ObjectNode spec = (ObjectNode) response.path(SIMULATION_SPEC);
         spec.put(SCHEMA_ID, selected.getSchemaId());
         spec.put(TOPIC, selected.getTopic());

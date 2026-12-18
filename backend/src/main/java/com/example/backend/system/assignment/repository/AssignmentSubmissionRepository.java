@@ -44,6 +44,11 @@ public interface AssignmentSubmissionRepository extends JpaRepository<Assignment
     List<AssignmentSubmission> findByStudentIdAndAssignmentIdIn(Integer studentId, java.util.Collection<UUID> assignmentIds);
     List<AssignmentSubmission> findByAssignmentIdOrderBySubmittedAtDesc(UUID assignmentId);
     boolean existsByAssignmentId(UUID assignmentId);
+
+    /** Which of these assignments students have started, asked once for a whole list. */
+    @org.springframework.data.jpa.repository.Query("select distinct s.assignment.id from AssignmentSubmission s where s.assignment.id in :assignmentIds")
+    java.util.Set<UUID> findStartedAssignmentIds(
+            @org.springframework.data.repository.query.Param("assignmentIds") java.util.Collection<UUID> assignmentIds);
     boolean existsByAssignmentIdAndStudentId(UUID assignmentId, Integer studentId);
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"student", "gradedBy", "assignment"})
     List<AssignmentSubmission> findByAssignmentIdInAndStudentIdIn(java.util.Collection<UUID> assignmentIds, java.util.Collection<Integer> studentIds);

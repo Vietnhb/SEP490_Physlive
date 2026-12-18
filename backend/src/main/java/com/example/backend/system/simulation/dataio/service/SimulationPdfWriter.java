@@ -172,7 +172,26 @@ final class SimulationPdfWriter {
         y = PDRectangle.A4.getHeight() - MARGIN;
     }
 
-    private static List<String> wrap(String text, PDFont font, float size, float width) throws IOException {
+    /**
+     * The text with only what the font can draw, its Vietnamese marks composed into single letters. One character it
+     * lacks (an emoji pasted into the problem) would otherwise make the whole report fail.
+     */
+    private static String printable(String text, PDFont font) throws IOException {
+        StringBuilder shown = new StringBuilder();
+        for (int point : java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFC).replaceAll("\\p{Cntrl}", " ").codePoints().toArray()) {
+            String letter = Character.toString(point);
+            try {
+                font.encode(letter);
+                shown.append(letter);
+            } catch (IllegalArgumentException missing) {
+                if (Character.isLetterOrDigit(point)) shown.append('?');
+            }
+        }
+        return shown.toString();
+    }
+
+    private static List<String> wrap(String raw, PDFont font, float size, float width) throws IOException {
+        String text = printable(raw, font);
         List<String> lines = new ArrayList<>();
         StringBuilder current = new StringBuilder();
         for (String word : text.split(" ")) {
@@ -188,7 +207,7 @@ final class SimulationPdfWriter {
 
     /** Cuts a text that would run past its width, ending it with an ellipsis. */
     private static String fit(String text, PDFont font, float size, float width) throws IOException {
-        String clean = text.replaceAll("[\\p{Cntrl}]", " ");
+        String clean = printable(text, font);
         if (font.getStringWidth(clean) / 1000 * size <= width) return clean;
         String cut = clean;
         while (cut.length() > 1 && font.getStringWidth(cut + "…") / 1000 * size > width) cut = cut.substring(0, cut.length() - 1);
@@ -228,8 +247,18 @@ final class SimulationPdfWriter {
         double magnitude = Math.abs(value);
         // round-off left by the solver (1e-15 where the value is 0) is not a number to print
         if (magnitude < 1e-9) return "0";
-        if (magnitude != 0 && (magnitude >= 1e6 || magnitude < 1e-3)) return String.format(Locale.ROOT, "%.3e", value);
+        if (magnitude >= 1e6 || magnitude < 1e-3) return scientific(value);
         String text = String.format(Locale.ROOT, "%.3f", value).replaceAll("0+$", "").replaceAll("\\.$", "");
-        return "-0".equals(text) ? "0" : text.replace('.', ',');
+        return "-0".equals(text) ? "0" : text.replace('.', ',').replace('-', '−');
+    }
+
+    /** 1,234 × 10⁶, the way a textbook writes it. */
+    private static String scientific(double value) {
+        String[] parts = String.format(Locale.ROOT, "%.3e", value).split("e");
+        String mantissa = parts[0].replaceAll("0+$", "").replaceAll("\\.$", "").replace('.', ',').replace('-', '−');
+        StringBuilder power = new StringBuilder();
+        for (char digit : Integer.toString(Integer.parseInt(parts[1])).toCharArray())
+            power.append(digit == '-' ? '⁻' : "⁰¹²³⁴⁵⁶⁷⁸⁹".charAt(digit - '0'));
+        return mantissa + " × 10" + power;
     }
 }

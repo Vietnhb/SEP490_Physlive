@@ -215,7 +215,7 @@ public class AssignmentPersonalization {
         if (challenge.isObject() && values.path(challenge.path("name").asText()).isNumber()) {
             double chosen = values.path(challenge.path("name").asText()).asDouble();
             if (Math.abs(chosen - entry.path(CHALLENGE).asDouble()) < challenge.path("window").asDouble())
-                throw ApiException.badRequest("Giá trị này nằm trong vùng bí ẩn của em — hãy suy ra kết quả từ quy luật tìm được với các giá trị khác.");
+                throw ApiException.badRequest("Giá trị này nằm trong vùng bí ẩn của bạn — hãy suy ra kết quả từ quy luật tìm được với các giá trị khác.");
         }
     }
 
@@ -230,7 +230,7 @@ public class AssignmentPersonalization {
         if (!Double.isFinite(tolerance) || tolerance <= 0 || tolerance > 50)
             throw ApiException.badRequest("Sai số chấp nhận phải lớn hơn 0% và không quá 50%.");
         if (!Double.isFinite(near) || near < tolerance || near > 100)
-            throw ApiException.badRequest("Mức gần đúng phải từ sai số chấp nhận (" + tolerance + "%) đến 100%.");
+            throw ApiException.badRequest("Mức gần đúng phải từ sai số chấp nhận (" + plain(tolerance) + "%) đến 100%.");
         return JsonNodeFactory.instance.objectNode().put(TOLERANCE, tolerance).put(NEAR, near);
     }
 
@@ -416,6 +416,6 @@ public class AssignmentPersonalization {
     }
 
     private static String plain(double value) {
-        return java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString();
+        return java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString().replace('.', ',');
     }
 }

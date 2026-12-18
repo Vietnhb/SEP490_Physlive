@@ -27,8 +27,13 @@ public final class TabularFile {
     public static final String XLSX = "xlsx";
     private static final MediaType XLSX_TYPE = MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     private static final MediaType CSV_TYPE = MediaType.parseMediaType("text/csv; charset=UTF-8");
-    /** A number Excel may treat as one: no leading zero (so 0912… and 007 stay text), at most 15 digits. */
-    private static final Pattern NUMBER = Pattern.compile("-?(0|[1-9]\\d{0,14})(\\.\\d{1,10})?");
+    /**
+     * A number Excel may treat as one, with every decimal a solver writes (158.59304374999998, 1.2E-5). No leading zero
+     * (so 0912… and 007 stay text), at most 15 digits before the point, and a class called 10E1 is not a power of ten.
+     */
+    private static final Pattern NUMBER = Pattern.compile("-?(0|[1-9]\\d{0,14})(\\.\\d+(E-?\\d{1,3})?)?");
+    /** The apostrophe that keeps a CSV cell from being run as a formula; a workbook's text is never run, so it would only be seen. */
+    private static final Pattern GUARDED = Pattern.compile("'(?=\\s*[=+@-]|[\\t\\r\\n])");
     private static final int MAX_WIDTH = 60;
 
     private TabularFile() { }
@@ -56,7 +61,7 @@ public final class TabularFile {
                 Row row = sheet.createRow(index);
                 List<String> values = rows.get(index);
                 for (int column = 0; column < values.size(); column++) {
-                    String value = values.get(column);
+                    String value = GUARDED.matcher(values.get(column)).lookingAt() ? values.get(column).substring(1) : values.get(column);
                     Cell cell = row.createCell(column);
                     if (index > 0 && NUMBER.matcher(value).matches()) cell.setCellValue(Double.parseDouble(value));
                     else cell.setCellValue(value);
@@ -75,7 +80,7 @@ public final class TabularFile {
 
     /** RFC 4180 rows: quoted cells may hold commas, doubled quotes and line breaks; a leading byte-order mark is dropped. */
     static List<List<String>> rows(String text) {
-        if (text.startsWith("﻿")) text = text.substring(1);
+        if (text.startsWith("\uFEFF")) text = text.substring(1);
         List<List<String>> rows = new ArrayList<>();
         List<String> row = new ArrayList<>();
         StringBuilder cell = new StringBuilder();

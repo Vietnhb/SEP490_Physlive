@@ -11,10 +11,17 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class AssignmentDeadlineSettlement {
     private final JdbcTemplate jdbc;
+    private org.springframework.context.ApplicationEventPublisher events;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setEvents(org.springframework.context.ApplicationEventPublisher events) {
+        this.events = events;
+    }
+
     @Scheduled(fixedDelay = 30_000)
     @Transactional
     public void settle() {
-        jdbc.update("""
+        int missed = jdbc.update("""
             INSERT INTO assignment_submissions (id, created_at, updated_at, assignment_id, student_id, predictions,
                 submitted_at, score, max_score, feedback, grading_status, graded_at, retry_allowed)
             SELECT gen_random_uuid(), now(), now(), a.id, recipient.student_id, '{}'::jsonb,
@@ -23,7 +30,7 @@ public class AssignmentDeadlineSettlement {
             WHERE a.allow_late_submission = false AND a.due_at <= now()
             ON CONFLICT (assignment_id, student_id) DO NOTHING
             """, AssignmentDeadlinePolicy.FEEDBACK);
-        jdbc.update("""
+        missed += jdbc.update("""
             UPDATE assignment_submissions s SET score = 0, max_score = a.max_score,
                 feedback = ?, grading_status = 'MISSED_DEADLINE', graded_at = a.due_at, retry_allowed = false, updated_at = now()
             FROM assignments a WHERE s.assignment_id = a.id AND a.allow_late_submission = false AND a.due_at <= now()
@@ -42,5 +49,8 @@ public class AssignmentDeadlineSettlement {
                   AND log.action = 'MISSED_DEADLINE' AND log.occurred_at = a.due_at
               )
             """);
+        // no request caused this, so the open pages of the class hear about the new zeros from here
+        if (missed > 0 && events != null)
+            events.publishEvent(new com.example.backend.system.realtime.dto.RealtimeEvent.Change("/api/assignments/deadline", null));
     }
 }

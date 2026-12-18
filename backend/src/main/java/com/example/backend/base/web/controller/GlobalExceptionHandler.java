@@ -193,6 +193,19 @@ public class GlobalExceptionHandler {
         return "Dữ liệu đã tồn tại hoặc đang được sử dụng";
     }
 
+    /**
+     * The browser closed the connection: the page was left, or a newer read replaced this one. There is nobody to answer,
+     * and it is not a server failure. An event stream whose reader left comes back here as a failed write of its own.
+     */
+    @ExceptionHandler(java.io.IOException.class)
+    public ResponseEntity<ErrorResponse> handleInputOutput(java.io.IOException ex, HttpServletRequest request) {
+        boolean readerLeft = ex instanceof org.springframework.web.context.request.async.AsyncRequestNotUsableException
+                || request.getDispatcherType() == jakarta.servlet.DispatcherType.ASYNC;
+        if (!readerLeft) return handleAllException(ex, request);
+        log.debug("The client left {} {}: {}", request.getMethod(), request.getRequestURI(), ex.getMessage());
+        return null;
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleAllException(Exception ex, HttpServletRequest request) {
         log.error("Unhandled error for {} {}", request.getMethod(), request.getRequestURI(), ex);
