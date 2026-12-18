@@ -48,6 +48,6 @@ public interface AssignmentSubmissionRepository extends JpaRepository<Assignment
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"student", "gradedBy", "assignment"})
     List<AssignmentSubmission> findByAssignmentIdInAndStudentIdIn(java.util.Collection<UUID> assignmentIds, java.util.Collection<Integer> studentIds);
 
-    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"student", "gradedBy"})
+    /** Students and graders come from batched reads, so an avatar is read once instead of once per submission. */
     List<AssignmentSubmission> findByAssignmentIdIn(java.util.Collection<UUID> assignmentIds);
 }
