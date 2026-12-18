@@ -3,9 +3,9 @@ export default function StudioTableSkeleton({ headers, rows = 5, label = "Đang 
   const widths = ["68%", "52%", "60%", "44%", "36%", "30%"];
   return <div aria-live="polite" aria-atomic="true" aria-busy="true" aria-label={label}>
     <div className="table-scroll"><table className="table">
-      <thead><tr>{headers.map(header => <th scope="col" key={header}>{header}</th>)}</tr></thead>
+      <thead><tr>{headers.map((header, column) => <th scope="col" key={`${header} ${column}`}>{header}</th>)}</tr></thead>
       <tbody>{Array.from({ length: rows }, (_, row) => <tr key={row}>{headers.map((header, column) =>
-        <td key={header}><span className="sk" style={{ height: 12, width: widths[(column + row) % widths.length] }} /></td>)}</tr>)}</tbody>
+        <td key={`${header} ${column}`}><span className="sk" style={{ height: 12, width: widths[(column + row) % widths.length] }} /></td>)}</tr>)}</tbody>
     </table></div>
   </div>;
 }
