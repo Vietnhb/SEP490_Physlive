@@ -42,6 +42,9 @@ public class StudentActionLogService {
     private final ClassTeacherAssignmentRepository teacherAssignments;
     private static final Set<String> STUDENT_ACTIONS = Set.of(
             "ASSIGNMENT_OPENED", "SIMULATION_STARTED", "PARAMETER_TRIAL_COMPLETED");
+    /** Only the student does these; events kept before the actor was recorded name nobody. */
+    private static final Set<String> DONE_BY_STUDENT = Set.of("ASSIGNMENT_OPENED", "SIMULATION_STARTED", "PARAMETER_TRIAL_COMPLETED",
+            "PREDICTION_SUBMITTED", "ASSIGNMENT_SUBMITTED");
 
     @Transactional
     public StudentActionLogResponse create(StudentActionLogRequest request) {
@@ -148,7 +151,7 @@ public class StudentActionLogService {
             User eventActor = log.getActor();
             String actorName = log.getActorName();
             if (isBlank(actorName) && eventActor != null) actorName = names.get(eventActor.getId());
-            if (isBlank(actorName) && STUDENT_ACTIONS.contains(log.getAction())) actorName = names.get(log.getStudentId());
+            if (isBlank(actorName) && DONE_BY_STUDENT.contains(log.getAction())) actorName = names.get(log.getStudentId());
             return new TimelineItem(log.getId(), log.getOccurredAt(), log.getAction(), log.getPayload(),
                     log.getStudentId(), log.getStudentId() == null ? null : names.getOrDefault(log.getStudentId(), "Học sinh đã xóa"),
                     log.getAssignmentId(), assignment == null ? "Bài tập" : assignment.getTitle(),
