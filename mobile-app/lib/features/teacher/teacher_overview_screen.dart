@@ -601,7 +601,7 @@ class TeacherMoreScreen extends StatelessWidget {
                 _MoreTile(
                   icon: Icons.bar_chart_rounded,
                   title: 'Báo cáo kết quả',
-                  subtitle: 'Thống kê nộp bài, điểm TB và xuất CSV',
+                  subtitle: 'Thống kê nộp bài, điểm TB và xuất tệp',
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => const TeacherReportsScreen(),

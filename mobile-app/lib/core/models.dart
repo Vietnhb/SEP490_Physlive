@@ -2,6 +2,8 @@
 /// field becomes null or a neutral default instead of a crash.
 library;
 
+import 'package:physlive_mobile/core/format.dart';
+
 typedef Json = Map<String, dynamic>;
 
 Json asJson(Object? value) => value is Map ? value.cast<String, dynamic>() : <String, dynamic>{};
@@ -169,7 +171,7 @@ class PersonalRange {
   PersonalRange(Json json)
       : name = asString(json['name']) ?? '',
         label = asString(json['label']) ?? asString(json['name']) ?? '',
-        unit = asString(json['unit']) ?? '';
+        unit = prettyUnit(asString(json['unit']) ?? '');
   final String name;
   final String label;
   final String unit;
@@ -191,7 +193,7 @@ class PersonalVersion {
   bool get hasMystery => _challenge != null && asDouble(_challenge!['value']) != null;
   String get mysteryName => asString(_challenge?['name']) ?? '';
   String get mysteryLabel => asString(_challenge?['label']) ?? 'giá trị bí ẩn';
-  String get mysteryUnit => asString(_challenge?['unit']) ?? '';
+  String get mysteryUnit => prettyUnit(asString(_challenge?['unit']) ?? '');
   double? get mysteryValue => asDouble(_challenge?['value']);
   double get mysteryWindow => asDouble(_challenge?['window']) ?? 0;
   String? get outcomeLabel => asString(_challenge?['outcomeLabel']);
@@ -269,10 +271,7 @@ class AnswerVerdict {
         'Đúng: $allowedRule. Gần đúng: lệch không quá ${_n(nearLimit)}% — chỉ để giáo viên xem lại, không tự cho điểm.$floorRule');
   }
 
-  static String _n(double value) {
-    final text = value.toStringAsFixed(value == value.roundToDouble() ? 0 : 2).replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'[.]$'), '');
-    return text.replaceAll('.', ',');
-  }
+  static String _n(double value) => formatNumber(value);
 }
 
 class LibraryItem {

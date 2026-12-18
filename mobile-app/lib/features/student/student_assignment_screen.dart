@@ -166,7 +166,7 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
   Future<void> _submit() async {
     final conclusion = _conclusion.text.trim();
     final measuring = _numeric;
-    final value = double.tryParse(_estimate.text.trim().replaceAll(',', '.'));
+    final value = readNumber(_estimate.text);
     if (measuring && value == null) {
       setState(() => _submitError = _a.personal?.hasMystery == true
           ? 'Vui lòng nhập đáp số tại giá trị bí ẩn bằng số trước khi nộp bài.'
@@ -470,11 +470,11 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
       trailing: a.done ? const Pill('Đã nộp', tone: Tone.success) : null,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (a.activity == ActivityType.measurement && measurement != null)
-          _task(p, 'Nhiệm vụ đo', '${measurement.seriesLabel} tại t = ${formatNumber(measurement.sampleTime)} s',
-              'Đơn vị: ${measurement.unit.isEmpty ? 'không đơn vị' : measurement.unit} · Sai số: ${a.personal?.tolerancePercent == null ? '±${formatNumber(measurement.tolerance)}' : '±${formatNumber(a.personal!.tolerancePercent)}% so với đáp án đề của bạn'}'),
+          _task(p, 'Nhiệm vụ đo', '${taskName(measurement.seriesLabel)} tại t = ${formatNumber(measurement.sampleTime, significant: 6)} s',
+              'Đơn vị: ${measurement.unit.isEmpty ? 'không đơn vị' : measurement.unit} · Sai số: ${a.personal?.tolerancePercent == null ? '±${formatNumber(measurement.tolerance, significant: 6)}${measurement.unit.isEmpty ? '' : ' ${measurement.unit}'}' : '±${formatNumber(a.personal!.tolerancePercent)}% so với đáp án đề của bạn'}'),
         if (a.activity == ActivityType.parameterInvestigation && investigation != null)
-          _task(p, 'Nhiệm vụ khảo sát', 'Thay đổi ${investigation.parameterLabel}',
-              investigation.outcomeLabel == null ? null : 'Quan sát ${investigation.outcomeLabel}'),
+          _task(p, 'Nhiệm vụ khảo sát', 'Thay đổi ${inSentence(investigation.parameterLabel)}',
+              investigation.outcomeLabel == null ? null : 'Quan sát ${inSentence(taskName(investigation.outcomeLabel!))}'),
         if (a.activity == ActivityType.predictObserveExplain && asString(a.predictions['answerText']) != null) ...[
           Text('Dự đoán đã gửi', style: TextStyle(color: p.muted, fontSize: 12)),
           const SizedBox(height: 4),
@@ -482,6 +482,13 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
           const SizedBox(height: 14),
         ],
         if (a.done) ...[
+          if (asDouble(a.predictions['estimatedValue']) case final double answer) ...[
+            Text(a.personal?.hasMystery == true ? 'Đáp số bí ẩn của bạn' : 'Kết quả đo của bạn', style: TextStyle(color: p.muted, fontSize: 12)),
+            const SizedBox(height: 4),
+            Text('${formatNumber(answer, significant: 6)}${(measurement?.unit ?? '').isEmpty ? '' : ' ${measurement!.unit}'}',
+                style: const TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 14),
+          ],
           HandedInTrials(predictions: a.predictions),
           Text('Kết luận', style: TextStyle(color: p.muted, fontSize: 12)),
           const SizedBox(height: 4),
@@ -561,7 +568,7 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
               padding: const EdgeInsets.only(top: 8),
               child: Row(children: [
                 Expanded(child: Text(sentenceCase(range.label))),
-                Text('${formatNumber(own.values[range.name])}${range.unit.isEmpty ? '' : ' ${range.unit}'}',
+                Text('${formatNumber(own.values[range.name], significant: 6)}${range.unit.isEmpty ? '' : ' ${range.unit}'}',
                     style: const TextStyle(fontWeight: FontWeight.w700)),
               ]),
             ),
@@ -574,8 +581,8 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
               const Text('Thử thách giá trị bí ẩn', style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF8A5A12))),
               const SizedBox(height: 4),
               Text(
-                  'Khi ${own.mysteryLabel} = ${formatNumber(own.mysteryValue)} ${own.mysteryUnit}, '
-                  '${(own.outcomeLabel ?? '').isEmpty ? 'đại lượng quan sát' : own.outcomeLabel!.toLowerCase()} lúc kết thúc bằng bao nhiêu?',
+                  'Khi ${inSentence(own.mysteryLabel)} = ${formatNumber(own.mysteryValue, significant: 6)} ${own.mysteryUnit}, '
+                  '${(own.outcomeLabel ?? '').isEmpty ? 'đại lượng quan sát' : inSentence(taskName(own.outcomeLabel!))} lúc kết thúc bằng bao nhiêu?',
                   style: const TextStyle(color: Color(0xFF5C3D0C), height: 1.4)),
               const SizedBox(height: 4),
               Text(

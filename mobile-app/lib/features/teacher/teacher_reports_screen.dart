@@ -112,35 +112,16 @@ class _TeacherReportsScreenState extends State<TeacherReportsScreen> {
     });
   }
 
-  Future<void> _exportCsv(String className, List<Json> rows) async {
-    String cell(Object? v) => '"${'${v ?? ''}'.replaceAll('"', '""')}"';
-    final lines = <String>[
-      [
-        'Bai tap',
-        'Trang thai',
-        'Da nop',
-        'Tong HS',
-        'Cho cham',
-        'Diem TB',
-      ].map(cell).join(','),
-      for (final r in rows)
-        [
-          r['title'],
-          r['status'],
-          r['submitted'],
-          r['recipients'],
-          r['awaitingGrade'],
-          r['average10'] ?? '',
-        ].map(cell).join(','),
-    ];
-    if (!mounted) return;
-    await SimulationExport.shareTable(
-      context,
-      'bao-cao-$className',
-      '\uFEFF${lines.join('\r\n')}',
-      subject: 'Báo cáo kết quả lớp $className',
-    );
-  }
+  Future<void> _export(String className) => SimulationExport.shareServerTable(
+    context,
+    '/assignments/mine/teacher/classes/$_classId/report/csv',
+    'ket-qua-lop-$className',
+    query: {
+      if (_from != null) 'from': _isoDate(_from!),
+      if (_to != null) 'to': _isoDate(_to!),
+    },
+    subject: 'Báo cáo kết quả lớp $className',
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -568,12 +549,12 @@ class _TeacherReportsScreenState extends State<TeacherReportsScreen> {
                               child: OutlinedButton.icon(
                                 onPressed: items.isEmpty
                                     ? null
-                                    : () => _exportCsv(className, items),
+                                    : () => _export(className),
                                 icon: const Icon(
                                   Icons.download_rounded,
                                   size: 18,
                                 ),
-                                label: const Text('Xuất báo cáo CSV'),
+                                label: const Text('Xuất báo cáo'),
                               ),
                             ),
                           ],
@@ -963,43 +944,13 @@ class _TeacherClassGradebookTabState extends State<TeacherClassGradebookTab> {
     }
   }
 
-  Future<void> _exportCsv() async {
+  Future<void> _export() async {
     final a = _selected;
     if (a == null) return;
-    final subByStudent = {
-      for (final s in _submissions) asInt(s.json['studentId']): s,
-    };
-    String cell(Object? v) => '"${'${v ?? ''}'.replaceAll('"', '""')}"';
-    final lines = <String>[
-      [
-        'Ho va ten',
-        'Email',
-        'Trang thai',
-        'Diem',
-        'Diem toi da',
-      ].map(cell).join(','),
-      for (final st in _gradeStudents)
-        () {
-          final sub = subByStudent[asInt(st['id'])];
-          final status = sub == null || !sub.completed
-              ? 'Chua nop'
-              : sub.gradingStatus == 'TEACHER_CONFIRMED'
-              ? 'Da cham'
-              : 'Cho cham';
-          return [
-            asString(st['fullName']) ?? '',
-            asString(st['email']) ?? '',
-            status,
-            if (sub?.score == null) '' else formatScore(sub!.score!),
-            formatScore(a.maxScore),
-          ].map(cell).join(',');
-        }(),
-    ];
-    if (!mounted) return;
-    await SimulationExport.shareTable(
+    await SimulationExport.shareServerTable(
       context,
+      '/assignments/${a.id}/grades.csv',
       'bang-diem-${widget.classItem.name}',
-      '\uFEFF${lines.join('\r\n')}',
       subject: 'Bảng điểm ${widget.classItem.name} - ${a.title}',
     );
   }
@@ -1266,9 +1217,9 @@ class _TeacherClassGradebookTabState extends State<TeacherClassGradebookTab> {
           ),
           const SizedBox(height: 14),
           OutlinedButton.icon(
-            onPressed: _loadingSubs ? null : _exportCsv,
+            onPressed: _loadingSubs ? null : _export,
             icon: const Icon(Icons.download_rounded, size: 18),
-            label: const Text('Xuất điểm CSV'),
+            label: const Text('Xuất bảng điểm'),
           ),
         ],
       ),

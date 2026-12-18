@@ -319,7 +319,7 @@ class _PersonalVersionsCardState extends State<PersonalVersionsCard> {
               onPressed: () {
                 final next = <String, double>{};
                 for (final e in controllers.entries) {
-                  final v = double.tryParse(e.value.text.trim().replaceAll(',', '.'));
+                  final v = readNumber(e.value.text);
                   final p = byName[e.key];
                   if (v == null || (p != null && (v < p.min || v > p.max))) {
                     setDialog(() => problem = '“${p?.label ?? e.key}” phải là số trong giới hạn ${plainNumber(p?.min ?? 0)}–${plainNumber(p?.max ?? 0)}.');
@@ -329,7 +329,7 @@ class _PersonalVersionsCardState extends State<PersonalVersionsCard> {
                 }
                 double? secret;
                 if (entry.challenge != null) {
-                  secret = double.tryParse(mystery.text.trim().replaceAll(',', '.'));
+                  secret = readNumber(mystery.text);
                   final f = _focus;
                   if (secret == null || (f != null && (secret < f.min || secret > f.max))) {
                     setDialog(() => problem = 'Giá trị bí ẩn phải là số trong giới hạn của mô phỏng.');
@@ -367,7 +367,7 @@ class _PersonalVersionsCardState extends State<PersonalVersionsCard> {
             keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
             decoration: InputDecoration(labelText: label, isDense: true),
             onFieldSubmitted: (raw) {
-              final v = double.tryParse(raw.trim().replaceAll(',', '.'));
+              final v = readNumber(raw);
               if (v == null) return;
               apply(v);
               _changed(d);

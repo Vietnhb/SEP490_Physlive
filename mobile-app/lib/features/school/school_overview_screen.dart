@@ -332,7 +332,7 @@ class SchoolMoreScreen extends StatelessWidget {
               children: [
                 _NavRow(
                   icon: Icons.upload_file_rounded,
-                  title: 'Nhập dữ liệu CSV',
+                  title: 'Nhập dữ liệu từ tệp',
                   subtitle: 'Nhập hàng loạt tài khoản, lớp học, xếp lớp',
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => const SchoolImportScreen()),
@@ -351,7 +351,7 @@ class SchoolMoreScreen extends StatelessWidget {
                 _NavRow(
                   icon: Icons.bar_chart_rounded,
                   title: 'Báo cáo trường',
-                  subtitle: 'Thống kê lớp học, token AI và xuất CSV',
+                  subtitle: 'Thống kê lớp học, token AI và xuất tệp',
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => const SchoolReportsScreen()),
                   ),

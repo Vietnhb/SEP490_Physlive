@@ -299,7 +299,7 @@ class _ExportBarState extends State<_ExportBar> {
                     ),
                   ),
             icon: const Icon(Icons.table_chart_outlined),
-            label: const Text('Số liệu (CSV)'),
+            label: const Text('Số liệu (Excel, CSV)'),
           ),
           OutlinedButton.icon(
             onPressed: _busy || !scene.playable

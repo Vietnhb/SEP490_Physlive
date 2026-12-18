@@ -6,7 +6,7 @@ const xlsxMimeType = 'application/vnd.openxmlformats-officedocument.spreadsheetm
 
 /// RFC 4180 rows: quoted cells may hold commas, doubled quotes and line breaks; a leading byte-order mark is dropped.
 List<List<String>> csvRows(String text) {
-  final source = text.startsWith('﻿') ? text.substring(1) : text;
+  final source = text.startsWith('\uFEFF') ? text.substring(1) : text;
   final rows = <List<String>>[];
   var row = <String>[];
   final cell = StringBuffer();
@@ -44,8 +44,9 @@ List<List<String>> csvRows(String text) {
   return rows.where((values) => values.any((value) => value.isNotEmpty)).toList();
 }
 
-/// A plain number Excel may treat as one: no leading zero (codes like 0912… stay text), at most 15 digits.
-final _number = RegExp(r'^-?(0|[1-9]\d{0,14})(\.\d{1,10})?$');
+/// A plain number Excel may treat as one, with every decimal a solver writes (158.59304374999998, 1.2e-7): no leading
+/// zero (codes like 0912… stay text), at most 15 digits before the point, and a class called 10E1 is not a power of ten.
+final _number = RegExp(r'^-?(0|[1-9]\d{0,14})(\.\d+)?(e[+-]\d{1,3})?$');
 
 String _escape(String value) => value.runes
     .where((code) => code >= 32 || code == 9 || code == 10 || code == 13)

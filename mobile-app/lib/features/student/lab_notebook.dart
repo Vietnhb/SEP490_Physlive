@@ -53,6 +53,14 @@ class LabNotebook {
     return scene.watched.firstOrNull ?? scene.fields.keys.firstOrNull;
   }
 
+  /// What a quantity is called: the teacher's own words for the one of the task, the player's for the others.
+  String nameOf(String key, SimulationScene scene) {
+    final investigation = assignment.investigation;
+    final asked = investigation?.outcomeSource?.replaceFirst(RegExp(r'^timeline\.'), '') == key;
+    final named = investigation?.outcomeLabel ?? '';
+    return asked && named.isNotEmpty ? taskName(named) : scene.nameOf(key);
+  }
+
   String _key(LabTrial trial, SimulationScene scene) {
     if (!exploration) return '${_rounded(trial.settings[focus(scene)?.name] ?? double.nan)}';
     final names = trial.settings.keys.toList()..sort();
@@ -109,7 +117,7 @@ class LabNotebook {
                 for (final e in trial.observations.entries)
                   {
                     'key': e.key,
-                    'label': scene.captions[e.key] ?? scene.fields[e.key]?.label ?? e.key,
+                    'label': nameOf(e.key, scene),
                     'value': _rounded(e.value),
                     if ((scene.fields[e.key]?.unit ?? '').isNotEmpty) 'unit': scene.fields[e.key]!.unit,
                   },
@@ -129,7 +137,7 @@ class LabNotebook {
             'parameterLabel': p.label,
             if (p.unit.isNotEmpty) 'parameterUnit': p.unit,
             'outcomeValue': _rounded(trial.observations[key]!),
-            'outcomeLabel': assignment.investigation?.outcomeLabel ?? field?.label ?? key,
+            'outcomeLabel': nameOf(key, scene),
             if ((field?.unit ?? '').isNotEmpty) 'outcomeUnit': field!.unit,
           },
       ],
@@ -178,7 +186,7 @@ class LabNotebookCard extends StatelessWidget {
   String _reading(LabTrial trial) {
     final key = notebook.outcome(scene);
     final field = scene.fields[key];
-    return field == null ? '—' : '${scene.captions[key] ?? field.label}: ${field.read(trial.observations[key])}';
+    return field == null ? '—' : '${notebook.nameOf(key!, scene)}: ${field.read(trial.observations[key])}';
   }
 
   @override
@@ -189,7 +197,7 @@ class LabNotebookCard extends StatelessWidget {
     final recorded = notebook.recorded(scene);
     final what = notebook.exploration
         ? 'bộ thông số khác nhau'
-        : 'giá trị khác nhau của ${(notebook.focus(scene)?.label ?? 'tham số').toLowerCase()}';
+        : 'giá trị khác nhau của ${inSentence(notebook.focus(scene)?.label ?? 'tham số')}';
     return Section(
       title: 'Sổ thí nghiệm',
       icon: Icons.menu_book_rounded,
@@ -241,7 +249,7 @@ class HandedInTrials extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     String reading(Object? label, Object? value, Object? unit) =>
-        '${asString(label) ?? ''}: ${formatNumber(asDouble(value))}${(asString(unit) ?? '').isEmpty ? '' : '\u00a0$unit'}';
+        '${asString(label) ?? ''}: ${formatNumber(asDouble(value), significant: 6)}${(asString(unit) ?? '').isEmpty ? '' : '\u00a0${prettyUnit('$unit')}'}';
     String readings(Object? list) => asJsonList(list).map((x) => reading(x['label'], x['value'], x['unit'])).join(' · ');
     final rows = [
       for (final t in asJsonList(predictions['investigationTrials']))

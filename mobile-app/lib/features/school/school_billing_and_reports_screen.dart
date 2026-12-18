@@ -595,27 +595,12 @@ class _SchoolReportsScreenState extends State<SchoolReportsScreen> {
     return (asJson(res[0]), asJsonList(res[1]), asJsonList(res[2]));
   }
 
-  Future<void> _exportCsv(String schoolName, List<Json> classes) async {
-    String cell(Object? v) => '"${'${v ?? ''}'.replaceAll('"', '""')}"';
-    final lines = <String>[
-      ['Lop', 'Khoi', 'Nam hoc', 'Giao vien', 'Hoc sinh'].map(cell).join(','),
-      for (final c in classes)
-        [
-          c['name'],
-          c['gradeLevel'],
-          c['schoolYear'],
-          c['teachers'],
-          c['students'],
-        ].map(cell).join(','),
-    ];
-    if (!mounted) return;
-    await SimulationExport.shareTable(
-      context,
-      'bao-cao-truong',
-      '\uFEFF${lines.join('\r\n')}',
-      subject: 'Báo cáo trường $schoolName',
-    );
-  }
+  Future<void> _export(String schoolName) => SimulationExport.shareServerTable(
+    context,
+    '/schools/${SessionScope.read(context).user!.schoolId}/reports/classes.csv',
+    'danh-sach-lop',
+    subject: 'Danh sách lớp $schoolName',
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -860,9 +845,9 @@ class _SchoolReportsScreenState extends State<SchoolReportsScreen> {
                         child: OutlinedButton.icon(
                           onPressed: classes.isEmpty
                               ? null
-                              : () => _exportCsv(schoolName, classes),
+                              : () => _export(schoolName),
                           icon: const Icon(Icons.download_rounded, size: 18),
-                          label: const Text('Xuất báo cáo CSV'),
+                          label: const Text('Xuất danh sách lớp'),
                         ),
                       ),
                     ],
@@ -1254,7 +1239,7 @@ class SchoolImportScreen extends StatelessWidget {
   const SchoolImportScreen({super.key});
   @override
   Widget build(BuildContext context) => const WebFeatureScreen(
-    title: 'Nhập dữ liệu CSV',
+    title: 'Nhập dữ liệu từ tệp',
     route: '/school/import',
   );
 }

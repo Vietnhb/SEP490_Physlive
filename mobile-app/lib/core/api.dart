@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
@@ -48,6 +49,18 @@ class ApiClient {
     Map<String, String>? query,
     Duration timeout = const Duration(seconds: 20),
   }) => _send(() => _http.get(_uri(path, query), headers: _headers), timeout);
+
+  /// A file the server builds (a CSV or an Excel workbook), as its bytes.
+  Future<Uint8List> download(String path, {Map<String, String>? query}) async {
+    var bytes = Uint8List(0);
+    await _send(() async {
+      final response = await _http.get(_uri(path, query), headers: {..._headers, 'Accept': '*/*'});
+      if (response.statusCode != 200) return response; // an error still arrives as JSON
+      bytes = response.bodyBytes;
+      return http.Response('', 200, request: response.request);
+    }, const Duration(seconds: 40));
+    return bytes;
+  }
 
   Future<dynamic> post(
     String path, [
@@ -130,7 +143,8 @@ class ApiClient {
     );
   }
 
-  Stream<void> changes() async* {
+  /// The address of each change other people make, as the server announces it.
+  Stream<String> changes() async* {
     final client = http.Client();
     try {
       final request = http.Request('GET', _uri('/realtime/events'));
@@ -143,12 +157,24 @@ class ApiClient {
           'Không kết nối được cập nhật trực tiếp.',
           status: response.statusCode,
         );
+      var change = false;
       await for (final line
           in response.stream
               .transform(utf8.decoder)
               .transform(const LineSplitter())
               .timeout(const Duration(seconds: 45))) {
-        if (line == 'event:change' || line == 'event: change') yield null;
+        if (line.startsWith('event:')) {
+          change = line.substring(6).trim() == 'change';
+        } else if (change && line.startsWith('data:')) {
+          change = false;
+          String? path;
+          try {
+            path = (jsonDecode(line.substring(5)) as Map)['path']?.toString();
+          } on FormatException {
+            path = null;
+          }
+          yield path ?? '';
+        }
       }
     } finally {
       client.close();

@@ -135,8 +135,8 @@ class _TeacherComposerScreenState extends State<TeacherComposerScreen> {
           'seriesSource': _seriesSource,
           'seriesLabel': labelOf(_seriesSource),
           'unit': series.where((x) => x.$1 == _seriesSource).map((x) => x.$3).firstOrNull ?? '',
-          'sampleTime': double.tryParse(_sampleTime.text.trim().replaceAll(',', '.')),
-          'tolerance': double.tryParse(_measureTolerance.text.trim().replaceAll(',', '.')),
+          'sampleTime': readNumber(_sampleTime.text),
+          'tolerance': readNumber(_measureTolerance.text),
         },
       if (_activity == 'PARAMETER_INVESTIGATION')
         'investigation': {
@@ -177,7 +177,7 @@ class _TeacherComposerScreenState extends State<TeacherComposerScreen> {
           : copyTitle;
       _prompt.text = src.prompt;
       _note.text = src.description ?? '';
-      _maxScore.text = formatScore(src.maxScore);
+      _maxScore.text = plainNumber(src.maxScore);
       _allowLate = src.allowLateSubmission;
     }
   }
@@ -304,6 +304,10 @@ class _TeacherComposerScreenState extends State<TeacherComposerScreen> {
       setState(() => _error = 'Chọn ít nhất một học sinh nhận bài.');
       return;
     }
+    if ((readNumber(_maxScore.text) ?? 0) <= 0) {
+      setState(() => _error = 'Thang điểm phải là số lớn hơn 0.');
+      return;
+    }
     if (_activity == 'MEASUREMENT' || _activity == 'PARAMETER_INVESTIGATION') {
       if (_scene == null) {
         setState(() => _error = _sceneError ?? 'Mô phỏng chưa tải xong.');
@@ -343,7 +347,7 @@ class _TeacherComposerScreenState extends State<TeacherComposerScreen> {
         if (_personal != null) 'personalization': _personal!.toJson(),
         'studentIds': studentIds,
         if (_dueAt != null) 'dueAt': _dueAt!.toUtc().toIso8601String(),
-        'maxScore': double.tryParse(_maxScore.text.trim()) ?? 10,
+        'maxScore': readNumber(_maxScore.text),
         'autoGrade': false,
         'allowLateSubmission': _allowLate,
       });

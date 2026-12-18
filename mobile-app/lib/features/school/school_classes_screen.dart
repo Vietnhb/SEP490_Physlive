@@ -674,39 +674,12 @@ class _SchoolClassDetailScreenState extends State<SchoolClassDetailScreen> {
     }
   }
 
-  Future<void> _exportGradebookCsv(Json gradebook) async {
-    final assignments = asJsonList(gradebook['assignments']);
-    final students = asJsonList(gradebook['students']);
-    String cell(Object? v) => '"${'${v ?? ''}'.replaceAll('"', '""')}"';
-    final header = ['Hoc sinh', 'Email', for (final a in assignments) asString(a['title']) ?? 'Bai tap'];
-    final lines = <String>[
-      header.map(cell).join(','),
-      for (final st in students)
-        () {
-          final cellsByAssign = {
-            for (final c in asJsonList(st['cells'])) asString(c['assignmentId']) ?? '': c,
-          };
-          return [
-            asString(st['fullName']) ?? '',
-            asString(st['email']) ?? '',
-            for (final a in assignments)
-              () {
-                final c = cellsByAssign[asString(a['id']) ?? ''];
-                final score = asDouble(c?['score']);
-                if (score != null) return formatScore(score);
-                return asString(c?['state']) ?? '';
-              }(),
-          ].map(cell).join(',');
-        }(),
-    ];
-    if (!mounted) return;
-    await SimulationExport.shareTable(
-      context,
-      'bang-diem-${widget.className}',
-      '\uFEFF${lines.join('\r\n')}',
-      subject: 'Bảng điểm lớp ${widget.className}',
-    );
-  }
+  Future<void> _exportGradebook() => SimulationExport.shareServerTable(
+        context,
+        '/schools/${SessionScope.read(context).user!.schoolId}/classes/${widget.classId}/grades.csv',
+        'bang-diem-${widget.className}',
+        subject: 'Bảng điểm lớp ${widget.className}',
+      );
 
   Widget _buildGradebookTab(BuildContext context, Json? gradebook, Future<void> Function() reload) {
     final p = context.palette;
@@ -820,9 +793,9 @@ class _SchoolClassDetailScreenState extends State<SchoolClassDetailScreen> {
           ),
           const SizedBox(height: 14),
           OutlinedButton.icon(
-            onPressed: () => _exportGradebookCsv(gradebook),
+            onPressed: _exportGradebook,
             icon: const Icon(Icons.download_rounded, size: 18),
-            label: const Text('Xuất điểm CSV'),
+            label: const Text('Xuất bảng điểm'),
           ),
         ],
       ),
