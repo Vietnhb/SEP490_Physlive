@@ -50,9 +50,9 @@ export default function TeacherComposerForm(props: Readonly<TeacherAssignmentFor
   const {
     saved, selectedLibrary, libraryItemId, title, description, prompt, activityType, simulation,
     simulationOptionsLoading, simulationOptionsError, targetSeriesSource, sampleTime, measurementTolerance,
-    investigationParameter, investigationOutcome, maxScore, dueAt, allowLateSubmission, onAllowLateSubmissionChange, students, classes, selectedClassId, selectedStudents,
+    investigationParameter, investigationOutcome, minimumTrials, maxScore, dueAt, allowLateSubmission, onAllowLateSubmissionChange, students, classes, selectedClassId, selectedStudents,
     submitting, onSubmit, onLibraryChange, onTitleChange, onPromptChange, onActivityTypeChange, onTargetSeriesSourceChange,
-    onSampleTimeChange, onMeasurementToleranceChange, onInvestigationParameterChange, onInvestigationOutcomeChange,
+    onSampleTimeChange, onMeasurementToleranceChange, onInvestigationParameterChange, onInvestigationOutcomeChange, onMinimumTrialsChange,
     onMaxScoreChange, onDueAtChange, onDescriptionChange, onToggleStudent, onSelectAll, onClassChange,
   } = props;
   const [step, setStep] = useState(0);
@@ -130,6 +130,7 @@ export default function TeacherComposerForm(props: Readonly<TeacherAssignmentFor
       <dt>Chấm điểm</dt><dd>Thầy cô chấm · thang {maxScore}</dd>
       {activityType === "MEASUREMENT" && <><dt>Phép đo</dt><dd>{series.find(item => item.source === targetSeriesSource)?.label} tại {sampleTime} s, sai số ±{measurementTolerance}</dd></>}
       {activityType === "PARAMETER_INVESTIGATION" && <><dt>Khảo sát</dt><dd>Thay đổi {controls.find(item => item.key === investigationParameter)?.label}{investigationOutcome ? `, quan sát ${series.find(item => item.source === investigationOutcome)?.label}` : ""}</dd></>}
+      {(activityType === "PARAMETER_INVESTIGATION" || activityType === "FREE_EXPLORATION") && <><dt>Số cấu hình tối thiểu</dt><dd>{Number(minimumTrials) === 0 ? "Không bắt buộc" : minimumTrials}</dd></>}
       {!wholeClass && <><dt>Nhận bài</dt><dd>{students.filter(student => selectedStudents.includes(student.id)).map(student => student.fullName).join(", ")}</dd></>}
     </dl>
   );
@@ -186,10 +187,20 @@ export default function TeacherComposerForm(props: Readonly<TeacherAssignmentFor
                   <option value="">Chọn tham số</option>{controls.map(item => <option key={item.key} value={item.key}>{item.label}{item.unit ? ` (${item.unit})` : ""}</option>)}</select></label>
               <label className="field"><span>Đại lượng cần quan sát</span>
                 <select {...field("investigation-outcome")} value={investigationOutcome} disabled={series.length === 0} onChange={event => onInvestigationOutcomeChange(event.target.value)}>
-                  <option value="">Không bắt buộc</option>{series.map(item => <option key={item.source} value={item.source}>{item.label}</option>)}</select></label>
+                  <option value="">Chọn đại lượng</option>{series.map(item => <option key={item.source} value={item.source}>{item.label}</option>)}</select></label>
             </div>
             {controls.length === 0 && !simulationOptionsLoading && <span className="err" role="alert"><StudioIcon name="alert" />Mô phỏng này không có tham số nào để thay đổi. Hãy chọn hình thức khác.</span>}
+            {series.length === 0 && !simulationOptionsLoading && <span className="err" role="alert"><StudioIcon name="alert" />Mô phỏng này thực sự không xuất dữ liệu số để quan sát. Hãy chọn mô phỏng hoặc hình thức khác.</span>}
             <span className="hint">Học sinh được thử nhiều giá trị trong giới hạn của mô phỏng rồi giải thích quy luật.</span>
+          </div>}
+
+          {(activityType === "PARAMETER_INVESTIGATION" || activityType === "FREE_EXPLORATION") && <div className="composer-config">
+            <label className="field"><span>Số cấu hình thử nghiệm tối thiểu</span>
+              <select {...field("minimum-trials")} value={minimumTrials} onChange={event => onMinimumTrialsChange(event.target.value)}>
+                <option value="0">Không bắt buộc</option>
+                {Array.from({ length: 10 }, (_, index) => index + 1).map(value => <option key={value} value={value}>{value} lần</option>)}
+              </select>
+              <span className="hint">Chạy lại cùng một bộ tham số không được tính thêm lần.</span></label>
           </div>}
 
           <div className="form-row">

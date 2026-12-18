@@ -62,9 +62,14 @@ public final class AssignmentContracts {
     public record CompleteAssignmentRequest(
             @NotBlank @Size(max = 4000) String conclusion,
             @Size(max = 4000) String answerText,
-            Double estimatedValue) {
+            Double estimatedValue,
+            JsonNode investigationTrials,
+            JsonNode explorationTrials) {
         public CompleteAssignmentRequest(String conclusion) {
-            this(conclusion, null, null);
+            this(conclusion, null, null, null, null);
+        }
+        public CompleteAssignmentRequest(String conclusion, String answerText, Double estimatedValue, JsonNode investigationTrials) {
+            this(conclusion, answerText, estimatedValue, investigationTrials, null);
         }
     }
 
@@ -119,7 +124,8 @@ public final class AssignmentContracts {
             Integer assignedById,
             String assignedByName,
             boolean allowLateSubmission,
-            boolean hasStudentActivity) {
+            boolean hasStudentActivity,
+            String retryReason) {
         public AssignmentResponse(
                 UUID id, UUID libraryItemId, String libraryItemTitle, UUID classId, String className,
                 Integer classGradeLevel, UUID specificationId, UUID simulationRunId, String title, String description,
@@ -132,7 +138,7 @@ public final class AssignmentContracts {
                     simulationRunId, title, description, questions, studentIds, status, assignedAt, dueAt,
                     predictionSubmitted, submissionCompleted, completedAt, gradingCriteria, maxScore, autoGrade,
                     score, feedback, gradingStatus, retryAllowed, predictions, canManage, assignedById,
-                    assignedByName, allowLateSubmission, false);
+                    assignedByName, allowLateSubmission, false, null);
         }
     }
 

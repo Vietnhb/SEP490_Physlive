@@ -68,6 +68,7 @@ export default function Assignments({
   const [measurementTolerance, setMeasurementTolerance] = useState("0.1");
   const [investigationParameter, setInvestigationParameter] = useState("");
   const [investigationOutcome, setInvestigationOutcome] = useState("");
+  const [minimumTrials, setMinimumTrials] = useState("2");
   const [maxScore, setMaxScore] = useState("10");
   const [dueAt, setDueAt] = useState("");
   const [allowLateSubmission, setAllowLateSubmission] = useState(false);
@@ -144,7 +145,9 @@ export default function Assignments({
       setTargetSeriesSource(firstSeries?.source ?? "");
       setInvestigationOutcome(firstSeries?.source ?? "");
       setSampleTime(String(simulationEnd(simulation)));
-      setInvestigationParameter(Object.keys(simulation.parameters)[0] ?? "");
+      setInvestigationParameter(simulation.visualization?.controls?.[0]?.key
+        ?? Object.keys(simulation.parameters)[0]
+        ?? "");
     }).catch(() => {
       if (active) { setAssignmentSimulation(null); setSimulationOptionsError(true); }
     }).finally(() => {
@@ -174,6 +177,7 @@ export default function Assignments({
     const q = typeof source.questions === "object" && source.questions !== null ? source.questions : null;
     setPrompt(q?.prompt ?? (typeof source.questions === "string" ? source.questions : ""));
     setActivityType(q?.activityType ?? "PREDICT_OBSERVE_EXPLAIN");
+    setMinimumTrials(String(q?.minimumTrials ?? (q?.activityType === "PARAMETER_INVESTIGATION" ? 2 : q?.activityType === "FREE_EXPLORATION" ? 1 : 0)));
     setMaxScore(String(source.maxScore ?? 10));
     setAllowLateSubmission(source.allowLateSubmission !== false);
     if (source.classId) {
@@ -227,8 +231,10 @@ export default function Assignments({
       return;
 
     const measurementInvalid = activityType === "MEASUREMENT" && (!targetSeriesSource || !sampleTime.trim() || !Number.isFinite(Number(sampleTime)) || !measurementTolerance.trim() || !Number.isFinite(Number(measurementTolerance)) || Number(measurementTolerance) < 0);
-    const investigationInvalid = activityType === "PARAMETER_INVESTIGATION" && !investigationParameter;
-    if (!Number.isFinite(Number(maxScore)) || Number(maxScore) <= 0 || (dueAt && (!Number.isFinite(new Date(dueAt).getTime()) || new Date(dueAt).getTime() <= Date.now())) || measurementInvalid || investigationInvalid) {
+    const trialsInvalid = (activityType === "PARAMETER_INVESTIGATION" || activityType === "FREE_EXPLORATION")
+      && (!Number.isInteger(Number(minimumTrials)) || Number(minimumTrials) < 0 || Number(minimumTrials) > 10);
+    const investigationInvalid = activityType === "PARAMETER_INVESTIGATION" && (!investigationParameter || !investigationOutcome);
+    if (!Number.isFinite(Number(maxScore)) || Number(maxScore) <= 0 || (dueAt && (!Number.isFinite(new Date(dueAt).getTime()) || new Date(dueAt).getTime() <= Date.now())) || measurementInvalid || investigationInvalid || trialsInvalid) {
       setActionError("Chưa giao được: kiểm tra lại điểm tối đa, cấu hình loại bài và hạn nộp (phải ở tương lai)."); return;
     }
     setSubmitting(true);
@@ -246,6 +252,7 @@ export default function Assignments({
         questions: {
           prompt: prompt.trim(),
           activityType,
+          minimumTrials: activityType === "PARAMETER_INVESTIGATION" || activityType === "FREE_EXPLORATION" ? Number(minimumTrials) : undefined,
           measurement: activityType === "MEASUREMENT" ? { seriesSource: targetSeriesSource, seriesLabel: selectedSeries?.label ?? targetSeriesSource, unit: selectedSeries?.unit ?? "", sampleTime: Number(sampleTime), tolerance: Number(measurementTolerance) } : undefined,
           investigation: activityType === "PARAMETER_INVESTIGATION" ? { parameterKey: investigationParameter, parameterLabel: selectedControl?.label ?? investigationParameter, outcomeSource: investigationOutcome || undefined, outcomeLabel: outcomeSeries?.label } : undefined,
         },
@@ -327,6 +334,7 @@ export default function Assignments({
     measurementTolerance,
     investigationParameter,
     investigationOutcome,
+    minimumTrials,
     maxScore,
     dueAt,
     allowLateSubmission,
@@ -340,12 +348,13 @@ export default function Assignments({
     onLibraryChange: updateLibrarySelection,
     onTitleChange: setTitle,
     onPromptChange: setPrompt,
-    onActivityTypeChange: setActivityType,
+    onActivityTypeChange: (value: AssignmentActivityType) => { setActivityType(value); setMinimumTrials(value === "PARAMETER_INVESTIGATION" ? "2" : value === "FREE_EXPLORATION" ? "1" : "0"); },
     onTargetSeriesSourceChange: setTargetSeriesSource,
     onSampleTimeChange: setSampleTime,
     onMeasurementToleranceChange: setMeasurementTolerance,
     onInvestigationParameterChange: setInvestigationParameter,
     onInvestigationOutcomeChange: setInvestigationOutcome,
+    onMinimumTrialsChange: setMinimumTrials,
     onMaxScoreChange: setMaxScore,
     onDueAtChange: setDueAt,
     onDescriptionChange: setDescription,

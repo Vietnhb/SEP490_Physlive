@@ -6,10 +6,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps 
 import { adjustAssignedSimulation, assignedSimulation, studentAssignments, submitAssignmentPrediction, completeAssignment, logStudentAction } from "../api/assignmentApi";
 import { createSimulationAdjustment } from "../../simulation/model/simulationAdjustment";
 import { controlValue, indexAtTime, isWithinControlBounds, type LearningControl } from "../../simulation/model/learningModel";
-import type { Assignment, AssignmentActivityType, Simulation } from "../../../shared/types/physlive";
+import type { Assignment, AssignmentActivityType, ExplorationTrial, InvestigationTrial, Simulation } from "../../../shared/types/physlive";
 import { useSessionStore } from "../../../shared/auth/sessionStore";
 import type { AssignmentWorkbench } from "../components/StudentAssignmentWorkbench";
 import type { AssignmentList } from "../components/StudentAssignmentList";
+import { measurementPlaybackRange, measurementPlaybackStep } from "../model/measurementPlayback";
+import { investigationTrial } from "../model/investigationTrial";
+import { explorationSignature, explorationTrial } from "../model/explorationTrial";
 
 interface PredictionPayload {
   answerText: string;
@@ -17,16 +20,37 @@ interface PredictionPayload {
   reasoning?: string;
 }
 
+// SSE normally updates the other browser immediately; polling is the safety net when a proxy or network drops that stream.
+const ASSIGNMENT_SYNC_FALLBACK_MS = 5_000;
+
 const activityTypeOf = (assignment: Assignment): AssignmentActivityType =>
   typeof assignment.questions === "object" && assignment.questions?.activityType
     ? assignment.questions.activityType
     : "PREDICT_OBSERVE_EXPLAIN";
+
+const minimumTrialsOf = (assignment: Assignment) => {
+  if (typeof assignment.questions === "object" && Number.isInteger(assignment.questions?.minimumTrials))
+    return Math.max(0, Math.min(10, Number(assignment.questions.minimumTrials)));
+  return activityTypeOf(assignment) === "PARAMETER_INVESTIGATION" ? 2 : 0;
+};
+
+/** A confirmed grade closes the learning attempt. Returning the work changes this status to RETURNED. */
+const canRecordStudentActivity = (assignment: Assignment) => assignment.gradingStatus !== "TEACHER_CONFIRMED";
 
 /** The server answers 409 when the prediction was already recorded. */
 const isConflict = (err: unknown) =>
   typeof err === "object" && err !== null && "response" in err && (err as { response?: { status?: number } }).response?.status === 409;
 
 const isNumberText = (text: string) => Boolean(text.trim()) && Number.isFinite(Number(text));
+
+const adjustmentErrorMessage = (reason: unknown) => {
+  if (typeof reason !== "object" || reason === null || !("response" in reason)) return "Không thể cập nhật mô phỏng. Hãy thử lại.";
+  const data = (reason as { response?: { data?: unknown } }).response?.data;
+  if (typeof data === "object" && data !== null && "message" in data && typeof data.message === "string" && data.message.trim()) {
+    return data.message;
+  }
+  return "Không thể cập nhật mô phỏng. Hãy thử điều chỉnh lại hoặc hoàn tác thông số.";
+};
 
 export function useAssignmentPractice(userId: number | undefined) {
   const now = useAssignmentClock();
@@ -56,6 +80,7 @@ export function useAssignmentPractice(userId: number | undefined) {
   const [assignedTime, setAssignedTime] = useState(0);
   const [seekRevision, setSeekRevision] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [measurementStopTime, setMeasurementStopTime] = useState<number | null>(null);
   const [vectors, setVectors] = useState({
     grid: true,
     trajectory: true,
@@ -69,6 +94,8 @@ export function useAssignmentPractice(userId: number | undefined) {
     {},
   );
   const [parameterError, setParameterError] = useState("");
+  const [investigationTrials, setInvestigationTrials] = useState<InvestigationTrial[]>([]);
+  const [explorationTrials, setExplorationTrials] = useState<ExplorationTrial[]>([]);
   const [parameterAdjustment] = useState(createSimulationAdjustment);
   const baseSimulationRef = useRef<Simulation | null>(null);
   const assignmentRequestRef = useRef(0);
@@ -79,7 +106,11 @@ export function useAssignmentPractice(userId: number | undefined) {
   const selectedAssignmentIdRef = useRef<string | null>(null);
   const answerDrafts = useRef(new Map<string, { answer: string; reasoning: string; estimate: string }>());
 
-  const assignmentsResource = useResource<Assignment[]>("/assignments/mine/student", userId !== undefined);
+  const assignmentsResource = useResource<Assignment[]>(
+    "/assignments/mine/student",
+    userId !== undefined,
+    ASSIGNMENT_SYNC_FALLBACK_MS,
+  );
   const assignments = assignmentsResource.data ?? [];
   const summary = studentAssignmentSummary(assignments, now);
   const setAssignments = assignmentsResource.setData;
@@ -93,6 +124,8 @@ export function useAssignmentPractice(userId: number | undefined) {
     setParameterInitialValues({});
     setParameterDraft({});
     setParameterError("");
+    setInvestigationTrials([]);
+    setExplorationTrials([]);
   }, [parameterAdjustment]);
 
   const closeAssignment = () => {
@@ -108,11 +141,12 @@ export function useAssignmentPractice(userId: number | undefined) {
     setSimLoading(false);
     setSimError("");
     setPlaying(false);
+    setMeasurementStopTime(null);
     setIsSubmittingPrediction(false);
     setIsSubmittingAssignment(false);
   };
 
-  const loadAssignedSimulation = useCallback(async (assignmentId: string, requestId: number) => {
+  const loadAssignedSimulation = useCallback(async (assignmentId: string, requestId: number, recordActivity = true) => {
     if (!isCurrentSession() || requestId !== assignmentRequestRef.current || selectedAssignmentIdRef.current !== assignmentId) return;
     setSimLoading(true);
     setSimError("");
@@ -138,6 +172,7 @@ export function useAssignmentPractice(userId: number | undefined) {
       setSimulation(loaded);
       setFrame(0);
       setAssignedTime(loaded.time[0] ?? 0);
+      if (recordActivity) void logStudentAction(assignmentId, "SIMULATION_STARTED").catch(() => undefined);
     } catch {
       if (!isCurrentSession() || requestId !== assignmentRequestRef.current || selectedAssignmentIdRef.current !== assignmentId) return;
       clearParameterState();
@@ -158,7 +193,8 @@ export function useAssignmentPractice(userId: number | undefined) {
     setIsSubmittingAssignment(false);
     selectedAssignmentIdRef.current = item.id;
     const requestId = ++assignmentRequestRef.current;
-    void logStudentAction(item.id, "ASSIGNMENT_OPENED").catch(() => undefined);
+    const recordActivity = canRecordStudentActivity(item);
+    if (recordActivity) void logStudentAction(item.id, "ASSIGNMENT_OPENED").catch(() => undefined);
     clearParameterState();
     setSelectedAssignment(item);
     const requiresPrediction = activityTypeOf(item) === "PREDICT_OBSERVE_EXPLAIN";
@@ -172,6 +208,8 @@ export function useAssignmentPractice(userId: number | undefined) {
     setReasoningInput(draft?.reasoning ?? (item.retryAllowed ? item.predictions?.reasoning ?? "" : ""));
     setEstimatedValue(draft?.estimate ?? (item.retryAllowed && item.predictions?.estimatedValue != null ? String(item.predictions.estimatedValue) : ""));
     setConclusionInput(item.retryAllowed ? "" : item.predictions?.conclusion ?? "");
+    setInvestigationTrials(item.retryAllowed ? [] : (item.predictions?.investigationTrials ?? []));
+    setExplorationTrials(item.retryAllowed ? [] : (item.predictions?.explorationTrials ?? []));
     setPredictionError("");
     setSubmissionError("");
     setSimulation(null);
@@ -179,9 +217,10 @@ export function useAssignmentPractice(userId: number | undefined) {
     setFrame(0);
     setAssignedTime(0);
     setPlaying(false);
+    setMeasurementStopTime(null);
     setIsSubmittingPrediction(false);
     setSimError("");
-    if (predictionReady && !missedDeadline(item)) await loadAssignedSimulation(item.id, requestId);
+    if (predictionReady && !missedDeadline(item)) await loadAssignedSimulation(item.id, requestId, recordActivity);
   };
 
   useEffect(() => {
@@ -194,6 +233,12 @@ export function useAssignmentPractice(userId: number | undefined) {
       parameterAdjustment.cancel();
     };
   }, [parameterAdjustment]);
+
+  useEffect(() => {
+    if (measurementStopTime != null && simulation && assignedTime <= (simulation.time[0] ?? 0) && !playing) {
+      setPlaying(true);
+    }
+  }, [assignedTime, measurementStopTime, playing, simulation]);
 
   const handleParameterChange = (key: string, value: string) => {
     if (!selectedAssignment || !predictionSubmitted || !simulation) return;
@@ -223,13 +268,32 @@ export function useAssignmentPractice(userId: number | undefined) {
       {
         success: updated => {
           if (!current()) return;
+          setParameterError("");
           setSimulation(updated);
           setFrame(0);
           setAssignedTime(updated.time[0] ?? 0);
           setSeekRevision(current => current + 1);
           setPlaying(false);
+          const trial = investigationTrial(updated, selectedAssignment, numericValues);
+          if (trial) setInvestigationTrials(current => {
+            const withoutSameParameter = current.filter(item => item.parameterValue !== trial.parameterValue);
+            return [...withoutSameParameter, trial].slice(-20);
+          });
+          else if (activityTypeOf(selectedAssignment) === "PARAMETER_INVESTIGATION")
+            setParameterError("Mô phỏng đã chạy lại nhưng không đọc được đại lượng quan sát. Hãy báo giáo viên kiểm tra cấu hình bài giao.");
+          if (activityTypeOf(selectedAssignment) === "FREE_EXPLORATION") {
+            const explored = explorationTrial(updated, numericValues);
+            if (explored) setExplorationTrials(current => {
+              const signature = explorationSignature(explored);
+              return [...current.filter(item => explorationSignature(item) !== signature), explored].slice(-20);
+            });
+          }
+          if (canRecordStudentActivity(selectedAssignment)) {
+            void logStudentAction(assignmentId, "PARAMETER_TRIAL_COMPLETED", { parameters: numericValues })
+              .catch(() => undefined);
+          }
         },
-        error: () => { if (current()) setParameterError("Không thể cập nhật mô phỏng. Hãy thử điều chỉnh lại hoặc hoàn tác thông số."); },
+        error: reason => { if (current()) setParameterError(adjustmentErrorMessage(reason)); },
         settled: () => undefined,
       },
     );
@@ -303,7 +367,6 @@ export function useAssignmentPractice(userId: number | undefined) {
       const updated = { ...selectedAssignment, predictionSubmitted: true, submissionCompleted: false, completedAt: null, retryAllowed: false, predictions: payload, score: submission.score, feedback: submission.feedback, gradingStatus: submission.gradingStatus };
       setAssignments(current => current.map(item => item.id === assignmentId ? updated : item));
       if (!stillShowing(requestId, assignmentId)) return;
-      void logStudentAction(assignmentId, "PREDICTION_SUBMITTED", payload).catch(() => undefined);
       setSelectedAssignment(updated);
       setPredictionSubmitted(true);
       setSubmittedPredictionText(predictionInput.trim());
@@ -333,6 +396,15 @@ export function useAssignmentPractice(userId: number | undefined) {
       setSubmissionError("Vui lòng nhập kết quả đo bằng số trước khi nộp bài.");
       return;
     }
+    const minimumTrials = minimumTrialsOf(selectedAssignment);
+    if (activityType === "PARAMETER_INVESTIGATION" && investigationTrials.length < minimumTrials) {
+      setSubmissionError(`Hãy thực hiện đủ ${minimumTrials} lần khảo sát với các giá trị tham số khác nhau trước khi nộp bài.`);
+      return;
+    }
+    if (activityType === "FREE_EXPLORATION" && explorationTrials.length < minimumTrials) {
+      setSubmissionError(`Hãy thực hiện đủ ${minimumTrials} cấu hình khám phá khác nhau trước khi nộp bài.`);
+      return;
+    }
     const assignmentId = selectedAssignment.id;
     const requestId = assignmentRequestRef.current;
     const lock = {};
@@ -342,8 +414,10 @@ export function useAssignmentPractice(userId: number | undefined) {
     try {
       const submission = await completeAssignment(assignmentId, {
         conclusion: conclusionInput.trim(),
-        answerText: activityType === "PREDICT_OBSERVE_EXPLAIN" ? selectedAssignment.predictions?.answerText : conclusionInput.trim(),
+        answerText: activityType === "PREDICT_OBSERVE_EXPLAIN" ? selectedAssignment.predictions?.answerText : undefined,
         estimatedValue: activityType === "MEASUREMENT" ? Number(estimatedValue) : undefined,
+        investigationTrials: activityType === "PARAMETER_INVESTIGATION" ? investigationTrials : undefined,
+        explorationTrials: activityType === "FREE_EXPLORATION" ? explorationTrials : undefined,
       });
       if (!stillShowing(requestId, assignmentId)) return;
       const updated: Assignment = {
@@ -353,8 +427,10 @@ export function useAssignmentPractice(userId: number | undefined) {
         predictions: {
           ...selectedAssignment.predictions,
           conclusion: conclusionInput.trim(),
-          ...(activityType === "PREDICT_OBSERVE_EXPLAIN" ? {} : { answerText: conclusionInput.trim() }),
+          ...(activityType === "PREDICT_OBSERVE_EXPLAIN" ? {} : { answerText: undefined }),
           ...(activityType === "MEASUREMENT" ? { estimatedValue: Number(estimatedValue) } : {}),
+          ...(activityType === "PARAMETER_INVESTIGATION" ? { investigationTrials } : {}),
+          ...(activityType === "FREE_EXPLORATION" ? { explorationTrials } : {}),
         },
         score: submission.score,
         feedback: submission.feedback,
@@ -363,7 +439,6 @@ export function useAssignmentPractice(userId: number | undefined) {
       };
       setAssignments(current => current.map(item => item.id === assignmentId ? updated : item));
       setSelectedAssignment(updated);
-      void logStudentAction(assignmentId, "ASSIGNMENT_SUBMITTED", { conclusion: conclusionInput.trim() }).catch(() => undefined);
     } catch {
       if (stillShowing(requestId, assignmentId)) setSubmissionError("Không thể nộp bài. Vui lòng kiểm tra kết luận và thử lại.");
     } finally {
@@ -399,6 +474,7 @@ export function useAssignmentPractice(userId: number | undefined) {
   };
   const resetPlayback = () => {
     setPlaying(false);
+    setMeasurementStopTime(null);
     setFrame(0);
     setAssignedTime(simulation?.time[0] ?? 0);
     setSeekRevision(current => current + 1);
@@ -412,17 +488,18 @@ export function useAssignmentPractice(userId: number | undefined) {
     activityType: activityTypeOf(selectedAssignment),
     estimatedValue,
     onEstimatedValueChange: value => changeAnswer("estimate", value),
-    onRetrySimulation: () => { void loadAssignedSimulation(selectedAssignment.id, assignmentRequestRef.current); },
+    onRetrySimulation: () => { void loadAssignedSimulation(selectedAssignment.id, assignmentRequestRef.current, canRecordStudentActivity(selectedAssignment)); },
     predictionSubmitted, submittedPredictionText, predictionInput, reasoningInput,
     isSubmittingPrediction, predictionError,
     assignmentSubmitted: Boolean(selectedAssignment.submissionCompleted && !selectedAssignment.retryAllowed),
     conclusionInput, isSubmittingAssignment, submissionError,
     simulation, time: assignedTime, seekRevision, simLoading, simError, frame, playing, vectors,
     parameterControls: ((simulation?.visualization?.controls ?? []) as LearningControl[]).filter(control => {
+      if (activityTypeOf(selectedAssignment) === "MEASUREMENT") return false;
       const questions = typeof selectedAssignment.questions === "object" ? selectedAssignment.questions : null;
       return activityTypeOf(selectedAssignment) !== "PARAMETER_INVESTIGATION" || !questions?.investigation?.parameterKey || control.key === questions.investigation.parameterKey;
     }),
-    parameterInitialValues, parameterDraft, parameterError, teacherPrompt,
+    parameterInitialValues, parameterDraft, parameterError, investigationTrials, explorationTrials, minimumTrials: minimumTrialsOf(selectedAssignment), teacherPrompt,
     onBack: closeAssignment,
     onSubmitPrediction: handleSubmitPrediction,
     onSubmitAssignment: handleCompleteAssignment,
@@ -432,6 +509,7 @@ export function useAssignmentPractice(userId: number | undefined) {
     onToggleVector: key => setVectors(current => ({ ...current, [key]: !current[key] })),
     onTogglePlaying: () => {
       if (!simulation) return;
+      setMeasurementStopTime(null);
       if (assignedTime >= (simulation.time.at(-1) ?? 0)) {
         setFrame(0);
         setAssignedTime(simulation.time[0] ?? 0);
@@ -440,19 +518,41 @@ export function useAssignmentPractice(userId: number | undefined) {
       setPlaying(current => !current);
     },
     onReset: resetPlayback,
-    onFrameChange: frameValue => {
+    onPlayToTime: requestedTime => {
+      if (!simulation) return;
+      const range = measurementPlaybackRange(simulation.time, requestedTime);
+      if (!range) return;
       setPlaying(false);
-      const nextFrame = Math.min(Math.max(0, frameValue), Math.max(0, (simulation?.time.length ?? 1) - 1));
-      setFrame(nextFrame);
-      setAssignedTime(simulation?.time[nextFrame] ?? 0);
+      setFrame(indexAtTime(simulation.time, range.start));
+      setAssignedTime(range.start);
+      setSeekRevision(current => current + 1);
+      setMeasurementStopTime(range.target > range.start ? range.target : null);
+    },
+    onSeekTime: requestedTime => {
+      if (!simulation) return;
+      setPlaying(false);
+      setMeasurementStopTime(null);
+      const start = simulation.time[0] ?? 0;
+      const end = simulation.time.at(-1) ?? start;
+      const nextTime = Math.min(end, Math.max(start, requestedTime));
+      setFrame(indexAtTime(simulation.time, nextTime));
+      setAssignedTime(nextTime);
       setSeekRevision(current => current + 1);
     },
     onTimeChange: nextTime => {
       if (!simulation) return;
-      setFrame(indexAtTime(simulation.time, nextTime));
-      setAssignedTime(nextTime);
+      const playback = measurementStopTime == null
+        ? { time: nextTime, completed: false }
+        : measurementPlaybackStep(nextTime, measurementStopTime);
+      setFrame(indexAtTime(simulation.time, playback.time));
+      setAssignedTime(playback.time);
+      if (playback.completed) {
+        setPlaying(false);
+        setMeasurementStopTime(null);
+        setSeekRevision(current => current + 1);
+      }
     },
-    onPlaybackEnd: () => setPlaying(false),
+    onPlaybackEnd: () => { setPlaying(false); setMeasurementStopTime(null); },
     onParameterChange: handleParameterChange,
     onParameterReset: handleParameterReset,
   } : null;

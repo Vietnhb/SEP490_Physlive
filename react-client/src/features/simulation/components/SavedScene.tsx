@@ -6,7 +6,7 @@ import type { BackendFieldMeta } from "../model/sceneModel";
 
 /** A saved simulation exactly as stored: its illustration, timeline, parameters and watched values. */
 export default function SavedScene({ scene, ...player }: Readonly<{ scene: GeneratedSimulationResult }
-  & Pick<ComponentProps<typeof SvgPixiScene>, "cover" | "coverPlaying" | "onCoverFailed">>) {
+  & Pick<ComponentProps<typeof SvgPixiScene>, "cover" | "coverPlaying" | "onCoverFailed" | "playToTime">>) {
   const spec = scene.simulationSpec;
   if (!spec.solverTimeline) return null;
   return <SvgPixiScene {...player} program={spec.visualProgram ?? { code: "" }} timeline={spec.solverTimeline}

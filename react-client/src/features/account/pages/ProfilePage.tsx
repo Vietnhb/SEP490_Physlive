@@ -11,6 +11,21 @@ import { getRoleLabel } from "../../../shared/auth/roles";
 import { identityLinks, startGoogle, unlinkGoogle, type IdentityLinks } from "../../auth/api/googleAuth";
 import GoogleMark from "../../auth/components/GoogleMark";
 
+const MINIMUM_DATE_OF_BIRTH = "1900-01-01";
+const localDateValue = (date: Date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+const dateOfBirthError = (value: string) => {
+  if (!value) return "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return "Ngày sinh không đúng định dạng.";
+  if (value < MINIMUM_DATE_OF_BIRTH) return "Ngày sinh không được trước 01/01/1900.";
+  if (value > localDateValue(new Date())) return "Ngày sinh không được ở tương lai.";
+  return "";
+};
+
 function ProfileContent({ user }: Readonly<{ user: User }>) {
   const setUser = useSessionStore((state) => state.setUser);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -36,10 +51,15 @@ function ProfileContent({ user }: Readonly<{ user: User }>) {
     return () => { active = false; };
   }, []);
   const googleLink = links?.links.find(link => link.provider === "google");
+  const birthDateError = dateOfBirthError(dateOfBirth);
+  const maximumDateOfBirth = localDateValue(new Date());
 
   const apiError = (err: unknown, fallback: string) => axios.isAxiosError<{ message?: string }>(err) ? err.response?.data?.message ?? fallback : fallback;
   const handleProfileSubmit = async (event: FormEvent) => {
-    event.preventDefault(); setError(""); setMessage(""); setSavingProfile(true);
+    event.preventDefault(); setError(""); setMessage("");
+    const validationError = dateOfBirthError(dateOfBirth);
+    if (validationError) { setError(validationError); return; }
+    setSavingProfile(true);
     try { const updated = await updateProfile({ fullName, dateOfBirth: dateOfBirth || undefined }); setUser(updated); setMessage("Cập nhật thông tin thành công."); }
     catch (err: unknown) { setError(apiError(err, "Không thể cập nhật thông tin.")); }
     finally { setSavingProfile(false); }
@@ -111,7 +131,7 @@ function ProfileContent({ user }: Readonly<{ user: User }>) {
         </aside>
         <main className="profile-main">
           <section id="profile-details" className="profile-card profile-section"><div className="profile-section-heading"><div><h1>Thông tin cá nhân</h1><p>Cập nhật hồ sơ công khai của bạn.</p></div><LearningIcon name="settings" /></div>
-            <form onSubmit={handleProfileSubmit} className="profile-form"><label>Họ và tên<input value={fullName} onChange={(event) => setFullName(event.target.value)} required maxLength={120} /></label><label>Ngày sinh<input type="date" value={dateOfBirth} onChange={(event) => setDateOfBirth(event.target.value)} /></label><label>Email<input value={user.email} readOnly /></label><button type="submit" disabled={savingProfile}>{savingProfile ? "Đang lưu…" : "Lưu thay đổi"}</button></form>
+            <form onSubmit={handleProfileSubmit} className="profile-form"><label>Họ và tên<input value={fullName} onChange={(event) => setFullName(event.target.value)} required maxLength={120} /></label><label>Ngày sinh<input type="date" min={MINIMUM_DATE_OF_BIRTH} max={maximumDateOfBirth} value={dateOfBirth} aria-invalid={Boolean(birthDateError)} aria-describedby={birthDateError ? "profile-date-of-birth-error" : undefined} onChange={(event) => setDateOfBirth(event.target.value)} />{birthDateError && <span id="profile-date-of-birth-error" className="profile-field-error" role="alert">{birthDateError}</span>}</label><label>Email<input value={user.email} readOnly /></label><button type="submit" disabled={savingProfile || Boolean(birthDateError)}>{savingProfile ? "Đang lưu…" : "Lưu thay đổi"}</button></form>
           </section>
           <section id="profile-security" className="profile-card profile-section"><div className="profile-section-heading"><div><h2>Bảo mật & tài khoản</h2><p>Giữ tài khoản của bạn an toàn.</p></div><LearningIcon name="settings" /></div>
             <form onSubmit={handlePasswordSubmit} className="profile-form profile-password-form"><label>Mật khẩu hiện tại<input type="password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} required /></label><label>Mật khẩu mới<input type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} minLength={8} required /></label><label>Xác nhận mật khẩu<input type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} minLength={8} required /></label><button type="submit" className="profile-outline-button" disabled={savingPassword}>{savingPassword ? "Đang cập nhật…" : "Đổi mật khẩu"}</button></form>

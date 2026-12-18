@@ -34,6 +34,7 @@ export default function EditAssignmentDialog({ assignment, students, onClose, on
   const [title, setTitle] = useState(assignment.title);
   const [prompt, setPrompt] = useState(qObj.prompt ?? questionPrompt(assignment.questions));
   const [activityType, setActivityType] = useState<AssignmentActivityType>(qObj.activityType ?? "PREDICT_OBSERVE_EXPLAIN");
+  const [minimumTrials, setMinimumTrials] = useState(String(qObj.minimumTrials ?? (qObj.activityType === "PARAMETER_INVESTIGATION" ? 2 : 0)));
   const [maxScore, setMaxScore] = useState(String(assignment.maxScore ?? 10));
   const [dueAt, setDueAt] = useState(toLocalInput(assignment.dueAt));
   const [allowLate, setAllowLate] = useState(assignment.allowLateSubmission !== false);
@@ -93,6 +94,7 @@ export default function EditAssignmentDialog({ assignment, students, onClose, on
               ...qObj,
               prompt: prompt.trim(),
               activityType,
+              minimumTrials: activityType === "PARAMETER_INVESTIGATION" || activityType === "FREE_EXPLORATION" ? Number(minimumTrials) : undefined,
             },
             maxScore: Number(maxScore) || 10,
             dueAt: dueIso,
@@ -142,7 +144,7 @@ export default function EditAssignmentDialog({ assignment, students, onClose, on
                 }}
               >
                 {locked
-                  ? "Đã có học sinh bắt đầu/nộp bài: đề bài, mô phỏng, hình thức hoạt động và thang điểm đã được khóa để đảm bảo công bằng. Bạn vẫn có thể gia hạn hạn nộp, đổi quyền nộp trễ, bổ sung lời dặn hoặc thêm học sinh mới — hoặc bấm \"Tạo bản sao để sửa đề\"."
+                  ? "Đã có học sinh bắt đầu/nộp bài: đề bài, mô phỏng, hình thức hoạt động và thang điểm đã được khóa để đảm bảo công bằng. Khi gia hạn hoặc cho phép nộp trễ, điểm bài đã nộp được giữ nguyên; học sinh bị 0 do quá hạn sẽ được mở lại để làm bài. Bạn cũng có thể bổ sung lời dặn, thêm học sinh mới hoặc tạo bản sao để sửa đề."
                   : "Chưa có học sinh nào bắt đầu làm bài: bạn có thể chỉnh sửa toàn bộ nội dung bài tập."}
               </div>
 
@@ -180,10 +182,18 @@ export default function EditAssignmentDialog({ assignment, students, onClose, on
 
               <label className="field">
                 <span>Hình thức hoạt động</span>
-                <select className="input" value={activityType} disabled={busy || locked} onChange={e => setActivityType(e.target.value as AssignmentActivityType)}>
+                <select className="input" value={activityType} disabled={busy || locked} onChange={e => { const value = e.target.value as AssignmentActivityType; setActivityType(value); setMinimumTrials(value === "PARAMETER_INVESTIGATION" ? "2" : value === "FREE_EXPLORATION" ? "1" : "0"); }}>
                   {ACTIVITIES.map(act => <option key={act.value} value={act.value}>{act.label}</option>)}
                 </select>
               </label>
+
+              {(activityType === "PARAMETER_INVESTIGATION" || activityType === "FREE_EXPLORATION") && <label className="field">
+                <span>Số cấu hình thử nghiệm tối thiểu</span>
+                <select className="input" value={minimumTrials} disabled={busy || locked} onChange={event => setMinimumTrials(event.target.value)}>
+                  <option value="0">Không bắt buộc</option>
+                  {Array.from({ length: 10 }, (_, index) => index + 1).map(value => <option key={value} value={value}>{value} lần</option>)}
+                </select>
+              </label>}
 
               <label className="field">
                 <span>Yêu cầu / câu hỏi cho học sinh</span>

@@ -21,7 +21,7 @@ class AssignmentDeadlineTest {
     private final AssignmentRepository assignments = mock(AssignmentRepository.class);
     private final AssignmentSubmissionRepository submissions = mock(AssignmentSubmissionRepository.class);
     private final CurrentUserService current = mock(CurrentUserService.class);
-    private final AssignmentService service = new AssignmentService(assignments, submissions, null, null, current, null, null, null, null, null);
+    private final AssignmentService service = new AssignmentService(assignments, submissions, null, null, current, null, null, null, null, null, null);
     private final Assignment assignment = new Assignment();
     private final User student = new User();
     AssignmentDeadlineTest() {
@@ -46,11 +46,48 @@ class AssignmentDeadlineTest {
         assertNull(prediction.completedAt()); assertEquals(GradingStatus.PENDING, prediction.gradingStatus());
         var result = service.complete(assignment.getId(), new CompleteAssignmentRequest("conclusion"));
         assertNotNull(result.completedAt()); assertTrue(result.completedAt().isAfter(assignment.getDueAt())); assertNull(result.score());
+        assertEquals("conclusion", result.predictions().path("conclusion").asText());
+        assertFalse(result.predictions().has("answerText"));
     }
     @Test void deadlineBoundaryIncludesExactDeadlineButNotOneNanosecondBefore() {
         assertFalse(AssignmentDeadlinePolicy.expired(assignment, assignment.getDueAt().minusNanos(1)));
         assertTrue(AssignmentDeadlinePolicy.expired(assignment, assignment.getDueAt()));
         assignment.setDueAt(null); assertFalse(AssignmentDeadlinePolicy.expired(assignment, Instant.now()));
+    }
+    @Test void parameterInvestigationStoresStructuredTrialsWithoutDuplicatingConclusion() {
+        assignment.setAllowLateSubmission(true);
+        assignment.setQuestions(JsonNodeFactory.instance.objectNode().put("activityType", "PARAMETER_INVESTIGATION"));
+        var trials = JsonNodeFactory.instance.arrayNode().add(JsonNodeFactory.instance.objectNode()
+                .put("parameterValue", 10).put("parameterLabel", "Vận tốc đầu")
+                .put("outcomeValue", 11.9).put("outcomeLabel", "Quãng đường phanh"))
+                .add(JsonNodeFactory.instance.objectNode()
+                .put("parameterValue", 20).put("parameterLabel", "Vận tốc đầu")
+                .put("outcomeValue", 47.62).put("outcomeLabel", "Quãng đường phanh"));
+
+        var result = service.complete(assignment.getId(), new CompleteAssignmentRequest("Quãng đường tăng theo bình phương vận tốc", null, null, trials));
+
+        assertEquals(2, result.predictions().path("investigationTrials").size());
+        assertEquals(11.9, result.predictions().path("investigationTrials").get(0).path("outcomeValue").asDouble());
+        assertFalse(result.predictions().has("answerText"));
+    }
+    @Test void freeExplorationUsesTeacherConfiguredMinimumAndStoresDistinctConfigurations() {
+        assignment.setAllowLateSubmission(true);
+        assignment.setQuestions(JsonNodeFactory.instance.objectNode()
+                .put("activityType", "FREE_EXPLORATION").put("minimumTrials", 1));
+        var settings = JsonNodeFactory.instance.arrayNode().add(JsonNodeFactory.instance.objectNode()
+                .put("key", "v0").put("label", "Vận tốc đầu").put("value", 10).put("unit", "m/s"));
+        var observations = JsonNodeFactory.instance.arrayNode().add(JsonNodeFactory.instance.objectNode()
+                .put("key", "car.distance").put("label", "Quãng đường").put("value", 25).put("unit", "m"));
+        var trial = JsonNodeFactory.instance.objectNode();
+        trial.set("settings", settings);
+        trial.set("observations", observations);
+        var trials = JsonNodeFactory.instance.arrayNode().add(trial);
+
+        var result = service.complete(assignment.getId(),
+                new CompleteAssignmentRequest("Vận tốc lớn hơn làm quãng đường tăng", null, null, null, trials));
+
+        assertEquals(1, result.predictions().path("explorationTrials").size());
+        assertEquals(10, result.predictions().path("explorationTrials").get(0).path("settings").get(0).path("value").asInt());
     }
     @Test void finalWorkAndConfirmedGradesArePreservedButPredictionOnlyOrReturnedWorkMissesDeadline() {
         var work = new AssignmentSubmission(); work.setScore(BigDecimal.TEN); work.setCompletedAt(assignment.getDueAt().minusSeconds(1));

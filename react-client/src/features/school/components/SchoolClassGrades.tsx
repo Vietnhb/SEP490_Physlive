@@ -27,13 +27,13 @@ function GradeTableCell({ student, assignment, onOpen }: Readonly<{ student: Gra
     </button>}</td>;
 }
 
-export default function SchoolClassGrades({ schoolId, classId, teacherMode = false, embedded = false, onReviewSubmission }: Readonly<{ schoolId?: string; classId: string; teacherMode?: boolean; embedded?: boolean; onReviewSubmission?: (assignmentId: string, studentId: number) => void }>) {
+export default function SchoolClassGrades({ schoolId, classId, teacherMode = false, embedded = false, initialMembership = "CURRENT", onReviewSubmission }: Readonly<{ schoolId?: string; classId: string; teacherMode?: boolean; embedded?: boolean; initialMembership?: "ALL" | "CURRENT" | "FORMER"; onReviewSubmission?: (assignmentId: string, studentId: number) => void }>) {
   const [actionError, setActionError] = useState("");
   const [notice, setNotice] = useState("");
   const [exporting, setExporting] = useState(false);
   const [query, setQuery] = useState("");
   const [title, setTitle] = useState("");
-  const [membership, setMembership] = useState("CURRENT");
+  const [membership, setMembership] = useState(initialMembership);
   const [assignmentId, setAssignmentId] = useState("ALL");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -65,7 +65,7 @@ export default function SchoolClassGrades({ schoolId, classId, teacherMode = fal
   const error = invalidDates ? "Từ ngày phải trước hoặc bằng đến ngày." : actionError || gradeResource.error || "";
   const load = () => { setActionError(""); return gradeResource.refresh(); };
   const resetPages = () => { setPage(0); setAssignmentPage(0); setSelected(null); };
-  const clearFilters = () => { setQuery(""); setTitle(""); setMembership("CURRENT"); setAssignmentId("ALL"); setFrom(""); setTo(""); resetPages(); };
+  const clearFilters = () => { setQuery(""); setTitle(""); setMembership(initialMembership); setAssignmentId("ALL"); setFrom(""); setTo(""); resetPages(); };
   const presetMonth = (offset: number) => {
     const vietnam = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit" }).formatToParts(new Date());
     const year = Number(vietnam.find(part => part.type === "year")!.value), month = Number(vietnam.find(part => part.type === "month")!.value) - 1 + offset;
@@ -97,7 +97,7 @@ export default function SchoolClassGrades({ schoolId, classId, teacherMode = fal
       <label>Đến ngày<input type="date" aria-label="Ngày giao đến" value={to} onChange={event => { setTo(event.target.value); setAssignmentId("ALL"); resetPages(); }} /></label>
       <div className={s.presets}><Button size="1" variant="soft" onClick={() => presetMonth(0)}>Tháng này</Button><Button size="1" variant="soft" onClick={() => presetMonth(-1)}>Tháng trước</Button><Button size="1" variant="ghost" onClick={clearFilters}>Xóa bộ lọc</Button></div>
       <label>Tìm học sinh<TextField.Root aria-label="Tìm học sinh trong bảng điểm" placeholder="Tên hoặc email học sinh…" value={query} onChange={event => { setQuery(event.target.value); setPage(0); setSelected(null); }} /></label>
-      <label>Thành viên<Select.Root value={membership} onValueChange={value => { setMembership(value); setPage(0); setSelected(null); }}><Select.Trigger aria-label="Thành viên lớp" /><Select.Content><Select.Item value="ALL">Tất cả học sinh</Select.Item><Select.Item value="CURRENT">Đang học trong lớp</Select.Item><Select.Item value="FORMER">Đã rời lớp</Select.Item></Select.Content></Select.Root></label>
+      <label>Thành viên<Select.Root value={membership} onValueChange={value => { setMembership(value as "ALL" | "CURRENT" | "FORMER"); setPage(0); setSelected(null); }}><Select.Trigger aria-label="Thành viên lớp" /><Select.Content><Select.Item value="ALL">Tất cả học sinh</Select.Item><Select.Item value="CURRENT">Đang học trong lớp</Select.Item><Select.Item value="FORMER">Đã rời lớp</Select.Item></Select.Content></Select.Root></label>
       <label className={s.assignmentChooser}>Xem riêng một bài<Select.Root value={assignmentId} onValueChange={value => { setAssignmentId(value); resetPages(); }}><Select.Trigger aria-label="Lọc bài tập" className={s.assignmentFilter} /><Select.Content position="popper" className={s.assignmentOptions}><Select.Item value="ALL">Tất cả bài phù hợp</Select.Item>{assignments.map(item => <Select.Item value={item.id} key={item.id}><span className={s.filterOption} title={item.title}>{item.title}</span></Select.Item>)}</Select.Content></Select.Root></label>
     </div>
     {error && <p role="alert" className="admin-error-banner">{error}</p>}<NoticeToast message={notice} onDismiss={() => setNotice("")} />

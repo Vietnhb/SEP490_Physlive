@@ -88,9 +88,22 @@ class SchoolClassCsvExportTest {
     }
 
     @Test
-    void archivedClassIsNotExportedAsACurrentRoster() {
+    void endedClassExportsItsHistoricalRoster() {
         classroom.setIsActive(false);
-        assertThrows(ApiException.class, () -> controller.exportStudents(schoolId, classId));
-        verifyNoInteractions(enrollments, assignments);
+        User teacher = new User(); teacher.setId(7); teacher.setFullName("Former Teacher"); teacher.setEmail("teacher@test");
+        ClassTeacherAssignment assignment = new ClassTeacherAssignment(); assignment.setTeacher(teacher);
+        when(assignments.findHistoryByClassId(classId)).thenReturn(List.of(assignment));
+        User student = new User(); student.setId(8); student.setFullName("Former Student"); student.setEmail("student@test");
+        ClassEnrollment enrollment = new ClassEnrollment(); enrollment.setStudent(student);
+        enrollment.setStatus(ClassEnrollment.EnrollmentStatus.COMPLETED);
+        when(enrollments.findByClassId(classId)).thenReturn(List.of(enrollment));
+
+        var response = controller.exportStudents(schoolId, classId);
+        String csv = new String(response.getBody(), StandardCharsets.UTF_8);
+
+        assertTrue(csv.contains("Former Teacher"));
+        assertTrue(csv.contains("Former Student"));
+        verify(enrollments, never()).findActiveStudentsByClassId(classId);
+        verify(assignments, never()).findByClassIdAndIsActiveTrue(classId);
     }
 }

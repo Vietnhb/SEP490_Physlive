@@ -34,6 +34,13 @@ const columnLabels: Record<string, string> = {
 };
 
 const STEPS = ["Chọn tệp", "Kiểm tra dữ liệu", "Xem trước & xác nhận"] as const;
+const localIsoDate = () => {
+  const today = new Date();
+  const year = today.getFullYear();
+  const month = String(today.getMonth() + 1).padStart(2, "0");
+  const day = String(today.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
 type Props = { schoolId: string; kind: ImportKind; label?: string; disabled?: boolean; onImported?: () => void | Promise<void> };
 export type ImportCompletion = { kind: ImportKind; filename: string; imported: number; warnings: number; completedAt: string };
 type WorkflowProps = Props & { showTemplateExample?: boolean; onCompleted?: (entry: ImportCompletion) => void; onPendingChange?: (pending: boolean) => void; onBusyChange?: (busy: boolean) => void };
@@ -57,6 +64,7 @@ export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChan
   const [result, setResult] = useState<ImportResult | null>(null);
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState("");
+  const maximumDateOfBirth = localIsoDate();
 
   const pending = Boolean(selectedFile || preview) && !result;
   useEffect(() => onPendingChange?.(pending), [onPendingChange, pending]);
@@ -259,7 +267,7 @@ export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChan
             return <div key={column} className={s.field}>
               <span className={s.fieldLabel}>{columnLabels[column] ?? column}</span>
               {options ? <Select.Root size="2" value={row.data[column] || undefined} disabled={busy} onValueChange={value => edit(row.row, column, value)}><Select.Trigger aria-label={label} placeholder="Chọn…" style={{ width: "100%" }} /><Select.Content>{options.map(option => <Select.Item key={option.value} value={option.value}>{option.label}</Select.Item>)}</Select.Content></Select.Root>
-                : <TextField.Root aria-label={label} disabled={busy || notApplicable} placeholder={notApplicable ? "Không áp dụng" : undefined} type={pickType()} value={row.data[column] ?? ""} onChange={event => edit(row.row, column, event.target.value)} />}
+                : <TextField.Root aria-label={label} disabled={busy || notApplicable} placeholder={notApplicable ? "Không áp dụng" : undefined} type={pickType()} min={column === "dateOfBirth" ? "1900-01-01" : undefined} max={column === "dateOfBirth" ? maximumDateOfBirth : undefined} value={row.data[column] ?? ""} onChange={event => edit(row.row, column, event.target.value)} />}
             </div>;
           })}</div>
           {!dirty && (row.errors.length > 0 || row.warnings.length > 0 || row.matches.length > 0) && <div className={s.rowMessages}>

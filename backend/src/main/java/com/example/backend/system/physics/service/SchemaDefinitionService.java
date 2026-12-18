@@ -91,6 +91,19 @@ public class SchemaDefinitionService {
         return schema;
     }
 
+    /**
+     * Loads the exact schema version pinned into an immutable saved run. A version may no longer be current, but an
+     * assignment already handed to learners must remain reproducible with the definition that was approved then.
+     */
+    @Transactional(readOnly = true)
+    public SchemaVersion requirePinnedVersion(String schemaId, String version) {
+        SchemaVersion schema = schemas.findFirstBySchemaIdAndVersion(schemaId, version)
+                .orElseThrow(() -> ApiException.conflict(
+                        "Không còn dữ liệu phiên bản mô hình đã dùng khi giao bài: " + schemaId + "@" + version));
+        validateDefinition(schema.getDefinition(), schema.getSchemaId(), schema.getVersion(), schema.getTopic());
+        return schema;
+    }
+
     public void validateDefinition(JsonNode definition, String schemaId) {
         validateDefinition(definition, schemaId, "unspecified", "unspecified");
     }

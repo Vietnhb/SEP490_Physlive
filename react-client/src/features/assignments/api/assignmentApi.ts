@@ -1,6 +1,6 @@
 import { saveFile } from "../../../shared/lib/saveFile";
 import axiosClient from "../../../shared/api/client";
-import type { Assignment, AssignmentSubmission, CreateAssignment, UpdateAssignment } from "../../../shared/types/physlive";
+import type { Assignment, AssignmentSubmission, CreateAssignment, ExplorationTrial, InvestigationTrial, UpdateAssignment } from "../../../shared/types/physlive";
 import { normalizeSimulation, type BackendSimulation } from "../../simulation/api/simulationApi";
 
 /**
@@ -24,7 +24,7 @@ export const adjustAssignedSimulation = (
 ) => axiosClient.post<BackendSimulation>(
   `/assignments/${assignmentId}/simulation/adjust`,
   { simulationId, adjustableParams },
-  { timeout: 20000 }
+  { timeout: 60000 }
 ).then(r => normalizeSimulation(r.data));
 
 export const assignmentSubmissions = (assignmentId: string) => 
@@ -46,7 +46,7 @@ export const submitAssignmentPrediction = (assignmentId: string, predictions: un
     { predictions }
   ).then(r => r.data);
 
-export const completeAssignment = (assignmentId: string, request: { conclusion: string; answerText?: string; estimatedValue?: number }) =>
+export const completeAssignment = (assignmentId: string, request: { conclusion: string; answerText?: string; estimatedValue?: number; investigationTrials?: InvestigationTrial[]; explorationTrials?: ExplorationTrial[] }) =>
   axiosClient.post<AssignmentSubmission>(`/assignments/${assignmentId}/submit`, request).then(r => r.data);
 
 export const logStudentAction = (assignmentId: string, action: string, payload?: unknown) =>

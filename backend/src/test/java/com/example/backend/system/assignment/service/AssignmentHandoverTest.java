@@ -23,7 +23,7 @@ class AssignmentHandoverTest {
     private final ClassTeacherAssignmentRepository teachers = mock(ClassTeacherAssignmentRepository.class);
     private final AssignmentGradeChangeRepository history = mock(AssignmentGradeChangeRepository.class);
     private final SchoolRepository schools = mock(SchoolRepository.class);
-    private final AssignmentService service = new AssignmentService(assignments, submissions, null, null, current, null, mock(ClassEnrollmentRepository.class), teachers, history, schools);
+    private final AssignmentService service = new AssignmentService(assignments, submissions, null, null, current, null, mock(ClassEnrollmentRepository.class), teachers, history, schools, null);
     private final User original = teacher(1), replacement = teacher(2), student = new User();
     private final Assignment assignment = new Assignment();
     private final AssignmentSubmission submission = new AssignmentSubmission();
@@ -106,6 +106,19 @@ class AssignmentHandoverTest {
         submission.setGradingStatus(com.example.backend.system.assignment.model.enums.GradingStatus.TEACHER_CONFIRMED);
         service.grade(assignment.getId(), submission.getId(), new BigDecimal("8.000"), "Kept", true);
         assertEquals(original, submission.getGradedBy()); verify(history, never()).save(any()); verify(submissions, never()).save(any());
+    }
+
+    @Test void scoreOnlyEditPreservesExistingFeedback() {
+        when(current.requireCurrentUser()).thenReturn(replacement);
+        submission.setScore(new BigDecimal("8")); submission.setFeedback("Keep this feedback"); submission.setGradedBy(original);
+        submission.setGradingStatus(com.example.backend.system.assignment.model.enums.GradingStatus.TEACHER_CONFIRMED);
+
+        service.grade(assignment.getId(), submission.getId(), new BigDecimal("7"), "", true, "Tighten the reasoning");
+
+        assertEquals("Keep this feedback", submission.getFeedback());
+        var change = org.mockito.ArgumentCaptor.forClass(AssignmentGradeChange.class); verify(history).save(change.capture());
+        assertEquals("Keep this feedback", change.getValue().getPreviousFeedback());
+        assertEquals("Keep this feedback", change.getValue().getNewFeedback());
     }
 
     @Test void returningConfirmedWorkRequiresReasonAndKeepsOldGradeInHistory() {

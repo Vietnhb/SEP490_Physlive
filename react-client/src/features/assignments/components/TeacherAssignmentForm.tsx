@@ -24,9 +24,9 @@ function stepClass(index: number, step: number) {
 export function TeacherAssignmentForm({
   workspaceLayout, saved, selectedLibrary, libraryItemId, title, description, prompt, activityType, simulation,
   simulationOptionsLoading, simulationOptionsError, targetSeriesSource, sampleTime, measurementTolerance,
-  investigationParameter, investigationOutcome, maxScore, dueAt, allowLateSubmission, onAllowLateSubmissionChange, students, classes, selectedClassId, selectedStudents,
+  investigationParameter, investigationOutcome, minimumTrials, maxScore, dueAt, allowLateSubmission, onAllowLateSubmissionChange, students, classes, selectedClassId, selectedStudents,
   submitting, onSubmit, onLibraryChange, onTitleChange, onPromptChange, onActivityTypeChange, onTargetSeriesSourceChange,
-  onSampleTimeChange, onMeasurementToleranceChange, onInvestigationParameterChange, onInvestigationOutcomeChange,
+  onSampleTimeChange, onMeasurementToleranceChange, onInvestigationParameterChange, onInvestigationOutcomeChange, onMinimumTrialsChange,
   onMaxScoreChange, onDueAtChange, onDescriptionChange, onToggleStudent, onSelectAll, onClassChange,
 }: Readonly<TeacherAssignmentFormProps>) {
   const [step, setStep] = useState(0);
@@ -36,7 +36,7 @@ export function TeacherAssignmentForm({
   const series = measurableSeries(simulation);
   const controls = simulation?.visualization?.controls ?? [];
   const activity = ACTIVITIES.find(item => item.value === activityType) ?? ACTIVITIES[0];
-  const { typeConfigValid, contentValid, dueInPast, recipientsValid } = assignmentChecks({ selectedLibrary, simulation, title, prompt, maxScore, activityType, targetSeriesSource, sampleTime, measurementTolerance, investigationParameter, dueAt, selectedClassId, selectedStudents }, now);
+  const { typeConfigValid, contentValid, dueInPast, recipientsValid } = assignmentChecks({ selectedLibrary, simulation, title, prompt, maxScore, activityType, targetSeriesSource, sampleTime, measurementTolerance, investigationParameter, investigationOutcome, minimumTrials, dueAt, selectedClassId, selectedStudents }, now);
   const selectedClass = classes.find(item => item.id === selectedClassId);
   const shownStudents = students.filter(student => student.fullName.toLocaleLowerCase("vi").includes(search.toLocaleLowerCase("vi")));
   const wholeClass = students.length > 0 && selectedStudents.length === students.length;
@@ -163,15 +163,26 @@ export function TeacherAssignmentForm({
               <Select.Content position="popper" className="studio-select-content">{controls.map(item => <Select.Item key={item.key} value={item.key}>{item.label}{item.unit ? ` (${item.unit})` : ""}</Select.Item>)}</Select.Content>
             </Select.Root>
           </Field>
-          <Field label="Đại lượng cần quan sát" htmlFor="investigation-outcome">
+          <Field label="Đại lượng cần quan sát" htmlFor="investigation-outcome" required>
             <Select.Root value={investigationOutcome || undefined} onValueChange={onInvestigationOutcomeChange} disabled={series.length === 0}>
-              <Select.Trigger id="investigation-outcome" placeholder="Không bắt buộc" className="studio-select" />
+              <Select.Trigger id="investigation-outcome" placeholder="Chọn đại lượng" className="studio-select" />
               <Select.Content position="popper" className="studio-select-content">{series.map(item => <Select.Item key={item.source} value={item.source}>{item.label}</Select.Item>)}</Select.Content>
             </Select.Root>
           </Field>
         </div>
         {controls.length === 0 && !simulationOptionsLoading && <Text as="p" size="1" color="red">Mô phỏng này không có tham số nào để thay đổi. Hãy chọn hình thức khác.</Text>}
+        {series.length === 0 && !simulationOptionsLoading && <Text as="p" size="1" color="red">Mô phỏng này thực sự không xuất dữ liệu số để quan sát. Hãy chọn mô phỏng hoặc hình thức khác.</Text>}
         <Text as="p" size="1" color="gray">Học sinh được thử nhiều giá trị trong giới hạn của mô phỏng rồi giải thích quy luật.</Text>
+      </section>}
+
+      {(activityType === "PARAMETER_INVESTIGATION" || activityType === "FREE_EXPLORATION") && <section className="studio-config">
+        <Field label="Số cấu hình thử nghiệm tối thiểu" htmlFor="minimum-trials" required>
+          <select id="minimum-trials" className="input" value={minimumTrials} onChange={event => onMinimumTrialsChange(event.target.value)}>
+            <option value="0">Không bắt buộc</option>
+            {Array.from({ length: 10 }, (_, index) => index + 1).map(value => <option key={value} value={value}>{value} lần</option>)}
+          </select>
+        </Field>
+        <Text as="p" size="1" color="gray">Chạy lại cùng một bộ tham số không được tính thêm lần.</Text>
       </section>}
 
       <div className="studio-grid">
@@ -199,6 +210,7 @@ export function TeacherAssignmentForm({
         <div><dt>Chấm điểm</dt><dd>{activityType === "MEASUREMENT" ? "Tự động phần kết quả đo" : "Thầy cô chấm"} · thang {maxScore}</dd></div>
         {activityType === "MEASUREMENT" && <div><dt>Phép đo</dt><dd>{series.find(item => item.source === targetSeriesSource)?.label} tại {sampleTime} s, sai số ±{measurementTolerance}</dd></div>}
         {activityType === "PARAMETER_INVESTIGATION" && <div><dt>Khảo sát</dt><dd>Thay đổi {controls.find(item => item.key === investigationParameter)?.label}{investigationOutcome ? `, quan sát ${series.find(item => item.source === investigationOutcome)?.label}` : ""}</dd></div>}
+        {(activityType === "PARAMETER_INVESTIGATION" || activityType === "FREE_EXPLORATION") && <div><dt>Số cấu hình tối thiểu</dt><dd>{Number(minimumTrials) === 0 ? "Không bắt buộc" : minimumTrials}</dd></div>}
       </dl>
       {!wholeClass && <Text as="p" size="2" color="gray">Nhận bài: {students.filter(student => selectedStudents.includes(student.id)).map(student => student.fullName).join(", ")}</Text>}
     </section>

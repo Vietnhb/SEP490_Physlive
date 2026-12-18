@@ -21,7 +21,10 @@ import com.example.backend.system.simulation.repository.SimulationRepository;
 import com.example.backend.system.simulation.repository.SimulationRunRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -40,11 +43,12 @@ public class SimulationService {
     private final ObjectMapper json;
     private final AccountAccessService access;
     private final SupportItemRepository supportItems;
+    private final AIService ai;
 
     @org.springframework.beans.factory.annotation.Autowired
     public SimulationService(SimulationRepository simulations, SimulationRunRepository runs,
             LibraryItemRepository library, CurrentUserService currentUser, ObjectMapper json,
-            AccountAccessService access, SupportItemRepository supportItems) {
+            AccountAccessService access, SupportItemRepository supportItems, AIService ai) {
         this.simulations = simulations;
         this.runs = runs;
         this.library = library;
@@ -52,11 +56,18 @@ public class SimulationService {
         this.json = json;
         this.access = access;
         this.supportItems = supportItems;
+        this.ai = ai;
+    }
+
+    public SimulationService(SimulationRepository simulations, SimulationRunRepository runs,
+            LibraryItemRepository library, CurrentUserService currentUser, ObjectMapper json,
+            AccountAccessService access, SupportItemRepository supportItems) {
+        this(simulations, runs, library, currentUser, json, access, supportItems, null);
     }
 
     public SimulationService(SimulationRepository simulations, SimulationRunRepository runs,
             LibraryItemRepository library, CurrentUserService currentUser, ObjectMapper json, AccountAccessService access) {
-        this(simulations, runs, library, currentUser, json, access, null);
+        this(simulations, runs, library, currentUser, json, access, null, null);
     }
 
     @Transactional(readOnly = true)
@@ -153,10 +164,49 @@ public class SimulationService {
                         row.getStatus(), row.getCreatedAt())).toList();
     }
 
-    /** Physical parameter edits are disabled until a schema-backed execution binding is available. */
-    @Transactional(readOnly = true)
+    /** Recomputes a temporary learner preview from the immutable signed plan; the saved run is never changed. */
     public SimulationResponse previewAdjustment(Simulation simulation, UUID baseRunId, Map<String, Double> requestedParams) {
-        throw ApiException.gone("Chưa thể chạy tham số vì chủ đề chưa có bộ giải được xuất bản");
+        if (ai == null) throw ApiException.gone("Bộ giải tham số chưa sẵn sàng");
+        SimulationRun run = baseRunId == null
+                ? runs.findFirstWithSimulationBySimulationIdOrderByCreatedAtDesc(simulation.getId())
+                        .orElseThrow(() -> ApiException.notFound("Không tìm thấy lượt chạy mô phỏng"))
+                : runs.findForAdjustment(baseRunId)
+                        .orElseThrow(() -> ApiException.notFound("Không tìm thấy lượt chạy mô phỏng"));
+        if (run.getSimulation() == null || !simulation.getId().equals(run.getSimulation().getId()))
+            throw ApiException.forbidden("Lượt chạy không thuộc mô phỏng đã giao");
+
+        JsonNode stored = run.getResult();
+        if (!(stored instanceof ObjectNode snapshot) || !snapshot.path("simulationSpec").isObject())
+            throw ApiException.badRequest("Mô phỏng này không hỗ trợ thay đổi tham số");
+
+        Map<String, JsonNode> definitions = parameterDefinitions(snapshot);
+        if (definitions.isEmpty()) throw ApiException.badRequest("Mô phỏng này không có tham số để thay đổi");
+        ObjectNode values = json.createObjectNode();
+        Map<String, Double> current = adjustableParameters(snapshot);
+        definitions.forEach((key, definition) -> {
+            double value = current.getOrDefault(key, definition.path("value").asDouble(Double.NaN));
+            if (Double.isFinite(value)) values.put(key, value);
+        });
+        requestedParams.forEach((key, value) -> {
+            JsonNode definition = definitions.get(key);
+            if (definition == null) throw ApiException.badRequest("Tham số không thuộc mô phỏng: " + key);
+            if (value == null || !Double.isFinite(value)) throw ApiException.badRequest("Giá trị tham số không hợp lệ: " + key);
+            double min = definition.path("min").asDouble(Double.NEGATIVE_INFINITY);
+            double max = definition.path("max").asDouble(Double.POSITIVE_INFINITY);
+            if (value < min || value > max)
+                throw ApiException.badRequest("Giá trị tham số " + key + " phải nằm trong khoảng " + min + " đến " + max);
+            values.put(key, value);
+        });
+
+        ObjectNode computed = ai.computeStored(snapshot, values);
+        ObjectNode adjusted = snapshot.deepCopy();
+        adjusted.set("savedParameters", values.deepCopy());
+        adjusted.set("validation", computed.path("validation").deepCopy());
+        adjusted.set("presentation", computed.path("presentation").deepCopy());
+        ((ObjectNode) adjusted.path("simulationSpec")).set("solverTimeline",
+                computed.path("solverTimeline").deepCopy());
+        boolean passed = !"FLAGGED".equalsIgnoreCase(computed.path("validation").path("status").asText());
+        return response(simulation, run, adjusted, passed, "Parameter preview");
     }
 
     private SimulationResponse latestResponse(Simulation simulation) {
@@ -167,8 +217,13 @@ public class SimulationService {
 
     private SimulationResponse response(Simulation simulation, SimulationRun run) {
         JsonNode result = run == null || run.getResult() == null ? json.createObjectNode() : run.getResult();
+        return response(simulation, run, result, run != null && run.isValidationPassed(),
+                run == null ? "No persisted simulation run" : "Stored simulation replay");
+    }
+
+    private SimulationResponse response(Simulation simulation, SimulationRun run, JsonNode result,
+            boolean passed, String message) {
         JsonNode validationNode = result.path("validation");
-        boolean passed = run != null && run.isValidationPassed();
         ValidationResponse validation = new ValidationResponse(run == null ? null : run.getId(), passed,
                 simulation.getSchemaId(), validationNode.path("tolerance").asDouble(0), List.of(),
                 validationNode.path("errors").findValuesAsText("message"), 0);
@@ -179,9 +234,60 @@ public class SimulationService {
                 simulation.getSpecification().getId(), simulation.getSchemaId(), passed, passed,
                 doubles(result.path("time")), series(result.path("positions")), series(result.path("velocities")),
                 series(result.path("accelerations")), series(result.path("values")), doublesMap(result.path("scalarOutputs")),
-                nodeMap(result.path("scalarFields")), doublesMap(result.path("parameters")),
-                result.path("visualization"), validation, result, resolved, 0,
-                run == null ? "No persisted simulation run" : "Stored simulation replay");
+                nodeMap(result.path("scalarFields")), adjustableParameters(result),
+                visualization(result), validation, result, resolved, 0, message);
+    }
+
+    private Map<String, JsonNode> parameterDefinitions(JsonNode result) {
+        JsonNode parameters = result.path("parameters");
+        if (!parameters.isArray()) parameters = result.path("simulationSpec").path("parameters");
+        if (!parameters.isArray()) return Map.of();
+        LinkedHashMap<String, JsonNode> definitions = new LinkedHashMap<>();
+        parameters.forEach(parameter -> {
+            String key = parameter.path("name").asText(parameter.path("key").asText("")).trim();
+            if (!key.isEmpty()) definitions.put(key, parameter);
+        });
+        return definitions;
+    }
+
+    private Map<String, Double> adjustableParameters(JsonNode result) {
+        Map<String, Double> saved = doublesMap(result.path("savedParameters"));
+        if (!saved.isEmpty()) return saved;
+        Map<String, Double> legacy = doublesMap(result.path("parameters"));
+        if (!legacy.isEmpty()) return legacy;
+        LinkedHashMap<String, Double> defaults = new LinkedHashMap<>();
+        parameterDefinitions(result).forEach((key, definition) -> {
+            double value = definition.path("value").asDouble(Double.NaN);
+            if (Double.isFinite(value)) defaults.put(key, value);
+        });
+        return Map.copyOf(defaults);
+    }
+
+    private JsonNode visualization(JsonNode result) {
+        ObjectNode view = result.path("visualization").isObject()
+                ? ((ObjectNode) result.path("visualization")).deepCopy() : json.createObjectNode();
+        if (!view.has("scene")) view.put("scene", "");
+        if (!view.path("series").isArray()) view.set("series", json.createArrayNode());
+        if (view.path("controls").isArray() && !view.path("controls").isEmpty()) return view;
+
+        ArrayNode controls = json.createArrayNode();
+        parameterDefinitions(result).forEach((key, definition) -> {
+            double min = definition.path("min").asDouble(Double.NaN);
+            double max = definition.path("max").asDouble(Double.NaN);
+            if (!Double.isFinite(min) || !Double.isFinite(max) || max <= min) return;
+            double step = definition.path("step").asDouble((max - min) / 100d);
+            if (!Double.isFinite(step) || step <= 0) step = (max - min) / 100d;
+            ObjectNode control = controls.addObject();
+            control.put("key", key);
+            control.put("label", definition.path("label").asText(key));
+            control.put("symbol", definition.path("symbol").asText(key));
+            control.put("unit", definition.path("unit").asText(""));
+            control.put("min", min);
+            control.put("max", max);
+            control.put("step", step);
+        });
+        view.set("controls", controls);
+        return view;
     }
 
     private List<Double> doubles(JsonNode node) {

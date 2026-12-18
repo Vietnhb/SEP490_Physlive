@@ -54,7 +54,7 @@ export default function SchoolClassDetailPage() {
   const navigate = useNavigate();
   const { classId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
-  const editMode = searchParams.get("mode") === "edit";
+  const editRequested = searchParams.get("mode") === "edit";
   const gradeMode = searchParams.get("view") === "grades";
   const schoolId = useSessionStore(state => state.user?.schoolId);
   const setPageBreadcrumb = usePageBreadcrumb();
@@ -74,9 +74,10 @@ export default function SchoolClassDetailPage() {
 
   const base = "/schools/" + schoolId + "/classes";
   const detailResource = useResource<SchoolClassDetail>(base + "/" + classId, Boolean(schoolId && classId));
-  const classesResource = useResource<SchoolClassSummary[]>(base + "?includeInactive=false", Boolean(schoolId && editMode));
-  const usersResource = useResource<User[]>("/schools/" + schoolId + "/users", Boolean(schoolId && editMode));
+  const classesResource = useResource<SchoolClassSummary[]>(base + "?includeInactive=false", Boolean(schoolId && editRequested));
+  const usersResource = useResource<User[]>("/schools/" + schoolId + "/users", Boolean(schoolId && editRequested));
   const detail = detailResource.data ?? null;
+  const editMode = editRequested && detail?.active !== false;
   const classes = classesResource.data ?? [];
   const users = useMemo(() => usersResource.data ?? [], [usersResource.data]);
   const loading = detailResource.loading || (editMode && (classesResource.loading || usersResource.loading));
@@ -160,7 +161,7 @@ export default function SchoolClassDetailPage() {
   };
   const renderStudentSection = (classroom: SchoolClassDetail) => (
     <section className={`${s.memberSection} ${layout.studentSection} ${editMode ? s.editSection : ""}`} aria-labelledby="detail-students-heading">
-      <div className={s.sectionHeading}><h3 id="detail-students-heading">Học sinh</h3><div className={s.sectionActions}><Button type="button" size="2" variant="soft" loading={exporting} disabled={busy || exporting || classroom.students.length === 0} title={classroom.students.length ? "Xuất toàn bộ học sinh của lớp, gồm cả các trang khác" : "Lớp chưa có học sinh để xuất"} onClick={() => void exportStudents()}><DownloadIcon />Xuất danh sách học sinh</Button></div></div>
+      <div className={s.sectionHeading}><h3 id="detail-students-heading">{classroom.active ? "Học sinh" : "Học sinh từng học"}</h3><div className={s.sectionActions}><Button type="button" size="2" variant="soft" loading={exporting} disabled={busy || exporting || classroom.students.length === 0} title={classroom.students.length ? "Xuất toàn bộ học sinh của lớp, gồm cả các trang khác" : "Lớp chưa có học sinh để xuất"} onClick={() => void exportStudents()}><DownloadIcon />Xuất danh sách học sinh</Button></div></div>
       {editMode && <div className="admin-member-add"><AccountPicker value={studentId} disabled={busy} label="Chọn học sinh" placeholder="Chọn học sinh" emptyLabel="Không tìm thấy học sinh phù hợp." options={students.filter(user => !classroom.students.some(item => item.id === user.id)).map(user => ({ value: String(user.id), label: `${user.fullName} · ${user.email}` }))} onValueChange={setStudentId} /><Button variant="soft" color="cyan" disabled={!studentId || busy} onClick={() => void runAction(async () => { await enrollClassStudent(schoolId, classroom.id, Number(studentId)); setStudentId(""); }, "Đã thêm học sinh vào lớp.")}>Thêm vào lớp</Button></div>}
       <div className={layout.studentSearch}><TextField.Root aria-label="Tìm học sinh trong lớp" placeholder="Tìm tên hoặc email học sinh…" value={studentQuery} onChange={event => { setStudentQuery(event.target.value); setStudentPage(1); }}><TextField.Slot><MagnifyingGlassIcon /></TextField.Slot></TextField.Root><span>{filteredStudents.length} học sinh</span></div>
       {classroom.students.length === 0 ? <p className={s.empty}>Lớp chưa có học sinh.</p> : <>
@@ -172,17 +173,17 @@ export default function SchoolClassDetailPage() {
 
   const renderTeacherSection = (classroom: SchoolClassDetail) => (
     <section className={`${s.memberSection} ${layout.teacherSection} ${editMode ? s.editSection : ""}`} aria-labelledby="detail-teachers-heading">
-      <div className={s.sectionHeading}><h3 id="detail-teachers-heading">Giáo viên</h3></div>
+      <div className={s.sectionHeading}><h3 id="detail-teachers-heading">{classroom.active ? "Giáo viên" : "Giáo viên từng phụ trách"}</h3></div>
       {editMode && <div className="admin-member-add"><AccountPicker value={teacherId} disabled={busy || classroom.teachers.length > 1} label={classroom.teachers.length ? "Chọn giáo viên thay thế" : "Chọn giáo viên"} placeholder={classroom.teachers.length ? "Chọn giáo viên thay thế" : "Chọn giáo viên"} emptyLabel="Không tìm thấy giáo viên phù hợp." options={teachers.filter(user => !classroom.teachers.some(item => item.id === user.id)).map(user => ({ value: String(user.id), label: `${user.fullName} · ${user.email}` }))} onValueChange={setTeacherId} /><Button variant="soft" disabled={!teacherId || busy || classroom.teachers.length > 1} onClick={() => { if (classroom.teachers.length === 1) { const teacher = teachers.find(item => item.id === Number(teacherId)); if (teacher) { setActionError(""); setReplacement({ teacherId: teacher.id, teacherName: teacher.fullName, previousId: classroom.teachers[0].id, previousName: classroom.teachers[0].fullName }); } } else void runAction(async () => { await assignClassTeacher(schoolId, classroom.id, Number(teacherId)); setTeacherId(""); }, "Đã phân công giáo viên."); }}>{classroom.teachers.length ? "Thay giáo viên" : "Phân công"}</Button></div>}
-      {classroom.teachers.length > 1 && <div className="admin-error-banner" role="alert">Lớp có nhiều giáo viên từ phân công cũ. Hãy gỡ các phân công dư để chỉ giữ lại một giáo viên.</div>}
-      {classroom.teachers.length === 0 ? <p className={s.empty}>Lớp chưa có giáo viên được phân công.</p> : <ul className={editMode ? s.manageList : s.teacherList}>{classroom.teachers.map(item => <li key={item.id}><MemberAvatar name={item.fullName} src={item.avatarUrl} onOpen={() => setProfileId(item.id)} /><div><strong><button type="button" className={s.profileName} aria-label={"Xem hồ sơ " + item.fullName} onClick={() => setProfileId(item.id)}>{item.fullName}</button></strong><small>{item.email}</small></div>{editMode && <Button size="1" variant="soft" color="red" disabled={busy} onClick={() => setRemoveTarget({ kind: "teacher", id: item.id, name: item.fullName })}>Gỡ</Button>}</li>)}</ul>}
+      {classroom.active && classroom.teachers.length > 1 && <div className="admin-error-banner" role="alert">Lớp có nhiều giáo viên đang được phân công. Hãy gỡ các phân công dư để chỉ giữ lại một giáo viên.</div>}
+      {classroom.teachers.length === 0 ? <p className={s.empty}>Lớp chưa có giáo viên được phân công.</p> : <ul className={editMode ? s.manageList : s.teacherList}>{classroom.teachers.map((item, index) => <li key={item.id}><MemberAvatar name={item.fullName} src={item.avatarUrl} onOpen={() => setProfileId(item.id)} /><div><strong><button type="button" className={s.profileName} aria-label={"Xem hồ sơ " + item.fullName} onClick={() => setProfileId(item.id)}>{item.fullName}</button></strong><small>{item.email}</small>{!classroom.active && index === classroom.teachers.length - 1 && <Badge color="blue" variant="soft">Phụ trách cuối cùng</Badge>}</div>{editMode && <Button size="1" variant="soft" color="red" disabled={busy} onClick={() => setRemoveTarget({ kind: "teacher", id: item.id, name: item.fullName })}>Gỡ</Button>}</li>)}</ul>}
     </section>
   );
 
   const renderHeader = () => (
     <header className={layout.header}>
       <Button variant="ghost" color="gray" className={layout.back} onClick={() => navigate("/school/classes")}><ArrowLeftIcon />Quản lý lớp học</Button>
-      <div className={layout.classHeading}>{!editMode && detail && <div><h2>{detail.name}</h2><p>Khối {detail.gradeLevel} · {detail.schoolYear} · {detail.subject || "Chưa cập nhật môn học"}</p></div>}<div className={layout.headerActions}>{!editMode && detail && <Badge color={detail.active === false ? "gray" : "green"}>{detail.active === false ? "Ngừng hoạt động" : "Hoạt động"}</Badge>}{!gradeMode && <Button variant={editMode ? "soft" : "solid"} onClick={() => changeMode(!editMode)}>{editMode ? "Đóng chỉnh sửa" : <><Pencil1Icon />Chỉnh sửa</>}</Button>}</div></div>
+      <div className={layout.classHeading}>{!editMode && detail && <div><h2>{detail.name}</h2><p>Khối {detail.gradeLevel} · {detail.schoolYear} · {detail.subject || "Chưa cập nhật môn học"}</p></div>}<div className={layout.headerActions}>{!editMode && detail && <Badge color={detail.active === false ? "gray" : "green"}>{detail.active === false ? "Đã kết thúc" : "Hoạt động"}</Badge>}{!gradeMode && detail?.active !== false && <Button variant={editMode ? "soft" : "solid"} onClick={() => changeMode(!editMode)}>{editMode ? "Đóng chỉnh sửa" : <><Pencil1Icon />Chỉnh sửa</>}</Button>}</div></div>
       <nav className={layout.tabs} aria-label="Nội dung lớp học"><button type="button" aria-current={gradeMode ? undefined : "page"} onClick={() => setSearchParams({})}>Thành viên lớp</button><button type="button" aria-current={gradeMode ? "page" : undefined} onClick={() => setSearchParams({ view: "grades" })}>Bảng điểm</button></nav>
     </header>
   );
@@ -194,7 +195,7 @@ export default function SchoolClassDetailPage() {
     <NoticeToast message={feedback?.message ?? ""} tone={feedback?.type === "error" ? "error" : "success"} onDismiss={() => setFeedback(null)} />
     {loading && !gradeMode && <ClassDetailLoading />}
 
-    {gradeMode && <SchoolClassGrades key={classId} schoolId={schoolId} classId={classId} embedded />}
+    {gradeMode && <SchoolClassGrades key={`${classId}:${detail?.active}`} schoolId={schoolId} classId={classId} embedded initialMembership={detail?.active === false ? "FORMER" : "CURRENT"} />}
     {!gradeMode && !loading && detail && <section className={layout.content}>
 
 

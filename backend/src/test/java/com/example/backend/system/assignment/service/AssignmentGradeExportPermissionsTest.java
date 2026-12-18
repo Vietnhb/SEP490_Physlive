@@ -23,7 +23,7 @@ class AssignmentGradeExportPermissionsTest {
     final UserRepository users = mock(UserRepository.class);
     final CurrentUserService current = mock(CurrentUserService.class);
     final ClassTeacherAssignmentRepository links = mock(ClassTeacherAssignmentRepository.class);
-    final AssignmentService service = new AssignmentService(assignments, submissions, null, users, current, null, null, links, null, null);
+    final AssignmentService service = new AssignmentService(assignments, submissions, null, users, current, null, null, links, null, null, null);
     final Assignment assignment = new Assignment(); final User actor = new User(); final SchoolClass classroom = new SchoolClass();
     AssignmentGradeExportPermissionsTest() {
         School school = new School(); school.setId(UUID.randomUUID()); actor.setId(10); actor.setSchool(school); actor.setActive(true); Role role = new Role(); role.setName("STAFF"); actor.setRole(role); actor.grantPermission(new Permission("TEACH"), null);

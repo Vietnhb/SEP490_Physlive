@@ -13,6 +13,12 @@ public interface AssignmentRepository extends JpaRepository<Assignment, UUID> {
     List<Assignment> findByTeacherIdOrderByCreatedAtDesc(Integer teacherId);
     List<Assignment> findByAssignedStudentIdsContaining(Integer studentId);
 
+    @EntityGraph(attributePaths = {"assignedStudentIds", "libraryItem", "libraryItem.simulation",
+            "libraryItem.simulation.specification"})
+    @Query("select a from Assignment a where a.id = :id")
+    java.util.Optional<Assignment> findForStudentAdjustment(
+            @org.springframework.data.repository.query.Param("id") UUID id);
+
     @EntityGraph(attributePaths = {"teacher", "assignedStudentIds"})
     List<Assignment> findBySchoolClassIdOrderByAssignedAtDesc(UUID classId);
 

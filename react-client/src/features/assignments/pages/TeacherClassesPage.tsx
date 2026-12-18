@@ -12,9 +12,11 @@ import { downloadAssignmentGrades, gradeAssignmentSubmission, reopenAssignmentSu
 import { classReportUrl, type ClassReport } from "../api/classReportApi";
 import type { SubmissionFilter } from "../model/teacherSubmissionTypes";
 import TeacherGradebook from "../components/TeacherGradebook";
+import TeacherClassTimeline from "../components/TeacherClassTimeline";
 import { ClassReportPanel } from "./TeacherClassReport";
 import { apiMessage } from "../../../shared/lib/apiError";
 import { NoticeToast } from "../../../shared/ui/NoticeToast";
+import { useAssignmentClock } from "../hooks/useAssignmentClock";
 
 type Progress = { assignmentId: string; recipients: number; submitted: number; awaitingGrade: number; confirmed: number };
 const icon = (name: string) => <svg className="icon" aria-hidden="true"><use href={`#i-${name}`} /></svg>;
@@ -22,6 +24,8 @@ const due = (value?: string) => value ? new Date(value).toLocaleString("vi-VN", 
 const pct = (a: number, b: number) => (b ? Math.round(a / b * 100) : 0);
 const ALL_TIME = { query: "", status: "ALL", from: "", to: "" };
 const PAGE = 9;
+// Realtime SSE remains the fast path; this keeps cross-browser teaching state fresh if that connection is interrupted.
+const ASSIGNMENT_SYNC_FALLBACK_MS = 5_000;
 
 /** Teacher classes — the canvas artboards "Lớp phụ trách" and "Chi tiết lớp", markup for markup. */
 const initialsOf = (name: string) => name.trim().split(/\s+/).slice(-2).map(part => part[0]).join("").toUpperCase();
@@ -29,8 +33,8 @@ const initialsOf = (name: string) => name.trim().split(/\s+/).slice(-2).map(part
 export default function TeacherClassesPage() {
   const { classId } = useParams();
   const classes = useResource<TeacherClassOption[]>("/assignments/mine/teacher/classes");
-  const work = useResource<Assignment[]>("/assignments/mine/teacher");
-  const progress = useResource<Progress[]>("/assignments/mine/teacher/progress");
+  const work = useResource<Assignment[]>("/assignments/mine/teacher", true, ASSIGNMENT_SYNC_FALLBACK_MS);
+  const progress = useResource<Progress[]>("/assignments/mine/teacher/progress", true, ASSIGNMENT_SYNC_FALLBACK_MS);
   const refresh = () => { void classes.refresh(); void work.refresh(); void progress.refresh(); };
   const byId = useMemo(() => new Map((progress.data ?? []).map(item => [item.assignmentId, item])), [progress.data]);
   const classroom = classes.data?.find(item => item.id === classId);
@@ -121,7 +125,7 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
   const [params, setParams] = useSearchParams();
   const [editingAssignment, setEditingAssignment] = useState<Assignment | null>(null);
   const [togglingOpen, setTogglingOpen] = useState(false);
-  const tab = ["students", "assignments", "grades", "report"].includes(params.get("tab") ?? "") ? params.get("tab")! : "students";
+  const tab = ["students", "assignments", "timeline", "grades", "report"].includes(params.get("tab") ?? "") ? params.get("tab")! : "students";
   const ordered = useMemo(() => [...assignments].sort((a, b) => Date.parse(b.assignedAt) - Date.parse(a.assignedAt)), [assignments]);
   const selected = ordered.find(item => item.id === params.get("assignment")) ?? ordered[0];
   const [studentQuery, setStudentQuery] = useState("");
@@ -135,9 +139,13 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
   const [exportError, setExportError] = useState("");
   const [exportNotice, setExportNotice] = useState("");
   const [filter, setFilter] = useState<SubmissionFilter>("all");
-  const [now] = useState(() => Date.now());
+  const now = useAssignmentClock(assignments.map(item => item.status === "ACTIVE" ? item.dueAt : undefined));
   const students = useMemo(() => new Map<number, StudentOption>(classroom.students.map(student => [student.id, student])), [classroom.students]);
-  const submissions = useResource<AssignmentSubmission[]>("/assignments/" + (selected?.id ?? "none") + "/submissions", tab === "assignments" && Boolean(selected) && !assignmentsError);
+  const submissions = useResource<AssignmentSubmission[]>(
+    "/assignments/" + (selected?.id ?? "none") + "/submissions",
+    tab === "assignments" && Boolean(selected) && !assignmentsError,
+    ASSIGNMENT_SYNC_FALLBACK_MS,
+  );
   const report = useResource<ClassReport>(classReportUrl(classroom.id, ALL_TIME, 0, 1));
   const submittedCount = new Set((submissions.data ?? []).filter(item => item.completedAt && selected?.studentIds.includes(item.studentId)).map(item => item.studentId)).size;
   const matchingStudents = classroom.students.filter(student => (student.fullName + " " + (student.email ?? "")).toLocaleLowerCase("vi").includes(studentQuery.trim().toLocaleLowerCase("vi")));
@@ -148,7 +156,7 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
   const recentRate = pct(recent.reduce((s, p) => s + p.submitted, 0), recent.reduce((s, p) => s + p.recipients, 0));
   const state = (item: Assignment) => {
     if (item.status !== "ACTIVE") return { label: "Đã đóng", tone: "" };
-    return item.dueAt && Date.parse(item.dueAt) < now ? { label: "Quá hạn", tone: "b-danger" } : { label: "Đang mở", tone: "b-success" };
+    return item.dueAt && Date.parse(item.dueAt) <= now ? { label: "Quá hạn", tone: "b-danger" } : { label: "Đang mở", tone: "b-success" };
   };
   const navigateTab = (value: string, assignmentId?: string) => {
     const next = new URLSearchParams(params); next.set("tab", value);
@@ -192,7 +200,7 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
   const openDuplicate = (item: Assignment) => {
     navigate("/assignments/workspace?classId=" + encodeURIComponent(classroom.id) + "&duplicateFrom=" + encodeURIComponent(item.id));
   };
-  const tabs: [string, string][] = [["students", "Học sinh"], ["assignments", "Bài tập & chấm bài"], ["grades", "Bảng điểm"], ["report", "Báo cáo"]];
+  const tabs: [string, string][] = [["students", "Học sinh"], ["assignments", "Bài tập & chấm bài"], ["timeline", "Timeline dạy – học"], ["grades", "Bảng điểm"], ["report", "Báo cáo"]];
   const filters: [SubmissionFilter, string, number][] = selected ? [["all", "Tất cả", selected.studentIds.length], ["submitted", "Đã nộp", submittedCount], ["pending", "Chưa nộp", selected.studentIds.length - submittedCount]] : [];
 
   const pickAssignmentsLoading = () => {
@@ -290,6 +298,8 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
     </section>}
 
     {tab === "assignments" && (pickAssignmentsLoading())}
+
+    {tab === "timeline" && <TeacherClassTimeline classroom={classroom} assignments={ordered} />}
 
     {tab === "grades" && <section className="card" aria-label="Bảng điểm"><TeacherGradebook classId={classroom.id} onReviewSubmission={(assignmentId, studentId) => { setSubmissionQuery(students.get(studentId)?.fullName ?? ""); setFilter("all"); navigateTab("assignments", assignmentId); }} /></section>}
     {tab === "report" && <ClassReportPanel classId={classroom.id} />}

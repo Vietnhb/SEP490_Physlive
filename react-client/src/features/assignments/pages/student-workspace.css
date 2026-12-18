@@ -109,6 +109,11 @@
 .student-workspace .student-prediction-record summary { cursor: pointer; color: var(--accent-11, var(--accent)); font-size: 13px; font-weight: 500; }
 .student-workspace .student-prediction-record p { margin: 10px 0 0; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .student-workspace .student-submitted-answer p { margin: 10px 0 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.student-workspace .student-exploration-summary { margin-bottom: 18px; padding: 12px; border: 1px solid var(--gray-5); border-radius: 10px; background: var(--gray-2); }
+.student-workspace .student-exploration-summary > header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.student-workspace .student-exploration-summary ol { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+.student-workspace .student-exploration-summary li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; align-items: start; padding-top: 8px; border-top: 1px solid var(--gray-4); }
+.student-workspace .student-exploration-summary li > span:last-child { min-width: 0; line-height: 1.45; overflow-wrap: anywhere; }
 .student-workspace .student-lab-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 18px; }
 .student-workspace .student-lab-fields { display: grid; gap: 18px; }
 .student-workspace .student-lab-control { display: grid; grid-template-columns: minmax(0, 1fr) 112px; gap: 12px; align-items: center; }

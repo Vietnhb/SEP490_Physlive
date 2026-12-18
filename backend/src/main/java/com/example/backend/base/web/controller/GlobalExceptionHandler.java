@@ -139,6 +139,13 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleAllException(Exception ex, HttpServletRequest request) {
         log.error("Unhandled error for {} {}", request.getMethod(), request.getRequestURI(), ex);
+        if (request.getRequestURI().matches(".*/api/assignments/[0-9a-fA-F-]+/simulation/adjust$")) {
+            ErrorResponse diagnostic = new ErrorResponse(500,
+                    "Không thể cập nhật mô phỏng (" + ex.getClass().getSimpleName()
+                            + "). Vui lòng báo mã SIMULATION_ADJUST_RUNTIME.",
+                    "SIMULATION_ADJUST_RUNTIME", "RESPONSE");
+            return ResponseEntity.status(500).body(diagnostic);
+        }
         ErrorResponse error = new ErrorResponse(500, "Máy chủ gặp lỗi. Vui lòng thử lại sau");
         return ResponseEntity.status(500).body(error);
     }

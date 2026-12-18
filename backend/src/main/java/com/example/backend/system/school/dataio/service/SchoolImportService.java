@@ -415,13 +415,31 @@ public class SchoolImportService {
         return true;
     }
 
-    private static LocalDate date(String value, List<String> errors) {
+    static LocalDate date(String value, List<String> errors) {
+        if (value == null || value.isBlank()) {
+            errors.add("Ngày sinh không được để trống.");
+            return null;
+        }
+        if (!value.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            errors.add("Ngày sinh phải có định dạng yyyy-MM-dd.");
+            return null;
+        }
+        LocalDate parsed;
         try {
-            if (!value.matches("\\d{4}-\\d{2}-\\d{2}")) throw new DateTimeParseException("format", value, 0);
-            LocalDate date = LocalDate.parse(value);
-            if (date.isAfter(LocalDate.now()) || date.isBefore(LocalDate.of(1900, 1, 1))) throw new DateTimeParseException("range", value, 0);
-            return date;
-        } catch (DateTimeParseException ex) { errors.add("Ngày sinh cần yyyy-MM-dd và không được ở tương lai."); return null; }
+            parsed = LocalDate.parse(value);
+        } catch (DateTimeParseException ex) {
+            errors.add("Ngày sinh không hợp lệ.");
+            return null;
+        }
+        if (parsed.isBefore(LocalDate.of(1900, 1, 1))) {
+            errors.add("Ngày sinh không được trước 01/01/1900.");
+            return null;
+        }
+        if (parsed.isAfter(LocalDate.now())) {
+            errors.add("Ngày sinh không được ở tương lai.");
+            return null;
+        }
+        return parsed;
     }
     private static void validYear(String value, List<String> errors) {
         if (!value.matches("\\d{4}-\\d{4}") || Integer.parseInt(value.substring(5)) != Integer.parseInt(value.substring(0, 4)) + 1) errors.add("Năm học cần dạng 2026-2027 với hai năm liên tiếp.");

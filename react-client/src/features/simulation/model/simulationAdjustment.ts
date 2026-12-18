@@ -12,7 +12,7 @@ export function createSimulationAdjustment() {
     cancel,
     schedule<T>(request: () => Promise<T>, callbacks: {
       success: (result: T) => void;
-      error: () => void;
+      error: (reason: unknown) => void;
       settled: () => void;
     }) {
       cancel();
@@ -22,8 +22,8 @@ export function createSimulationAdjustment() {
         try {
           const result = await request();
           if (current === revision) callbacks.success(result);
-        } catch {
-          if (current === revision) callbacks.error();
+        } catch (reason) {
+          if (current === revision) callbacks.error(reason);
         } finally {
           if (current === revision) callbacks.settled();
         }
