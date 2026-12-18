@@ -18,6 +18,21 @@ import GoogleMark from "../../auth/components/GoogleMark";
 /** Which card an error belongs to, so it shows beside the form that caused it. */
 type Area = "avatar" | "details" | "security" | "google";
 
+const MINIMUM_DATE_OF_BIRTH = "1900-01-01";
+const localDateValue = (date: Date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+const dateOfBirthError = (value: string) => {
+  if (!value) return "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return "Ngày sinh không đúng định dạng.";
+  if (value < MINIMUM_DATE_OF_BIRTH) return "Ngày sinh không được trước 01/01/1900.";
+  if (value > localDateValue(new Date())) return "Ngày sinh không được ở tương lai.";
+  return "";
+};
+
 function ProfileContent({ user }: Readonly<{ user: User }>) {
   const setUser = useSessionStore((state) => state.setUser);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -45,10 +60,15 @@ function ProfileContent({ user }: Readonly<{ user: User }>) {
     return () => { active = false; };
   }, []);
   const googleLink = links?.links.find(link => link.provider === "google");
+  const birthDateError = dateOfBirthError(dateOfBirth);
+  const maximumDateOfBirth = localDateValue(new Date());
 
   const apiError = (err: unknown, fallback: string) => axios.isAxiosError<{ message?: string }>(err) ? err.response?.data?.message ?? fallback : fallback;
   const handleProfileSubmit = async (event: FormEvent) => {
-    event.preventDefault(); setFailure(null); setMessage(""); setSavingProfile(true);
+    event.preventDefault(); setFailure(null); setMessage("");
+    const validationError = dateOfBirthError(dateOfBirth);
+    if (validationError) { setFailure({ area: "details", text: validationError }); return; }
+    setSavingProfile(true);
     try { const updated = await updateProfile({ fullName, dateOfBirth: dateOfBirth || undefined }); setUser(updated); setMessage("Cập nhật thông tin thành công."); }
     catch (err: unknown) { setFailure({ area: "details", text: apiError(err, "Không thể cập nhật thông tin.") }); }
     finally { setSavingProfile(false); }
@@ -130,7 +150,7 @@ function ProfileContent({ user }: Readonly<{ user: User }>) {
         {errorIn("details")}
         <form onSubmit={handleProfileSubmit} className={s.form}>
           <label>Họ và tên<input value={fullName} onChange={(event) => setFullName(event.target.value)} required maxLength={120} autoComplete="name" /></label>
-          <label>Ngày sinh<input type="date" value={dateOfBirth} onChange={(event) => setDateOfBirth(event.target.value)} /></label>
+          <label>Ngày sinh<input type="date" min={MINIMUM_DATE_OF_BIRTH} max={maximumDateOfBirth} value={dateOfBirth} aria-invalid={Boolean(birthDateError)} aria-describedby={birthDateError ? "profile-date-of-birth-error" : undefined} onChange={(event) => setDateOfBirth(event.target.value)} />{birthDateError && <span id="profile-date-of-birth-error" className={s.fieldError} role="alert">{birthDateError}</span>}</label>
           <label>Email<input value={user.email} readOnly /></label>
           <label>Vai trò<input value={getRoleLabel(user.role)} readOnly /></label>
           <div className={s.formFoot}><p className={s.hint}>Mã người dùng #{user.id}</p><button type="submit" className={`${s.button} ${s.primary}`} disabled={savingProfile}>{savingProfile ? "Đang lưu…" : "Lưu thay đổi"}</button></div>

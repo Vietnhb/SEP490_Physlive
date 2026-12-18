@@ -29,5 +29,18 @@ public class AssignmentDeadlineSettlement {
             FROM assignments a WHERE s.assignment_id = a.id AND a.allow_late_submission = false AND a.due_at <= now()
                 AND s.completed_at IS NULL AND s.grading_status <> 'MISSED_DEADLINE'
             """, AssignmentDeadlinePolicy.FEEDBACK);
+        jdbc.update("""
+            INSERT INTO student_action_logs (id, created_at, updated_at, occurred_at, student_id,
+                assignment_id, action, payload, actor_name)
+            SELECT gen_random_uuid(), now(), now(), a.due_at, s.student_id, a.id, 'MISSED_DEADLINE',
+                jsonb_build_object('score', 0, 'maxScore', a.max_score), 'Hệ thống'
+            FROM assignment_submissions s JOIN assignments a ON a.id = s.assignment_id
+            WHERE s.grading_status = 'MISSED_DEADLINE' AND s.completed_at IS NULL
+              AND NOT EXISTS (
+                SELECT 1 FROM student_action_logs log
+                WHERE log.assignment_id = a.id AND log.student_id = s.student_id
+                  AND log.action = 'MISSED_DEADLINE' AND log.occurred_at = a.due_at
+              )
+            """);
     }
 }

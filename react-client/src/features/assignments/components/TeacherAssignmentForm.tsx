@@ -36,7 +36,7 @@ export function TeacherAssignmentForm({
   const series = measurableSeries(simulation);
   const controls = simulation?.visualization?.controls ?? [];
   const activity = ACTIVITIES.find(item => item.value === activityType) ?? ACTIVITIES[0];
-  const { typeConfigValid, contentValid, dueInPast, recipientsValid } = assignmentChecks({ selectedLibrary, simulation, title, prompt, maxScore, activityType, targetSeriesSource, sampleTime, measurementTolerance, investigationParameter, dueAt, selectedClassId, selectedStudents }, now);
+  const { typeConfigValid, contentValid, dueInPast, recipientsValid } = assignmentChecks({ selectedLibrary, simulation, title, prompt, maxScore, activityType, targetSeriesSource, sampleTime, measurementTolerance, investigationParameter, investigationOutcome, dueAt, selectedClassId, selectedStudents }, now);
   const selectedClass = classes.find(item => item.id === selectedClassId);
   const shownStudents = students.filter(student => student.fullName.toLocaleLowerCase("vi").includes(search.toLocaleLowerCase("vi")));
   const wholeClass = students.length > 0 && selectedStudents.length === students.length;
@@ -163,14 +163,15 @@ export function TeacherAssignmentForm({
               <Select.Content position="popper" className="studio-select-content">{controls.map(item => <Select.Item key={item.key} value={item.key}>{item.label}{item.unit ? ` (${item.unit})` : ""}</Select.Item>)}</Select.Content>
             </Select.Root>
           </Field>
-          <Field label="Đại lượng cần quan sát" htmlFor="investigation-outcome">
+          <Field label="Đại lượng cần quan sát" htmlFor="investigation-outcome" required>
             <Select.Root value={investigationOutcome || undefined} onValueChange={onInvestigationOutcomeChange} disabled={series.length === 0}>
-              <Select.Trigger id="investigation-outcome" placeholder="Không bắt buộc" className="studio-select" />
+              <Select.Trigger id="investigation-outcome" placeholder="Chọn đại lượng" className="studio-select" />
               <Select.Content position="popper" className="studio-select-content">{series.map(item => <Select.Item key={item.source} value={item.source}>{item.label}</Select.Item>)}</Select.Content>
             </Select.Root>
           </Field>
         </div>
         {controls.length === 0 && !simulationOptionsLoading && <Text as="p" size="1" color="red">Mô phỏng này không có tham số nào để thay đổi. Hãy chọn hình thức khác.</Text>}
+        {series.length === 0 && !simulationOptionsLoading && <Text as="p" size="1" color="red">Mô phỏng này không có đại lượng nào để quan sát. Hãy chọn mô phỏng hoặc hình thức khác.</Text>}
         <Text as="p" size="1" color="gray">Học sinh được thử nhiều giá trị trong giới hạn của mô phỏng rồi giải thích quy luật.</Text>
       </section>}
 

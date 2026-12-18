@@ -36,6 +36,9 @@ const verdictTone = (verdict: NonNullable<ReturnType<typeof answerVerdict>>) => 
   return verdict.near ? "b-warn" : "b-danger";
 };
 
+type MeasurementCriteria = { expectedValue?: number; tolerance?: number; unit?: string } | null | undefined;
+type Investigation = { parameterKey: string; parameterLabel: string; outcomeSource?: string; outcomeLabel?: string } | null | undefined;
+
 function gradingLabel(submission: AssignmentSubmission) {
   if (submission.gradingStatus === "MISSED_DEADLINE") return "Quá hạn · Không nộp";
   if (submission.gradingStatus === "RETURNED") return "Cần làm lại";
@@ -52,10 +55,10 @@ function actionLabel(canManage: boolean, completed: boolean, submission: Assignm
 }
 
 /** The simulation's own value for a measurement, kept as the teacher's reference (there is no automatic score). */
-function referenceText(criteria: { expectedValue?: number; tolerance?: number; unit?: string } | null | undefined) {
+function referenceText(criteria: MeasurementCriteria) {
   if (typeof criteria?.expectedValue !== "number") return "";
   const unit = criteria.unit ? " " + criteria.unit : "";
-  const tolerance = criteria.tolerance ? " (sai số cho phép ±" + criteria.tolerance + ")" : "";
+  const tolerance = typeof criteria.tolerance === "number" ? " (sai số cho phép ±" + criteria.tolerance + ")" : "";
   return `${Number(criteria.expectedValue.toPrecision(6))}${unit}${tolerance}`;
 }
 
@@ -149,19 +152,52 @@ function ClassicRow({ studentId, studentName, submission, dueAt, hasProfile, can
 }
 
 /** Everything the student handed in, as the grading dialog shows it. */
-function SubmittedWork({ submission, details, reference, measurementTolerance }: Readonly<{ submission: AssignmentSubmission; details: ReturnType<typeof predictionDetails>; reference: string; measurementTolerance?: number }>) {
+function SubmittedWork({ submission, details, reference, criteria, measurement, parameterInvestigation, freeExploration, investigation, measurementTolerance }: Readonly<{ submission: AssignmentSubmission; details: ReturnType<typeof predictionDetails>; reference: string; criteria: MeasurementCriteria; measurement: boolean; parameterInvestigation: boolean; freeExploration: boolean; investigation: Investigation; measurementTolerance?: number }>) {
   const own = versionVerdict(submission, measurementTolerance);
+  const measured = details.estimatedValue;
+  const expected = criteria?.expectedValue;
+  const difference = typeof measured === "number" && typeof expected === "number" ? Math.abs(measured - expected) : undefined;
+  const withinTolerance = difference !== undefined && typeof criteria?.tolerance === "number"
+    ? difference <= criteria.tolerance + Number.EPSILON
+    : undefined;
+  const unit = criteria?.unit ? " " + criteria.unit : "";
   return <section className="grade-answer" aria-label="Nội dung bài làm đầy đủ">
     <span style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}><span className={"badge " + canvasTone(submission)}>{gradingLabel(submission)}</span>
       <small className="muted">{submission.completedAt ? "Nộp lúc " + formatDateTime(submission.completedAt) : "Học sinh chưa nộp bài"}</small></span>
     <dl className="grade-facts">
-      <div><dt>Dự đoán / câu trả lời ban đầu</dt><dd>{details.answer || "—"}</dd></div>
+      {!measurement && !parameterInvestigation && !freeExploration && <div><dt>Dự đoán / câu trả lời ban đầu</dt><dd>{details.answer || "—"}</dd></div>}
       {own && <div><dt>Đề riêng {own.code}</dt><dd>{[...own.version.varied.map(range => `${capitalised(range.label)} = ${viNumber(own.version.values[range.name], 6)} ${range.unit}`.trim()),
         ...(own.version.challenge ? [`Bí ẩn: ${own.version.challenge.label.charAt(0).toLocaleLowerCase("vi") + own.version.challenge.label.slice(1)} = ${viNumber(own.version.challenge.value, 6)} ${own.version.challenge.unit}`.trim()] : [])].join(" · ")}</dd></div>}
-      {details.estimatedValue !== undefined && <div><dt>{own?.version.challenge ? "Đáp số bí ẩn của học sinh" : "Giá trị đo"}</dt><dd>{own ? viNumber(details.estimatedValue, 6) : details.estimatedValue}</dd></div>}
+      {details.estimatedValue !== undefined && <div><dt>{own?.version.challenge ? "Đáp số bí ẩn của học sinh" : "Kết quả học sinh đo"}</dt><dd>{own ? viNumber(details.estimatedValue, 6) : details.estimatedValue}{own ? "" : unit}</dd></div>}
       {own ? <div><dt>Đáp án của đề này (từ mô phỏng)</dt><dd>{viNumber(own.version.expected, 6)}{own.verdict && <span className={"badge " + verdictTone(own.verdict)} style={{ marginLeft: 8 }}>{own.verdict.label} · lệch {viNumber(own.verdict.relative, 3)}%</span>}{own.verdict && <small className="muted" style={{ display: "block", marginTop: 4 }}>{own.verdict.rule}</small>}</dd></div>
-        : reference && <div><dt>Giá trị đúng từ mô phỏng</dt><dd>{reference}</dd></div>}
-      <div><dt>Lập luận</dt><dd className={details.reasoning ? "" : "muted"}>{details.reasoning || "Chưa có lập luận."}</dd></div>
+        : reference && <div><dt>Giá trị tham khảo từ mô phỏng</dt><dd>{reference}</dd></div>}
+      {!own && measurement && difference !== undefined && <div><dt>Độ sai lệch</dt><dd>{Number(difference.toPrecision(6))}{unit} {withinTolerance === true && <span className="badge b-success">Trong sai số cho phép</span>}{withinTolerance === false && <span className="badge b-danger">Vượt sai số cho phép</span>}</dd></div>}
+      {!measurement && !parameterInvestigation && !freeExploration && <div><dt>Lập luận</dt><dd className={details.reasoning ? "" : "muted"}>{details.reasoning || "Chưa có lập luận."}</dd></div>}
+      {parameterInvestigation && <div><dt>Tham số khảo sát</dt><dd>{investigation?.parameterLabel || "Tham số mô phỏng"}</dd></div>}
+      {parameterInvestigation && <div><dt>Đại lượng quan sát</dt><dd>{investigation?.outcomeLabel || "Kết quả mô phỏng"}</dd></div>}
+      {parameterInvestigation && details.investigationTrials.length > 0 && <div><dt>Kết quả các lần thử</dt><dd><div className="table-scroll"><table className="table"><thead><tr><th scope="col">Lần</th><th scope="col">{investigation?.parameterLabel || "Tham số"}</th><th scope="col">{investigation?.outcomeLabel || "Kết quả"}</th></tr></thead><tbody>{details.investigationTrials.map((trial, index) => <tr key={`${trial.parameterValue}-${index}`}><td>{index + 1}</td><td>{trial.parameterValue} {trial.parameterUnit}</td><td>{trial.outcomeValue} {trial.outcomeUnit}</td></tr>)}</tbody></table></div></dd></div>}
+      {parameterInvestigation && details.investigationTrials.length === 0 && <div><dt>Kết quả các lần thử</dt><dd className="muted">Học sinh không ghi lần thử nào.</dd></div>}
+      {freeExploration && details.explorationTrials.length > 0 && <div><dt>Nhật ký khám phá</dt><dd className="grade-exploration-trials">
+        {details.explorationTrials.map((trial, index) => <details key={trial.settings.map(item => `${item.key}=${item.value}`).join("|")} className="grade-exploration-trial">
+          <summary>
+            <strong>Lần {index + 1}</strong>
+            <span>{trial.settings.length} tham số · {trial.observations.length} kết quả</span>
+          </summary>
+          <div className="grade-exploration-detail">
+            <section>
+              <h4>Cấu hình tham số</h4>
+              <dl>{trial.settings.map(item => <div key={item.key}><dt>{item.label}</dt><dd>{item.value} {item.unit}</dd></div>)}</dl>
+            </section>
+            <section>
+              <h4>Kết quả quan sát</h4>
+              {trial.observations.length > 0
+                ? <dl>{trial.observations.map(item => <div key={item.key}><dt>{item.label}</dt><dd>{item.value} {item.unit}</dd></div>)}</dl>
+                : <p className="muted">Không có đại lượng đọc được.</p>}
+            </section>
+          </div>
+        </details>)}
+      </dd></div>}
+      {freeExploration && details.explorationTrials.length === 0 && <div><dt>Nhật ký khám phá</dt><dd className="muted">Học sinh không ghi lần thử nào.</dd></div>}
       <div><dt>Kết luận</dt><dd className={details.conclusion ? "" : "muted"}>{details.conclusion || "Chưa có kết luận."}</dd></div>
     </dl>
   </section>;
@@ -214,10 +250,20 @@ export function TeacherSubmissionTable({ record, students, filter, query, onGrad
   const portal = useStudioPortal(anchor);
   const maxScore = record.assignment.maxScore ?? 10;
   const canManage = record.assignment.canManage !== false;
+  const activityType = typeof record.assignment.questions === "object" && record.assignment.questions
+    ? record.assignment.questions.activityType ?? "PREDICT_OBSERVE_EXPLAIN"
+    : "PREDICT_OBSERVE_EXPLAIN";
+  const measurement = activityType === "MEASUREMENT";
+  const parameterInvestigation = activityType === "PARAMETER_INVESTIGATION";
+  const freeExploration = activityType === "FREE_EXPLORATION";
+  const investigation = typeof record.assignment.questions === "object" && record.assignment.questions
+    ? record.assignment.questions.investigation
+    : undefined;
   const selected = record.submissions.find(item => item.id === gradingId);
   const selectedName = selected?.studentName?.trim() || (selected && students.get(selected.studentId)?.fullName?.trim()) || "Học sinh";
   // a measurement keeps the simulation's own value as the teacher's reference (no automatic score)
-  const reference = referenceText(record.assignment.gradingCriteria as { expectedValue?: number; tolerance?: number; unit?: string } | null | undefined);
+  const criteria = record.assignment.gradingCriteria as MeasurementCriteria;
+  const reference = referenceText(criteria);
   const selectedDetails = predictionDetails(selected?.predictions);
   const tolerance = (record.assignment.gradingCriteria as { tolerance?: number } | null | undefined)?.tolerance;
   const measurementTolerance = typeof tolerance === "number" ? tolerance : undefined;
@@ -250,7 +296,9 @@ export function TeacherSubmissionTable({ record, students, filter, query, onGrad
     }
     setBusy(true); setActionError("");
     try {
-      await onGrade(selected.id, numericScore, feedback.trim(), reason.trim() || undefined);
+      // An empty edit must not silently erase an existing teacher comment when only the score changes.
+      const nextFeedback = feedback.trim() || selected.feedback?.trim() || "";
+      await onGrade(selected.id, numericScore, nextFeedback, reason.trim() || undefined);
       setGradingId(""); setNotice("Đã lưu điểm và nhận xét. Thay đổi đã được ghi vào lịch sử.");
     } catch (error) { setActionError(apiMessage(error, "Chưa lưu được điểm. Vui lòng thử lại.")); }
     finally { setBusy(false); }
@@ -306,9 +354,9 @@ export function TeacherSubmissionTable({ record, students, filter, query, onGrad
             <Dialog.Close className="btn btn-sm btn-ghost" disabled={busy} aria-label="Đóng chi tiết bài làm"><svg className="icon" aria-hidden="true"><use href="#i-x" /></svg></Dialog.Close></div>
           <Tabs.Root value={tab} onValueChange={value => { if (!busy) setTab(value); }} className="grade-tabs">
             <Tabs.List className="tabs" aria-label="Nội dung bài nộp" style={{ padding: "0 20px" }}><Tabs.Trigger value="work">Bài làm & chấm điểm</Tabs.Trigger><Tabs.Trigger value="history">Lịch sử điểm</Tabs.Trigger></Tabs.List>
-            <Tabs.Content value="work" className="card-b dialog-scroll">
+            <Tabs.Content value="work" className="card-b dialog-scroll grade-work-panel">
               {selected && <div className="grade-grid">
-                <SubmittedWork submission={selected} details={selectedDetails} reference={reference} measurementTolerance={measurementTolerance} />
+                <SubmittedWork submission={selected} details={selectedDetails} reference={reference} criteria={criteria} measurement={measurement} parameterInvestigation={parameterInvestigation} freeExploration={freeExploration} investigation={investigation} measurementTolerance={measurementTolerance} />
                 {canManage && selected.completedAt ? <form className="grade-form" onSubmit={event => void submitGrade(event)}>
                   <div><b style={{ fontWeight: 600 }}>Chấm điểm</b><small className="muted" style={{ display: "block" }}>Thang điểm tối đa: {maxScore}</small></div>
                   <label className="field"><span>Điểm</span><input className="input" type="number" min="0" max={maxScore} step="0.1" required disabled={busy} value={score} onChange={event => setScore(event.target.value)} /></label>

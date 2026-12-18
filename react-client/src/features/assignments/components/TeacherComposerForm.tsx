@@ -193,9 +193,10 @@ export default function TeacherComposerForm(props: Readonly<TeacherAssignmentFor
                   <option value="">Chọn tham số</option>{controls.map(item => <option key={item.key} value={item.key}>{item.label}{item.unit ? ` (${item.unit})` : ""}</option>)}</select></label>
               <label className="field"><span>Đại lượng cần quan sát</span>
                 <select {...field("investigation-outcome")} value={investigationOutcome} disabled={series.length === 0} onChange={event => onInvestigationOutcomeChange(event.target.value)}>
-                  <option value="">Không bắt buộc</option>{series.map(item => <option key={item.source} value={item.source}>{item.label}</option>)}</select></label>
+                  <option value="">Chọn đại lượng</option>{series.map(item => <option key={item.source} value={item.source}>{item.label}</option>)}</select></label>
             </div>
             {controls.length === 0 && !simulationOptionsLoading && <span className="err" role="alert"><StudioIcon name="alert" />Mô phỏng này không có tham số nào để thay đổi. Hãy chọn hình thức khác.</span>}
+            {series.length === 0 && !simulationOptionsLoading && <span className="err" role="alert"><StudioIcon name="alert" />Mô phỏng này không có đại lượng nào để quan sát. Hãy chọn mô phỏng hoặc hình thức khác.</span>}
             <span className="hint">Học sinh được thử nhiều giá trị trong giới hạn của mô phỏng rồi giải thích quy luật.</span>
           </div>}
 

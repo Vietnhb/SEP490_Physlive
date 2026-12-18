@@ -1,7 +1,7 @@
 import { saveFile } from "../../../shared/lib/saveFile";
 import type { ExportFormat } from "../../../shared/lib/spreadsheet";
 import axiosClient from "../../../shared/api/client";
-import type { Assignment, AssignmentQuestions, AssignmentSubmission, CreateAssignment, PersonalizationRequest, PersonalTemplate, UpdateAssignment } from "../../../shared/types/physlive";
+import type { Assignment, AssignmentQuestions, AssignmentSubmission, CreateAssignment, ExplorationTrial, InvestigationTrial, PersonalizationRequest, PersonalTemplate, UpdateAssignment } from "../../../shared/types/physlive";
 import { normalizeSimulation, type BackendSimulation } from "../../simulation/api/simulationApi";
 import type { SimulationValidation } from "../../simulation/api/simulationUnderstandingApi";
 import type { SolverTimeline } from "../../simulation/model/svgScene";
@@ -37,7 +37,7 @@ export const adjustAssignedSimulation = (
 ) => axiosClient.post<BackendSimulation>(
   `/assignments/${assignmentId}/simulation/adjust`,
   { simulationId, adjustableParams },
-  { timeout: 20000 }
+  { timeout: 60000 }
 ).then(r => normalizeSimulation(r.data));
 
 export const assignmentSubmissions = (assignmentId: string) => 
@@ -59,7 +59,7 @@ export const submitAssignmentPrediction = (assignmentId: string, predictions: un
     { predictions }
   ).then(r => r.data);
 
-export const completeAssignment = (assignmentId: string, request: { conclusion: string; answerText?: string; estimatedValue?: number }) =>
+export const completeAssignment = (assignmentId: string, request: { conclusion: string; answerText?: string; estimatedValue?: number; investigationTrials?: InvestigationTrial[]; explorationTrials?: ExplorationTrial[] }) =>
   axiosClient.post<AssignmentSubmission>(`/assignments/${assignmentId}/submit`, request).then(r => r.data);
 
 export const logStudentAction = (assignmentId: string, action: string, payload?: unknown) =>

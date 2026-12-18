@@ -38,6 +38,9 @@ public interface AssignmentSubmissionRepository extends JpaRepository<Assignment
             @org.springframework.data.repository.query.Param("w3") java.time.Instant w3, @org.springframework.data.repository.query.Param("w4") java.time.Instant w4);
 
     Optional<AssignmentSubmission> findByAssignmentIdAndStudentId(UUID assignmentId, Integer studentId);
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    List<AssignmentSubmission> findByAssignmentIdAndGradingStatus(UUID assignmentId,
+            com.example.backend.system.assignment.model.enums.GradingStatus gradingStatus);
     List<AssignmentSubmission> findByStudentIdAndAssignmentIdIn(Integer studentId, java.util.Collection<UUID> assignmentIds);
     List<AssignmentSubmission> findByAssignmentIdOrderBySubmittedAtDesc(UUID assignmentId);
     boolean existsByAssignmentId(UUID assignmentId);

@@ -485,14 +485,37 @@ body:has(.studio-root.app) :is(.rt-SelectContent, .rt-PopperContent) { z-index: 
 .studio-root .page .dialog.grade-dialog { width: min(980px, calc(100% - 32px)); height: min(620px, calc(100dvh - 2 * max(24px, 5dvh))); }
 .studio-root .page .grade-dialog .grade-tabs { display: flex; flex-direction: column; min-height: 0; flex: 1; }
 .studio-root .page .grade-dialog .tabs { border-bottom: 1px solid var(--border); }
-.studio-root .page .grade-dialog [role="tabpanel"] { flex: 1; }
+.studio-root .page .grade-dialog [role="tabpanel"] { flex: 1; min-height: 0; }
 /* Radix keeps the inactive tab panel in the page with [hidden]; a panel class that sets display must not bring it back */
 .studio-root .page [role="tabpanel"][hidden] { display: none; }
-.studio-root .page .grade-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(280px, 1fr); gap: 20px; align-items: start; }
+.studio-root .page .grade-work-panel { overflow: hidden; }
+.studio-root .page .grade-work-panel .grade-grid { flex: 1; height: 100%; min-height: 0; }
+.studio-root .page .grade-work-panel .grade-answer { min-height: 0; padding-right: 8px; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.studio-root .page .grade-work-panel .grade-form { align-self: start; }
+.studio-root .page .grade-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(280px, 1fr); gap: 20px; align-items: stretch; }
 .studio-root .page .grade-answer { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .studio-root .page .grade-facts { display: flex; flex-direction: column; gap: 14px; margin: 0; }
 .studio-root .page .grade-facts dt { font-size: 12px; font-weight: 500; color: var(--text-3); }
 .studio-root .page .grade-facts dd { margin: 3px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+.studio-root .page .grade-exploration-trials { display: grid; gap: 8px; white-space: normal; }
+.studio-root .page .grade-exploration-trial { overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); }
+.studio-root .page .grade-exploration-trial > summary { display: flex; align-items: center; gap: 10px; padding: 11px 12px; cursor: pointer; list-style: none; user-select: none; }
+.studio-root .page .grade-exploration-trial > summary::-webkit-details-marker { display: none; }
+.studio-root .page .grade-exploration-trial > summary::before { content: "›"; flex: none; color: var(--text-3); font-size: 20px; line-height: 1; transition: transform .15s ease; }
+.studio-root .page .grade-exploration-trial[open] > summary::before { transform: rotate(90deg); }
+.studio-root .page .grade-exploration-trial > summary:hover { background: var(--subtle); }
+.studio-root .page .grade-exploration-trial > summary:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
+.studio-root .page .grade-exploration-trial > summary strong { font-size: 13px; font-weight: 600; }
+.studio-root .page .grade-exploration-trial > summary span { margin-left: auto; color: var(--text-3); font-size: 12px; }
+.studio-root .page .grade-exploration-detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 12px; border-top: 1px solid var(--border); background: var(--subtle); }
+.studio-root .page .grade-exploration-detail > section { overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); }
+.studio-root .page .grade-exploration-detail h4 { margin: 0; padding: 9px 11px; border-bottom: 1px solid var(--border); background: var(--subtle); font-size: 12px; font-weight: 600; }
+.studio-root .page .grade-exploration-detail dl { display: grid; margin: 0; padding: 0 11px; }
+.studio-root .page .grade-exploration-detail dl > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, auto); gap: 16px; align-items: center; padding: 8px 0; }
+.studio-root .page .grade-exploration-detail dl > div + div { border-top: 1px solid var(--border); }
+.studio-root .page .grade-exploration-detail dl dt { color: var(--text-2); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.studio-root .page .grade-exploration-detail dl dd { margin: 0; color: var(--text); font-size: 13px; font-weight: 500; line-height: 1.4; text-align: right; white-space: normal; font-variant-numeric: tabular-nums; }
+.studio-root .page .grade-exploration-detail p { margin: 0; font-size: 12px; }
 .studio-root .page .grade-form { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--subtle); }
 .studio-root .page .grade-form .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500; }
 .studio-root .page .grade-form .field .input { width: 100%; background: var(--surface); }
@@ -507,7 +530,12 @@ body:has(.studio-root.app) :is(.rt-SelectContent, .rt-PopperContent) { z-index: 
 .studio-root .page .grade-event-score { margin: 0; font-size: 15px; font-variant-numeric: tabular-nums; }
 .studio-root .page .grade-event-fb { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .studio-root .page .grade-event-fb p { margin: 2px 0 0; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
-@media (max-width: 760px) { .studio-root .page .grade-grid, .studio-root .page .grade-event-fb, .studio-root .page .grade-meta { grid-template-columns: 1fr; } }
+@media (max-width: 760px) {
+  .studio-root .page .grade-grid, .studio-root .page .grade-event-fb, .studio-root .page .grade-meta, .studio-root .page .grade-exploration-detail { grid-template-columns: 1fr; }
+  .studio-root .page .grade-work-panel { overflow-y: auto; }
+  .studio-root .page .grade-work-panel .grade-grid { height: auto; }
+  .studio-root .page .grade-work-panel .grade-answer { padding-right: 0; overflow: visible; }
+}
 /* folding the side bar: it narrows smoothly to the icon rail; the toggle sits at the start of the top bar */
 /* while the width changes, labels are clipped on one line instead of breaking into fragments */
 .studio-root.app > .side { transition: flex-basis .2s ease, padding .2s ease; overflow-x: hidden; }

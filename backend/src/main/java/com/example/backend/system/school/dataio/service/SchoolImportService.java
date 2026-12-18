@@ -417,7 +417,11 @@ public class SchoolImportService {
     }
 
     /** Says which part is wrong (the form, the calendar or the range) and repeats the value read from the file. */
-    private static LocalDate date(String value, List<String> errors) {
+    static LocalDate date(String value, List<String> errors) {
+        if (value == null || value.isBlank()) {
+            errors.add("Ngày sinh không được để trống.");
+            return null;
+        }
         if (value.matches("\\d{1,2}[/.-]\\d{1,2}[/.-]\\d{4}")) {
             // a day-first date still in this form did not exist on the calendar (31/02/2010)
             errors.add("Ngày sinh \"" + value + "\" không phải ngày có thật.");

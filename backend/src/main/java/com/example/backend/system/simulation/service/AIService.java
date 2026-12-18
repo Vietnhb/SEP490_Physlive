@@ -291,6 +291,20 @@ public class AIService {
 
     public ObjectNode compute(JsonNode request) {
         requireSignedPlan(request);
+        return computePlan(request);
+    }
+
+    /**
+     * Recomputes a plan loaded from PhysLive's immutable run storage. Client JSON must never be passed here:
+     * persisted plans are trusted even when an older deployment key produced their signature.
+     */
+    ObjectNode computeStored(JsonNode storedPlan, ObjectNode parameters) {
+        ObjectNode request = storedPlan.deepCopy();
+        request.set(PARAMETERS, parameters.deepCopy());
+        return computePlan(request);
+    }
+
+    private ObjectNode computePlan(JsonNode request) {
         // a saved plan is solved again against the version it was verified with, even after that version was replaced
         SchemaVersion schema = schemas.requireRecordedVersion(request.path(SCHEMA_ID).asText(), request.path(SCHEMA_VERSION).asText());
         String key = computeKey(request, schema);
@@ -300,7 +314,7 @@ public class AIService {
         }
         ObjectNode result = solve(request, schema, request.path(PARAMETERS));
         JsonNode spec = request.path(SIMULATION_SPEC);
-        JsonNode fieldMeta = written(spec) ? models.fieldMeta(spec) : solverFieldMeta(definition(request, schema), spec);
+        JsonNode fieldMeta = written(spec) ? models.fieldMeta(spec) : solverFieldMeta(definition(request, schema, true), spec);
         result.set(PRESENTATION, TeacherSimulationPresentation.create((ObjectNode) result.path(SOLVER_TIMELINE), spec, perMember(fieldMeta), request.path(PARAMETERS)));
         if (key != null) {
             try { resultCache.put(key, json.writeValueAsBytes(result)); } catch (java.io.IOException ignored) { /* not kept */ }
@@ -445,12 +459,18 @@ public class AIService {
      * topic and every further topic it names (simulationSpec.relatedSchemas).
      */
     private JsonNode definition(JsonNode request, SchemaVersion schema) {
+        return definition(request, schema, false);
+    }
+
+    private JsonNode definition(JsonNode request, SchemaVersion schema, boolean recorded) {
         JsonNode related = request.path(SIMULATION_SPEC).path(RELATED_SCHEMAS);
         if (!related.isArray() || related.isEmpty())
             return schema.getDefinition();
         java.util.List<JsonNode> more = new java.util.ArrayList<>();
         for (JsonNode entry : related)
-            more.add(schemas.requireCurrentApproved(entry.path(SCHEMA_ID).asText(), entry.path(SCHEMA_VERSION).asText())
+            more.add((recorded
+                    ? schemas.requireRecordedVersion(entry.path(SCHEMA_ID).asText(), entry.path(SCHEMA_VERSION).asText())
+                    : schemas.requireCurrentApproved(entry.path(SCHEMA_ID).asText(), entry.path(SCHEMA_VERSION).asText()))
                     .getDefinition());
         return merged(schema.getDefinition(), more);
     }

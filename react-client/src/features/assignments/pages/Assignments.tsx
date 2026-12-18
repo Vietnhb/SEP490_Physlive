@@ -148,7 +148,7 @@ export default function Assignments({
       setTargetSeriesSource(firstSeries?.source ?? "");
       setInvestigationOutcome(firstSeries?.source ?? "");
       setSampleTime(String(simulationEnd(simulation)));
-      setInvestigationParameter(Object.keys(simulation.parameters ?? {})[0] ?? parameterControls(simulation)[0]?.key ?? "");
+      setInvestigationParameter(parameterControls(simulation)[0]?.key ?? Object.keys(simulation.parameters ?? {})[0] ?? "");
     }).catch(() => {
       if (active) { setAssignmentSimulation(null); setSimulationOptionsError(true); }
     }).finally(() => {
@@ -247,7 +247,7 @@ export default function Assignments({
       return;
 
     const measurementInvalid = activityType === "MEASUREMENT" && (!targetSeriesSource || !sampleTime.trim() || !Number.isFinite(Number(sampleTime)) || !measurementTolerance.trim() || !Number.isFinite(Number(measurementTolerance)) || Number(measurementTolerance) < 0);
-    const investigationInvalid = activityType === "PARAMETER_INVESTIGATION" && !investigationParameter;
+    const investigationInvalid = activityType === "PARAMETER_INVESTIGATION" && (!investigationParameter || !investigationOutcome);
     if (!Number.isFinite(Number(maxScore)) || Number(maxScore) <= 0 || (dueAt && (!Number.isFinite(new Date(dueAt).getTime()) || new Date(dueAt).getTime() <= Date.now())) || measurementInvalid || investigationInvalid) {
       setActionError("Chưa giao được: kiểm tra lại điểm tối đa, cấu hình loại bài và hạn nộp (phải ở tương lai)."); return;
     }

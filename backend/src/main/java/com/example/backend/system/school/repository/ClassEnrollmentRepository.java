@@ -25,6 +25,9 @@ public interface ClassEnrollmentRepository extends JpaRepository<ClassEnrollment
     @Query("SELECT e.schoolClass.id AS classId, COUNT(e) AS total FROM ClassEnrollment e WHERE e.schoolClass.id IN :classIds AND e.status = 'ACTIVE' GROUP BY e.schoolClass.id")
     List<ClassCount> countActiveByClasses(@Param("classIds") java.util.Collection<UUID> classIds);
 
+    @Query("SELECT e.schoolClass.id AS classId, COUNT(DISTINCT e.student.id) AS total FROM ClassEnrollment e WHERE e.schoolClass.id IN :classIds GROUP BY e.schoolClass.id")
+    List<ClassCount> countHistoricalByClasses(@Param("classIds") java.util.Collection<UUID> classIds);
+
     @Query("SELECT COUNT(e) FROM ClassEnrollment e WHERE e.schoolClass.id = :classId AND e.status = 'ACTIVE'")
     long countActiveByClass(@Param("classId") UUID classId);
 

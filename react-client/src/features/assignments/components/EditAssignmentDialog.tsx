@@ -142,7 +142,7 @@ export default function EditAssignmentDialog({ assignment, students, onClose, on
                 }}
               >
                 {locked
-                  ? "Đã có học sinh bắt đầu/nộp bài: đề bài, mô phỏng, hình thức hoạt động và thang điểm đã được khóa để đảm bảo công bằng. Bạn vẫn có thể gia hạn hạn nộp, đổi quyền nộp trễ, bổ sung lời dặn hoặc thêm học sinh mới — hoặc bấm \"Tạo bản sao để sửa đề\"."
+                  ? "Đã có học sinh bắt đầu/nộp bài: đề bài, mô phỏng, hình thức hoạt động và thang điểm đã được khóa để đảm bảo công bằng. Khi gia hạn hoặc cho phép nộp trễ, điểm bài đã nộp được giữ nguyên; học sinh bị 0 do quá hạn sẽ được mở lại để làm bài. Bạn cũng có thể bổ sung lời dặn, thêm học sinh mới hoặc tạo bản sao để sửa đề."
                   : "Chưa có học sinh nào bắt đầu làm bài: bạn có thể chỉnh sửa toàn bộ nội dung bài tập."}
               </div>
 

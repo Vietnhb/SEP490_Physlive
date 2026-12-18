@@ -99,7 +99,7 @@ export default function SchoolClasses() {
       if (target.active) {
         await archiveSchoolClass(schoolId, target.id);
         load();
-        setNotice(`Đã xóa lớp ${target.name}. Có thể mở lại trong bộ lọc Đã xóa.`);
+        setNotice(`Đã kết thúc lớp ${target.name}. Lịch sử giáo viên, học sinh, bài tập và điểm vẫn được lưu.`);
       } else {
         const restored = await restoreSchoolClass(schoolId, target.id);
         load();
@@ -107,7 +107,7 @@ export default function SchoolClasses() {
         setNotice(`Đã mở lại lớp ${restored.name}. Chọn Sửa để phân công giáo viên và xếp học sinh lại.`);
       }
     } catch (err) {
-      setError(apiMessage(err, target.active ? "Không thể xóa lớp học." : "Không thể mở lại lớp học."));
+      setError(apiMessage(err, target.active ? "Không thể kết thúc lớp học." : "Không thể mở lại lớp học."));
     } finally {
       setBusy(false);
     }
@@ -123,11 +123,11 @@ export default function SchoolClasses() {
   };
   const pickStatus = () => {
     if (status === "ACTIVE") return "đang hoạt động";
-    if (status === "INACTIVE") return "đã xóa";
+    if (status === "INACTIVE") return "đã kết thúc";
     return "phù hợp bộ lọc";
   };
   const renderStatusDialog = () => (
-    <AlertDialog.Root open={statusTarget !== null} onOpenChange={open => { if (!open) setStatusTarget(null); }}><AlertDialog.Content maxWidth="480px"><AlertDialog.Title>{statusTarget?.active ? "Xóa lớp học?" : "Mở lại lớp học?"}</AlertDialog.Title><AlertDialog.Description size="2">{statusTarget?.active ? `Lớp “${statusTarget.name}” sẽ được xóa khỏi danh sách đang hoạt động. Phân công giáo viên sẽ được gỡ và xếp lớp học sinh sẽ kết thúc. Bài tập, bài nộp và điểm vẫn được lưu trữ; bạn có thể mở lại lớp.` : `Lớp “${statusTarget?.name}” sẽ hoạt động trở lại. Bạn cần phân công giáo viên và xếp học sinh lại; các phân công cũ không tự động khôi phục.`}</AlertDialog.Description><Flex gap="3" mt="4" justify="end"><AlertDialog.Cancel><Button variant="soft" color="gray">Hủy</Button></AlertDialog.Cancel><AlertDialog.Action><Button color={statusTarget?.active ? "red" : "green"} disabled={busy} onClick={() => void confirmStatusChange()}>{statusTarget?.active ? "Xóa lớp" : "Mở lại lớp"}</Button></AlertDialog.Action></Flex></AlertDialog.Content></AlertDialog.Root>
+    <AlertDialog.Root open={statusTarget !== null} onOpenChange={open => { if (!open) setStatusTarget(null); }}><AlertDialog.Content maxWidth="480px"><AlertDialog.Title>{statusTarget?.active ? "Kết thúc lớp học?" : "Mở lại lớp học?"}</AlertDialog.Title><AlertDialog.Description size="2">{statusTarget?.active ? `Lớp “${statusTarget.name}” sẽ chuyển sang chế độ lịch sử chỉ đọc: phân công giáo viên và xếp lớp học sinh kết thúc, các bài đang mở được đóng lại. Giáo viên, học sinh, bài tập, bài nộp và điểm vẫn được lưu để tra cứu và xuất tệp; bạn có thể mở lại lớp.` : `Lớp “${statusTarget?.name}” sẽ hoạt động trở lại. Bạn cần phân công giáo viên và xếp học sinh lại; các phân công và bài tập đã đóng không tự động mở lại.`}</AlertDialog.Description><Flex gap="3" mt="4" justify="end"><AlertDialog.Cancel><Button variant="soft" color="gray">Hủy</Button></AlertDialog.Cancel><AlertDialog.Action><Button color={statusTarget?.active ? "red" : "green"} disabled={busy} onClick={() => void confirmStatusChange()}>{statusTarget?.active ? "Kết thúc lớp" : "Mở lại lớp"}</Button></AlertDialog.Action></Flex></AlertDialog.Content></AlertDialog.Root>
   );
 
   return <div className={`admin-content ${s.managementPage}`}>
@@ -174,7 +174,7 @@ export default function SchoolClasses() {
           </Select.Root>
           <Select.Root value={status} disabled={busy} onValueChange={value => { setStatus(value); setClassPage(1); }}>
             <Select.Trigger aria-label="Lọc theo trạng thái lớp" />
-            <Select.Content position="popper"><Select.Item value="ACTIVE">Đang hoạt động</Select.Item><Select.Item value="INACTIVE">Đã xóa</Select.Item><Select.Item value="ALL">Tất cả trạng thái</Select.Item></Select.Content>
+            <Select.Content position="popper"><Select.Item value="ACTIVE">Đang hoạt động</Select.Item><Select.Item value="INACTIVE">Đã kết thúc</Select.Item><Select.Item value="ALL">Tất cả trạng thái</Select.Item></Select.Content>
           </Select.Root>
         </div>
 
@@ -191,17 +191,17 @@ export default function SchoolClasses() {
             </Table.Row></Table.Header>
             <Table.Body>
               {visibleClasses.length === 0 ? <Table.Row><Table.Cell colSpan={7}><div className={s.empty}>Không tìm thấy lớp phù hợp với bộ lọc.</div></Table.Cell></Table.Row> : visibleClasses.map(item => <Table.Row key={item.id}>
-                <Table.RowHeaderCell><div className={s.classIdentity}><span className={s.classSymbol} title={`Khối ${item.gradeLevel}`} aria-label={`Khối ${item.gradeLevel}`}>{item.gradeLevel}</span>{actorRole === "SCHOOL" && item.active ? <Link className={s.classLink} to={`/school/classes/${item.id}`}>{item.name}</Link> : <span>{item.name}</span>}</div></Table.RowHeaderCell>
+                <Table.RowHeaderCell><div className={s.classIdentity}><span className={s.classSymbol} title={`Khối ${item.gradeLevel}`} aria-label={`Khối ${item.gradeLevel}`}>{item.gradeLevel}</span>{actorRole === "SCHOOL" ? <Link className={s.classLink} to={`/school/classes/${item.id}`}>{item.name}</Link> : <span>{item.name}</span>}</div></Table.RowHeaderCell>
                 <Table.Cell>{item.schoolYear}</Table.Cell>
                 <Table.Cell>{item.subject || "—"}</Table.Cell>
                 <Table.Cell>{item.teacherNames?.filter(Boolean).join(", ") || "Chưa phân công"}</Table.Cell>
                 <Table.Cell>{item.studentCount}</Table.Cell>
-                <Table.Cell><Badge color={item.active ? "green" : "gray"} variant="soft">{item.active ? "Hoạt động" : "Đã xóa"}</Badge></Table.Cell>
+                <Table.Cell><Badge color={item.active ? "green" : "gray"} variant="soft">{item.active ? "Hoạt động" : "Đã kết thúc"}</Badge></Table.Cell>
                 <Table.Cell>{actorRole === "SCHOOL" ? <RowActions subject={item.name} disabled={busy} actions={item.active ? [
                   { label: "Xem lớp", onSelect: () => navigate(`/school/classes/${item.id}`) },
                   { label: "Sửa lớp", onSelect: () => navigate(`/school/classes/${item.id}?mode=edit`) },
-                  { label: "Xóa lớp", danger: true, onSelect: () => setStatusTarget(item) },
-                ] : [{ label: "Mở lại", onSelect: () => setStatusTarget(item) }]} /> : <span className={s.empty} style={{ padding: 0 }}>—</span>}</Table.Cell>
+                  { label: "Kết thúc lớp", danger: true, onSelect: () => setStatusTarget(item) },
+                ] : [{ label: "Xem lịch sử", onSelect: () => navigate(`/school/classes/${item.id}`) }, { label: "Mở lại lớp", onSelect: () => setStatusTarget(item) }]} /> : <span className={s.empty} style={{ padding: 0 }}>—</span>}</Table.Cell>
               </Table.Row>)}
             </Table.Body>
           </Table.Root></div>

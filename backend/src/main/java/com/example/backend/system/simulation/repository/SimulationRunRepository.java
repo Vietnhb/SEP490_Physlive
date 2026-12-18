@@ -7,6 +7,13 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface SimulationRunRepository extends JpaRepository<SimulationRun, UUID> {
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"simulation", "simulation.specification"})
+    @org.springframework.data.jpa.repository.Query("select r from SimulationRun r where r.id = :id")
+    Optional<SimulationRun> findForAdjustment(@org.springframework.data.repository.query.Param("id") UUID id);
+
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"simulation", "simulation.specification"})
+    Optional<SimulationRun> findFirstWithSimulationBySimulationIdOrderByCreatedAtDesc(UUID simulationId);
+
     /** How many operations fell in each period the dashboard shows. */
     interface OperationCounts {
         long getWeek();

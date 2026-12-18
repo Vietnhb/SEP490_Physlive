@@ -27,8 +27,10 @@ class SchoolClassRestoreTest {
     private final CurrentUserService currentUser = mock(CurrentUserService.class);
     private final RoleValidationService roles = mock(RoleValidationService.class);
     private final LicenseCheckService license = mock(LicenseCheckService.class);
+    private final com.example.backend.system.assignment.repository.AssignmentRepository assignmentRepository =
+            mock(com.example.backend.system.assignment.repository.AssignmentRepository.class);
     private final SchoolClassService service = new SchoolClassService(classes, enrollments, assignments, schools,
-            mock(UserRepository.class), currentUser, roles, license, mock(AccountAccessService.class), mock(EntityManager.class), mock(com.example.backend.system.assignment.repository.AssignmentRepository.class));
+            mock(UserRepository.class), currentUser, roles, license, mock(AccountAccessService.class), mock(EntityManager.class), assignmentRepository);
     private final UUID schoolId = UUID.randomUUID(), classId = UUID.randomUUID();
     private final SchoolClass classroom = new SchoolClass();
     private final User actor = new User();
@@ -94,6 +96,28 @@ class SchoolClassRestoreTest {
     }
 
     @Test
+    void endingClassClosesMembershipsTeacherAssignmentAndOpenWork() {
+        classroom.setIsActive(true);
+        var teacherLink = new com.example.backend.system.school.model.entity.ClassTeacherAssignment();
+        teacherLink.setIsActive(true);
+        when(assignments.findByClassIdAndIsActiveTrue(classId)).thenReturn(List.of(teacherLink));
+        var enrollment = new com.example.backend.system.school.model.entity.ClassEnrollment();
+        enrollment.setStatus(com.example.backend.system.school.model.entity.ClassEnrollment.EnrollmentStatus.ACTIVE);
+        when(enrollments.findActiveStudentsByClassId(classId)).thenReturn(List.of(enrollment));
+        var work = new com.example.backend.system.assignment.model.entity.Assignment();
+        work.setStatus(com.example.backend.system.assignment.model.enums.AssignmentStatus.ACTIVE);
+        when(assignmentRepository.findBySchoolClassIdOrderByAssignedAtDesc(classId)).thenReturn(List.of(work));
+
+        service.archive(schoolId, classId);
+
+        assertFalse(classroom.getIsActive());
+        assertFalse(teacherLink.getIsActive());
+        assertEquals(com.example.backend.system.school.model.entity.ClassEnrollment.EnrollmentStatus.COMPLETED, enrollment.getStatus());
+        assertEquals(com.example.backend.system.assignment.model.enums.AssignmentStatus.CLOSED, work.getStatus());
+        verify(assignmentRepository).save(work);
+    }
+
+    @Test
     void cannotRestoreClassBelongingToAnotherSchool() {
         School other = new School(); other.setId(UUID.randomUUID()); classroom.setSchool(other);
         assertThrows(ApiException.class, () -> service.restore(schoolId, classId));
@@ -129,6 +153,25 @@ class SchoolClassRestoreTest {
         assertEquals("Teacher Demo", detail.teachers().getFirst().fullName());
         assertEquals(1, detail.studentCount());
         verify(classes, never()).save(any()); verify(assignments, never()).save(any()); verify(enrollments, never()).save(any());
+    }
+
+    @Test
+    void schoolCanOpenEndedClassAndSeeHistoricalTeacherAndStudents() {
+        User teacher = new User(); teacher.setId(7); teacher.setFullName("Teacher Demo"); teacher.setEmail("teacher@test");
+        var link = new com.example.backend.system.school.model.entity.ClassTeacherAssignment(); link.setTeacher(teacher);
+        when(assignments.findHistoryByClassId(classId)).thenReturn(List.of(link));
+        User student = new User(); student.setId(8); student.setFullName("Student Demo"); student.setEmail("student@test");
+        var enrollment = new com.example.backend.system.school.model.entity.ClassEnrollment(); enrollment.setStudent(student);
+        enrollment.setStatus(com.example.backend.system.school.model.entity.ClassEnrollment.EnrollmentStatus.COMPLETED);
+        when(enrollments.findByClassId(classId)).thenReturn(List.of(enrollment));
+
+        var detail = service.get(schoolId, classId);
+
+        assertFalse(detail.active());
+        assertEquals("Teacher Demo", detail.teachers().getFirst().fullName());
+        assertEquals("Student Demo", detail.students().getFirst().fullName());
+        verify(assignments, never()).findByClassIdAndIsActiveTrue(classId);
+        verify(enrollments, never()).findActiveStudentsByClassId(classId);
     }
 
     @Test

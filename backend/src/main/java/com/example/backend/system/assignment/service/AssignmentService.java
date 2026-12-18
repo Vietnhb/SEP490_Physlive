@@ -40,10 +40,13 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 @RequiredArgsConstructor
 public class AssignmentService {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(AssignmentService.class);
     private static final String ACTIVITY_PARAMETER_INVESTIGATION = "PARAMETER_INVESTIGATION";
     private static final String KEY_PROMPT = "prompt";
     private static final String KEY_SERIES_SOURCE = "seriesSource";
@@ -66,6 +69,7 @@ public class AssignmentService {
     private final ClassTeacherAssignmentRepository classTeacherAssignments;
     private final com.example.backend.system.assignment.repository.AssignmentGradeChangeRepository gradeChanges;
     private final com.example.backend.system.school.repository.SchoolRepository schools;
+    private final StudentActionLogService actionLogs;
     private AssignmentPersonalization personalization;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -213,7 +217,12 @@ public class AssignmentService {
         assignment.setDueAt(request.dueAt());
         assignment.setAllowLateSubmission(!Boolean.FALSE.equals(request.allowLateSubmission()));
         assignment.setAssignedAt(Instant.now());
-        return toResponse(assignmentRepository.save(assignment));
+        Assignment saved = assignmentRepository.save(assignment);
+        ObjectNode event = JsonNodeFactory.instance.objectNode();
+        event.put("recipients", saved.getAssignedStudentIds().size());
+        if (saved.getDueAt() != null) event.put("dueAt", saved.getDueAt().toString());
+        recordTimelineAfterCommit(saved, null, teacher, "ASSIGNMENT_ASSIGNED", event);
+        return toResponse(saved);
     }
 
     @Transactional
@@ -228,6 +237,8 @@ public class AssignmentService {
 
         boolean hasActivity = submissionRepository.existsByAssignmentId(id);
         boolean dueChanged = !java.util.Objects.equals(request.dueAt(), assignment.getDueAt());
+        boolean enablesLateSubmission = !assignment.isAllowLateSubmission()
+                && Boolean.TRUE.equals(request.allowLateSubmission());
         if (dueChanged && request.dueAt() != null && !request.dueAt().isAfter(Instant.now())) {
             throw ApiException.badRequest("Hạn nộp phải sau thời điểm hiện tại");
         }
@@ -248,7 +259,46 @@ public class AssignmentService {
         if (request.allowLateSubmission() != null) {
             assignment.setAllowLateSubmission(request.allowLateSubmission());
         }
-        return toResponse(assignmentRepository.save(assignment));
+        Assignment saved = assignmentRepository.save(assignment);
+        if (dueChanged || enablesLateSubmission) restoreMissedSubmissions(saved.getId());
+        if (dueChanged || enablesLateSubmission) {
+            ObjectNode event = JsonNodeFactory.instance.objectNode();
+            if (saved.getDueAt() != null) event.put("dueAt", saved.getDueAt().toString());
+            else event.putNull("dueAt");
+            event.put("allowLateSubmission", saved.isAllowLateSubmission());
+            recordTimeline(saved, null, teacher, "ASSIGNMENT_UPDATED", event);
+        }
+        return toResponse(saved);
+    }
+
+    /**
+     * A later/unlimited deadline or newly allowed late hand-ins gives only students who missed the old strict deadline
+     * another chance. Submitted work and teacher grades use other statuses and are deliberately left untouched.
+     */
+    void restoreMissedSubmissions(UUID assignmentId) {
+        List<AssignmentSubmission> missed = submissionRepository.findByAssignmentIdAndGradingStatus(
+                assignmentId, GradingStatus.MISSED_DEADLINE);
+        List<AssignmentSubmission> started = new java.util.ArrayList<>();
+        for (AssignmentSubmission submission : missed) {
+            if (submission.getCompletedAt() != null) {
+                continue;
+            }
+            JsonNode predictions = submission.getPredictions();
+            boolean hasStarted = predictions != null && predictions.size() > 0;
+            if (!hasStarted) {
+                submissionRepository.delete(submission);
+                continue;
+            }
+            submission.setScore(null);
+            submission.setMaxScore(null);
+            submission.setFeedback(null);
+            submission.setGradingStatus(GradingStatus.PENDING);
+            submission.setGradedAt(null);
+            submission.setGradedBy(null);
+            submission.setRetryAllowed(false);
+            started.add(submission);
+        }
+        if (!started.isEmpty()) submissionRepository.saveAll(started);
     }
 
     private static void requirePrompt(JsonNode questions) {
@@ -588,11 +638,11 @@ public class AssignmentService {
         return simulationService.replay(assignment.getLibraryItem().getSimulation(), runId);
     }
 
-    @Transactional(readOnly = true, noRollbackFor = Exception.class)
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
     public SimulationResponse adjustSimulationForStudent(java.util.UUID assignmentId,
                                                           SimulationRequests.Adjustment request) {
         User student = currentUserService.requireCurrentUser();
-        Assignment assignment = assignmentRepository.findById(assignmentId)
+        Assignment assignment = assignmentRepository.findForStudentAdjustment(assignmentId)
                 .orElseThrow(() -> ApiException.notFound(ASSIGNMENT_NOT_FOUND));
         if (!assignment.getAssignedStudentIds().contains(student.getId())) {
             throw ApiException.forbidden(NOT_ASSIGNED_TO_STUDENT);
@@ -612,7 +662,19 @@ public class AssignmentService {
         if (runId == null) {
             runId = simulationService.runIdAtOrBefore(simulation, assignment.getAssignedAt());
         }
-        return simulationService.previewAdjustment(simulation, runId, request.adjustableParams());
+        SimulationResponse response;
+        try {
+            response = simulationService.previewAdjustment(simulation, runId, request.adjustableParams());
+        } catch (ApiException error) {
+            throw error;
+        } catch (RuntimeException error) {
+            log.error("Parameter recomputation failed for assignment {} and simulation {}",
+                    assignment.getId(), simulation.getId(), error);
+            throw ApiException.internal(
+                    "Không thể chạy lại mô phỏng với thông số này. Vui lòng báo mã SIMULATION_ADJUST_COMPUTE.",
+                    "SIMULATION_ADJUST_COMPUTE", "COMPUTE");
+        }
+        return response;
     }
 
     @Transactional
@@ -642,7 +704,9 @@ public class AssignmentService {
         submission.setRetryAllowed(false);
         submission.setGradingStatus(com.example.backend.system.assignment.model.enums.GradingStatus.PENDING);
         submission.setScore(null); submission.setMaxScore(null); submission.setFeedback(null); submission.setGradedAt(null); submission.setGradedBy(null);
-        return toSubmission(submissionRepository.save(submission));
+        submission = submissionRepository.save(submission);
+        recordTimeline(assignment, student.getId(), student, "PREDICTION_SUBMITTED", null);
+        return toSubmission(submission);
     }
 
     @Transactional
@@ -669,8 +733,10 @@ public class AssignmentService {
             throw ApiException.conflict("Bài tập đã được nộp");
         if (!(submission.getPredictions() instanceof ObjectNode prediction))
             throw ApiException.badRequest("Nội dung dự đoán không hợp lệ");
-        recordAnswer(prediction, request, requiresPrediction(assignment));
-        if (MEASUREMENT.equals(activityType(assignment.getQuestions())) && !finiteNumber(prediction.path(ESTIMATED_VALUE)))
+        String currentActivity = activityType(assignment.getQuestions());
+        recordAnswer(prediction, request, requiresPrediction(assignment),
+                ACTIVITY_PARAMETER_INVESTIGATION.equals(currentActivity), "FREE_EXPLORATION".equals(currentActivity));
+        if (MEASUREMENT.equals(currentActivity) && !finiteNumber(prediction.path(ESTIMATED_VALUE)))
             throw ApiException.badRequest("Vui lòng nhập kết quả đo dạng số cho bài tập này");
         JsonNode version = AssignmentPersonalization.forTeacher(assignment.getParameterTemplate(), student.getId());
         if (version != null) {
@@ -683,6 +749,9 @@ public class AssignmentService {
         submission.setRetryAllowed(false);
         submission.setGradingStatus(com.example.backend.system.assignment.model.enums.GradingStatus.PENDING);
         submission = submissionRepository.save(submission);
+        ObjectNode event = JsonNodeFactory.instance.objectNode();
+        event.put("activityType", activityType(assignment.getQuestions()));
+        recordTimeline(assignment, student.getId(), student, "ASSIGNMENT_SUBMITTED", event);
         return toSubmission(submission);
     }
 
@@ -690,21 +759,49 @@ public class AssignmentService {
      * The prediction made before the simulation opened is the record of a predict-observe-explain
      * activity; completing the work must never replace it with the conclusion.
      */
-    private static void recordAnswer(ObjectNode prediction, CompleteAssignmentRequest request, boolean predictionFirst) {
+    private static void recordAnswer(ObjectNode prediction, CompleteAssignmentRequest request, boolean predictionFirst,
+                                     boolean parameterInvestigation, boolean freeExploration) {
         boolean keepsPrediction = predictionFirst && prediction.path(ANSWER_TEXT).isTextual()
                 && !prediction.path(ANSWER_TEXT).asText().isBlank();
-        if (!keepsPrediction) {
-            String answer = request.answerText() == null || request.answerText().isBlank()
-                    ? request.conclusion().trim() : request.answerText().trim();
-            prediction.put(ANSWER_TEXT, answer);
-        }
+        if (!keepsPrediction && request.answerText() != null && !request.answerText().isBlank())
+            prediction.put(ANSWER_TEXT, request.answerText().trim());
+        else if (!predictionFirst) prediction.remove(ANSWER_TEXT);
         prediction.put("conclusion", request.conclusion().trim());
         if (request.estimatedValue() != null && Double.isFinite(request.estimatedValue()))
             prediction.put(ESTIMATED_VALUE, request.estimatedValue());
+        if (parameterInvestigation && validInvestigationTrials(request.investigationTrials()))
+            prediction.set("investigationTrials", request.investigationTrials().deepCopy());
+        if (freeExploration && validExplorationTrials(request.explorationTrials()))
+            prediction.set("explorationTrials", request.explorationTrials().deepCopy());
     }
 
     private static boolean finiteNumber(JsonNode value) {
         return value.isNumber() && Double.isFinite(value.asDouble());
+    }
+
+    /** The runs a student recorded are optional evidence: kept when they are well formed, left out otherwise. */
+    private static boolean validInvestigationTrials(JsonNode trials) {
+        if (trials == null || !trials.isArray() || trials.size() > 50) return false;
+        for (JsonNode trial : trials)
+            if (!trial.isObject() || !finiteNumber(trial.path("parameterValue")) || !finiteNumber(trial.path("outcomeValue"))) return false;
+        return true;
+    }
+
+    private static boolean validExplorationTrials(JsonNode trials) {
+        if (trials == null || !trials.isArray() || trials.size() > 50) return false;
+        for (JsonNode trial : trials)
+            if (!trial.isObject() || trial.path("settings").isEmpty() || !validReadings(trial.path("settings"))
+                    || !validReadings(trial.path("observations"))) return false;
+        return true;
+    }
+
+    private static boolean validReadings(JsonNode readings) {
+        if (!readings.isArray() || readings.size() > 32) return false;
+        for (JsonNode reading : readings) {
+            String key = reading.path("key").asText("").trim();
+            if (key.isEmpty() || key.length() > 100 || !finiteNumber(reading.path("value"))) return false;
+        }
+        return true;
     }
 
     @Transactional
@@ -735,17 +832,29 @@ public class AssignmentService {
         BigDecimal assignmentMaxScore = assignment.getMaxScore();
         if (score == null || score.signum() < 0 || score.compareTo(assignmentMaxScore) > 0)
             throw ApiException.badRequest("Điểm phải từ 0 đến điểm tối đa của bài tập");
-        String nextFeedback = feedback == null ? null : feedback.trim();
+        String submittedFeedback = feedback == null ? null : feedback.trim();
+        // Preserve an existing comment when a score-only edit submits an empty feedback field.
+        // This also protects older clients that do not send the current comment back.
+        String nextFeedback = submission.getGradingStatus() == GradingStatus.TEACHER_CONFIRMED
+                && submission.getFeedback() != null && !submission.getFeedback().isBlank()
+                && (submittedFeedback == null || submittedFeedback.isBlank())
+                        ? submission.getFeedback()
+                        : (submittedFeedback == null || submittedFeedback.isBlank() ? null : submittedFeedback);
         if (confirm && submission.getGradingStatus() == GradingStatus.TEACHER_CONFIRMED && submission.getScore() != null
                 && submission.getScore().compareTo(score) == 0 && java.util.Objects.equals(submission.getFeedback(), nextFeedback))
             return toSubmission(submission);
         requireGradeChangeReason(submission, reason);
         var change = captureGrade(submission, teacher, "GRADED", reason);
-        submission.setScore(score); submission.setMaxScore(assignmentMaxScore); submission.setFeedback(feedback == null ? null : feedback.trim());
+        submission.setScore(score); submission.setMaxScore(assignmentMaxScore); submission.setFeedback(nextFeedback);
         submission.setGradingStatus(confirm ? com.example.backend.system.assignment.model.enums.GradingStatus.TEACHER_CONFIRMED : com.example.backend.system.assignment.model.enums.GradingStatus.AI_GRADED);
         submission.setGradedAt(Instant.now()); submission.setGradedBy(teacher); submission.setRetryAllowed(false);
         submission = submissionRepository.save(submission);
         saveGradeChange(change, submission);
+        ObjectNode event = JsonNodeFactory.instance.objectNode();
+        event.put("score", score);
+        event.put("maxScore", assignmentMaxScore);
+        if (reason != null && !reason.isBlank()) event.put("reason", reason.trim());
+        recordTimeline(assignment, submission.getStudent().getId(), teacher, "GRADED", event);
         return toSubmission(submission);
     }
 
@@ -782,6 +891,9 @@ public class AssignmentService {
         submission.setCompletedAt(null);
         submission = submissionRepository.save(submission);
         saveGradeChange(change, submission);
+        ObjectNode event = JsonNodeFactory.instance.objectNode();
+        if (reason != null && !reason.isBlank()) event.put("reason", reason.trim());
+        recordTimeline(assignment, submission.getStudent().getId(), teacher, "RETURNED_FOR_RETRY", event);
         return toSubmission(submission);
     }
 
@@ -795,7 +907,40 @@ public class AssignmentService {
         if (!canManageAssignment(teacher, assignment))
             throw ApiException.forbidden("Bạn không có quyền đóng hoặc mở bài này. Sau bàn giao, giáo viên đang phụ trách lớp sẽ tiếp nhận.");
         assignment.setStatus(status);
-        return toResponse(assignmentRepository.save(assignment));
+        Assignment saved = assignmentRepository.save(assignment);
+        ObjectNode event = JsonNodeFactory.instance.objectNode().put("status", status.name());
+        recordTimeline(saved, null, teacher, status == AssignmentStatus.ACTIVE ? "ASSIGNMENT_OPENED_BY_TEACHER" : "ASSIGNMENT_CLOSED", event);
+        return toResponse(saved);
+    }
+
+    private void recordTimeline(Assignment assignment, Integer studentId, User actor, String action, JsonNode payload) {
+        if (actionLogs == null) return;
+        try {
+            actionLogs.record(assignment, studentId, actor, action, payload);
+        } catch (RuntimeException error) {
+            // Learning operations must remain available if the audit store is temporarily unavailable.
+            log.warn("Could not record assignment timeline event {} for assignment {}", action, assignment.getId(), error);
+        }
+    }
+
+    /**
+     * A newly-created assignment is not visible to the action log's REQUIRES_NEW transaction until the create
+     * transaction commits. Recording it earlier violates the assignment foreign key and silently loses the first
+     * timeline event. Existing assignments can still use {@link #recordTimeline} directly.
+     */
+    private void recordTimelineAfterCommit(Assignment assignment, Integer studentId, User actor, String action, JsonNode payload) {
+        if (actionLogs == null) return;
+        JsonNode event = payload == null ? null : payload.deepCopy();
+        if (TransactionSynchronizationManager.isSynchronizationActive()
+                && TransactionSynchronizationManager.isActualTransactionActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void afterCommit() {
+                    recordTimeline(assignment, studentId, actor, action, event);
+                }
+            });
+            return;
+        }
+        recordTimeline(assignment, studentId, actor, action, event);
     }
 
     @Transactional(readOnly = true)
@@ -909,7 +1054,7 @@ public class AssignmentService {
     /** Why the teacher handed the student's work back, while it is waiting to be redone; null otherwise. */
     private String returnReason(AssignmentSubmission own, boolean missed) {
         if (missed || own == null || own.getGradingStatus() != GradingStatus.RETURNED) return null;
-        return gradeChanges.findFirstBySubmissionIdAndEventTypeOrderByCreatedAtDesc(own.getId(), "REOPENED")
+        return gradeChanges.findFirstBySubmissionIdAndEventTypeOrderByCreatedAtDescIdDesc(own.getId(), "REOPENED")
                 .map(com.example.backend.system.assignment.model.entity.AssignmentGradeChange::getReason)
                 .filter(reason -> !reason.isBlank()).orElse(null);
     }

@@ -1,6 +1,7 @@
 package com.example.backend.system.account.dto;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.PastOrPresent;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 
@@ -8,7 +9,8 @@ import java.time.LocalDate;
 public final class ProfileRequest {
     private ProfileRequest() { }
 
-    public record Details(@NotBlank @Size(max = 120) String fullName, LocalDate dateOfBirth) { }
+    public record Details(@NotBlank @Size(max = 120) String fullName,
+                          @PastOrPresent(message = "Ngày sinh không được ở tương lai") LocalDate dateOfBirth) { }
 
     public record Password(@NotBlank String currentPassword,
                            @NotBlank @Size(min = 8, max = 120) String newPassword) { }

@@ -147,11 +147,18 @@ public class SchoolClassService {
 
     private List<ClassSummary> summaries(List<SchoolClass> rows) {
         if (rows.isEmpty()) return List.of();
-        var ids = rows.stream().map(SchoolClass::getId).toList();
-        var teachers = teacherAssignments.activeTeacherNames(ids).stream().collect(java.util.stream.Collectors.groupingBy(
+        var activeIds = rows.stream().filter(row -> Boolean.TRUE.equals(row.getIsActive())).map(SchoolClass::getId).toList();
+        var historicalIds = rows.stream().filter(row -> !Boolean.TRUE.equals(row.getIsActive())).map(SchoolClass::getId).toList();
+        var teacherRows = new java.util.ArrayList<ClassTeacherAssignmentRepository.ClassTeacherName>();
+        if (!activeIds.isEmpty()) teacherRows.addAll(teacherAssignments.activeTeacherNames(activeIds));
+        if (!historicalIds.isEmpty()) teacherRows.addAll(teacherAssignments.historicalTeacherNames(historicalIds));
+        var teachers = teacherRows.stream().collect(java.util.stream.Collectors.groupingBy(
                 ClassTeacherAssignmentRepository.ClassTeacherName::getClassId, java.util.stream.Collectors.mapping(
                         ClassTeacherAssignmentRepository.ClassTeacherName::getFullName, java.util.stream.Collectors.toList())));
-        var students = enrollments.countActiveByClasses(ids).stream().collect(java.util.stream.Collectors.toMap(
+        var studentRows = new java.util.ArrayList<ClassEnrollmentRepository.ClassCount>();
+        if (!activeIds.isEmpty()) studentRows.addAll(enrollments.countActiveByClasses(activeIds));
+        if (!historicalIds.isEmpty()) studentRows.addAll(enrollments.countHistoricalByClasses(historicalIds));
+        var students = studentRows.stream().collect(java.util.stream.Collectors.toMap(
                 ClassEnrollmentRepository.ClassCount::getClassId, ClassEnrollmentRepository.ClassCount::getTotal));
         return rows.stream().map(row -> new ClassSummary(row.getId(), row.getName(), row.getGradeLevel(), row.getSchoolYear(),
                 row.getSubject(), Boolean.TRUE.equals(row.getIsActive()), teachers.getOrDefault(row.getId(), List.of()).size(),
@@ -176,13 +183,18 @@ public class SchoolClassService {
 
     private ClassDetail getInternal(UUID schoolId, UUID classId) {
         requireSchoolAccess(schoolId);
-        SchoolClass schoolClass = activeClassInSchool(schoolId, classId);
-        List<Person> teachers = teacherAssignments.findByClassIdAndIsActiveTrue(classId).stream()
-                .map(item -> person(item.getTeacher())).toList();
-        List<Person> students = enrollments.findActiveStudentsByClassId(classId).stream()
-                .map(item -> person(item.getStudent())).toList();
+        SchoolClass schoolClass = classInSchool(schoolId, classId);
+        boolean active = Boolean.TRUE.equals(schoolClass.getIsActive());
+        List<Person> teachers = (active
+                ? teacherAssignments.findByClassIdAndIsActiveTrue(classId)
+                : teacherAssignments.findHistoryByClassId(classId)).stream()
+                .map(item -> person(item.getTeacher())).distinct().toList();
+        List<Person> students = (active
+                ? enrollments.findActiveStudentsByClassId(classId)
+                : enrollments.findByClassId(classId)).stream()
+                .map(item -> person(item.getStudent())).distinct().toList();
         return new ClassDetail(schoolClass.getId(), schoolClass.getName(), schoolClass.getGradeLevel(),
-                schoolClass.getSchoolYear(), schoolClass.getSubject(), Boolean.TRUE.equals(schoolClass.getIsActive()), teachers, students);
+                schoolClass.getSchoolYear(), schoolClass.getSubject(), active, teachers, students);
     }
 
     @Transactional
@@ -228,6 +240,12 @@ public class SchoolClassService {
         schoolClass.setIsActive(false); classes.save(schoolClass);
         teacherAssignments.findByClassIdAndIsActiveTrue(classId).forEach(item -> { item.setIsActive(false); teacherAssignments.save(item); });
         enrollments.findActiveStudentsByClassId(classId).forEach(item -> { item.setStatus(ClassEnrollment.EnrollmentStatus.COMPLETED); enrollments.save(item); });
+        assignments.findBySchoolClassIdOrderByAssignedAtDesc(classId).stream()
+                .filter(item -> item.getStatus() == com.example.backend.system.assignment.model.enums.AssignmentStatus.ACTIVE)
+                .forEach(item -> {
+                    item.setStatus(com.example.backend.system.assignment.model.enums.AssignmentStatus.CLOSED);
+                    assignments.save(item);
+                });
     }
 
     @Transactional

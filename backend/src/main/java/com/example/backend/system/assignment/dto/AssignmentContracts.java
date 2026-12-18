@@ -79,9 +79,14 @@ public final class AssignmentContracts {
     public record CompleteAssignmentRequest(
             @NotBlank @Size(max = 4000) String conclusion,
             @Size(max = 4000) String answerText,
-            Double estimatedValue) {
+            Double estimatedValue,
+            JsonNode investigationTrials,
+            JsonNode explorationTrials) {
         public CompleteAssignmentRequest(String conclusion) {
-            this(conclusion, null, null);
+            this(conclusion, null, null, null, null);
+        }
+        public CompleteAssignmentRequest(String conclusion, String answerText, Double estimatedValue, JsonNode investigationTrials) {
+            this(conclusion, answerText, estimatedValue, investigationTrials, null);
         }
     }
 

@@ -4,7 +4,7 @@ import { Badge, Button, Callout, Card, Heading, IconButton, Progress, Spinner, T
 import { motion, useReducedMotion } from "motion/react";
 import PhysicsScene from "../../simulation/components/BackendSimulationView";
 import LearningIcon from "../../../shared/ui/LearningIcon";
-import type { Assignment, AssignmentActivityType, Simulation } from "../../../shared/types/physlive";
+import type { Assignment, AssignmentActivityType, ExplorationTrial, InvestigationTrial, Simulation } from "../../../shared/types/physlive";
 import SavedScene from "../../simulation/components/SavedScene";
 import SvgPixiScene from "../../simulation/components/SvgPixiScene";
 import { FormulaReview, SimulationParameterControl } from "../../simulation/components/SimulationReview";
@@ -49,6 +49,8 @@ type AssignmentWorkbenchProps = {
   parameterInitialValues: Record<string, number>;
   parameterDraft: Record<string, string>;
   parameterError: string;
+  investigationTrials: InvestigationTrial[];
+  explorationTrials: ExplorationTrial[];
   teacherPrompt: string;
   onBack: () => void;
   onSubmitPrediction: (event: React.FormEvent<HTMLFormElement>) => void;
@@ -59,9 +61,12 @@ type AssignmentWorkbenchProps = {
   onToggleVector: (key: keyof VectorVisibility) => void;
   onTogglePlaying: () => void;
   onReset: () => void;
-  onFrameChange: (frame: number) => void;
+  onPlayToTime: (time: number) => void;
+  onSeekTime: (time: number) => void;
   onTimeChange: (time: number) => void;
   onPlaybackEnd: () => void;
+  onTrialsChange: (investigation: InvestigationTrial[], exploration: ExplorationTrial[]) => void;
+  onTrialRecorded: (settings: Record<string, number>) => void;
   onParameterChange: (key: string, value: string) => void;
   onParameterReset: () => void;
 };
@@ -81,12 +86,13 @@ function stepClass(index: number, active: number) {
 type AssignmentQuestionSet = Extract<Assignment["questions"], object>;
 
 /** The measurement or investigation the teacher set, or the prediction already sent. */
-function TaskDetails({ activityType, measurement, investigation, submittedPredictionText, tolerancePercent }: Readonly<{
+function TaskDetails({ activityType, measurement, investigation, submittedPredictionText, tolerancePercent, onGoToMeasurementTime }: Readonly<{
   activityType: AssignmentActivityType; measurement?: AssignmentQuestionSet["measurement"]; investigation?: AssignmentQuestionSet["investigation"]; submittedPredictionText: string;
   /** A personal version is judged by the teacher's percentage against the student's own answer. */
   tolerancePercent?: number;
+  onGoToMeasurementTime?: () => void;
 }>) {
-  if (activityType === "MEASUREMENT") return measurement ? <Callout.Root color="cyan" size="1" className="student-task-details"><Callout.Text><strong>Nhiệm vụ đo</strong><span>{measurement.seriesLabel} tại t = {measurement.sampleTime} s</span><small>Đơn vị: {measurement.unit || "không đơn vị"} · Sai số: {tolerancePercent === undefined ? `±${measurement.tolerance}` : `±${viNumber(tolerancePercent, 3)}% so với đáp án đề em`}</small></Callout.Text></Callout.Root> : null;
+  if (activityType === "MEASUREMENT") return measurement ? <Callout.Root color="cyan" size="1" className="student-task-details"><Callout.Text><strong>Nhiệm vụ đo</strong><span>{measurement.seriesLabel} tại t = {measurement.sampleTime} s</span><small>Đơn vị: {measurement.unit || "không đơn vị"} · Sai số: {tolerancePercent === undefined ? `±${measurement.tolerance}` : `±${viNumber(tolerancePercent, 3)}% so với đáp án đề em`}</small>{onGoToMeasurementTime && <Button type="button" size="1" variant="soft" color="cyan" onClick={onGoToMeasurementTime}>Chạy lại đến t = {measurement.sampleTime} s</Button>}</Callout.Text></Callout.Root> : null;
   if (activityType === "PARAMETER_INVESTIGATION") return investigation ? <Callout.Root size="1" className="student-task-details"><Callout.Text><strong>Nhiệm vụ khảo sát</strong><span>Thay đổi {investigation.parameterLabel}</span>{investigation.outcomeLabel && <small>Quan sát {investigation.outcomeLabel}</small>}</Callout.Text></Callout.Root> : null;
   if (activityType === "PREDICT_OBSERVE_EXPLAIN") return <details className="student-prediction-record" open><summary>Dự đoán đã gửi</summary><p>{submittedPredictionText}</p></details>;
   return null;
@@ -127,6 +133,8 @@ export function AssignmentWorkbench({
   parameterInitialValues,
   parameterDraft,
   parameterError,
+  investigationTrials,
+  explorationTrials,
   teacherPrompt,
   onBack,
   onSubmitPrediction,
@@ -137,9 +145,12 @@ export function AssignmentWorkbench({
   onToggleVector,
   onTogglePlaying,
   onReset,
-  onFrameChange,
+  onPlayToTime,
+  onSeekTime,
   onTimeChange,
   onPlaybackEnd,
+  onTrialsChange,
+  onTrialRecorded,
   onParameterChange,
   onParameterReset,
 }: Readonly<AssignmentWorkbenchProps>) {
@@ -153,6 +164,7 @@ export function AssignmentWorkbench({
   const questions = typeof assignment.questions === "object" ? assignment.questions : null;
   const measurement = questions?.measurement;
   const investigation = questions?.investigation;
+  const [savedScenePlayback, setSavedScenePlayback] = useState<{ assignmentId: string; target: number; revision: number } | null>(null);
   const displayedSeries = simulation
     ? learningSeries(simulation).map((series) => ({
         series,
@@ -171,6 +183,12 @@ export function AssignmentWorkbench({
   const sameText = (a: string, b: string) => a.trim().replace(/\s+/g, " ") === b.trim().replace(/\s+/g, " ");
   const promptParagraphs = [assignment.description && assignment.description !== teacherPrompt ? assignment.description : "", teacherPrompt]
     .filter(text => text?.trim() && !sameText(text, assignment.title));
+  const goToMeasurementTime = measurement && simulation ? () => {
+    if (savedScene) {
+      setSavedScenePlayback(previous => ({ assignmentId: assignment.id, target: measurement.sampleTime, revision: (previous?.revision ?? 0) + 1 }));
+    } else onPlayToTime(measurement.sampleTime);
+  } : undefined;
+  const playToTime = savedScenePlayback?.assignmentId === assignment.id ? savedScenePlayback : undefined;
 
   const renderSimulation = () => {
     if (simLoading) return <div className="student-simulation-state" aria-live="polite" aria-atomic="true"><Spinner size="3" /><Text color="gray">Đang tải mô phỏng…</Text></div>;
@@ -180,14 +198,14 @@ export function AssignmentWorkbench({
         presentation={lab.run.presentation} parameters={lab.values} parameterInfo={savedScene.parameters}
         models={savedScene.simulationSpec.physicsModels}
         fieldMeta={savedScene.simulationSpec.solverFieldMeta as Record<string, { unit?: string; label?: string }> | undefined}
-        observables={savedScene.simulationSpec.observables} verificationStatus={lab.run.validation?.status ?? "UNKNOWN"} />
-        : <SavedScene scene={savedScene} />}
+        observables={savedScene.simulationSpec.observables} verificationStatus={lab.run.validation?.status ?? "UNKNOWN"} playToTime={playToTime} />
+        : <SavedScene scene={savedScene} playToTime={playToTime} />}
       {lab.recomputing && <Text as="p" size="2" color="gray" className="student-recomputing" aria-live="polite">Đang tính lại với thông số mới…</Text>}
     </div>;
     if (!simulation) return <div className="student-simulation-state"><Text color="gray">Không có dữ liệu mô phỏng.</Text></div>;
     return <>
           <div className="student-simulation-stage"><PhysicsScene simulation={simulation} index={frame} overlays={vectors} time={time} seekRevision={seekRevision} playing={playing} onTimeChange={onTimeChange} onPlaybackEnd={onPlaybackEnd} /></div>
-          <div className="student-playback-controls"><Button type="button" onClick={onTogglePlaying}><LearningIcon name={playing ? "pause" : "play"} />{playing ? "Tạm dừng" : "Chạy"}</Button><IconButton type="button" variant="soft" onClick={onReset} aria-label="Tua mô phỏng về đầu"><LearningIcon name="reset" /></IconButton><StudentSlider label="Thời điểm mô phỏng" min={0} max={Math.max(1, simulation.time.length - 1)} step={1} value={[frame]} disabled={simulation.time.length < 2} onValueChange={values => onFrameChange(values[0])} /><Text asChild size="2" color="gray"><output>{time.toFixed(2)} s</output></Text></div>
+          <div className="student-playback-controls"><Button type="button" onClick={onTogglePlaying}><LearningIcon name={playing ? "pause" : "play"} />{playing ? "Tạm dừng" : "Chạy"}</Button><IconButton type="button" variant="soft" onClick={onReset} aria-label="Tua mô phỏng về đầu"><LearningIcon name="reset" /></IconButton><StudentSlider label="Thời điểm mô phỏng" min={simulation.time[0] ?? 0} max={simulation.time.at(-1) ?? 1} step={0.001} value={[time]} disabled={simulation.time.length < 2} onValueChange={values => onSeekTime(values[0])} /><Text asChild size="2" color="gray"><output>{time.toFixed(2)} s</output></Text></div>
           <section className="student-readouts" aria-label="Đại lượng tại thời điểm đang xem"><header><Heading as="h3" size="3">Đại lượng tức thời</Heading><Badge color="cyan">t = {numberLabel(time, 2)} s</Badge></header><dl>{displayedSeries.map(({ series, value }) => <div key={series.key}><dt><span style={{ background: series.color }} aria-hidden="true" />{series.label}</dt><dd>{numberLabel(value, 3)} <small>{series.unit}</small></dd></div>)}</dl>{displayedSeries.length === 0 && <Text as="p" color="gray" size="2">Chưa có dữ liệu tại thời điểm này.</Text>}</section>
         </>;
   };
@@ -256,7 +274,8 @@ export function AssignmentWorkbench({
           && <Card className="student-panel student-notebook-card" size="3"><StudentLabNotebook assignmentId={assignment.id} parameters={savedScene.parameters} values={lab.values}
             timeline={lab.run?.timeline ?? savedScene.simulationSpec.solverTimeline}
             fieldMeta={(savedScene.simulationSpec.solverFieldMeta ?? {}) as Record<string, { label?: string; unit?: string; participantLabel?: string }>}
-            focusKey={investigation?.parameterKey} outcomeKey={investigation?.outcomeSource} busy={lab.recomputing}
+            focusKey={investigation?.parameterKey} outcomeKey={investigation?.outcomeSource} busy={lab.recomputing || Boolean(lab.error)}
+            exploration={activityType === "FREE_EXPLORATION"} onTrialsChange={onTrialsChange} onRecorded={onTrialRecorded}
             onInsert={text => onConclusionChange(conclusionInput.trim() ? conclusionInput.trimEnd() + "\n\n" + text : text)} /></Card>}
         {savedScene && (savedScene.explanation || (savedScene.formulas?.length ?? 0) > 0) && <Card className="student-panel" size="3">
           <details className="student-formulas"><summary>Công thức &amp; giải thích</summary>
@@ -264,10 +283,23 @@ export function AssignmentWorkbench({
             <FormulaReview intent={savedScene} />
           </details>
         </Card>}
-        {parameterControls.length > 0 && <Card className="student-panel" size="3"><StudentParameterPanel controls={parameterControls} initialValues={parameterInitialValues} draft={parameterDraft} error={parameterError} onChange={onParameterChange} onReset={onParameterReset} /></Card>}
+        {!savedScene && parameterControls.length > 0 && <Card className="student-panel" size="3"><StudentParameterPanel controls={parameterControls} initialValues={parameterInitialValues} draft={parameterDraft} error={parameterError} onChange={onParameterChange} onReset={onParameterReset} /></Card>}
         <Card asChild className="student-panel" size="3"><section>
           <header className="student-panel-heading"><Heading as="h2" size="4">3. {assignmentSubmitted ? "Bài đã nộp" : steps[2]}</Heading>{assignmentSubmitted && <Badge color="cyan" size="2">Đã nộp</Badge>}</header>
-          <TaskDetails activityType={activityType} measurement={measurement} investigation={investigation} submittedPredictionText={submittedPredictionText} tolerancePercent={version?.grading?.tolerancePercent} />
+          <TaskDetails activityType={activityType} measurement={measurement} investigation={investigation} submittedPredictionText={submittedPredictionText} tolerancePercent={version?.grading?.tolerancePercent} onGoToMeasurementTime={goToMeasurementTime} />
+          {assignmentSubmitted && activityType === "PARAMETER_INVESTIGATION" && investigationTrials.length > 0 && <div className="table-scroll" aria-label="Kết quả các lần khảo sát"><table className="table"><thead><tr><th scope="col">Lần</th><th scope="col">{investigation?.parameterLabel || "Tham số"}</th><th scope="col">{investigation?.outcomeLabel || "Kết quả quan sát"}</th></tr></thead><tbody>{investigationTrials.map((trial, index) => <tr key={`${trial.parameterValue}-${index}`}><td>{index + 1}</td><td>{numberLabel(trial.parameterValue, 4)} {trial.parameterUnit}</td><td>{numberLabel(trial.outcomeValue, 4)} {trial.outcomeUnit}</td></tr>)}</tbody></table></div>}
+          {assignmentSubmitted && activityType === "FREE_EXPLORATION" && explorationTrials.length > 0 && <section className="student-exploration-summary" aria-label="Các cấu hình đã khám phá">
+            <header>
+              <Text size="2" weight="medium">Cấu hình đã thử</Text>
+              <Badge color="green" variant="soft">{explorationTrials.length}</Badge>
+            </header>
+            <ol>
+              {explorationTrials.map((trial, index) => <li key={trial.settings.map(item => `${item.key}=${item.value}`).join("|")}>
+                <Text as="span" size="1" weight="medium">Lần {index + 1}</Text>
+                <Text as="span" size="2" color="gray">{trial.settings.map(item => `${item.label}: ${numberLabel(item.value, 4)}${item.unit ? ` ${item.unit}` : ""}`).join(" · ")}</Text>
+              </li>)}
+            </ol>
+          </section>}
           {renderAnswer()}
         </section></Card>
       </div>
