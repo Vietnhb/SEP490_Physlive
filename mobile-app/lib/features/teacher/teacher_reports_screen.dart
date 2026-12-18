@@ -133,10 +133,11 @@ class _TeacherReportsScreenState extends State<TeacherReportsScreen> {
           r['average10'] ?? '',
         ].map(cell).join(','),
     ];
-    await SimulationExport.share(
-      'bao-cao-$className.csv',
+    if (!mounted) return;
+    await SimulationExport.shareTable(
+      context,
+      'bao-cao-$className',
       '\uFEFF${lines.join('\r\n')}',
-      'text/csv',
       subject: 'Báo cáo kết quả lớp $className',
     );
   }
@@ -994,10 +995,11 @@ class _TeacherClassGradebookTabState extends State<TeacherClassGradebookTab> {
           ].map(cell).join(',');
         }(),
     ];
-    await SimulationExport.share(
-      'bang-diem-${widget.classItem.name}.csv',
+    if (!mounted) return;
+    await SimulationExport.shareTable(
+      context,
+      'bang-diem-${widget.classItem.name}',
       '\uFEFF${lines.join('\r\n')}',
-      'text/csv',
       subject: 'Bảng điểm ${widget.classItem.name} - ${a.title}',
     );
   }

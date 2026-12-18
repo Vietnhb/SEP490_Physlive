@@ -608,10 +608,11 @@ class _SchoolReportsScreenState extends State<SchoolReportsScreen> {
           c['students'],
         ].map(cell).join(','),
     ];
-    await SimulationExport.share(
-      'bao-cao-truong.csv',
+    if (!mounted) return;
+    await SimulationExport.shareTable(
+      context,
+      'bao-cao-truong',
       '\uFEFF${lines.join('\r\n')}',
-      'text/csv',
       subject: 'Báo cáo trường $schoolName',
     );
   }

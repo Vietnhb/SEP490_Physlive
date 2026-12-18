@@ -130,15 +130,6 @@ class _ManagerMoreScreenState extends State<ManagerMoreScreen> {
                     MaterialPageRoute(builder: (_) => const AccountScreen()),
                   ),
                 ),
-                Divider(height: 1, indent: 68, color: p.line),
-                _MoreTile(
-                  icon: Icons.chat_bubble_outline_rounded,
-                  title: 'Hỗ trợ & khiếu nại',
-                  subtitle: 'Gửi và theo dõi yêu cầu',
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const MySupportScreen()),
-                  ),
-                ),
               ],
             ),
           ),
@@ -329,10 +320,11 @@ class _ManagerUsageScreenState extends State<ManagerUsageScreen> {
           r['revenue'],
         ].map(cell).join(','),
     ];
-    await SimulationExport.share(
-      'su-dung-khach-hang-$_year.csv',
+    if (!mounted) return;
+    await SimulationExport.shareTable(
+      context,
+      'su-dung-khach-hang-$_year',
       '\uFEFF${lines.join('\r\n')}',
-      'text/csv',
       subject: 'Báo cáo sử dụng khách hàng $_year',
     );
   }

@@ -31,10 +31,10 @@ class SceneField {
   final String unit;
   final double scale;
 
-  /// Four significant digits, as a reading on an instrument; the full precision stays in the exported data.
-  String read(double? value) {
-    final number = formatNumber(value, scale: scale);
-    return unit.isEmpty ? number : '$number $unit';
+  /// A reading on an instrument, number and unit never parted; the full precision stays in the exported data.
+  String read(double? value, {int significant = 4}) {
+    final number = formatReading(value, significant: significant, scale: scale);
+    return unit.isEmpty ? number : '$number\u00a0$unit';
   }
 }
 

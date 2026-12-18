@@ -17,10 +17,13 @@ typedef Recompute = Future<Json> Function(SimulationScene scene, Map<String, dou
 /// sandboxed, no network), with native playback controls, the watched values
 /// and, when [recompute] is given, the plan's parameters as sliders.
 class SimulationPlayer extends StatefulWidget {
-  const SimulationPlayer({required this.scene, super.key, this.recompute, this.autoplay = true});
+  const SimulationPlayer({required this.scene, super.key, this.recompute, this.autoplay = true, this.locked = const {}});
   final SimulationScene scene;
   final Recompute? recompute;
   final bool autoplay;
+
+  /// Parameters fixed for this student (their own version): shown as values, never as sliders.
+  final Set<String> locked;
 
   @override
   State<SimulationPlayer> createState() => _SimulationPlayerState();
@@ -196,7 +199,10 @@ class _SimulationPlayerState extends State<SimulationPlayer> with WidgetsBinding
   }
 
   void _resetParameters() {
-    setState(() => _draft = {for (final p in _scene.parameters) p.name: p.value});
+    // a value fixed for this student stays as the run had it; the rest go back to the plan's own values
+    setState(() => _draft = {
+          for (final p in _scene.parameters) p.name: widget.locked.contains(p.name) ? (_scene.values[p.name] ?? p.value) : p.value,
+        });
     unawaited(_recompute());
   }
 
@@ -375,32 +381,18 @@ class _SimulationPlayerState extends State<SimulationPlayer> with WidgetsBinding
         final exact = tick.exact != null && _scene.presentation != null;
         final values = exact ? tick.exact! : _scene.sample(tick.time);
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      LayoutBuilder(builder: (context, box) {
-        final width = (box.maxWidth - 8) / 2;
-        return Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final key in keys)
-            SizedBox(
-              width: width,
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-                decoration: BoxDecoration(
-                  color: p.surface,
-                  border: Border.all(color: p.line),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(_scene.labelOf(key),
-                      maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: p.muted, fontSize: 12)),
-                  const SizedBox(height: 4),
-                  Text(_scene.fields[key]!.read(values[key]),
-                      style: TextStyle(
-                          fontSize: 17, fontWeight: FontWeight.w700, color: p.ink,
-                          fontFeatures: const [FontFeature.tabularFigures()])),
-                ]),
-              ),
-            ),
-        ]);
-      }),
+      // two cards a row, equally tall: a long name wraps above while the numbers stay on one line across the row
+      for (var i = 0; i < keys.length; i += 2)
+        Padding(
+          padding: EdgeInsets.only(top: i == 0 ? 0 : 8),
+          child: IntrinsicHeight(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Expanded(child: _readoutCard(p, keys[i], values[keys[i]])),
+              const SizedBox(width: 8),
+              Expanded(child: i + 1 < keys.length ? _readoutCard(p, keys[i + 1], values[keys[i + 1]]) : const SizedBox.shrink()),
+            ]),
+          ),
+        ),
       if (others.isNotEmpty)
         Theme(
           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
@@ -415,7 +407,8 @@ class _SimulationPlayerState extends State<SimulationPlayer> with WidgetsBinding
                     Expanded(
                       child: Text(_scene.labelOf(key), style: TextStyle(color: p.muted, fontSize: 13)),
                     ),
-                    Text(_scene.fields[key]!.read(values[key]),
+                    const SizedBox(width: 12),
+                    Text(_scene.fields[key]!.read(values[key], significant: exact ? 6 : 4),
                         style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600,
                             fontFeatures: [FontFeature.tabularFigures()])),
                   ]),
@@ -428,12 +421,46 @@ class _SimulationPlayerState extends State<SimulationPlayer> with WidgetsBinding
     );
   }
 
+  Widget _readoutCard(Palette p, String key, double? value) => Container(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        decoration: BoxDecoration(
+          color: p.surface,
+          border: Border.all(color: p.line),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          Text(_scene.labelOf(key),
+              maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: p.muted, fontSize: 12)),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(_scene.fields[key]!.read(value),
+                maxLines: 1,
+                style: TextStyle(
+                    fontSize: 17, fontWeight: FontWeight.w700, color: p.ink,
+                    fontFeatures: const [FontFeature.tabularFigures()])),
+          ),
+        ]),
+      );
+
   Widget _parameters(Palette p) => Section(
       title: 'Thông số',
       icon: Icons.tune_rounded,
       trailing: TextButton(onPressed: _computing ? null : _resetParameters, child: const Text('Đặt lại')),
       child: Column(children: [
-        for (final parameter in _scene.parameters.where((x) => x.adjustable))
+        for (final parameter in _scene.parameters.where((x) => x.adjustable && widget.locked.contains(x.name)))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(children: [
+              Icon(Icons.lock_outline_rounded, size: 16, color: p.muted),
+              const SizedBox(width: 6),
+              Expanded(child: Text(parameter.label, style: const TextStyle(fontSize: 14))),
+              Text('${formatNumber(_draft[parameter.name])}${parameter.unit.isEmpty ? '' : ' ${parameter.unit}'}',
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+            ]),
+          ),
+        for (final parameter in _scene.parameters.where((x) => x.adjustable && !widget.locked.contains(x.name)))
           Padding(
             padding: const EdgeInsets.only(bottom: 4),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

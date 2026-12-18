@@ -699,10 +699,11 @@ class _SchoolClassDetailScreenState extends State<SchoolClassDetailScreen> {
           ].map(cell).join(',');
         }(),
     ];
-    await SimulationExport.share(
-      'bang-diem-${widget.className}.csv',
+    if (!mounted) return;
+    await SimulationExport.shareTable(
+      context,
+      'bang-diem-${widget.className}',
       '\uFEFF${lines.join('\r\n')}',
-      'text/csv',
       subject: 'Bảng điểm lớp ${widget.className}',
     );
   }

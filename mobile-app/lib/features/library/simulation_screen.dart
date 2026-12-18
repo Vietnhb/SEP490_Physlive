@@ -291,10 +291,10 @@ class _ExportBarState extends State<_ExportBar> {
             onPressed: _busy
                 ? null
                 : () => _run(
-                    () => SimulationExport.share(
-                      '$stem.csv',
+                    () => SimulationExport.shareTable(
+                      context,
+                      '$stem',
                       SimulationExport.csv(scene),
-                      'text/csv',
                       subject: widget.title,
                     ),
                   ),

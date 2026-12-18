@@ -1,11 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'package:physlive_mobile/core/models.dart';
+import 'package:physlive_mobile/core/spreadsheet.dart';
 import 'package:physlive_mobile/features/simulation/scene.dart';
 
 /// Files a simulation can be handed out as, the same two the web offers: its numbers over time, and a page that
@@ -60,6 +62,49 @@ document.body.insertBefore(document.getElementById('note'), document.querySelect
     final file = File('${directory.path}/$fileName');
     await file.writeAsString(content, flush: true);
     await SharePlus.instance.share(ShareParams(files: [XFile(file.path, mimeType: mimeType)], subject: subject));
+  }
+
+  /// Binary content (an Excel workbook) through the same share sheet.
+  static Future<void> shareBytes(String fileName, Uint8List bytes, String mimeType, {String? subject}) async {
+    final directory = await getTemporaryDirectory();
+    final file = File('${directory.path}/$fileName');
+    await file.writeAsBytes(bytes, flush: true);
+    await SharePlus.instance.share(ShareParams(files: [XFile(file.path, mimeType: mimeType)], subject: subject));
+  }
+
+  /// Asks which file to hand out, an Excel workbook or a CSV, then shares the table built as CSV in that format.
+  /// [baseName] has no extension. Nothing is shared when the sheet is dismissed.
+  static Future<void> shareTable(BuildContext context, String baseName, String csv, {String? subject}) async {
+    final format = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: Align(alignment: Alignment.centerLeft, child: Text('Xuất tệp', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700))),
+          ),
+          ListTile(
+            leading: const Icon(Icons.grid_on_rounded),
+            title: const Text('Excel (.xlsx)'),
+            subtitle: const Text('Mở bằng Excel, Google Sheets, WPS'),
+            onTap: () => Navigator.of(sheet).pop('xlsx'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.description_outlined),
+            title: const Text('CSV (.csv)'),
+            subtitle: const Text('Văn bản thuần, nhập lại được vào hệ thống khác'),
+            onTap: () => Navigator.of(sheet).pop('csv'),
+          ),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+    if (format == 'xlsx') {
+      await shareBytes('$baseName.xlsx', xlsxBytes(csvRows(csv)), xlsxMimeType, subject: subject);
+    } else if (format == 'csv') {
+      await share('$baseName.csv', csv, 'text/csv', subject: subject);
+    }
   }
 
   /// A short ASCII file name from the simulation's description.

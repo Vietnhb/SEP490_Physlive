@@ -827,6 +827,9 @@ class _SchoolSignupScreenState extends State<SchoolSignupScreen> {
   bool _busy = false;
   String? _error;
 
+  /// A used email or an already registered school, field by field, told before the payment page opens.
+  Map<String, String> _conflicts = const {};
+
   @override
   void dispose() {
     _schoolName.dispose();
@@ -840,20 +843,40 @@ class _SchoolSignupScreenState extends State<SchoolSignupScreen> {
     super.dispose();
   }
 
+  void _clearConflict(String field) {
+    if (_conflicts.containsKey(field)) setState(() => _conflicts = {..._conflicts}..remove(field));
+  }
+
   Future<void> _submit() async {
     if (!_form.currentState!.validate()) return;
-    if (!_accepted) {
-      setState(() => _error = 'Vui lòng đồng ý với điều khoản sử dụng PhysLive.');
-      return;
-    }
     FocusScope.of(context).unfocus();
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
+      final api = SessionScope.api(context);
+      // a used email or a registered school is told first, as on the web's details step
+      final found = asJson(await api.post('/auth/school-checkout/check', {
+        'email': _email.text.trim(),
+        'schoolCode': _schoolCode.text.trim().toUpperCase(),
+        'schoolName': _schoolName.text.trim(),
+      }));
+      final conflicts = {
+        for (final entry in found.entries)
+          if (asString(entry.value) != null) entry.key: asString(entry.value)!,
+      };
+      if (!mounted) return;
+      if (conflicts.isNotEmpty) {
+        setState(() => _conflicts = conflicts);
+        return;
+      }
+      if (!_accepted) {
+        setState(() => _error = 'Vui lòng đồng ý với điều khoản sử dụng PhysLive.');
+        return;
+      }
       final result = asJson(
-        await SessionScope.api(context).post('/auth/school-checkout', {
+        await api.post('/auth/school-checkout', {
           'planCode': widget.plan.code,
           'schoolName': _schoolName.text.trim(),
           'schoolCode': _schoolCode.text.trim().toUpperCase(),
@@ -948,9 +971,12 @@ class _SchoolSignupScreenState extends State<SchoolSignupScreen> {
                       controller: _schoolName,
                       enabled: !_busy,
                       textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(
+                      onChanged: (_) => _clearConflict('schoolName'),
+                      decoration: InputDecoration(
                         labelText: 'Tên trường',
                         hintText: 'VD: THPT Nguyễn Du',
+                        errorText: _conflicts['schoolName'],
+                        errorMaxLines: 3,
                       ),
                       validator: (v) => v == null || v.trim().isEmpty ? 'Nhập tên trường.' : null,
                     ),
@@ -960,9 +986,12 @@ class _SchoolSignupScreenState extends State<SchoolSignupScreen> {
                       enabled: !_busy,
                       textCapitalization: TextCapitalization.characters,
                       textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(
+                      onChanged: (_) => _clearConflict('schoolCode'),
+                      decoration: InputDecoration(
                         labelText: 'Mã trường',
                         hintText: 'VD: THPT_NGUYENDU',
+                        errorText: _conflicts['schoolCode'],
+                        errorMaxLines: 3,
                       ),
                       validator: (v) => v == null || v.trim().length < 2 ? 'Nhập mã trường (tối thiểu 2 ký tự).' : null,
                     ),
@@ -994,9 +1023,12 @@ class _SchoolSignupScreenState extends State<SchoolSignupScreen> {
                       enabled: !_busy,
                       keyboardType: TextInputType.emailAddress,
                       textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(
+                      onChanged: (_) => _clearConflict('email'),
+                      decoration: InputDecoration(
                         labelText: 'Email liên hệ',
                         hintText: 'quanly@school.edu.vn',
+                        errorText: _conflicts['email'],
+                        errorMaxLines: 4,
                       ),
                       validator: (v) => v == null || !v.contains('@') ? 'Nhập email hợp lệ.' : null,
                     ),

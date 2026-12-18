@@ -279,6 +279,7 @@ class _TeacherAssignmentScreenState extends State<TeacherAssignmentScreen> {
                           _SubmissionTile(
                             submission: items[i],
                             onTap: () => _grade(items[i]),
+                            measurementTolerance: a.measurement?.tolerance,
                           ),
                         ],
                       ],
@@ -352,14 +353,16 @@ String _initial(String name) {
 }
 
 class _SubmissionTile extends StatelessWidget {
-  const _SubmissionTile({required this.submission, required this.onTap});
+  const _SubmissionTile({required this.submission, required this.onTap, this.measurementTolerance});
   final Submission submission;
   final VoidCallback onTap;
+  final double? measurementTolerance;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final s = submission;
+    final verdict = AnswerVerdict.of(asDouble(s.predictions['estimatedValue']), s.personal, absolute: measurementTolerance);
     final max = formatScore(s.maxScore);
     final String? scoreText;
     final String label;
@@ -404,9 +407,11 @@ class _SubmissionTile extends StatelessWidget {
         style: const TextStyle(fontWeight: FontWeight.w600),
       ),
       subtitle: Text(
-        s.completed
-            ? 'Nộp ${formatDateTime(s.completedAt)}'
-            : 'Đã gửi dự đoán ${formatDateTime(s.submittedAt)}',
+        [
+          if (s.personal != null) 'Đề #${s.personal!.code.toString().padLeft(2, '0')}',
+          if (s.completed && verdict != null) '${verdict.mark} ${formatNumber(asDouble(s.predictions['estimatedValue']))}',
+          if (s.completed) 'Nộp ${formatDateTime(s.completedAt)}' else 'Đã gửi dự đoán ${formatDateTime(s.submittedAt)}',
+        ].join(' · '),
         style: TextStyle(color: p.muted, fontSize: 12),
       ),
       trailing: Column(
@@ -442,6 +447,36 @@ class _GradeSheet extends StatefulWidget {
 }
 
 class _GradeSheetState extends State<_GradeSheet> {
+  /// The student's own version beside their number: the values, the answer solved for them and how close they came.
+  Widget _personalCard(Palette p, PersonalVersion own, double? answer) {
+    final verdict = AnswerVerdict.of(answer, own, absolute: widget.assignment.measurement?.tolerance);
+    final tone = verdict == null ? Tone.accent : (verdict.allowed ? Tone.success : (verdict.near ? Tone.warning : Tone.danger));
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: p.accentSoft, borderRadius: BorderRadius.circular(10)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Đề riêng #${own.code.toString().padLeft(2, '0')}', style: TextStyle(color: p.accent, fontWeight: FontWeight.w700)),
+        for (final range in own.varied)
+          if (own.values[range.name] != null)
+            Text('${sentenceCase(range.label)}: ${formatNumber(own.values[range.name])}${range.unit.isEmpty ? '' : ' ${range.unit}'}',
+                style: const TextStyle(height: 1.5)),
+        if (own.hasMystery)
+          Text('Giá trị bí ẩn ${own.mysteryLabel}: ${formatNumber(own.mysteryValue)} ${own.mysteryUnit}', style: const TextStyle(height: 1.5)),
+        const SizedBox(height: 6),
+        Row(children: [
+          Expanded(child: Text('Đáp án của đề này (từ mô phỏng): ${formatNumber(own.expected)}', style: const TextStyle(fontWeight: FontWeight.w600))),
+        ]),
+        if (verdict != null) ...[
+          const SizedBox(height: 6),
+          Pill('${verdict.label} · lệch ${!verdict.relative.isFinite ? '—' : (verdict.relative < 0.01 ? 'dưới 0,01' : formatNumber(double.parse(verdict.relative.toStringAsPrecision(3))))}%', tone: tone),
+          const SizedBox(height: 4),
+          Text(verdict.rule, style: TextStyle(color: p.muted, fontSize: 12)),
+        ],
+      ]),
+    );
+  }
+
   final _reason = TextEditingController();
   late final _score = TextEditingController(
     text: widget.submission.score == null
@@ -579,6 +614,7 @@ class _GradeSheetState extends State<_GradeSheet> {
             ),
             field('Lập luận', work['reasoning']),
             if (estimate != null) field('Giá trị số', formatNumber(estimate)),
+            if (s.personal != null) _personalCard(p, s.personal!, estimate),
             field('Kết luận', work['conclusion']),
             if (s.gradingStatus == 'AI_GRADED')
               Container(

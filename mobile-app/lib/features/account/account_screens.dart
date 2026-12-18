@@ -211,15 +211,19 @@ class _AccountScreenState extends State<AccountScreen> {
                     ),
                   ),
                 ),
-                Divider(height: 1, indent: 68, color: p.line),
-                _MenuTile(
-                  icon: Icons.chat_bubble_outline_rounded,
-                  title: 'Hỗ trợ & khiếu nại',
-                  subtitle: 'Theo dõi các yêu cầu đã gửi',
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const MySupportScreen()),
+                if (user.canUseSupport) ...[
+                  Divider(height: 1, indent: 68, color: p.line),
+                  _MenuTile(
+                    icon: Icons.chat_bubble_outline_rounded,
+                    title: 'Hỗ trợ & khiếu nại',
+                    subtitle: 'Theo dõi các yêu cầu đã gửi',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const MySupportScreen(),
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ),
@@ -1178,7 +1182,10 @@ class _DarkFilterPill extends StatelessWidget {
 
 /// MMySupport — Hỗ trợ & khiếu nại của tôi (GET /support/mine + POST /support/messages|/feedback).
 class MySupportScreen extends StatefulWidget {
-  const MySupportScreen({super.key});
+  const MySupportScreen({super.key, this.reportsOnly = false});
+
+  /// A teacher's own simulation error reports: the same list without account appeals and without sending requests.
+  final bool reportsOnly;
 
   @override
   State<MySupportScreen> createState() => _MySupportScreenState();
@@ -1223,6 +1230,15 @@ class _MySupportScreenState extends State<MySupportScreen> {
 
   Future<List<Json>> _load() async {
     final api = SessionScope.api(context);
+    if (widget.reportsOnly) {
+      return asJsonList(
+        await api.get('/support/mine'),
+      ).where((item) => item['kind'] == 'COMPLAINT').toList()..sort(
+        (a, b) => (asDate(b['createdAt']) ?? DateTime(0)).compareTo(
+          asDate(a['createdAt']) ?? DateTime(0),
+        ),
+      );
+    }
     final user = SessionScope.read(context).user;
     final appeals =
         (user?.isManager == true || user?.isAdmin == true
@@ -1453,7 +1469,9 @@ class _MySupportScreenState extends State<MySupportScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Hỗ trợ & khiếu nại',
+                            widget.reportsOnly
+                                ? 'Báo lỗi mô phỏng'
+                                : 'Hỗ trợ & khiếu nại',
                             style: Theme.of(context).textTheme.headlineSmall
                                 ?.copyWith(
                                   fontSize: 24,
@@ -1463,7 +1481,9 @@ class _MySupportScreenState extends State<MySupportScreen> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'Gửi yêu cầu và theo dõi kết quả.',
+                            widget.reportsOnly
+                                ? 'Theo dõi báo lỗi và phản hồi từ người kiểm duyệt.'
+                                : 'Gửi yêu cầu và theo dõi kết quả.',
                             style: TextStyle(color: p.muted, fontSize: 13),
                           ),
                         ],
@@ -1472,12 +1492,14 @@ class _MySupportScreenState extends State<MySupportScreen> {
                     const ArtImage(Art.complaint, width: 88, height: 74),
                   ],
                 ),
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  onPressed: _openCreateSheet,
-                  icon: const Icon(Icons.add_rounded, size: 20),
-                  label: const Text('Gửi yêu cầu'),
-                ),
+                if (!widget.reportsOnly) ...[
+                  const SizedBox(height: 16),
+                  FilledButton.icon(
+                    onPressed: _openCreateSheet,
+                    icon: const Icon(Icons.add_rounded, size: 20),
+                    label: const Text('Gửi yêu cầu'),
+                  ),
+                ],
                 const SizedBox(height: 14),
                 Row(
                   children: [
@@ -1512,10 +1534,14 @@ class _MySupportScreenState extends State<MySupportScreen> {
                 if (shown.isEmpty)
                   EmptyState(
                     art: Art.complaint,
-                    title: 'Chưa có yêu cầu nào',
-                    message: _query.isEmpty
-                        ? 'Bấm "Gửi yêu cầu" khi bạn cần hỗ trợ hoặc góp ý.'
-                        : 'Không tìm thấy yêu cầu phù hợp.',
+                    title: widget.reportsOnly
+                        ? 'Chưa có báo lỗi nào'
+                        : 'Chưa có yêu cầu nào',
+                    message: _query.isNotEmpty || _status != 'ALL'
+                        ? 'Không tìm thấy mục phù hợp.'
+                        : widget.reportsOnly
+                        ? 'Mở một mô phỏng và chọn báo lỗi khi thấy kết quả chưa đúng.'
+                        : 'Bấm "Gửi yêu cầu" khi bạn cần hỗ trợ hoặc góp ý.',
                   )
                 else
                   for (final item in shown) ...[

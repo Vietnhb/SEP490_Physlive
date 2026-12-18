@@ -1,6 +1,8 @@
 /// Numbers, units and dates as the web shows them, so both read the same.
 library;
 
+import 'dart:math' show ln10, log;
+
 const _superscript = {
   '-': '⁻', '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹',
 };
@@ -19,6 +21,19 @@ String formatNumber(double? value, {int significant = 4, double scale = 0}) {
   var text = double.parse(value.toStringAsPrecision(significant)).toString();
   if (text.endsWith('.0')) text = text.substring(0, text.length - 2);
   return text.replaceAll('-', '−');
+}
+
+/// A reading of a quantity that changes while the run plays (the web's formatReading): the decimals come from the
+/// quantity's own range [scale], so the digits stay in place (3.750, not 3.75). Values too small for those decimals,
+/// and ranges written with powers of ten, keep their own significant digits.
+String formatReading(double? value, {int significant = 4, double scale = 0}) {
+  if (value == null || !value.isFinite) return '—';
+  final magnitude = value.abs();
+  final tiny = magnitude > scale * 1e-9 && magnitude < scale * 1e-3;
+  if (!(scale >= 1e-3 && scale < 1e5) || tiny) return formatNumber(value, significant: significant, scale: scale);
+  final decimals = significant - 1 - (log(scale) / ln10 + 1e-9).floor();
+  final text = value.toStringAsFixed(decimals < 0 ? 0 : decimals);
+  return double.parse(text) == 0 ? text.replaceAll('-', '') : text.replaceAll('-', '−');
 }
 
 /// SI unit strings from the schema in display form (m/s^2 → m/s², degC → °C, ohm → Ω).
@@ -85,3 +100,7 @@ String formatDue(DateTime due) {
 }
 
 String formatScore(double value) => value == value.roundToDouble() ? value.toInt().toString() : value.toStringAsFixed(1);
+
+/// A number as typed back into a field: every digit kept, a Vietnamese decimal comma, no trailing ".0".
+String plainNumber(double value) =>
+    (value == value.roundToDouble() && value.abs() < 1e15 ? value.toInt().toString() : value.toString()).replaceAll('.', ',');

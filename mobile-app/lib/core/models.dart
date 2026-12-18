@@ -29,6 +29,9 @@ class User {
   bool get billingRequired => asBool(json['billingRequired']);
   bool get suspended => json['active'] == false || json['accountStatus'] == 'SUSPENDED_READ_ONLY';
 
+  /// The support screen serves a suspended account, to appeal, and a school, to ask about its plan and payments.
+  bool get canUseSupport => suspended || isSchool;
+
   bool get isStudent => role == 'STUDENT';
   bool get isTeacher => role == 'STAFF' && permissions.contains('TEACH');
   bool get isDepartmentHead =>
@@ -114,6 +117,9 @@ class Assignment {
   bool get predictionSubmitted => asBool(json['predictionSubmitted']);
   bool get submissionCompleted => asBool(json['submissionCompleted']);
   bool get retryAllowed => asBool(json['retryAllowed']);
+
+  /// Why the teacher handed the work back, while it waits to be redone.
+  String? get returnReason => asString(json['returnReason']);
   double get maxScore => asDouble(json['maxScore']) ?? 10;
   double? get score => asDouble(json['score']);
   String? get feedback => asString(json['feedback']);
@@ -144,7 +150,62 @@ class Assignment {
   bool get canStillDo => !done && !closed && !missedDeadline;
   bool get needsPrediction => activity == ActivityType.predictObserveExplain && !(predictionSubmitted && !retryAllowed);
 
+  /// A predict-observe-explain task closed by a strict deadline without a prediction: nothing can be handed in,
+  /// so the simulation opens for review only.
+  bool get reviewOnly => needsPrediction && missedDeadline;
+
+  /// The student's own version when the teacher gave every student different values ("Mỗi học sinh một đề").
+  PersonalVersion? get personal => json['personal'] is Map && asJson(json['personal'])['values'] is Map
+      ? PersonalVersion(asJson(json['personal']))
+      : null;
+
   Assignment copyWith(Json changes) => Assignment({...json, ...changes});
+}
+
+/// One varied parameter of a personal version, as the teacher set its range.
+class PersonalRange {
+  PersonalRange(Json json)
+      : name = asString(json['name']) ?? '',
+        label = asString(json['label']) ?? asString(json['name']) ?? '',
+        unit = asString(json['unit']) ?? '';
+  final String name;
+  final String label;
+  final String unit;
+}
+
+/// The student's version: its number, their values and, for an investigation, the mystery value the
+/// simulation keeps locked (the answer itself never reaches the student).
+class PersonalVersion {
+  PersonalVersion(this.json);
+  final Json json;
+
+  int get code => asInt(json['code']) ?? 0;
+  List<PersonalRange> get varied => asJsonList(json['varied']).map(PersonalRange.new).where((r) => r.name.isNotEmpty).toList();
+  Map<String, double> get values => {
+        for (final entry in asJson(json['values']).entries)
+          if (asDouble(entry.value) != null) entry.key: asDouble(entry.value)!,
+      };
+  Json? get _challenge => json['challenge'] is Map ? asJson(json['challenge']) : null;
+  bool get hasMystery => _challenge != null && asDouble(_challenge!['value']) != null;
+  String get mysteryName => asString(_challenge?['name']) ?? '';
+  String get mysteryLabel => asString(_challenge?['label']) ?? 'giá trị bí ẩn';
+  String get mysteryUnit => asString(_challenge?['unit']) ?? '';
+  double? get mysteryValue => asDouble(_challenge?['value']);
+  double get mysteryWindow => asDouble(_challenge?['window']) ?? 0;
+  String? get outcomeLabel => asString(_challenge?['outcomeLabel']);
+
+  /// The answer of this version, solved on the server (teachers only).
+  double? get expected => asDouble(json['expected']);
+  bool get hasGrading => json['grading'] is Map && asDouble(asJson(json['grading'])['tolerancePercent']) != null;
+
+  /// The typical size of the class's answers, kept by the server for answers that are zero or tiny (teachers only).
+  double? get reference => asDouble(asJson(json['grading'])['reference']);
+
+  /// The "almost" band the teacher set (teachers only).
+  double? get nearPercent => asDouble(asJson(json['grading'])['nearPercent']);
+
+  /// The accepted error the teacher set, in percent of the student's own answer.
+  double? get tolerancePercent => asDouble(asJson(json['grading'])['tolerancePercent']) ?? asDouble(_challenge?['tolerancePercent']);
 }
 
 class Submission {
@@ -162,6 +223,54 @@ class Submission {
   bool get retryAllowed => asBool(json['retryAllowed']);
   bool get completed => completedAt != null;
   Json get predictions => asJson(json['predictions']);
+
+  /// The student's own version, with its answer (only the teacher receives it).
+  PersonalVersion? get personal =>
+      json['personal'] is Map && asJson(json['personal'])['values'] is Map ? PersonalVersion(asJson(json['personal'])) : null;
+}
+
+/// How close a personal answer came, by the percentages the teacher set (the web's answerVerdict).
+class AnswerVerdict {
+  AnswerVerdict._(this.allowed, this.near, this.relative, this.rule);
+  final bool allowed;
+  final bool near;
+  final double relative;
+  final String rule;
+
+  String get label => allowed ? 'Đúng trong sai số' : (near ? 'Gần đúng' : 'Chưa đúng');
+  String get mark => allowed ? '✓' : (near ? '≈' : '✗');
+
+  /// Null when there is no number to compare. [absolute] is the measurement's tolerance of versions made
+  /// before the teacher set percentages.
+  static AnswerVerdict? of(double? answer, PersonalVersion? version, {double? absolute}) {
+    final expected = version?.expected;
+    if (answer == null || expected == null || !answer.isFinite || !expected.isFinite) return null;
+    final gap = (answer - expected).abs();
+    final percent = version!.tolerancePercent;
+    final byPercent = version.hasGrading || version.hasMystery || absolute == null;
+    final tolerance = percent ?? 5;
+    // a percentage of a zero (or tiny) answer means nothing: measure against the teacher's % of the class's typical size
+    final reference = version.reference ?? 0;
+    final floor = reference > 0 ? tolerance / 100 * reference : 0.0;
+    final base = expected.abs() > floor ? expected.abs() : floor;
+    final floored = floor > expected.abs();
+    final relative = base == 0 ? (gap == 0 ? 0.0 : double.infinity) : gap / base * 100;
+    final allowed = byPercent ? relative <= tolerance + 1e-9 : gap <= absolute + 1e-12;
+    // the teacher's own band; versions made before it was asked for keep the rule they were made with
+    final nearLimit = version.nearPercent ?? (tolerance * 3 > 15 ? tolerance * 3 : 15);
+    final near = !allowed && relative <= nearLimit;
+    final allowedRule = byPercent ? 'lệch không quá ${_n(tolerance)}%' : 'lệch không quá ±${_n(absolute)}';
+    final floorRule = floored && byPercent
+        ? ' Đáp án đề này gần 0 nên % tính trên ${_n(base)} (= ${_n(tolerance)}% độ lớn điển hình ${_n(reference)} của đáp án cả lớp).'
+        : '';
+    return AnswerVerdict._(allowed, near, relative,
+        'Đúng: $allowedRule. Gần đúng: lệch không quá ${_n(nearLimit)}% — chỉ để giáo viên xem lại, không tự cho điểm.$floorRule');
+  }
+
+  static String _n(double value) {
+    final text = value.toStringAsFixed(value == value.roundToDouble() ? 0 : 2).replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'[.]$'), '');
+    return text.replaceAll('.', ',');
+  }
 }
 
 class LibraryItem {
