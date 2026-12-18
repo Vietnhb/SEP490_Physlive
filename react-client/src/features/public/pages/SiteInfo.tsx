@@ -19,7 +19,7 @@ const AURORA_LIGHT: [string, string, string] = ["#3b82f6", "#06b6d4", "#8b5cf6"]
 const roles = [
   { role: "Giáo viên", lead: "Từ đề bài đến mô phỏng.", text: "Nhập đề bằng văn bản, LaTeX hoặc ảnh. Hệ thống nhận diện đại lượng, dựng mô phỏng và đối chiếu với lời giải tham chiếu trước khi đưa vào thư viện." },
   { role: "Học sinh", lead: "Học bằng cách tự thử.", text: "Làm bài theo trình tự dự đoán, quan sát, giải thích. Điều chỉnh thông số và đọc đồ thị trực tiếp thay vì chỉ xem đáp án." },
-  { role: "Nhà trường", lead: "Quản lý tập trung.", text: "Cấp tài khoản, xếp lớp bằng tệp CSV, theo dõi mức sử dụng và gia hạn gói năm cho toàn trường." },
+  { role: "Nhà trường", lead: "Quản lý tập trung.", text: "Cấp tài khoản, xếp lớp bằng tệp Excel hoặc CSV, theo dõi mức sử dụng và gia hạn gói năm cho toàn trường." },
 ];
 
 const pipeline = [

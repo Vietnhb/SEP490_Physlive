@@ -5,6 +5,7 @@ import { apiMessage } from "../../../shared/lib/apiError";
 import { StudioIcon } from "./StudioIcon";
 import { clean, defaultRange, drawVersions, gradingProblem, mysteryWindow, sharedVersions, viNumber, type BoundedParameter } from "../model/personalVersions";
 import { PersonalIcon } from "./PersonalIcon";
+import { DecimalInput } from "../../../shared/ui/DecimalInput";
 
 type Props = Readonly<{
   libraryItemId: string;
@@ -21,20 +22,24 @@ type Props = Readonly<{
 
 const MAX_VARIED = 3;
 
-/**
- * A percentage typed the Vietnamese way or the English way: "2,5" and "2.5" are both two and a half (a number field
- * would silently drop the comma and read 25). What cannot be read stays as typed and counts as not entered.
- */
+const readNumber = (text: string) => text.trim() && Number.isFinite(Number(text)) ? Number(text) : undefined;
+
+/** A percentage the teacher types; what cannot be read stays as typed and counts as not entered. */
 function PercentInput({ label, value, onChange }: Readonly<{ label: string; value: number | undefined; onChange: (value: number | undefined) => void }>) {
-  const [text, setText] = useState(value === undefined ? "" : String(value).replace(".", ","));
-  const read = (raw: string) => {
-    const cleaned = raw.trim().replace(",", ".");
-    if (!/^\d+(\.\d+)?$/.test(cleaned)) return undefined;
-    return Number(cleaned);
+  const [text, setText] = useState(value === undefined ? "" : String(value));
+  return <DecimalInput className="input" min={0} max={100} aria-label={label} value={text} aria-invalid={text.trim() !== "" && readNumber(text) === undefined}
+    onValueChange={next => { setText(next); onChange(readNumber(next)); }} />;
+}
+
+/** A number that takes effect when the field is left; one that cannot be used goes back to the value in force. */
+function SettledInput({ value, onSettle, ...input }: Readonly<{ value: number; onSettle: (value: number) => void; className: string; min?: number; max?: number; "aria-label"?: string }>) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const settle = () => {
+    const number = readNumber(draft ?? "");
+    if (number !== undefined && number !== value) onSettle(number);
+    setDraft(null);
   };
-  return <input className="input" type="text" inputMode="decimal" autoComplete="off" aria-label={label} value={text}
-    aria-invalid={text.trim() !== "" && read(text) === undefined}
-    onChange={event => { setText(event.target.value); onChange(read(event.target.value)); }} />;
+  return <DecimalInput {...input} value={draft ?? String(clean(value))} onValueChange={setDraft} onBlur={settle} />;
 }
 
 /**
@@ -99,28 +104,23 @@ export default function PersonalVersionsEditor({ libraryItemId, activity, parame
     const varied = on ? value.varied.filter(item => item.name !== parameter.name) : [...value.varied, { name: parameter.name, ...defaultRange(parameter, 1.5, studentIds.length) }];
     redrawAll({ ...value, varied });
   };
-  const setRange = (name: string, field: "min" | "max" | "step", raw: string) => {
-    const number = Number(raw);
-    if (!raw.trim() || !Number.isFinite(number)) return;
+  const setRange = (name: string, field: "min" | "max" | "step", number: number) => {
     if (name === focusKey && value.challenge) update({ ...value, challenge: { ...value.challenge, [field]: number } });
     else update({ ...value, varied: value.varied.map(item => item.name === name ? { ...item, [field]: number } : item) });
   };
-  /** Applies a hand-typed value; false (and the reason shown) when it cannot be used. */
-  const setCell = (studentId: number, name: string | null, raw: string) => {
-    const number = Number(raw);
-    if (!raw.trim() || !Number.isFinite(number)) return false;
+  /** Applies a hand-typed value, or says why it cannot be used. */
+  const setCell = (studentId: number, name: string | null, number: number) => {
     const parameter = name === null ? focus : parameters.find(item => item.name === name);
     if (parameter && (number < parameter.min || number > parameter.max)) {
       setError(`“${parameter.label}” = ${viNumber(number)} nằm ngoài giới hạn của mô phỏng (${viNumber(parameter.min)}–${viNumber(parameter.max)}); giữ giá trị cũ.`);
-      return false;
+      return;
     }
     if (name === null && focus && Math.abs(number - focus.start) < mysteryWindow(value.challenge ?? focus)) {
       setError(`Giá trị bí ẩn ${viNumber(number)} quá gần giá trị ban đầu của mô phỏng (${viNumber(focus.start)}), học sinh sẽ thấy ngay đáp án; giữ giá trị cũ.`);
-      return false;
+      return;
     }
     const entry = value.students[String(studentId)];
     update({ ...value, students: { ...value.students, [studentId]: name === null ? { ...entry, challenge: number } : { ...entry, values: { ...entry.values, [name]: number } } } });
-    return true;
   };
   const reroll = (studentId: number) => {
     const others = Object.fromEntries(Object.entries(value.students).filter(([id]) => id !== String(studentId)));
@@ -146,9 +146,9 @@ export default function PersonalVersionsEditor({ libraryItemId, activity, parame
   const rangeRow = (parameter: BoundedParameter, range: { min: number; max: number; step: number }, mystery = false) =>
     <div key={parameter.name} className={"personal-range" + (mystery ? " is-mystery" : "")}>
       <b>{mystery && <><PersonalIcon name="mystery" size={18} />Giá trị bí ẩn · </>}{parameter.label}{parameter.unit ? ` (${parameter.unit})` : ""}</b>
-      <label>Từ<input className="input" type="number" step="any" min={parameter.min} max={parameter.max} defaultValue={range.min} onBlur={event => setRange(parameter.name, "min", event.target.value)} /></label>
-      <label>đến<input className="input" type="number" step="any" min={parameter.min} max={parameter.max} defaultValue={range.max} onBlur={event => setRange(parameter.name, "max", event.target.value)} /></label>
-      <label>bước<input className="input" type="number" step="any" min={0} defaultValue={range.step} onBlur={event => setRange(parameter.name, "step", event.target.value)} /></label>
+      <label>Từ<SettledInput className="input" min={parameter.min} max={parameter.max} value={range.min} onSettle={number => setRange(parameter.name, "min", number)} /></label>
+      <label>đến<SettledInput className="input" min={parameter.min} max={parameter.max} value={range.max} onSettle={number => setRange(parameter.name, "max", number)} /></label>
+      <label>bước<SettledInput className="input" min={0} value={range.step} onSettle={number => setRange(parameter.name, "step", number)} /></label>
       <small className="hint">Giới hạn mô phỏng {viNumber(parameter.min)}–{viNumber(parameter.max)}{mystery ? ` · vùng khoá ±${viNumber(mysteryWindow(range), 3)} quanh giá trị bí ẩn` : ""}</small>
     </div>;
 
@@ -204,10 +204,10 @@ export default function PersonalVersionsEditor({ libraryItemId, activity, parame
           return <tr key={id}>
             <td className="num"><span className="personal-code">#{String(index + 1).padStart(2, "0")}</span></td>
             <th scope="row" style={{ fontWeight: 500 }}>{nameOf(id)}</th>
-            {value.varied.map(range => <td key={range.name}><input className="input personal-cell" type="number" step="any" aria-label={`${byName.get(range.name)?.label} của ${nameOf(id)}`}
-              key={String(entry.values[range.name])} defaultValue={clean(entry.values[range.name])} onBlur={event => { if (!setCell(id, range.name, event.target.value)) event.target.value = String(clean(entry.values[range.name])); }} /></td>)}
-            {investigation && focus && <td><input className="input personal-cell is-mystery" type="number" step="any" aria-label={`Giá trị bí ẩn của ${nameOf(id)}`}
-              key={String(entry.challenge)} defaultValue={entry.challenge} onBlur={event => { if (!setCell(id, null, event.target.value)) event.target.value = String(entry.challenge); }} /></td>}
+            {value.varied.map(range => <td key={range.name}><SettledInput className="input personal-cell" aria-label={`${byName.get(range.name)?.label} của ${nameOf(id)}`}
+              value={entry.values[range.name]} onSettle={number => setCell(id, range.name, number)} /></td>)}
+            {investigation && focus && <td><SettledInput className="input personal-cell is-mystery" aria-label={`Giá trị bí ẩn của ${nameOf(id)}`}
+              value={entry.challenge ?? Number.NaN} onSettle={number => setCell(id, null, number)} /></td>}
             <td className="num">{solved ? <b>{viNumber(expected)}</b> : <span className="muted">—</span>}</td>
             <td><button type="button" className="btn btn-sm btn-ghost" aria-label={`Bốc lại đề cho ${nameOf(id)}`} title="Bốc lại đề này" onClick={() => reroll(id)}><PersonalIcon name="dice" size={18} /></button></td>
           </tr>;

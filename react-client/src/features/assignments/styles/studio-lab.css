@@ -265,6 +265,17 @@
 .studio-root.app .workspace-embed .learn-layout[data-library-collapsed="true"] .learn-library-pane { width: 48px; padding: 0; align-items: center; }
 .studio-root.app .workspace-embed .learn-layout[data-library-collapsed="true"] .learn-library-rail { width: 100%; padding: 12px 0; border-bottom: 0; }
 
+/* ---- one column (phones, a tablet held upright): the open library has the screen to itself, folded it is a bar above the
+   stage, and the two tabs switch between the stage and its details. All three at once left the stage no height at all. ---- */
+@media (max-width: 850px) {
+  .studio-root.app .workspace-embed .teacher-workspace-m3.teacher-workspace-m3 .learn-layout[data-library-collapsed="false"] > .learn-library-pane { flex: 1; width: 100%; border-right: 0; }
+  .studio-root.app .workspace-embed .teacher-workspace-m3.teacher-workspace-m3 .learn-layout[data-library-pane="true"][data-library-collapsed="false"] > :is(.learn-exploration, .learn-inspector),
+  .studio-root.app .workspace-embed .teacher-workspace-m3.teacher-workspace-m3 .learn-layout[data-mobile-panel="observe"] > .learn-inspector,
+  .studio-root.app .workspace-embed .teacher-workspace-m3.teacher-workspace-m3 .learn-layout[data-mobile-panel="inspect"] > .learn-exploration { display: none; }
+  .studio-root.app .workspace-embed .teacher-workspace-m3.teacher-workspace-m3 .learn-layout[data-library-collapsed="true"] > .learn-library-pane { flex: none; width: 100%; border-right: 0; border-bottom: 1px solid var(--border); }
+  .studio-root.app .workspace-embed .teacher-workspace-m3.teacher-workspace-m3 .learn-layout[data-library-collapsed="true"] .learn-library-rail { flex-direction: row; justify-content: flex-start; padding: 8px 12px; }
+}
+
 /* step number: a true 18px circle whatever the workspace's own flex rules say */
 .studio-root.app .workspace-embed .learning-app ol.simulation-steps > li > .simulation-step-number.simulation-step-number {
   flex: 0 0 18px; width: 18px; height: 18px; min-width: 18px; max-width: 18px; min-height: 18px; max-height: 18px; aspect-ratio: 1;
@@ -533,7 +544,8 @@ body:has(.studio-root.app) :is(.rt-SelectContent, .rt-PopperContent) { z-index: 
 @media (max-width: 760px) {
   .studio-root .page .grade-grid, .studio-root .page .grade-event-fb, .studio-root .page .grade-meta, .studio-root .page .grade-exploration-detail { grid-template-columns: 1fr; }
   .studio-root .page .grade-work-panel { overflow-y: auto; }
-  .studio-root .page .grade-work-panel .grade-grid { height: auto; }
+  /* as tall as its content: squeezed into the panel, the answer collapsed and the grading form covered it */
+  .studio-root .page .grade-work-panel .grade-grid { flex: none; height: auto; }
   .studio-root .page .grade-work-panel .grade-answer { padding-right: 0; overflow: visible; }
 }
 /* folding the side bar: it narrows smoothly to the icon rail; the toggle sits at the start of the top bar */

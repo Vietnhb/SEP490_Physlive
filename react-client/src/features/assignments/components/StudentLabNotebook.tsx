@@ -5,6 +5,8 @@ import LearningIcon from "../../../shared/ui/LearningIcon";
 import { useSessionStore } from "../../../shared/auth/sessionStore";
 import type { ExplorationTrial, InvestigationTrial } from "../../../shared/types/physlive";
 import { explorationTrials, fieldName, investigationTrials, settingsKey, type LabFieldMeta, type LabTrial } from "../model/labTrials";
+import { viNumber as number } from "../model/personalVersions";
+import { inSentence, prettyUnit, sentenceCase } from "../../simulation/model/sceneModel";
 import type { SimulationParameter } from "../../simulation/api/simulationUnderstandingApi";
 import type { SolverTimeline } from "../../simulation/model/svgScene";
 
@@ -13,7 +15,8 @@ const GOAL = 3;
 /** Kept per account: students share the school's computers, and these runs are handed in with the work. */
 const storageKey = (assignmentId: string) => `physlive.labNotebook.${useSessionStore.getState().user?.id ?? "guest"}.${assignmentId}`;
 
-const number = (value: number) => Number.isFinite(value) ? Number(value.toPrecision(4)).toLocaleString("vi-VN") : "—";
+const bracketed = (unit: string) => unit && ` (${unit.trim()})`;
+const withUnit = (unit: string | undefined) => { const shown = prettyUnit(unit ?? ""); return shown ? " " + shown : ""; };
 
 function readTrials(assignmentId: string): LabTrial[] {
   try {
@@ -50,6 +53,7 @@ export function StudentLabNotebook({ assignmentId, parameters, values, timeline,
   parameters: SimulationParameter[];
   values: Record<string, number>;
   timeline: SolverTimeline | null | undefined;
+  /** The solved quantities with the names the player and the task use. */
   fieldMeta: LabFieldMeta;
   /** The parameter the teacher asked to vary; the first adjustable one otherwise. */
   focusKey?: string;
@@ -93,10 +97,11 @@ export function StudentLabNotebook({ assignmentId, parameters, values, timeline,
     : allTrials.filter(trial => (trial.field ?? outcome) === outcome);
   const meta = fieldMeta[outcome] ?? {};
   const outcomeName = fieldName(fieldMeta, outcome);
-  const quantity = outcomeName.toLocaleLowerCase("vi");
-  const unit = meta.unit ? " " + meta.unit : "";
-  const focusLabel = (focus.label || focus.name).toLocaleLowerCase("vi");
-  const focusUnit = focus.unit ? " " + focus.unit : "";
+  const quantity = inSentence(outcomeName);
+  const unit = withUnit(meta.unit);
+  const focusName = sentenceCase(focus.label || focus.name);
+  const focusLabel = inSentence(focusName);
+  const focusUnit = withUnit(focus.unit);
   const series = timeline.frames.map(frame => frame.values[outcome]).filter((value): value is number => Number.isFinite(value));
   const current = values[focus.name] ?? focus.value;
   const distinct = exploration ? handedIn.exploration.length : handedIn.investigation.length;
@@ -109,7 +114,7 @@ export function StudentLabNotebook({ assignmentId, parameters, values, timeline,
   const comparable = new Set(trials.map(others)).size <= 1;
   const trend = comparable && trials.every(trial => Number.isFinite(trial.end)) ? trendSentence(trials, focusLabel, quantity) : null;
   const setup = (trial: LabTrial) => exploration && trial.settings
-    ? parameters.map(parameter => `${parameter.label || parameter.name} ${number(trial.settings![parameter.name])}${parameter.unit ? " " + parameter.unit : ""}`).join(" · ")
+    ? parameters.map(parameter => `${sentenceCase(parameter.label || parameter.name)} ${number(trial.settings![parameter.name])}${withUnit(parameter.unit)}`).join(" · ")
     : number(trial.value);
 
   const record = () => {
@@ -119,9 +124,9 @@ export function StudentLabNotebook({ assignmentId, parameters, values, timeline,
     onRecorded(settings);
   };
   const tableText = () => [
-    `Bảng số liệu (${exploration ? "bộ thông số" : (focus.label || focus.name) + focusUnit} → ${outcomeName}${unit}):`,
+    `Bảng số liệu: ${exploration ? "bộ thông số" : focusName + bracketed(focusUnit)} → ${outcomeName}${bracketed(unit)}`,
     ...[...trials].sort((a, b) => a.value - b.value).map((trial, index) =>
-      `${index + 1}. ${exploration ? setup(trial) : `${focus.label || focus.name} = ${number(trial.value)}${focusUnit}`}: lúc kết thúc ${number(trial.end)}${unit} (nhỏ nhất ${number(trial.min)}, lớn nhất ${number(trial.max)})`),
+      `${index + 1}. ${exploration ? setup(trial) : `${focusName} = ${number(trial.value)}${focusUnit}`}: lúc kết thúc ${number(trial.end)}${unit} (nhỏ nhất ${number(trial.min)}, lớn nhất ${number(trial.max)})`),
     trend ? "Nhận xét: " + trend : "",
   ].filter(Boolean).join("\n");
 
@@ -136,19 +141,19 @@ export function StudentLabNotebook({ assignmentId, parameters, values, timeline,
       <Select.Root size="2" value={outcome} onValueChange={setChosen}><Select.Trigger aria-label="Đại lượng theo dõi" />
         <Select.Content position="popper">{fields.map(key => <Select.Item key={key} value={key}>{fieldName(fieldMeta, key)}{fieldMeta[key]?.unit ? ` (${fieldMeta[key]?.unit})` : ""}</Select.Item>)}</Select.Content></Select.Root></label>}
     <div className="student-notebook-now">
-      <span><small>{focus.label || focus.name}</small><strong>{number(current)}{focusUnit}</strong></span>
+      <span><small>{focusName}</small><strong>{number(current)}{focusUnit}</strong></span>
       <span aria-hidden="true">→</span>
       <span><small>{outcomeName} lúc kết thúc</small><strong>{number(series.at(-1) ?? Number.NaN)}{unit}</strong></span>
       <Button type="button" size="2" onClick={record} disabled={busy || !series.length || alreadyRecorded}><LearningIcon name="check" />{alreadyRecorded ? "Đã ghi lần này" : "Ghi lại lần thử"}</Button>
     </div>
     {trials.length > 0 ? <table className="student-notebook-table">
-      <thead><tr><th scope="col">#</th><th scope="col">{exploration ? "Bộ thông số" : `${focus.label || focus.name}${focusUnit}`}</th><th scope="col">Lúc kết thúc{unit}</th><th scope="col">Nhỏ nhất</th><th scope="col">Lớn nhất</th><th scope="col"><span className="sr-only">Xoá</span></th></tr></thead>
+      <thead><tr><th scope="col">#</th><th scope="col">{exploration ? "Bộ thông số" : `${focusName}${bracketed(focusUnit)}`}</th><th scope="col">Lúc kết thúc{bracketed(unit)}</th><th scope="col">Nhỏ nhất</th><th scope="col">Lớn nhất</th><th scope="col"><span className="sr-only">Xoá</span></th></tr></thead>
       <tbody><AnimatePresence initial={false}>{trials.map((trial, index) => <motion.tr key={trial.id} layout={!reducedMotion}
         initial={reducedMotion ? false : { opacity: 0, backgroundColor: "rgba(34,197,94,.18)" }} animate={{ opacity: 1, backgroundColor: "rgba(0,0,0,0)" }} exit={{ opacity: 0 }} transition={{ duration: .5 }}>
         <td>{index + 1}</td><td>{setup(trial)}</td><td><strong>{number(trial.end)}</strong></td><td>{number(trial.min)}</td><td>{number(trial.max)}</td>
         <td><button type="button" className="student-notebook-remove" aria-label={`Xoá lần thử ${index + 1}`} onClick={() => setTrials(list => list.filter(item => item.id !== trial.id))}>×</button></td>
       </motion.tr>)}</AnimatePresence></tbody>
-    </table> : <Text as="p" size="2" color="gray">Chưa có lần thử nào. Kéo thanh trượt {exploration ? "bất kỳ" : `“${focus.label || focus.name}”`}, chờ mô phỏng chạy rồi bấm “Ghi lại lần thử”.</Text>}
+    </table> : <Text as="p" size="2" color="gray">Chưa có lần thử nào. Kéo thanh trượt {exploration ? "bất kỳ" : `“${focusName}”`}, chờ mô phỏng chạy rồi bấm “Ghi lại lần thử”.</Text>}
     <AnimatePresence>{trend && <motion.p key={trend} className={`student-notebook-trend${done ? " is-done" : ""}`} initial={reducedMotion ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
       <LearningIcon name="activity" /> {trend}</motion.p>}</AnimatePresence>
     {trials.length > 0 && <div className="student-notebook-actions">

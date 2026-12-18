@@ -1,6 +1,7 @@
 import type { FormEvent } from "react";
 import type { AssignmentActivityType, AssignmentQuestions, LibraryItem, PersonalizationRequest, Simulation, StudentOption, TeacherClassOption } from "../../../shared/types/physlive";
 import { sceneParameters } from "../model/personalVersions";
+import { simulationEnd } from "../model/measurableSeries";
 export { measurableSeries, simulationEnd } from "../model/measurableSeries";
 
 export type TeacherAssignmentFormProps = {
@@ -75,7 +76,8 @@ export function localDateTime(time: number) {
 /** What each step still needs; shared by the Radix form and the canvas composer so both block on the same rules. */
 export function assignmentChecks(p: Pick<TeacherAssignmentFormProps, "selectedLibrary" | "simulation" | "title" | "prompt" | "maxScore" | "activityType" | "targetSeriesSource" | "sampleTime" | "measurementTolerance" | "investigationParameter" | "investigationOutcome" | "dueAt" | "selectedClassId" | "selectedStudents">, now: number) {
   let typeConfigValid: boolean;
-  if (p.activityType === "MEASUREMENT") typeConfigValid = Boolean(p.targetSeriesSource && p.sampleTime.trim() && Number.isFinite(Number(p.sampleTime)) && p.measurementTolerance.trim() && Number.isFinite(Number(p.measurementTolerance)) && Number(p.measurementTolerance) >= 0);
+  // a time past the end of the run has nothing to read; the server would only say so after the last step
+  if (p.activityType === "MEASUREMENT") typeConfigValid = Boolean(p.targetSeriesSource && p.sampleTime.trim() && Number(p.sampleTime) >= 0 && Number(p.sampleTime) <= simulationEnd(p.simulation) && p.measurementTolerance.trim() && Number.isFinite(Number(p.measurementTolerance)) && Number(p.measurementTolerance) >= 0);
   else if (p.activityType === "PARAMETER_INVESTIGATION") typeConfigValid = Boolean(p.investigationParameter && p.investigationOutcome);
   else typeConfigValid = true;
   const contentValid = Boolean(p.selectedLibrary && p.simulation && p.title.trim() && p.title.trim().length <= 160 && p.prompt.trim()) && Number(p.maxScore) >= 0.001 && Number(p.maxScore) <= 99999.999 && Number.isFinite(Number(p.maxScore)) && typeConfigValid;

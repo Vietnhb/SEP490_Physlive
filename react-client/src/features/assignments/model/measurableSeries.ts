@@ -1,5 +1,5 @@
 import type { Simulation } from "../../../shared/types/physlive";
-import { prettyUnit, type SceneDescriptor } from "../../simulation/model/sceneModel";
+import { prettyUnit, quantityName, type SceneDescriptor } from "../../simulation/model/sceneModel";
 import type { SolverTimeline } from "../../simulation/model/svgScene";
 import { withoutUnitSuffix } from "../../../shared/lib/textEdges";
 
@@ -31,7 +31,7 @@ export function measurableSeries(simulation: Simulation | null): MeasurableSerie
     const unit = prettyUnit(field.unit ?? "");
     // labels often end with their unit already ("Vận tốc (m/s)"); the form adds it back once
     const name = withoutUnitSuffix(field.caption || field.label || key).trim() || key;
-    return { source: `timeline.${key}`, label: field.object ? `${name} · ${field.object}` : name, unit };
+    return { source: `timeline.${key}`, label: quantityName(name, field.object), unit };
   });
 }
 
@@ -44,9 +44,8 @@ function solverSeries(simulation: Simulation | null, frame: Record<string, numbe
     .sort((a, b) => Number(varies(b)) - Number(varies(a)))
     .map(key => {
       const field = meta[key] ?? {};
-      const raw = withoutUnitSuffix(field.label || key).trim() || key;
-      const name = raw.charAt(0).toLocaleUpperCase("vi") + raw.slice(1);
-      return { source: `timeline.${key}`, label: field.participantLabel ? `${name} · ${field.participantLabel}` : name, unit: prettyUnit(field.unit ?? "") };
+      const name = withoutUnitSuffix(field.label || key).trim() || key;
+      return { source: `timeline.${key}`, label: quantityName(name, field.participantLabel), unit: prettyUnit(field.unit ?? "") };
     });
 }
 

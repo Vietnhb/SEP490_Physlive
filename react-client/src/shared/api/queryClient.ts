@@ -19,6 +19,8 @@ export const apiKey = (url: string) => ["api", sessionScope(), url] as const;
 export type DataChange = { path?: string };
 export function affectedBy(read: string, write?: string) {
   if (!write) return true;
+  // a student opening work or recording a run only adds to the class timeline
+  if (/\/student\/action-logs/.test(write)) return /\/timeline(\?|$)/.test(read);
   // the bell gathers notices from every part of the system
   if (read.startsWith("/notifications")) return true;
   if (read.startsWith("/reports/customer-usage")) return /customer-usage|schools|plans|payments|billing|assignments|submissions|simulation|problems|evaluations/.test(write);
@@ -35,8 +37,6 @@ export function affectedBy(read: string, write?: string) {
   if (/\/plans(?:\/|$)/.test(write)) return /plans|billing|license|schools/.test(read);
   if (/payments|billing/.test(write)) return /payments|billing|analytics|license|schools/.test(read);
   if (/schemas|curriculum|topics|laws/.test(write)) return /schemas|curriculum|topics|laws|reviewer/.test(read);
-  // a student opening work or recording a run only adds to the class timeline
-  if (/\/student\/action-logs/.test(write)) return /\/timeline(\?|$)/.test(read);
   if (/assignments|submissions|grades/.test(write)) return /assignments|student|reports|classes/.test(read);
   if (/library|simulations|problems|evaluations|reviewer/.test(write)) return /library|simulations|problems|evaluations|reviewer|validation|analytics/.test(read);
   return read.split("?")[0] === write.split("?")[0];

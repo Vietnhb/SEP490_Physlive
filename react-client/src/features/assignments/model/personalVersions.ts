@@ -1,5 +1,6 @@
 import type { PersonalizationRequest, PersonalTemplate, PersonalVersion, Simulation } from "../../../shared/types/physlive";
 import type { GeneratedSimulationResult, SimulationParameter } from "../../simulation/api/simulationUnderstandingApi";
+import { formatNumber, prettyUnit } from "../../simulation/model/sceneModel";
 
 /** A slider of a saved scene that has bounds, with the value the scene was stored with. */
 export type BoundedParameter = { name: string; label: string; unit: string; min: number; max: number; step: number; start: number };
@@ -14,7 +15,7 @@ export function sceneParameters(simulation: Simulation | null): BoundedParameter
     const { min, max } = parameter;
     if (typeof min !== "number" || typeof max !== "number" || !Number.isFinite(min) || !Number.isFinite(max) || min >= max) return [];
     const step = parameter.step && parameter.step > 0 ? parameter.step : (max - min) / 100;
-    return [{ name: parameter.name, label: capitalise(parameter.label || parameter.name), unit: parameter.unit ?? "", min, max, step, start: saved[parameter.name] ?? parameter.value }];
+    return [{ name: parameter.name, label: capitalise(parameter.label || parameter.name), unit: prettyUnit(parameter.unit ?? ""), min, max, step, start: saved[parameter.name] ?? parameter.value }];
   });
 }
 
@@ -110,9 +111,8 @@ export function sharedVersions(students: PersonalizationRequest["students"]) {
   return [...counts.values()].filter(count => count > 1).reduce((sum, count) => sum + count, 0);
 }
 
-/** A number the way a Vietnamese classroom writes it (3,5), without float dust. */
-export const viNumber = (value: number | undefined, digits = 4) =>
-  typeof value === "number" && Number.isFinite(value) ? Number(value.toPrecision(digits)).toLocaleString("vi-VN") : "—";
+/** A number the way a Vietnamese classroom writes it (3,5), without float dust; very small ones are not rounded away. */
+export const viNumber = (value: number | undefined, digits = 4) => typeof value === "number" ? formatNumber(value, digits) : "—";
 
 /** The student's own version, as the assignment sends it to a student (never with an answer). */
 export function studentVersion(personal: unknown): PersonalVersion | null {
@@ -128,7 +128,6 @@ export function teacherTemplate(personal: unknown): PersonalTemplate | null {
   return template.students && typeof template.students === "object" ? template as PersonalTemplate : null;
 }
 
-/** How close a student's number is to the answer, in words and a tone for the badge. */
 /** Whether the teacher has entered usable percentages: a tolerance above 0 and up to 50, a near band from it to 100. */
 export function gradingProblem(grading: { tolerancePercent?: number; nearPercent?: number } | undefined) {
   const tolerance = grading?.tolerancePercent;
@@ -139,6 +138,7 @@ export function gradingProblem(grading: { tolerancePercent?: number; nearPercent
   return "";
 }
 
+/** How close a student's number is to the answer, in words and a tone for the badge. */
 export function answerVerdict(answer: number | undefined, expected: number | undefined,
   tolerance: { absolute?: number; percent?: number; nearPercent?: number; reference?: number }) {
   if (typeof answer !== "number" || typeof expected !== "number" || !Number.isFinite(answer) || !Number.isFinite(expected)) return null;

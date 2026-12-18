@@ -5,7 +5,7 @@ export const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsh
 
 /** RFC 4180 rows: quoted cells may hold commas, doubled quotes and line breaks; a leading byte-order mark is dropped. */
 export function csvRows(text: string): string[][] {
-  const source = text.startsWith("﻿") ? text.slice(1) : text;
+  const source = text.startsWith("\uFEFF") ? text.slice(1) : text;
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = "";
@@ -32,8 +32,13 @@ export function csvRows(text: string): string[][] {
   return rows.filter(values => values.some(value => value !== ""));
 }
 
-/** A plain number Excel may treat as one: no leading zero (codes like 0912… stay text), at most 15 digits. */
-const NUMBER = /^-?(0|[1-9]\d{0,14})(\.\d{1,10})?$/;
+/**
+ * A plain number Excel may treat as one, with every decimal a solver writes (158.59304374999998, 1.2e-7): no leading
+ * zero (codes like 0912… stay text), at most 15 digits before the point, and a class called 10E1 is not a power of ten.
+ */
+const NUMBER = /^-?(0|[1-9]\d{0,14})(\.\d+)?(e[+-]\d{1,3})?$/;
+/** The apostrophe that keeps a CSV cell from being run as a formula; a workbook's text is never run, so it would only be seen. */
+const GUARD = /^'(?=\s*[=+@-]|[\t\r\n])/;
 
 /** Control characters other than tab and line breaks are not allowed in XML, so they are dropped. */
 const allowedInXml = (ch: string) => { const code = ch.codePointAt(0) ?? 0; return code >= 32 || code === 9 || code === 10 || code === 13; };
@@ -47,7 +52,8 @@ function columnName(index: number) {
 }
 
 function sheetXml(rows: string[][]) {
-  const body = rows.map((values, r) => `<row r="${r + 1}">${values.map((value, c) => {
+  const body = rows.map((values, r) => `<row r="${r + 1}">${values.map((raw, c) => {
+    const value = raw.replace(GUARD, "");
     const ref = `${columnName(c)}${r + 1}`;
     const style = r === 0 ? " s=\"1\"" : "";
     return r > 0 && NUMBER.test(value) ? `<c r="${ref}"><v>${value}</v></c>`

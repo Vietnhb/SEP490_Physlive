@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { sampleTimeline, type SolverTimeline } from "../model/svgScene";
+import { DecimalInput } from "../../../shared/ui/DecimalInput";
+import { withComma } from "../../../shared/lib/decimal";
 import { formatNumber, formatReading, niceStep, prettyUnit, sentenceCase, seriesColor, type FieldMeta, type SceneDescriptor, type ThemeName } from "../model/sceneModel";
 
 type Series = { key: string; name: string; color: string; dashed: boolean; meta: FieldMeta; points: Array<[number, number]> };
@@ -140,7 +142,7 @@ export default function SimulationCharts({ scene, timeline, time, theme, onSeek,
   const shownTime = backendSample?.t ?? time;
   const seekTo = (text: string) => {
     setDraft(text);
-    const wanted = Number(text.replace(",", "."));
+    const wanted = Number(text);
     if (text.trim() !== "" && Number.isFinite(wanted)) onSeek(Math.max(0, Math.min(timeline.durationSeconds, wanted)));
   };
   const values = useMemo(() => {
@@ -171,13 +173,13 @@ export default function SimulationCharts({ scene, timeline, time, theme, onSeek,
     </> : <div className="sim-table-wrap">
       <label className="sim-analysis__hint" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         Xem giá trị tại thời điểm{" "}
-        <input type="number" inputMode="decimal" min={0} max={timeline.durationSeconds} step="any" aria-label="Thời điểm cần xem (giây)"
-          value={draft ?? shownTime.toFixed(2)} onChange={event => seekTo(event.target.value)} onBlur={() => setDraft(null)}
+        <DecimalInput min={0} max={timeline.durationSeconds} aria-label="Thời điểm cần xem (giây)"
+          value={draft ?? shownTime.toFixed(2)} onValueChange={seekTo} onBlur={() => setDraft(null)}
           style={{ width: 96, padding: "4px 8px", font: "inherit" }} />
         s (từ 0 đến {formatNumber(timeline.durationSeconds, 4)} s)
       </label>
       <table className="sim-table">
-        <thead><tr><th>Đối tượng</th><th>Đại lượng</th><th>Đơn vị</th><th className="sim-num">Tại t = {backendSample ? formatReading(backendSample.t, 4, timeline.durationSeconds) : time.toFixed(2)} s</th><th className="sim-num">Nhỏ nhất</th><th className="sim-num">Lớn nhất</th></tr></thead>
+        <thead><tr><th>Đối tượng</th><th>Đại lượng</th><th>Đơn vị</th><th className="sim-num">Tại t = {backendSample ? formatReading(backendSample.t, 4, timeline.durationSeconds) : withComma(time.toFixed(2))} s</th><th className="sim-num">Nhỏ nhất</th><th className="sim-num">Lớn nhất</th></tr></thead>
         <tbody>{Object.values(scene.fields).map(meta => {
           const scale = Math.max(Math.abs(meta.min), Math.abs(meta.max));
           return <tr key={meta.key}>

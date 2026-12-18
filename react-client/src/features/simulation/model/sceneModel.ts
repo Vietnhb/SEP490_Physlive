@@ -1,4 +1,5 @@
 import type { SolverTimeline } from "./svgScene";
+import { withComma } from "../../../shared/lib/decimal";
 
 /** Metadata for the numeric readouts and charts outside the authored stage. No apparatus, layout or quantity vocabulary of its own. */
 export type FieldMeta = { key: string; participantId: string; quantity: string; label: string; symbol: string; unit: string; min: number; max: number;
@@ -149,32 +150,65 @@ export function niceStep(span: number, targetTicks = 6) {
 /** A label as a heading reads: the model writes "vận tốc đầu", the page shows "Vận tốc đầu". Only the display changes. */
 export const sentenceCase = (text: string) => text ? text.charAt(0).toLocaleUpperCase("vi") + text.slice(1) : text;
 
+/** "Động lượng · Xe 1": a quantity named with its object, unless its name already says whose it is. */
+export function quantityName(name: string, object?: string) {
+  const label = sentenceCase(name);
+  return object && !label.toLocaleLowerCase("vi").includes(object.toLocaleLowerCase("vi")) ? `${label} · ${object}` : label;
+}
+
 export function formatNumber(value: number, significant = 4, scale = 0) {
   if (!Number.isFinite(value)) return "—";
   if (value === 0 || Math.abs(value) < (scale > 0 ? scale * 1e-9 : 1e-300)) return "0";
   const magnitude = Math.abs(value);
-  if (magnitude >= 1e5 || magnitude < 1e-3) {
-    const [mantissa, exponent] = value.toExponential(2).split("e");
-    const sup: Record<string, string> = { "-": "⁻", "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹" };
-    return mantissa.replace("-", "−") + "×10" + exponent.replace("+", "").split("").map(ch => sup[ch] ?? ch).join("");
-  }
-  const rounded = Number(value.toPrecision(significant));
-  return String(rounded).replace("-", "−");
+  if (magnitude >= 1e5 || magnitude < 1e-3) return powerOfTen(value, significant - 1, true);
+  return withComma(String(Number(value.toPrecision(significant))));
+}
+
+/** The solved values of a run as the backend names them. */
+export type FieldNames = Record<string, { label?: string; unit?: string; participantLabel?: string }>;
+
+/**
+ * The solved values as the player names them: what the plan asks the learner to watch comes first and keeps its name
+ * there ("Quãng đường xe đi được", not the solver's "Tọa độ của ô tô"), and units read as in a textbook (kg·m/s).
+ */
+export function namedFields(meta: FieldNames, observables: readonly SceneObservable[] = []): FieldNames {
+  const watched = observables.filter(item => meta[item.field]);
+  const names = new Map(watched.map(item => [item.field, { label: item.label?.trim() || meta[item.field].label, participantLabel: item.object ?? meta[item.field].participantLabel }]));
+  return Object.fromEntries([...new Set([...names.keys(), ...Object.keys(meta)])]
+    .map(key => [key, { ...meta[key], ...names.get(key), unit: prettyUnit(meta[key].unit ?? "") }]));
+}
+
+/** A task's stored name for a quantity: work given before names were tidied may still end with "· Ô tô" a second time. */
+export function taskName(stored: string) {
+  const [name, object] = stored.split(" · ");
+  return quantityName(name, object);
+}
+
+/** A name inside a sentence: only its first letter changes, "Động lượng của xe A" keeps its A. */
+export const inSentence = (name: string) => name.charAt(0).toLocaleLowerCase("vi") + name.slice(1);
+
+const SUPERSCRIPT: Record<string, string> = { "-": "⁻", "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹" };
+/** 6,661×10⁵; a number that stands still drops its idle zeros (5×10⁻²⁹), a running reading keeps its digits in place. */
+function powerOfTen(value: number, decimals: number, still: boolean) {
+  const [digits, exponent] = value.toExponential(decimals).split("e");
+  return withComma(still ? String(Number(digits)) : digits) + "×10" + exponent.replace("+", "").split("").map(ch => SUPERSCRIPT[ch] ?? ch).join("");
 }
 
 /**
  * A reading of a quantity that changes while the run plays, like a digital meter: the number of decimals comes from the
- * quantity's own range (scale), not from each value, so the digits stay in place (3.750, not 3.75). Only the display is
+ * quantity's own range (scale), not from each value, so the digits stay in place (3,750, not 3,75). Only the display is
  * rounded. A value too small for those decimals, or a range written with powers of ten, keeps its own significant digits.
  */
 export function formatReading(value: number, significant: number, scale: number) {
   if (!Number.isFinite(value)) return "—";
   const magnitude = Math.abs(value);
   const tiny = magnitude > scale * 1e-9 && magnitude < scale * 1e-3;
-  if (!(scale >= 1e-3 && scale < 1e5) || tiny) return formatNumber(value, significant, scale);
+  if (!(scale >= 1e-3 && scale < 1e5) || tiny)
+    // three digits are enough at a glance and keep a card on one line; the table's fuller reading has them all
+    return magnitude >= 1e5 || (magnitude < 1e-3 && magnitude > scale * 1e-9) ? powerOfTen(value, significant > 4 ? significant - 1 : 2, false) : formatNumber(value, significant, scale);
   const decimals = Math.max(0, significant - 1 - Math.floor(Math.log10(scale) + 1e-9));
   const text = value.toFixed(decimals);
-  return Number(text) === 0 ? text.replace("-", "") : text.replace("-", "−");
+  return withComma(Number(text) === 0 ? text.replace("-", "") : text);
 }
 
 const TIME_UNITS: Array<[number, string]> = [[31557600, "năm"], [86400, "ngày"], [3600, "h"], [60, "min"], [1, "s"],
@@ -186,5 +220,5 @@ function timeUnitFor(durationSeconds: number): [number, string] {
 }
 export function formatTime(seconds: number, durationSeconds: number, digits = 2) {
   const [size, unit] = timeUnitFor(durationSeconds);
-  return Number((seconds / size).toFixed(digits)) + " " + unit;
+  return withComma(String(Number((seconds / size).toFixed(digits)))) + " " + unit;
 }

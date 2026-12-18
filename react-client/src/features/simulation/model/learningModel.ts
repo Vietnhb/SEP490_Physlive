@@ -66,4 +66,4 @@ export function interpolateAtTime(times: number[], values: number[], time: numbe
 }
 
 export const numberLabel = (value: number | undefined, digits = 2) => typeof value === "number" && Number.isFinite(value)
-  ? new Intl.NumberFormat("vi-VN", { maximumFractionDigits: digits }).format(value) : "—";
+  ? new Intl.NumberFormat("vi-VN", { maximumFractionDigits: digits, useGrouping: false }).format(value) : "—";

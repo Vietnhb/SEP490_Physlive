@@ -1,3 +1,4 @@
+import { gradeText } from "../../../shared/lib/decimal";
 import { useEffect, useRef, useState } from "react";
 import { Dialog } from "radix-ui";
 import { useResource } from "../../../shared/hooks/operationsData";
@@ -19,8 +20,8 @@ function GradeCellButton({ student, assignment, onOpen }: Readonly<{ student: Gr
   const cell = student.cells.find(item => item.assignmentId === assignment.id);
   if (!cell || cell.state === "NOT_ASSIGNED") return <td className="gb-cell"><span className="gb-na">Không được giao</span></td>;
   return <td className="gb-cell"><button type="button" className="gb-btn" data-state={cell.state} aria-haspopup="dialog"
-    aria-label={`${student.fullName} - ${assignment.title}: ${cell.score == null ? STATES[cell.state] : cell.score + "/" + cell.maxScore}`} onClick={() => onOpen({ student, assignment, cell })}>
-    {cell.score == null ? null : <b>{cell.score}<span className="muted">/{cell.maxScore}</span></b>}<span className={"badge " + (TONES[cell.state] ?? "")}>{STATES[cell.state] ?? cell.state}</span></button></td>;
+    aria-label={`${student.fullName} - ${assignment.title}: ${cell.score == null ? STATES[cell.state] : gradeText(cell.score) + "/" + gradeText(cell.maxScore)}`} onClick={() => onOpen({ student, assignment, cell })}>
+    {cell.score == null ? null : <b>{gradeText(cell.score)}<span className="muted">/{gradeText(cell.maxScore)}</span></b>}<span className={"badge " + (TONES[cell.state] ?? "")}>{STATES[cell.state] ?? cell.state}</span></button></td>;
 }
 
 /** The class gradebook of the teacher area: students down, assignments across, each result opens its detail. */
@@ -128,7 +129,7 @@ export default function TeacherGradebook({ classId, onReviewSubmission }: Readon
             <Dialog.Close className="btn btn-sm btn-ghost" aria-label="Đóng chi tiết kết quả">{icon("x")}</Dialog.Close></div>
           {selected && <div className="card-b dialog-scroll">
             <dl className="grade-meta">
-              <div><dt>Điểm</dt><dd><b>{selected.cell.score == null ? "—" : `${selected.cell.score} / ${selected.cell.maxScore}`}</b></dd></div>
+              <div><dt>Điểm</dt><dd><b>{selected.cell.score == null ? "—" : `${gradeText(selected.cell.score)} / ${gradeText(selected.cell.maxScore)}`}</b></dd></div>
               <div><dt>Trạng thái</dt><dd><span className={"badge " + (TONES[selected.cell.state] ?? "")}>{STATES[selected.cell.state] ?? selected.cell.state}</span></dd></div>
               <div><dt>Người giao bài</dt><dd>{selected.assignment.assignedBy || "—"}</dd></div>
               <div><dt>Người chấm</dt><dd>{selected.cell.gradedBy || (selected.cell.state === "AI_GRADED" ? "Hệ thống" : "—")}</dd></div>

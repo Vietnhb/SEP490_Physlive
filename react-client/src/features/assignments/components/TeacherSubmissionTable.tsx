@@ -11,6 +11,9 @@ import { useStudioPortal } from "./useStudioPortal";
 import { apiMessage } from "../../../shared/lib/apiError";
 import { NoticeToast } from "../../../shared/ui/NoticeToast";
 import { answerVerdict, teacherTemplate, viNumber } from "../model/personalVersions";
+import { prettyUnit, taskName } from "../../simulation/model/sceneModel";
+import { DecimalInput } from "../../../shared/ui/DecimalInput";
+import { gradeText } from "../../../shared/lib/decimal";
 
 /** The student's own version and how close their number came, for an assignment with one version per student. */
 function versionVerdict(submission: AssignmentSubmission | undefined, measurementTolerance: number | undefined) {
@@ -57,9 +60,9 @@ function actionLabel(canManage: boolean, completed: boolean, submission: Assignm
 /** The simulation's own value for a measurement, kept as the teacher's reference (there is no automatic score). */
 function referenceText(criteria: MeasurementCriteria) {
   if (typeof criteria?.expectedValue !== "number") return "";
-  const unit = criteria.unit ? " " + criteria.unit : "";
-  const tolerance = typeof criteria.tolerance === "number" ? " (sai số cho phép ±" + criteria.tolerance + ")" : "";
-  return `${Number(criteria.expectedValue.toPrecision(6))}${unit}${tolerance}`;
+  const unit = criteria.unit ? " " + prettyUnit(criteria.unit) : "";
+  const tolerance = typeof criteria.tolerance === "number" ? " (sai số cho phép ±" + viNumber(criteria.tolerance, 6) + ")" : "";
+  return `${viNumber(criteria.expectedValue, 6)}${unit}${tolerance}`;
 }
 
 /** The student's answer as the canvas table shows it: a reason when there is none, otherwise the answer cut to fit. */
@@ -81,7 +84,7 @@ function classicTone(submission: AssignmentSubmission | undefined, missed: boole
 /** The grade line the teacher sees when the submission cannot be graded here. */
 function resultText(submission: AssignmentSubmission, maxScore: number) {
   if (!submission.completedAt) return "Học sinh chưa nộp bài nên chưa thể chấm điểm.";
-  return submission.score == null ? "Chưa có điểm." : `Điểm: ${submission.score}/${submission.maxScore ?? maxScore}`;
+  return submission.score == null ? "Chưa có điểm." : `Điểm: ${gradeText(submission.score)}/${gradeText(submission.maxScore ?? maxScore)}`;
 }
 
 const submittedLate = (submission: AssignmentSubmission | undefined, dueAt: string | undefined) =>
@@ -117,7 +120,7 @@ function CanvasRow({ studentId, studentName, submission, dueAt, hasProfile, canM
     <th scope="row" style={{ whiteSpace: "normal", minWidth: 140, lineHeight: 1.35 }}><button type="button" className="link" style={{ font: "inherit", fontWeight: 500, color: "var(--text)", background: "none", border: 0, padding: 0, textAlign: "left", cursor: hasProfile ? "pointer" : "default" }} disabled={!hasProfile} aria-label={"Xem hồ sơ " + studentName} onClick={() => onProfile(studentId)}>{studentName}</button>{(own || versionCode !== undefined) && <span className="badge" style={{ marginLeft: 6 }} title="Đề riêng của học sinh">{own?.code ?? "#" + String(versionCode).padStart(2, "0")}</span>}</th>
     <td className={text && !missed ? "" : "muted"} style={{ minWidth: 160, maxWidth: 260, whiteSpace: "normal", lineHeight: 1.45, paddingTop: 10, paddingBottom: 10 }}>{own?.verdict && completed && <span className={"badge " + verdictTone(own.verdict)} style={{ marginRight: 6 }} title={`${own.verdict.label} · đáp số ${viNumber(own.answer, 6)} · đáp án ${viNumber(own.version.expected, 6)} · lệch ${viNumber(own.verdict.relative, 3)}%\n${own.verdict.rule}`}>{verdictMark(own.verdict)} {viNumber(own.answer)}</span>}{answerSummary(submission, missed, text)}</td>
     <td className="muted" style={{ whiteSpace: "normal", minWidth: 92, lineHeight: 1.4 }}>{submission?.completedAt ? <>{formatDateTime(submission.completedAt)}{late && <><br /><span className="badge b-warn">Nộp muộn</span></>}</> : "—"}</td>
-    <td><span className={"badge " + canvasTone(submission)}>{submission ? gradingLabel(submission) : "Chưa bắt đầu"}</span>{(completed || missed) && submission?.score != null && <b style={{ marginLeft: 8, fontWeight: 500 }}>{submission.score}/{submission.maxScore ?? maxScore}</b>}</td>
+    <td><span className={"badge " + canvasTone(submission)}>{submission ? gradingLabel(submission) : "Chưa bắt đầu"}</span>{(completed || missed) && submission?.score != null && <b style={{ marginLeft: 8, fontWeight: 500 }}>{gradeText(submission.score)}/{gradeText(submission.maxScore ?? maxScore)}</b>}</td>
     <td className="num">{submission && !missed ? <span className="actions" style={{ justifyContent: "flex-end", gap: 6 }}>
       <button type="button" className={"btn btn-sm" + (grade ? " btn-primary" : "")} aria-haspopup="dialog" onClick={() => onOpen(submission)}>{actionLabel(canManage, completed, submission)}</button>
     </span> : <span className="muted">—</span>}</td>
@@ -143,7 +146,7 @@ function ClassicRow({ studentId, studentName, submission, dueAt, hasProfile, can
     <td data-label="Học sinh"><button type="button" className={"lab-student-cell " + profileStyles.profileButton} disabled={!hasProfile} aria-label={"Xem hồ sơ " + studentName} onClick={()=>onProfile(studentId)}><StudentAvatar src={avatarUrl} /><span><strong title={studentName}>{studentName}</strong></span></button></td>
     <td data-label="Kết luận" className={submission ? "" : "lab-muted-cell"}><ClassicAnswer submission={submission} missed={missed} label={details.conclusion ? "Kết luận" : "Dự đoán"} preview={preview} /></td>
     <td data-label="Nộp lúc">{submission?.completedAt ? <><time dateTime={submission.completedAt}>{formatDateTime(submission.completedAt)}</time>{submittedLate(submission, dueAt) && <small className="lab-late-badge">Nộp muộn</small>}</> : "—"}</td>
-    <td data-label="Trạng thái"><div className="lab-grade-status"><span className={`lab-status ${tone}`}><span className="lab-status-dot" aria-hidden="true" />{submission ? gradingLabel(submission) : "Chưa bắt đầu"}</span>{(completed || missed) && submission?.score != null && <strong>{submission.score}/{submission.maxScore ?? maxScore}</strong>}</div></td>
+    <td data-label="Trạng thái"><div className="lab-grade-status"><span className={`lab-status ${tone}`}><span className="lab-status-dot" aria-hidden="true" />{submission ? gradingLabel(submission) : "Chưa bắt đầu"}</span>{(completed || missed) && submission?.score != null && <strong>{gradeText(submission.score)}/{gradeText(submission.maxScore ?? maxScore)}</strong>}</div></td>
     <td data-label="Thao tác" className="lab-grade-action">{submission && !missed ? <div className="lab-row-actions">
       <button type="button" className="lab-grade-button" aria-haspopup="dialog" onClick={() => onOpen(submission)}>{actionLabel(canManage, completed, submission)}</button>
       <button type="button" className="lab-history-button" aria-label="Lịch sử điểm" aria-haspopup="dialog" onClick={() => onOpen(submission, "history")}>Lịch sử</button>
@@ -160,22 +163,22 @@ function SubmittedWork({ submission, details, reference, criteria, measurement, 
   const withinTolerance = difference !== undefined && typeof criteria?.tolerance === "number"
     ? difference <= criteria.tolerance + Number.EPSILON
     : undefined;
-  const unit = criteria?.unit ? " " + criteria.unit : "";
+  const unit = criteria?.unit ? " " + prettyUnit(criteria.unit) : "";
   return <section className="grade-answer" aria-label="Nội dung bài làm đầy đủ">
     <span style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}><span className={"badge " + canvasTone(submission)}>{gradingLabel(submission)}</span>
       <small className="muted">{submission.completedAt ? "Nộp lúc " + formatDateTime(submission.completedAt) : "Học sinh chưa nộp bài"}</small></span>
     <dl className="grade-facts">
       {!measurement && !parameterInvestigation && !freeExploration && <div><dt>Dự đoán / câu trả lời ban đầu</dt><dd>{details.answer || "—"}</dd></div>}
-      {own && <div><dt>Đề riêng {own.code}</dt><dd>{[...own.version.varied.map(range => `${capitalised(range.label)} = ${viNumber(own.version.values[range.name], 6)} ${range.unit}`.trim()),
-        ...(own.version.challenge ? [`Bí ẩn: ${own.version.challenge.label.charAt(0).toLocaleLowerCase("vi") + own.version.challenge.label.slice(1)} = ${viNumber(own.version.challenge.value, 6)} ${own.version.challenge.unit}`.trim()] : [])].join(" · ")}</dd></div>}
-      {details.estimatedValue !== undefined && <div><dt>{own?.version.challenge ? "Đáp số bí ẩn của học sinh" : "Kết quả học sinh đo"}</dt><dd>{own ? viNumber(details.estimatedValue, 6) : details.estimatedValue}{own ? "" : unit}</dd></div>}
+      {own && <div><dt>Đề riêng {own.code}</dt><dd>{[...own.version.varied.map(range => `${capitalised(range.label)} = ${viNumber(own.version.values[range.name], 6)} ${prettyUnit(range.unit)}`.trim()),
+        ...(own.version.challenge ? [`Bí ẩn: ${own.version.challenge.label.charAt(0).toLocaleLowerCase("vi") + own.version.challenge.label.slice(1)} = ${viNumber(own.version.challenge.value, 6)} ${prettyUnit(own.version.challenge.unit)}`.trim()] : [])].join(" · ")}</dd></div>}
+      {details.estimatedValue !== undefined && <div><dt>{own?.version.challenge ? "Đáp số bí ẩn của học sinh" : "Kết quả học sinh đo"}</dt><dd>{viNumber(details.estimatedValue, 6)}{own ? "" : unit}</dd></div>}
       {own ? <div><dt>Đáp án của đề này (từ mô phỏng)</dt><dd>{viNumber(own.version.expected, 6)}{own.verdict && <span className={"badge " + verdictTone(own.verdict)} style={{ marginLeft: 8 }}>{own.verdict.label} · lệch {viNumber(own.verdict.relative, 3)}%</span>}{own.verdict && <small className="muted" style={{ display: "block", marginTop: 4 }}>{own.verdict.rule}</small>}</dd></div>
         : reference && <div><dt>Giá trị tham khảo từ mô phỏng</dt><dd>{reference}</dd></div>}
-      {!own && measurement && difference !== undefined && <div><dt>Độ sai lệch</dt><dd>{Number(difference.toPrecision(6))}{unit} {withinTolerance === true && <span className="badge b-success">Trong sai số cho phép</span>}{withinTolerance === false && <span className="badge b-danger">Vượt sai số cho phép</span>}</dd></div>}
+      {!own && measurement && difference !== undefined && <div><dt>Độ sai lệch</dt><dd>{viNumber(difference, 6)}{unit} {withinTolerance === true && <span className="badge b-success">Trong sai số cho phép</span>}{withinTolerance === false && <span className="badge b-danger">Vượt sai số cho phép</span>}</dd></div>}
       {!measurement && !parameterInvestigation && !freeExploration && <div><dt>Lập luận</dt><dd className={details.reasoning ? "" : "muted"}>{details.reasoning || "Chưa có lập luận."}</dd></div>}
       {parameterInvestigation && <div><dt>Tham số khảo sát</dt><dd>{investigation?.parameterLabel || "Tham số mô phỏng"}</dd></div>}
-      {parameterInvestigation && <div><dt>Đại lượng quan sát</dt><dd>{investigation?.outcomeLabel || "Kết quả mô phỏng"}</dd></div>}
-      {parameterInvestigation && details.investigationTrials.length > 0 && <div><dt>Kết quả các lần thử</dt><dd><div className="table-scroll"><table className="table"><thead><tr><th scope="col">Lần</th><th scope="col">{investigation?.parameterLabel || "Tham số"}</th><th scope="col">{investigation?.outcomeLabel || "Kết quả"}</th></tr></thead><tbody>{details.investigationTrials.map((trial, index) => <tr key={`${trial.parameterValue}-${index}`}><td>{index + 1}</td><td>{trial.parameterValue} {trial.parameterUnit}</td><td>{trial.outcomeValue} {trial.outcomeUnit}</td></tr>)}</tbody></table></div></dd></div>}
+      {parameterInvestigation && <div><dt>Đại lượng quan sát</dt><dd>{investigation?.outcomeLabel ? taskName(investigation.outcomeLabel) : "Kết quả mô phỏng"}</dd></div>}
+      {parameterInvestigation && details.investigationTrials.length > 0 && <div><dt>Kết quả các lần thử</dt><dd><div className="table-scroll"><table className="table"><thead><tr><th scope="col">Lần</th><th scope="col">{investigation?.parameterLabel || "Tham số"}</th><th scope="col">{investigation?.outcomeLabel ? taskName(investigation.outcomeLabel) : "Kết quả"}</th></tr></thead><tbody>{details.investigationTrials.map((trial, index) => <tr key={`${trial.parameterValue}-${index}`}><td>{index + 1}</td><td>{viNumber(trial.parameterValue, 6)} {prettyUnit(trial.parameterUnit ?? "")}</td><td>{viNumber(trial.outcomeValue, 6)} {prettyUnit(trial.outcomeUnit ?? "")}</td></tr>)}</tbody></table></div></dd></div>}
       {parameterInvestigation && details.investigationTrials.length === 0 && <div><dt>Kết quả các lần thử</dt><dd className="muted">Học sinh không ghi lần thử nào.</dd></div>}
       {freeExploration && details.explorationTrials.length > 0 && <div><dt>Nhật ký khám phá</dt><dd className="grade-exploration-trials">
         {details.explorationTrials.map((trial, index) => <details key={trial.settings.map(item => `${item.key}=${item.value}`).join("|")} className="grade-exploration-trial">
@@ -186,12 +189,12 @@ function SubmittedWork({ submission, details, reference, criteria, measurement, 
           <div className="grade-exploration-detail">
             <section>
               <h4>Cấu hình tham số</h4>
-              <dl>{trial.settings.map(item => <div key={item.key}><dt>{item.label}</dt><dd>{item.value} {item.unit}</dd></div>)}</dl>
+              <dl>{trial.settings.map(item => <div key={item.key}><dt>{item.label}</dt><dd>{viNumber(item.value, 6)} {prettyUnit(item.unit ?? "")}</dd></div>)}</dl>
             </section>
             <section>
               <h4>Kết quả quan sát</h4>
               {trial.observations.length > 0
-                ? <dl>{trial.observations.map(item => <div key={item.key}><dt>{item.label}</dt><dd>{item.value} {item.unit}</dd></div>)}</dl>
+                ? <dl>{trial.observations.map(item => <div key={item.key}><dt>{item.label}</dt><dd>{viNumber(item.value, 6)} {prettyUnit(item.unit ?? "")}</dd></div>)}</dl>
                 : <p className="muted">Không có đại lượng đọc được.</p>}
             </section>
           </div>
@@ -292,7 +295,7 @@ export function TeacherSubmissionTable({ record, students, filter, query, onGrad
     if (!selected || busy) return;
     const numericScore = Number(score);
     if (!score.trim() || !Number.isFinite(numericScore) || numericScore < 0 || numericScore > maxScore) {
-      setActionError(`Điểm phải nằm trong khoảng 0 đến ${maxScore}.`); return;
+      setActionError(`Điểm phải nằm trong khoảng 0 đến ${gradeText(maxScore)}.`); return;
     }
     setBusy(true); setActionError("");
     try {
@@ -358,8 +361,8 @@ export function TeacherSubmissionTable({ record, students, filter, query, onGrad
               {selected && <div className="grade-grid">
                 <SubmittedWork submission={selected} details={selectedDetails} reference={reference} criteria={criteria} measurement={measurement} parameterInvestigation={parameterInvestigation} freeExploration={freeExploration} investigation={investigation} measurementTolerance={measurementTolerance} />
                 {canManage && selected.completedAt ? <form className="grade-form" onSubmit={event => void submitGrade(event)}>
-                  <div><b style={{ fontWeight: 600 }}>Chấm điểm</b><small className="muted" style={{ display: "block" }}>Thang điểm tối đa: {maxScore}</small></div>
-                  <label className="field"><span>Điểm</span><input className="input" type="number" min="0" max={maxScore} step="0.1" required disabled={busy} value={score} onChange={event => setScore(event.target.value)} /></label>
+                  <div><b style={{ fontWeight: 600 }}>Chấm điểm</b><small className="muted" style={{ display: "block" }}>Thang điểm tối đa: {gradeText(maxScore)}</small></div>
+                  <label className="field"><span>Điểm</span><DecimalInput className="input" min={0} max={maxScore} required disabled={busy} value={score} onValueChange={setScore} placeholder="Ví dụ 8,5" /></label>
                   <label className="field"><span>Nhận xét</span><textarea className="input" rows={4} maxLength={4000} disabled={busy} value={feedback} onChange={event => setFeedback(event.target.value)} placeholder="Nhận xét về bài làm của học sinh…" /></label>
                   <label className="field"><span>{selected.gradingStatus === "TEACHER_CONFIRMED" ? "Lý do thay đổi điểm / trả bài (bắt buộc)" : "Lý do / ghi chú (không bắt buộc)"}</span>
                     <textarea className="input" rows={2} maxLength={2000} disabled={busy} required={selected.gradingStatus === "TEACHER_CONFIRMED"} value={reason} onChange={event => setReason(event.target.value)} placeholder="Nêu lý do để lưu trong lịch sử…" /></label>

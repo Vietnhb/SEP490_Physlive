@@ -1,6 +1,6 @@
 import { missedDeadline } from "../model/assignmentDeadline";
 import { useAssignmentClock } from "../hooks/useAssignmentClock";
-import { Badge, Button, Callout, Card, Heading, IconButton, Progress, Spinner, Text, TextArea, TextField } from "@radix-ui/themes";
+import { Badge, Button, Callout, Card, Heading, IconButton, Progress, Spinner, Text, TextArea } from "@radix-ui/themes";
 import { motion, useReducedMotion } from "motion/react";
 import PhysicsScene from "../../simulation/components/BackendSimulationView";
 import LearningIcon from "../../../shared/ui/LearningIcon";
@@ -10,6 +10,7 @@ import SvgPixiScene from "../../simulation/components/SvgPixiScene";
 import { FormulaReview, SimulationParameterControl } from "../../simulation/components/SimulationReview";
 import { useStudentSceneLab } from "../hooks/useStudentSceneLab";
 import { StudentLabNotebook } from "./StudentLabNotebook";
+import { labFields } from "../model/labTrials";
 import { hasSavedScene } from "../../simulation/api/simulationUnderstandingApi";
 import { interpolateAtTime, learningSeries, numberLabel, type LearningControl } from "../../simulation/model/learningModel";
 import { StudentParameterPanel } from "./StudentParameterPanel";
@@ -19,7 +20,10 @@ import { activityLabels } from "../model/activityLabels";
 import { studentVersion, viNumber } from "../model/personalVersions";
 import { PersonalTicket } from "./PersonalTicket";
 import { PersonalIcon } from "./PersonalIcon";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { inSentence, prettyUnit, taskName, type SceneObservable } from "../../simulation/model/sceneModel";
+import { DecimalField } from "../../../shared/ui/DecimalInput";
+import { gradeText } from "../../../shared/lib/decimal";
 
 type AssignmentWorkbenchProps = {
   assignment: Assignment;
@@ -92,8 +96,8 @@ function TaskDetails({ activityType, measurement, investigation, submittedPredic
   tolerancePercent?: number;
   onGoToMeasurementTime?: () => void;
 }>) {
-  if (activityType === "MEASUREMENT") return measurement ? <Callout.Root color="cyan" size="1" className="student-task-details"><Callout.Text><strong>Nhiệm vụ đo</strong><span>{measurement.seriesLabel} tại t = {measurement.sampleTime} s</span><small>Đơn vị: {measurement.unit || "không đơn vị"} · Sai số: {tolerancePercent === undefined ? `±${measurement.tolerance}` : `±${viNumber(tolerancePercent, 3)}% so với đáp án đề em`}</small>{onGoToMeasurementTime && <Button type="button" size="1" variant="soft" color="cyan" onClick={onGoToMeasurementTime}>Chạy lại đến t = {measurement.sampleTime} s</Button>}</Callout.Text></Callout.Root> : null;
-  if (activityType === "PARAMETER_INVESTIGATION") return investigation ? <Callout.Root size="1" className="student-task-details"><Callout.Text><strong>Nhiệm vụ khảo sát</strong><span>Thay đổi {investigation.parameterLabel}</span>{investigation.outcomeLabel && <small>Quan sát {investigation.outcomeLabel}</small>}</Callout.Text></Callout.Root> : null;
+  if (activityType === "MEASUREMENT") return measurement ? <Callout.Root color="cyan" size="1" className="student-task-details"><Callout.Text><strong>Nhiệm vụ đo</strong><span>{taskName(measurement.seriesLabel)} tại t = {viNumber(measurement.sampleTime, 6)} s</span><small>Đơn vị: {measurement.unit || "không đơn vị"} · Sai số: {tolerancePercent === undefined ? `±${viNumber(measurement.tolerance, 6)}${measurement.unit ? " " + measurement.unit : ""}` : `±${viNumber(tolerancePercent, 3)}% so với đáp án đề của bạn`}</small>{onGoToMeasurementTime && <Button type="button" size="1" variant="soft" color="cyan" onClick={onGoToMeasurementTime}>Chạy lại đến t = {viNumber(measurement.sampleTime, 6)} s</Button>}</Callout.Text></Callout.Root> : null;
+  if (activityType === "PARAMETER_INVESTIGATION") return investigation ? <Callout.Root size="1" className="student-task-details"><Callout.Text><strong>Nhiệm vụ khảo sát</strong><span>Thay đổi {inSentence(investigation.parameterLabel)}</span>{investigation.outcomeLabel && <small>Quan sát {inSentence(taskName(investigation.outcomeLabel))}</small>}</Callout.Text></Callout.Root> : null;
   if (activityType === "PREDICT_OBSERVE_EXPLAIN") return <details className="student-prediction-record" open><summary>Dự đoán đã gửi</summary><p>{submittedPredictionText}</p></details>;
   return null;
 }
@@ -102,7 +106,7 @@ function TaskDetails({ activityType, measurement, investigation, submittedPredic
 function AssignmentResult({ assignment }: Readonly<{ assignment: Assignment }>) {
   const graded = assignment.score != null && !assignment.retryAllowed;
   const confirmed = assignment.gradingStatus === "TEACHER_CONFIRMED";
-  return <Card asChild className="student-assignment-result" size="3"><section aria-label="Kết quả bài tập">{graded && <div><Text size="1" color="gray">Điểm</Text><Heading as="h2" size="7" color="cyan">{assignment.score}/{assignment.maxScore ?? 10}</Heading><Badge color={confirmed ? "green" : "amber"}>{confirmed ? "Đã xác nhận" : "Tạm tính · Chờ xác nhận"}</Badge></div>}{assignment.feedback && <div><Heading as="h3" size="3">Nhận xét của giáo viên</Heading><Text as="p" size="3">{assignment.feedback}</Text></div>}</section></Card>;
+  return <Card asChild className="student-assignment-result" size="3"><section aria-label="Kết quả bài tập">{graded && <div><Text size="1" color="gray">Điểm</Text><Heading as="h2" size="7" color="cyan">{gradeText(assignment.score)}/{gradeText(assignment.maxScore ?? 10)}</Heading><Badge color={confirmed ? "green" : "amber"}>{confirmed ? "Đã xác nhận" : "Tạm tính · Chờ xác nhận"}</Badge></div>}{assignment.feedback && <div><Heading as="h3" size="3">Nhận xét của giáo viên</Heading><Text as="p" size="3">{assignment.feedback}</Text></div>}</section></Card>;
 }
 
 export function AssignmentWorkbench({
@@ -164,6 +168,11 @@ export function AssignmentWorkbench({
   const questions = typeof assignment.questions === "object" ? assignment.questions : null;
   const measurement = questions?.measurement;
   const investigation = questions?.investigation;
+  // the notebook calls each quantity what the player and the task call it
+  const spec = savedScene?.simulationSpec;
+  const { outcomeSource, outcomeLabel } = investigation ?? {};
+  const fields = useMemo(() => labFields((spec?.solverFieldMeta ?? {}) as Parameters<typeof labFields>[0], (spec?.observables ?? []) as SceneObservable[],
+    outcomeSource ? { key: outcomeSource.replace(/^timeline\./, ""), label: outcomeLabel } : undefined), [spec, outcomeSource, outcomeLabel]);
   const [savedScenePlayback, setSavedScenePlayback] = useState<{ assignmentId: string; target: number; revision: number } | null>(null);
   const displayedSeries = simulation
     ? learningSeries(simulation).map((series) => ({
@@ -205,7 +214,7 @@ export function AssignmentWorkbench({
     if (!simulation) return <div className="student-simulation-state"><Text color="gray">Không có dữ liệu mô phỏng.</Text></div>;
     return <>
           <div className="student-simulation-stage"><PhysicsScene simulation={simulation} index={frame} overlays={vectors} time={time} seekRevision={seekRevision} playing={playing} onTimeChange={onTimeChange} onPlaybackEnd={onPlaybackEnd} /></div>
-          <div className="student-playback-controls"><Button type="button" onClick={onTogglePlaying}><LearningIcon name={playing ? "pause" : "play"} />{playing ? "Tạm dừng" : "Chạy"}</Button><IconButton type="button" variant="soft" onClick={onReset} aria-label="Tua mô phỏng về đầu"><LearningIcon name="reset" /></IconButton><StudentSlider label="Thời điểm mô phỏng" min={simulation.time[0] ?? 0} max={simulation.time.at(-1) ?? 1} step={0.001} value={[time]} disabled={simulation.time.length < 2} onValueChange={values => onSeekTime(values[0])} /><Text asChild size="2" color="gray"><output>{time.toFixed(2)} s</output></Text></div>
+          <div className="student-playback-controls"><Button type="button" onClick={onTogglePlaying}><LearningIcon name={playing ? "pause" : "play"} />{playing ? "Tạm dừng" : "Chạy"}</Button><IconButton type="button" variant="soft" onClick={onReset} aria-label="Tua mô phỏng về đầu"><LearningIcon name="reset" /></IconButton><StudentSlider label="Thời điểm mô phỏng" min={simulation.time[0] ?? 0} max={simulation.time.at(-1) ?? 1} step={0.001} value={[time]} disabled={simulation.time.length < 2} onValueChange={values => onSeekTime(values[0])} /><Text asChild size="2" color="gray"><output>{time.toFixed(2).replace(".", ",")} s</output></Text></div>
           <section className="student-readouts" aria-label="Đại lượng tại thời điểm đang xem"><header><Heading as="h3" size="3">Đại lượng tức thời</Heading><Badge color="cyan">t = {numberLabel(time, 2)} s</Badge></header><dl>{displayedSeries.map(({ series, value }) => <div key={series.key}><dt><span style={{ background: series.color }} aria-hidden="true" />{series.label}</dt><dd>{numberLabel(value, 3)} <small>{series.unit}</small></dd></div>)}</dl>{displayedSeries.length === 0 && <Text as="p" color="gray" size="2">Chưa có dữ liệu tại thời điểm này.</Text>}</section>
         </>;
   };
@@ -216,11 +225,11 @@ export function AssignmentWorkbench({
     ? <motion.div className="student-submitted-answer" aria-live="polite" initial={reducedMotion ? false : { opacity: 0, scale: .96 }} animate={{ opacity: 1, scale: 1 }} transition={{ type: "spring", stiffness: 260, damping: 20 }}>
       <motion.div className="student-submitted-celebration" initial={reducedMotion ? false : { scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 320, damping: 14, delay: .1 }}><LearningIcon name="check" /></motion.div>
       {awaitingGrade ? <><Heading as="h3" size="4">Đã nộp bài — làm tốt lắm!</Heading><Text as="p" size="2" color="gray">Giáo viên sẽ chấm và gửi nhận xét cho bạn.</Text></> : <Heading as="h3" size="4">Đã nộp bài</Heading>}
-      {typeof assignment.predictions?.estimatedValue === "number" && <Text as="p" size="3"><strong>{mystery && activityType !== "MEASUREMENT" ? "Đáp số bí ẩn của em" : "Kết quả đo của em"}:</strong> {viNumber(assignment.predictions.estimatedValue, 6)}</Text>}
+      {typeof assignment.predictions?.estimatedValue === "number" && <Text as="p" size="3"><strong>{mystery && activityType !== "MEASUREMENT" ? "Đáp số bí ẩn của bạn" : "Kết quả đo của bạn"}:</strong> {viNumber(assignment.predictions.estimatedValue, 6)}{activityType === "MEASUREMENT" && measurement?.unit ? " " + measurement.unit : ""}</Text>}
       <Heading as="h3" size="3">Kết luận</Heading><Text as="p" size="3">{conclusionInput}</Text>{assignment.completedAt && <Text size="1" color="gray">Nộp lúc {new Date(assignment.completedAt).toLocaleString("vi-VN")}</Text>}</motion.div>
     : <form className="student-form" onSubmit={onSubmitAssignment}>
-            {mystery && activityType !== "MEASUREMENT" && <div className="student-form-field student-mystery-answer"><Text as="label" size="2" weight="medium" htmlFor="student-final-measurement"><PersonalIcon name="mystery" size={18} />Đáp số bí ẩn: {mystery.outcomeLabel || "đại lượng quan sát"} khi {mystery.label} = {viNumber(mystery.value)} {mystery.unit} <span aria-hidden="true">*</span></Text><TextField.Root id="student-final-measurement" type="number" size="3" step="any" required value={estimatedValue} placeholder="Suy ra từ quy luật em tìm được" onChange={event => onEstimatedValueChange(event.target.value)} disabled={isSubmittingAssignment} /></div>}
-            {activityType === "MEASUREMENT" && <div className="student-form-field"><Text as="label" size="2" weight="medium" htmlFor="student-final-measurement">Kết quả đo ({measurement?.unit || "giá trị số"}) <span aria-hidden="true">*</span></Text><TextField.Root id="student-final-measurement" type="number" size="3" step="any" required value={estimatedValue} onChange={event => onEstimatedValueChange(event.target.value)} disabled={isSubmittingAssignment} /></div>}
+            {mystery && activityType !== "MEASUREMENT" && <div className="student-form-field student-mystery-answer"><Text as="label" size="2" weight="medium" htmlFor="student-final-measurement"><PersonalIcon name="mystery" size={18} />Đáp số bí ẩn: {mystery.outcomeLabel ? inSentence(taskName(mystery.outcomeLabel)) : "đại lượng quan sát"} khi {inSentence(mystery.label)} = {viNumber(mystery.value, 6)} {prettyUnit(mystery.unit)} <span aria-hidden="true">*</span></Text><DecimalField id="student-final-measurement" size="3" required value={estimatedValue} placeholder="Suy ra từ quy luật bạn tìm được" onValueChange={onEstimatedValueChange} disabled={isSubmittingAssignment} /></div>}
+            {activityType === "MEASUREMENT" && <div className="student-form-field"><Text as="label" size="2" weight="medium" htmlFor="student-final-measurement">Kết quả đo ({measurement?.unit || "giá trị số"}) <span aria-hidden="true">*</span></Text><DecimalField id="student-final-measurement" size="3" required value={estimatedValue} placeholder="Ví dụ 12,5" onValueChange={onEstimatedValueChange} disabled={isSubmittingAssignment} /></div>}
             <Text as="label" size="2" weight="medium" htmlFor="student-conclusion">Kết luận <span aria-hidden="true">*</span></Text>
             <TextArea id="student-conclusion" size="3" rows={6} required maxLength={4000} value={conclusionInput} onChange={event => onConclusionChange(event.target.value)} disabled={isSubmittingAssignment} placeholder={activityType === "PREDICT_OBSERVE_EXPLAIN" ? "So sánh quan sát với dự đoán và giải thích kết quả…" : "Ghi kết quả quan sát và giải thích…"} />
             {submissionError && <Text as="p" size="2" color="red" role="alert">{submissionError}</Text>}
@@ -263,17 +272,17 @@ export function AssignmentWorkbench({
         {savedScene && savedScene.parameters.length > 0 && <Card asChild className="student-panel" size="3"><section aria-label="Thông số mô phỏng">
           <header className="student-panel-heading"><Heading as="h2" size="4">Thông số</Heading>{lab.changed && <Button type="button" size="1" variant="soft" onClick={lab.reset}><LearningIcon name="reset" />Về thông số của đề</Button>}</header>
           {measuring
-            ? <Text as="p" size="2" color="gray">{version ? "Thông số đã cố định theo đề riêng của em." : "Bài đo lường giữ nguyên thông số của đề để kết quả đo khớp với đáp án."}</Text>
+            ? <Text as="p" size="2" color="gray">{version ? "Thông số đã cố định theo đề riêng của bạn." : "Bài đo lường giữ nguyên thông số của đề để kết quả đo khớp với đáp án."}</Text>
             : <Text as="p" size="2" color="gray">Kéo thanh trượt để thử với thông số khác; mô phỏng tính lại và chạy từ đầu.</Text>}
           {mysteryHit && mystery && <motion.p className="student-mystery-hit" role="alert" initial={reducedMotion ? false : { x: -8 }} animate={{ x: [8, -6, 4, 0] }} transition={{ duration: .35 }}>
-            <PersonalIcon name="mystery" size={18} />Vùng bí ẩn! Từ {viNumber(mystery.value - mystery.window)} đến {viNumber(mystery.value + mystery.window)} {mystery.unit} bị khoá — hãy thử giá trị khác rồi suy ra.</motion.p>}
+            <PersonalIcon name="mystery" size={18} />Vùng bí ẩn! Từ {viNumber(mystery.value - mystery.window)} đến {viNumber(mystery.value + mystery.window)} {prettyUnit(mystery.unit)} bị khoá — hãy thử giá trị khác rồi suy ra.</motion.p>}
           {renderParameters(savedScene.parameters)}
           {lab.error && <Text as="p" size="2" color="red" role="alert">{lab.error}</Text>}
         </section></Card>}
         {savedScene && !assignmentSubmitted && (activityType === "PARAMETER_INVESTIGATION" || activityType === "FREE_EXPLORATION") && savedScene.parameters.length > 0
           && <Card className="student-panel student-notebook-card" size="3"><StudentLabNotebook assignmentId={assignment.id} parameters={savedScene.parameters} values={lab.values}
             timeline={lab.run?.timeline ?? savedScene.simulationSpec.solverTimeline}
-            fieldMeta={(savedScene.simulationSpec.solverFieldMeta ?? {}) as Record<string, { label?: string; unit?: string; participantLabel?: string }>}
+            fieldMeta={fields}
             focusKey={investigation?.parameterKey} outcomeKey={investigation?.outcomeSource} busy={lab.recomputing || Boolean(lab.error)}
             exploration={activityType === "FREE_EXPLORATION"} onTrialsChange={onTrialsChange} onRecorded={onTrialRecorded}
             onInsert={text => onConclusionChange(conclusionInput.trim() ? conclusionInput.trimEnd() + "\n\n" + text : text)} /></Card>}
@@ -287,7 +296,7 @@ export function AssignmentWorkbench({
         <Card asChild className="student-panel" size="3"><section>
           <header className="student-panel-heading"><Heading as="h2" size="4">3. {assignmentSubmitted ? "Bài đã nộp" : steps[2]}</Heading>{assignmentSubmitted && <Badge color="cyan" size="2">Đã nộp</Badge>}</header>
           <TaskDetails activityType={activityType} measurement={measurement} investigation={investigation} submittedPredictionText={submittedPredictionText} tolerancePercent={version?.grading?.tolerancePercent} onGoToMeasurementTime={goToMeasurementTime} />
-          {assignmentSubmitted && activityType === "PARAMETER_INVESTIGATION" && investigationTrials.length > 0 && <div className="table-scroll" aria-label="Kết quả các lần khảo sát"><table className="table"><thead><tr><th scope="col">Lần</th><th scope="col">{investigation?.parameterLabel || "Tham số"}</th><th scope="col">{investigation?.outcomeLabel || "Kết quả quan sát"}</th></tr></thead><tbody>{investigationTrials.map((trial, index) => <tr key={`${trial.parameterValue}-${index}`}><td>{index + 1}</td><td>{numberLabel(trial.parameterValue, 4)} {trial.parameterUnit}</td><td>{numberLabel(trial.outcomeValue, 4)} {trial.outcomeUnit}</td></tr>)}</tbody></table></div>}
+          {assignmentSubmitted && activityType === "PARAMETER_INVESTIGATION" && investigationTrials.length > 0 && <div className="table-scroll" aria-label="Kết quả các lần khảo sát"><table className="table"><thead><tr><th scope="col">Lần</th><th scope="col">{investigation?.parameterLabel || "Tham số"}</th><th scope="col">{investigation?.outcomeLabel ? taskName(investigation.outcomeLabel) : "Kết quả quan sát"}</th></tr></thead><tbody>{investigationTrials.map((trial, index) => <tr key={`${trial.parameterValue}-${index}`}><td>{index + 1}</td><td>{viNumber(trial.parameterValue, 6)} {prettyUnit(trial.parameterUnit ?? "")}</td><td>{viNumber(trial.outcomeValue, 6)} {prettyUnit(trial.outcomeUnit ?? "")}</td></tr>)}</tbody></table></div>}
           {assignmentSubmitted && activityType === "FREE_EXPLORATION" && explorationTrials.length > 0 && <section className="student-exploration-summary" aria-label="Các cấu hình đã khám phá">
             <header>
               <Text size="2" weight="medium">Cấu hình đã thử</Text>
@@ -296,7 +305,7 @@ export function AssignmentWorkbench({
             <ol>
               {explorationTrials.map((trial, index) => <li key={trial.settings.map(item => `${item.key}=${item.value}`).join("|")}>
                 <Text as="span" size="1" weight="medium">Lần {index + 1}</Text>
-                <Text as="span" size="2" color="gray">{trial.settings.map(item => `${item.label}: ${numberLabel(item.value, 4)}${item.unit ? ` ${item.unit}` : ""}`).join(" · ")}</Text>
+                <Text as="span" size="2" color="gray">{trial.settings.map(item => `${item.label}: ${viNumber(item.value, 6)}${item.unit ? ` ${prettyUnit(item.unit)}` : ""}`).join(" · ")}</Text>
               </li>)}
             </ol>
           </section>}
@@ -326,7 +335,7 @@ export function AssignmentWorkbench({
 
   const renderStage = () => {
     if (missed) return <>
-      <Card size="3"><Callout.Root color="red"><Callout.Text>Đã hết hạn nộp bài. Bài này không cho phép nộp trễ. Bạn chưa nộp bài hoàn chỉnh nên được ghi nhận 0/{assignment.maxScore ?? 10} điểm. Bạn vẫn có thể xem lại mô phỏng bên dưới.</Callout.Text></Callout.Root></Card>
+      <Card size="3"><Callout.Root color="red"><Callout.Text>Đã hết hạn nộp bài. Bài này không cho phép nộp trễ. Bạn chưa nộp bài hoàn chỉnh nên được ghi nhận 0/{gradeText(assignment.maxScore ?? 10)} điểm. Bạn vẫn có thể xem lại mô phỏng bên dưới.</Callout.Text></Callout.Root></Card>
       <Card asChild className="student-panel student-missed-review" size="3"><section aria-label="Xem lại mô phỏng">
         <header className="student-panel-heading"><Heading as="h2" size="4">Xem lại mô phỏng</Heading><Badge color="gray" size="2">Chỉ xem</Badge></header>
         {renderSimulation()}

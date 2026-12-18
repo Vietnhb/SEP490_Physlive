@@ -7,6 +7,7 @@ import { updateAssignment } from "../api/assignmentApi";
 import { ACTIVITIES, localDateTime } from "./assignmentComposer";
 import { questionPrompt } from "../model/teacherAssignmentUtils";
 import { useStudioPortal } from "./useStudioPortal";
+import { DecimalInput } from "../../../shared/ui/DecimalInput";
 
 type Props = {
   assignment: Assignment;
@@ -193,7 +194,7 @@ export default function EditAssignmentDialog({ assignment, students, onClose, on
               <div className="form-row">
                 <label className="field">
                   <span>Thang điểm</span>
-                  <input className="input" type="number" min="1" step="0.5" value={maxScore} disabled={busy || locked} onChange={e => setMaxScore(e.target.value)} />
+                  <DecimalInput className="input" min={1} value={maxScore} disabled={busy || locked} onValueChange={setMaxScore} />
                 </label>
                 <label className="field">
                   <span>Hạn nộp (bỏ trống = không giới hạn)</span>

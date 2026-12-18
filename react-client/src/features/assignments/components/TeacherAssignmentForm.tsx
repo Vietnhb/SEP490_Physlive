@@ -4,6 +4,8 @@ import { Badge, Button, Callout, Checkbox, Heading, Select, Text, TextArea, Text
 import { useAssignmentClock } from "../hooks/useAssignmentClock";
 import { useTopicName } from "../../../shared/hooks/useTopicName";
 import LearningIcon from "../../../shared/ui/LearningIcon";
+import { DecimalField } from "../../../shared/ui/DecimalInput";
+import { viNumber } from "../model/personalVersions";
 import "../styles/assignment-studio.css";
 import { ACTIVITIES, STEPS, assignmentChecks, localDateTime, type TeacherAssignmentFormProps, measurableSeries, simulationEnd } from "./assignmentComposer";
 export type { TeacherAssignmentFormProps } from "./assignmentComposer";
@@ -143,11 +145,11 @@ export function TeacherAssignmentForm({
               <Select.Content position="popper" className="studio-select-content">{series.map(item => <Select.Item key={item.source} value={item.source}>{item.label}{item.unit ? ` (${item.unit})` : ""}</Select.Item>)}</Select.Content>
             </Select.Root>
           </Field>
-          <Field label="Tại thời điểm (giây)" htmlFor="measurement-time" required hint={simulation ? `Từ 0 đến ${simulationEnd(simulation).toLocaleString("vi-VN")} s` : undefined}>
-            <TextField.Root id="measurement-time" size="3" type="number" min={0} max={simulationEnd(simulation)} step="any" value={sampleTime} onChange={event => onSampleTimeChange(event.target.value)} />
+          <Field label="Tại thời điểm (giây)" htmlFor="measurement-time" required hint={simulation ? `Từ 0 đến ${viNumber(simulationEnd(simulation), 6)} s` : undefined}>
+            <DecimalField id="measurement-time" size="3" min={0} max={simulationEnd(simulation)} value={sampleTime} onValueChange={onSampleTimeChange} />
           </Field>
           <Field label="Sai số chấp nhận" htmlFor="measurement-tolerance" required hint="Cùng đơn vị với đại lượng đo.">
-            <TextField.Root id="measurement-tolerance" size="3" type="number" min="0" step="any" value={measurementTolerance} onChange={event => onMeasurementToleranceChange(event.target.value)} />
+            <DecimalField id="measurement-tolerance" size="3" min={0} value={measurementTolerance} onValueChange={onMeasurementToleranceChange} />
           </Field>
         </div>
         {series.length === 0 && !simulationOptionsLoading && <Text as="p" size="1" color="red">Mô phỏng này không có đại lượng nào để đo. Hãy chọn hình thức khác.</Text>}
@@ -177,10 +179,10 @@ export function TeacherAssignmentForm({
 
       <div className="studio-grid">
         <Field label="Thang điểm" htmlFor="assignment-max-score">
-          <TextField.Root id="assignment-max-score" size="3" type="number" min="1" step="0.5" value={maxScore} onChange={event => onMaxScoreChange(event.target.value)} />
+          <DecimalField id="assignment-max-score" size="3" min={1} value={maxScore} onValueChange={onMaxScoreChange} />
         </Field>
         <div className="studio-field"><Text size="2" weight="medium">Cách chấm</Text>
-          <Text as="p" size="2" className="studio-readonly">{activityType === "MEASUREMENT" ? "Hệ thống chấm phần kết quả đo, thầy cô xem lại" : "Thầy cô chấm theo bài làm"}</Text></div>
+          <Text as="p" size="2" className="studio-readonly">Thầy cô chấm theo bài làm</Text></div>
       </div>
     </fieldset>
   );
@@ -197,7 +199,7 @@ export function TeacherAssignmentForm({
         <div><dt>Học sinh</dt><dd>{wholeClass ? `Cả lớp (${students.length})` : `${selectedStudents.length}/${students.length} học sinh`}</dd></div>
         <div><dt>Nộp trễ</dt><dd>{renderDueAt2()}</dd></div>
         <div><dt>Hạn nộp</dt><dd>{dueAt ? new Date(dueAt).toLocaleString("vi-VN", { dateStyle: "medium", timeStyle: "short" }) : "Không giới hạn"}</dd></div>
-        <div><dt>Chấm điểm</dt><dd>{activityType === "MEASUREMENT" ? "Tự động phần kết quả đo" : "Thầy cô chấm"} · thang {maxScore}</dd></div>
+        <div><dt>Chấm điểm</dt><dd>Thầy cô chấm · thang {maxScore.replace(".", ",")}</dd></div>
         {activityType === "MEASUREMENT" && <div><dt>Phép đo</dt><dd>{series.find(item => item.source === targetSeriesSource)?.label} tại {sampleTime} s, sai số ±{measurementTolerance}</dd></div>}
         {activityType === "PARAMETER_INVESTIGATION" && <div><dt>Khảo sát</dt><dd>Thay đổi {controls.find(item => item.key === investigationParameter)?.label}{investigationOutcome ? `, quan sát ${series.find(item => item.source === investigationOutcome)?.label}` : ""}</dd></div>}
       </dl>

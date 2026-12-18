@@ -64,8 +64,7 @@
   font-weight: 650;
 }
 
-.simulation-card textarea,
-.simulation-card input[type="number"] {
+.simulation-card textarea {
   width: 100%;
   padding: 12px 14px;
   border: 1px solid var(--line-strong);
@@ -336,7 +335,7 @@
   border-color: var(--accent);
   box-shadow: var(--focus-ring);
 }
-.simulation-control .simulation-control__value input[type="number"] {
+.simulation-control .simulation-control__value input[type="text"] {
   width: 58px;
   min-height: 0;
   height: 28px;
@@ -350,13 +349,6 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   text-align: right;
-  appearance: textfield;
-  -moz-appearance: textfield;
-}
-.simulation-control__value input::-webkit-outer-spin-button,
-.simulation-control__value input::-webkit-inner-spin-button {
-  margin: 0;
-  -webkit-appearance: none;
 }
 .simulation-control__unit {
   min-width: 14px;
@@ -522,8 +514,7 @@
   background: #1c2938;
 }
 
-:root[data-theme-effective="dark"] .simulation-card textarea,
-:root[data-theme-effective="dark"] .simulation-card input[type="number"] {
+:root[data-theme-effective="dark"] .simulation-card textarea {
   border-color: #4b5e76;
   color: #eaf1f9;
   background: #263448;

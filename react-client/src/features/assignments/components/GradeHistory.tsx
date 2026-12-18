@@ -1,3 +1,4 @@
+import { gradeText } from "../../../shared/lib/decimal";
 import { useState } from "react";
 import { useResource } from "../../../shared/hooks/operationsData";
 import type { DataPage } from "../../../shared/api/page";
@@ -16,7 +17,7 @@ const statusLabels: Record<string, string> = {
   RETURNED: "Được trả làm lại",
   MISSED_DEADLINE: "Quá hạn chưa nộp",
 };
-const score = (value: number | null) => value == null ? "Chưa có điểm" : String(value);
+const score = (value: number | null) => value == null ? "Chưa có điểm" : gradeText(value);
 const status = (value: string | null) => value == null ? "Chưa ghi nhận" : (statusLabels[value] ?? value);
 const scoreChanged = (item: Change) => item.previousScore !== item.newScore;
 const statusChanged = (item: Change) => item.previousStatus !== item.newStatus;

@@ -1,7 +1,8 @@
 import type { ExplorationTrial, InvestigationTrial } from "../../../shared/types/physlive";
 import type { SimulationParameter } from "../../simulation/api/simulationUnderstandingApi";
+import { namedFields, prettyUnit, quantityName, sentenceCase, taskName, type FieldNames, type SceneObservable } from "../../simulation/model/sceneModel";
 
-export type LabFieldMeta = Record<string, { label?: string; unit?: string; participantLabel?: string }>;
+export type LabFieldMeta = FieldNames;
 
 /**
  * One run the student recorded in the notebook: the value of the parameter under study, what the watched quantity did
@@ -17,11 +18,14 @@ const MAX_TRIALS = 50, MAX_OBSERVATIONS = 8;
 
 const rounded = (value: number) => Number(value.toPrecision(8));
 
-/** "Động lượng · Xe 1": a quantity named with its object, so the car's momentum and the wall's are told apart. */
+/** The solved quantities as the player names them, with the teacher's own name for the quantity of the task. */
+export function labFields(meta: LabFieldMeta, observables: readonly SceneObservable[] = [], task?: { key: string; label?: string }): LabFieldMeta {
+  const fields = namedFields(meta, observables);
+  return task?.label && fields[task.key] ? { ...fields, [task.key]: { ...fields[task.key], label: taskName(task.label), participantLabel: undefined } } : fields;
+}
+
 export function fieldName(meta: LabFieldMeta, key: string) {
-  const entry = meta[key] ?? {};
-  const label = entry.label ? entry.label.charAt(0).toLocaleUpperCase("vi") + entry.label.slice(1) : key;
-  return entry.participantLabel ? `${label} · ${entry.participantLabel}` : label;
+  return quantityName(meta[key]?.label || key, meta[key]?.participantLabel);
 }
 
 /** Two runs with the same slider values are one configuration, whatever order the sliders are listed in. */
@@ -35,7 +39,7 @@ const lastOfEach = (trials: readonly LabTrial[], key: (trial: LabTrial) => strin
 /** The runs of an investigation as they are handed in: one per value of the parameter under study. */
 export function investigationTrials(trials: readonly LabTrial[], parameter: SimulationParameter, outcome: string, meta: LabFieldMeta): InvestigationTrial[] {
   return lastOfEach(trials.filter(trial => (trial.field ?? outcome) === outcome && Number.isFinite(trial.end)), trial => rounded(trial.value)).map(trial => ({
-    parameterValue: rounded(trial.value), parameterLabel: parameter.label || parameter.name, parameterUnit: parameter.unit || undefined,
+    parameterValue: rounded(trial.value), parameterLabel: sentenceCase(parameter.label || parameter.name), parameterUnit: prettyUnit(parameter.unit ?? "") || undefined,
     outcomeValue: rounded(trial.end), outcomeLabel: fieldName(meta, outcome), outcomeUnit: meta[outcome]?.unit || undefined,
   }));
 }
@@ -44,7 +48,7 @@ export function investigationTrials(trials: readonly LabTrial[], parameter: Simu
 export function explorationTrials(trials: readonly LabTrial[], parameters: readonly SimulationParameter[], meta: LabFieldMeta): ExplorationTrial[] {
   return lastOfEach(trials.filter(trial => trial.settings), trial => settingsKey(trial.settings!)).map(trial => ({
     settings: parameters.filter(parameter => Number.isFinite(trial.settings![parameter.name]))
-      .map(parameter => ({ key: parameter.name, label: parameter.label || parameter.name, value: rounded(trial.settings![parameter.name]), unit: parameter.unit || undefined })),
+      .map(parameter => ({ key: parameter.name, label: sentenceCase(parameter.label || parameter.name), value: rounded(trial.settings![parameter.name]), unit: prettyUnit(parameter.unit ?? "") || undefined })),
     observations: Object.entries(trial.observations ?? {}).slice(0, MAX_OBSERVATIONS)
       .map(([key, value]) => ({ key, label: fieldName(meta, key), value: rounded(value), unit: meta[key]?.unit || undefined })),
   })).filter(trial => trial.settings.length > 0);

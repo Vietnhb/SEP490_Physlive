@@ -1,5 +1,5 @@
-import { lazy, Suspense, type ReactElement } from "react";
-import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { lazy, Suspense, useLayoutEffect, useRef, type ReactElement } from "react";
+import { Navigate, Route, Routes, useLocation, useNavigationType } from "react-router-dom";
 import { useSessionStore } from "../shared/auth/sessionStore";
 import type { User } from "../shared/auth/types";
 import { isStudentRole, ROLE_NAMES, LEARNING_MANAGER_ROLES, CONTENT_REVIEW_ROLES, APPLICATION_ROLES } from "../shared/auth/roles";
@@ -101,8 +101,23 @@ function forcedPath(user: User | null, pathname: string, search: string): string
   return null;
 }
 
+/**
+ * A page opened from a link starts at its top: the window keeps its place between routes, so a link followed from the end
+ * of a long page opened the next one at its end. Back and Forward keep the place the browser remembers.
+ */
+function useOpenAtTop(pathname: string, hash: string) {
+  const type = useNavigationType();
+  const shown = useRef(pathname);
+  useLayoutEffect(() => {
+    if (shown.current === pathname) return;
+    shown.current = pathname;
+    if (type !== "POP" && !hash) globalThis.scrollTo(0, 0);
+  }, [pathname, hash, type]);
+}
+
 export default function AppRoutes({ authReady }: Readonly<{ authReady: boolean }>) {
-  const { pathname, search } = useLocation();
+  const { pathname, search, hash } = useLocation();
+  useOpenAtTop(pathname, hash);
   const user = useSessionStore(state => state.user);
   // A STAFF account that is only a department head has no teaching workspace.
   const teachingElement = (element: ReactElement) =>

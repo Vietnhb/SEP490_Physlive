@@ -1,3 +1,4 @@
+import { gradeText } from "../../../shared/lib/decimal";
 import { Badge, Button, Card, Heading, Text } from "@radix-ui/themes";
 import type { Assignment } from "../../../shared/types/physlive";
 import { studentAssignmentState, studentAssignmentSummary } from "../model/studentAssignmentState";
@@ -24,7 +25,7 @@ export function StudentRecentResults({ assignments, loading, error, onSelect }: 
           <small>{item.className}{item.completedAt && <> · Nộp {new Date(item.completedAt).toLocaleDateString("vi-VN")}</>}</small>
           {item.feedback && <span className="student-results-feedback" title={item.feedback}>Nhận xét: {item.feedback}</span>}
         </span>
-        <div className="student-results-score"><Badge color={state.color}>{state.label}</Badge>{item.score != null && <Text as="span" size="3" weight="bold">{item.score} / {item.maxScore ?? 10}</Text>}</div>
+        <div className="student-results-score"><Badge color={state.color}>{state.label}</Badge>{item.score != null && <Text as="span" size="3" weight="bold">{gradeText(item.score)} / {gradeText(item.maxScore ?? 10)}</Text>}</div>
         <Button variant="soft" onClick={() => onSelect(item)} aria-label={"Xem bài: " + item.title}>Xem bài<LearningIcon name="arrow" /></Button>
       </li>;
     })}</ul></Card>}

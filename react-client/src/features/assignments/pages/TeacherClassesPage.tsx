@@ -1,3 +1,4 @@
+import { gradeText } from "../../../shared/lib/decimal";
 import StudentProfileDialog from "../components/StudentProfileDialog";
 import EditAssignmentDialog from "../components/EditAssignmentDialog";
 import { useMemo, useRef, useState } from "react";
@@ -53,7 +54,7 @@ export default function TeacherClassesPage() {
 function ClassAverage({ classroom, max }: Readonly<{ classroom: TeacherClassOption; max: number }>) {
   const report = useResource<ClassReport>(classReportUrl(classroom.id, ALL_TIME, 0, 1));
   const value = report.data?.summary.average10;
-  return <div className="hrow"><span><span>{classroom.name}</span><b>{value == null ? "—" : value.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}</b></span>
+  return <div className="hrow"><span><span>{classroom.name}</span><b>{gradeText(value)}</b></span>
     <span className="bar"><i style={{ width: value == null ? "0%" : Math.round(value / max * 100) + "%" }}></i></span></div>;
 }
 
@@ -199,7 +200,7 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
   const openDuplicate = (item: Assignment) => {
     navigate("/assignments/workspace?classId=" + encodeURIComponent(classroom.id) + "&duplicateFrom=" + encodeURIComponent(item.id));
   };
-  const tabs: [string, string][] = [["students", "Học sinh"], ["assignments", "Bài tập & chấm bài"], ["timeline", "Timeline dạy – học"], ["grades", "Bảng điểm"], ["report", "Báo cáo"]];
+  const tabs: [string, string][] = [["students", "Học sinh"], ["assignments", "Bài tập & chấm bài"], ["timeline", "Dòng thời gian"], ["grades", "Bảng điểm"], ["report", "Báo cáo"]];
   const filters: [SubmissionFilter, string, number][] = selected ? [["all", "Tất cả", selected.studentIds.length], ["submitted", "Đã nộp", submittedCount], ["pending", "Chưa nộp", selected.studentIds.length - submittedCount]] : [];
 
   const pickAssignmentsLoading = () => {
@@ -271,7 +272,7 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
       <div className="stat"><i className="stat-ic" data-k="Học sinh đang học" aria-hidden="true"></i><span className="stat-l">Học sinh đang học</span><span className="stat-v">{classroom.students.length}</span><span className="stat-h">Khối {classroom.gradeLevel} · môn {classroom.subject || "Vật lý"}</span></div>
       <div className="stat"><i className="stat-ic" data-k="Bài đã giao" aria-hidden="true"></i><span className="stat-l">Bài đã giao</span><span className="stat-v">{assignmentsLoading ? "—" : assignments.length}</span><span className="stat-h">{open} bài đang mở</span></div>
       <div className="stat"><i className="stat-ic" data-k="Tỉ lệ nộp" aria-hidden="true"></i><span className="stat-l">Tỉ lệ nộp</span><span className="stat-v">{recent.length ? recentRate + "%" : "—"}</span><span className="stat-h">{recent.length} bài gần nhất của lớp</span></div>
-      <div className="stat"><i className="stat-ic" data-k="Điểm trung bình" aria-hidden="true"></i><span className="stat-l">Điểm trung bình</span><span className="stat-v">{report.data?.summary.average10 == null ? "—" : report.data.summary.average10.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}</span><span className="stat-h">Trên các bài đã chấm</span></div>
+      <div className="stat"><i className="stat-ic" data-k="Điểm trung bình" aria-hidden="true"></i><span className="stat-l">Điểm trung bình</span><span className="stat-v">{gradeText(report.data?.summary.average10)}</span><span className="stat-h">Trên các bài đã chấm</span></div>
     </section>}
     <div className="tabs" role="tablist">{tabs.map(([value, label]) => <button key={value} role="tab" type="button" aria-selected={tab === value} onClick={() => { navigateTab(value); setSubmissionQuery(""); }}>{label}</button>)}</div>
 

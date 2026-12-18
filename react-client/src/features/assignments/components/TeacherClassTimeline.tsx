@@ -1,18 +1,24 @@
 import { useMemo, useState } from "react";
 import { useResource } from "../../../shared/hooks/operationsData";
 import type { Assignment, TeacherClassOption } from "../../../shared/types/physlive";
+import { gradeText } from "../../../shared/lib/decimal";
+import { prettyUnit } from "../../simulation/model/sceneModel";
+import { viNumber } from "../model/personalVersions";
 
 type TimelineEvent = {
   id: string;
   occurredAt: string;
   action: string;
   payload?: Record<string, unknown> | null;
+  /** Empty for an event of everyone the work was given to. */
   studentId: number | null;
-  studentName: string;
+  studentName: string | null;
   assignmentId: string;
   assignmentTitle: string;
   actorId: number | null;
   actorName: string;
+  /** The values a student tried, under the simulation's own names. */
+  parameters: Array<{ label: string; unit: string; value: number }>;
 };
 
 type TimelinePage = {
@@ -29,7 +35,7 @@ const EVENT_LABELS: Record<string, string> = {
   ASSIGNMENT_UPDATED: "Đã cập nhật bài tập",
   ASSIGNMENT_OPENED: "Học sinh mở bài",
   SIMULATION_STARTED: "Bắt đầu mô phỏng",
-  PARAMETER_TRIAL_COMPLETED: "Hoàn thành một lần thử tham số",
+  PARAMETER_TRIAL_COMPLETED: "Ghi một lần thử",
   PREDICTION_SUBMITTED: "Đã gửi dự đoán",
   ASSIGNMENT_SUBMITTED: "Đã nộp bài",
   MISSED_DEADLINE: "Quá hạn chưa nộp – 0 điểm",
@@ -48,31 +54,27 @@ const EVENT_TONES: Record<string, string> = {
   ASSIGNMENT_CLOSED: "b-warn",
 };
 
-function formatValue(value: unknown): string {
-  if (typeof value === "number") return value.toLocaleString("vi-VN");
-  if (typeof value === "boolean") return value ? "Có" : "Không";
-  if (typeof value === "string") return value;
-  return "";
+const dateTime = (value: unknown) => new Date(String(value)).toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+/** Who the event is about: one student, or everyone the work was given to. */
+function audience(event: TimelineEvent) {
+  if (event.studentName) return event.studentName;
+  const recipients = event.payload?.recipients;
+  return typeof recipients === "number" ? `${recipients} học sinh` : "Mọi học sinh được giao bài";
 }
 
+/** What changed, in the order a teacher asks for it; only what the event recorded is said. */
 function eventDetail(event: TimelineEvent): string {
   const payload = event.payload ?? {};
-  if (event.action === "GRADED" && payload.score != null) {
-    return `Điểm ${formatValue(payload.score)}/${formatValue(payload.maxScore)}`;
-  }
-  if (event.action === "ASSIGNMENT_ASSIGNED" && payload.recipients != null) {
-    return `Giao cho ${formatValue(payload.recipients)} học sinh`;
-  }
-  if (event.action === "ASSIGNMENT_UPDATED" && payload.dueAt) {
-    return `Hạn nộp mới: ${new Date(String(payload.dueAt)).toLocaleString("vi-VN")}`;
-  }
-  if (event.action === "PARAMETER_TRIAL_COMPLETED" && payload.parameters && typeof payload.parameters === "object") {
-    return Object.entries(payload.parameters as Record<string, unknown>)
-      .map(([key, value]) => `${key} = ${formatValue(value)}`)
-      .join(" · ");
-  }
-  if (payload.reason) return String(payload.reason);
-  return "";
+  const { score, maxScore, addedRecipients, reason, allowLateSubmission } = payload;
+  return [
+    event.action === "GRADED" && typeof score === "number" && `Điểm ${gradeText(score)}${typeof maxScore === "number" ? "/" + gradeText(maxScore) : ""}`,
+    "dueAt" in payload && (payload.dueAt ? `${event.action === "ASSIGNMENT_UPDATED" ? "Hạn nộp mới" : "Hạn nộp"}: ${dateTime(payload.dueAt)}` : "Không còn hạn nộp"),
+    typeof allowLateSubmission === "boolean" && (allowLateSubmission ? "Cho phép nộp muộn" : "Không nhận bài nộp muộn"),
+    typeof addedRecipients === "number" && `Giao thêm cho ${addedRecipients} học sinh`,
+    ...(event.parameters ?? []).map(item => `${item.label} = ${viNumber(item.value, 6)} ${prettyUnit(item.unit)}`.trim()),
+    typeof reason === "string" && reason && `Lý do: ${reason}`,
+  ].filter(Boolean).join(" · ");
 }
 
 export default function TeacherClassTimeline({ classroom, assignments }: Readonly<{
@@ -94,9 +96,9 @@ export default function TeacherClassTimeline({ classroom, assignments }: Readonl
   const changeAssignment = (value: string) => { setAssignmentId(value); setPage(0); };
   const changeStudent = (value: string) => { setStudentId(value); setPage(0); };
 
-  return <section className="card" aria-label={`Timeline dạy và học ${classroom.name}`}>
+  return <section className="card" aria-label={`Dòng thời gian của lớp ${classroom.name}`}>
     <div className="card-h" style={{ alignItems: "flex-start", gap: 12 }}>
-      <div><h2 className="h2">Timeline quá trình dạy và học</h2>
+      <div><h2 className="h2">Dòng thời gian dạy và học</h2>
         <p className="muted" style={{ margin: "6px 0 0", fontSize: 13 }}>Theo dõi từ lúc giao bài, học sinh thực hành, nộp bài đến khi chấm điểm.</p></div>
       <button type="button" className="btn btn-sm btn-ghost" disabled={timeline.refreshing} onClick={() => void timeline.refresh()}>
         {timeline.refreshing ? "Đang làm mới…" : "Làm mới"}
@@ -116,7 +118,7 @@ export default function TeacherClassTimeline({ classroom, assignments }: Readonl
         </select>
       </label>
     </div>
-    {timeline.loading && <p className="muted" style={{ padding: 20, margin: 0 }}>Đang tải timeline…</p>}
+    {timeline.loading && <p className="muted" style={{ padding: 20, margin: 0 }}>Đang tải dòng thời gian…</p>}
     {timeline.error && <div className="card-b" role="alert"><span className="badge b-danger">{timeline.error}</span></div>}
     {!timeline.loading && !timeline.error && items.length === 0 && <p className="muted" style={{ padding: 20, margin: 0 }}>Chưa có hoạt động phù hợp với bộ lọc.</p>}
     {!timeline.loading && !timeline.error && items.length > 0 && <ol className="rows" style={{ listStyle: "none", margin: 0, padding: 0 }}>
@@ -124,14 +126,15 @@ export default function TeacherClassTimeline({ classroom, assignments }: Readonl
         const detail = eventDetail(event);
         return <li key={event.id} className="row" style={{ alignItems: "flex-start", gap: 14, padding: "14px 18px" }}>
           <time dateTime={event.occurredAt} className="muted" style={{ width: 128, flex: "0 0 128px", fontSize: 12 }}>
-            {new Date(event.occurredAt).toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}
+            {dateTime(event.occurredAt)}
           </time>
           <span className="row-t" style={{ minWidth: 0, flex: 1 }}>
             <span style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
               <span className={`badge ${EVENT_TONES[event.action] ?? ""}`}>{EVENT_LABELS[event.action] ?? event.action}</span>
-              <b>{event.studentName}</b>
+              <b>{audience(event)}</b>
             </span>
-            <small style={{ marginTop: 5 }}>{event.assignmentTitle}{detail ? ` · ${detail}` : ""}</small>
+            <small style={{ marginTop: 5 }} title={event.assignmentTitle}>{event.assignmentTitle}</small>
+            {detail && <span style={{ display: "block", fontSize: 13, lineHeight: 1.5, overflowWrap: "anywhere" }}>{detail}</span>}
             <small>Thực hiện bởi: {event.actorName}</small>
           </span>
         </li>;

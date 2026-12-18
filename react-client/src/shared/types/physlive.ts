@@ -172,9 +172,9 @@ export type Assignment = { canManage?: boolean; returnReason?: string | null; as
 export type PersonalRange = { name: string; label: string; unit: string; min: number; max: number; step: number };
 /** The mystery value of an investigation: the student works out the outcome there without running it. */
 export type PersonalChallenge = PersonalRange & { outcome: string; outcomeLabel?: string; tolerancePercent: number; window: number; value?: number };
-/** One student's version: what the student sees (no answer), or what the teacher grades with (with `expected`). */
 /** The two percentages the teacher set for a personal answer: right within the tolerance, "almost" within the near band. */
 export type PersonalGrading = { tolerancePercent: number; nearPercent?: number; reference?: number };
+/** One student's version: what the student sees (no answer), or what the teacher grades with (with `expected`). */
 export type PersonalVersion = { code: number; varied: PersonalRange[]; values: Record<string, number>; challenge?: PersonalChallenge; expected?: number; grading?: PersonalGrading };
 /** Every version of an assignment, as its teacher sees them. */
 export type PersonalTemplate = { varied: PersonalRange[]; challenge?: PersonalChallenge; grading?: PersonalGrading; students: Record<string, { code: number; values: Record<string, number>; challenge?: number; expected?: number }> };
