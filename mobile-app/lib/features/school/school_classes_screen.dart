@@ -46,11 +46,11 @@ class _SchoolClassesScreenState extends State<SchoolClassesScreen> {
     final name = asString(c['name']) ?? 'lớp';
     final ok = await confirm(
       context,
-      title: active ? 'Lưu trữ lớp $name?' : 'Khôi phục lớp $name?',
+      title: active ? 'Kết thúc lớp $name?' : 'Mở lại lớp $name?',
       message: active
-          ? 'Lớp sẽ tạm ẩn khỏi danh sách hoạt động nhưng vẫn giữ toàn bộ dữ liệu và bảng điểm.'
-          : 'Lớp sẽ hoạt động trở lại bình thường.',
-      action: active ? 'Lưu trữ' : 'Khôi phục',
+          ? 'Phân công giáo viên và xếp lớp học sinh sẽ kết thúc, các bài đang mở được đóng lại. Danh sách, bài tập và bảng điểm vẫn được lưu; bạn có thể mở lại lớp.'
+          : 'Lớp sẽ hoạt động trở lại. Bạn cần phân công giáo viên và xếp học sinh lại.',
+      action: active ? 'Kết thúc lớp' : 'Mở lại lớp',
     );
     if (!ok || !mounted) return;
     try {
@@ -61,7 +61,7 @@ class _SchoolClassesScreenState extends State<SchoolClassesScreen> {
         await SessionScope.api(context).post('/schools/$schoolId/classes/$id/restore');
       }
       if (!mounted) return;
-      showMessage(context, active ? 'Đã lưu trữ lớp $name.' : 'Đã khôi phục lớp $name.');
+      showMessage(context, active ? 'Đã kết thúc lớp $name.' : 'Đã mở lại lớp $name.');
       setState(() => _reload++);
     } catch (error) {
       if (mounted) showMessage(context, errorText(error), error: true);
@@ -161,7 +161,7 @@ class _SchoolClassesScreenState extends State<SchoolClassesScreen> {
                 }),
                 options: const [
                   (false, 'Đang hoạt động', null),
-                  (true, 'Gồm lớp đã lưu trữ', null),
+                  (true, 'Gồm lớp đã kết thúc', null),
                 ],
               ),
               if (grades.length > 1) ...[
@@ -283,7 +283,7 @@ class _SchoolClassCard extends StatelessWidget {
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
                   ),
                 ),
-                Pill(active ? 'Hoạt động' : 'Đã lưu trữ', tone: active ? Tone.success : Tone.neutral),
+                Pill(active ? 'Hoạt động' : 'Đã kết thúc', tone: active ? Tone.success : Tone.neutral),
               ],
             ),
             const SizedBox(height: 4),
@@ -338,7 +338,7 @@ class _SchoolClassCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 4),
                 IconButton(
-                  tooltip: active ? 'Lưu trữ lớp' : 'Khôi phục lớp',
+                  tooltip: active ? 'Kết thúc lớp' : 'Mở lại lớp',
                   onPressed: onToggleArchive,
                   icon: Icon(
                     active ? Icons.archive_outlined : Icons.unarchive_outlined,

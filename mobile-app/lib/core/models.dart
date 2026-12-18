@@ -88,7 +88,9 @@ class Investigation {
   Investigation(Json json)
       : parameterKey = asString(json['parameterKey']) ?? '',
         parameterLabel = asString(json['parameterLabel']) ?? '',
+        outcomeSource = asString(json['outcomeSource']),
         outcomeLabel = asString(json['outcomeLabel']);
+  final String? outcomeSource;
   final String parameterKey;
   final String parameterLabel;
   final String? outcomeLabel;

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:physlive_mobile/features/student/lab_notebook.dart';
 import 'package:physlive_mobile/core/format.dart';
 import 'package:physlive_mobile/core/models.dart';
 import 'package:physlive_mobile/core/session.dart';
@@ -615,6 +616,7 @@ class _GradeSheetState extends State<_GradeSheet> {
             field('Lập luận', work['reasoning']),
             if (estimate != null) field('Giá trị số', formatNumber(estimate)),
             if (s.personal != null) _personalCard(p, s.personal!, estimate),
+            HandedInTrials(predictions: work),
             field('Kết luận', work['conclusion']),
             if (s.gradingStatus == 'AI_GRADED')
               Container(

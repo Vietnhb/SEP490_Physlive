@@ -7,6 +7,7 @@ import 'package:physlive_mobile/core/models.dart';
 import 'package:physlive_mobile/core/session.dart';
 import 'package:physlive_mobile/ui/theme.dart';
 import 'package:physlive_mobile/ui/widgets.dart';
+import 'package:physlive_mobile/features/student/lab_notebook.dart';
 import 'package:physlive_mobile/features/simulation/formulas.dart';
 import 'package:physlive_mobile/features/simulation/player.dart';
 import 'package:physlive_mobile/features/simulation/scene.dart';
@@ -37,6 +38,8 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
   bool _sceneMissing = false;
 
   late final ApiClient _api = SessionScope.api(context);
+  late final LabNotebook _notebook = LabNotebook(_a);
+  String get _account => '${SessionScope.read(context).user?.id}';
 
   @override
   void initState() {
@@ -53,6 +56,11 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _log('ASSIGNMENT_OPENED');
+      if (_notebook.used) {
+        unawaited(_notebook.restore(_account).then((_) {
+          if (mounted) setState(() {});
+        }));
+      }
       // a strict deadline that closed the task opens the simulation for review only
       if (!_a.needsPrediction || _a.reviewOnly) unawaited(_loadSimulation());
     });
@@ -94,6 +102,7 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
         if (!mounted) return;
       }
       setState(() => _scene = scene);
+      if (!_a.reviewOnly) _log('SIMULATION_STARTED');
     } catch (error) {
       if (mounted) setState(() => _simError = errorText(error));
     } finally {
@@ -106,6 +115,17 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
         await _api.post('/assignments/${_a.id}/simulation/compute', {'parameters': parameters},
             const Duration(seconds: 45)),
       );
+
+  void _record(LabTrial trial) {
+    setState(() => _notebook.trials.add(trial));
+    unawaited(_notebook.save(_account));
+    _log('PARAMETER_TRIAL_COMPLETED', {'parameters': trial.settings});
+  }
+
+  void _removeTrial(LabTrial trial) {
+    setState(() => _notebook.trials.remove(trial));
+    unawaited(_notebook.save(_account));
+  }
 
   Future<void> _sendPrediction() async {
     final answer = _prediction.text.trim();
@@ -124,7 +144,6 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
     try {
       final submission = asJson(await _api.post('/assignments/${_a.id}/predictions', {'predictions': payload}));
       if (!mounted) return;
-      _log('PREDICTION_SUBMITTED', payload);
       setState(() => _a = _a.copyWith({
             'predictionSubmitted': true,
             'submissionCompleted': false,
@@ -158,6 +177,7 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
       setState(() => _submitError = 'Hãy viết kết luận trước khi nộp.');
       return;
     }
+    final trials = _notebook.payload(_scene);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -178,19 +198,19 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
     try {
       final submission = asJson(await _api.post('/assignments/${_a.id}/submit', {
         'conclusion': conclusion,
-        'answerText': poe ? _a.predictions['answerText'] : conclusion,
+        if (poe) 'answerText': _a.predictions['answerText'],
         if (measuring) 'estimatedValue': value,
+        ...trials,
       }));
       if (!mounted) return;
-      _log('ASSIGNMENT_SUBMITTED', {'conclusion': conclusion});
       setState(() => _a = _a.copyWith({
             'submissionCompleted': true,
             'completedAt': submission['completedAt'],
             'predictions': {
               ..._a.predictions,
               'conclusion': conclusion,
-              if (!poe) 'answerText': conclusion,
               if (measuring) 'estimatedValue': value,
+              ...trials,
             },
             'score': submission['score'],
             'feedback': submission['feedback'],
@@ -261,6 +281,10 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
           ] else if (a.needsPrediction) _predictionForm(p) else ...[
             Section(title: steps[1], icon: Icons.science_outlined, child: _simulation(p)),
             const SizedBox(height: 12),
+            if (_notebook.used && !a.done && _scene != null && _scene!.parameters.any((x) => x.adjustable)) ...[
+              LabNotebookCard(notebook: _notebook, scene: _scene!, onRecord: _record, onRemove: _removeTrial),
+              const SizedBox(height: 12),
+            ],
             _answer(p, steps[2]),
           ],
         ]),
@@ -412,6 +436,9 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
         scene: scene,
         recompute: measuring || _a.reviewOnly ? null : _recompute,
         locked: own == null ? const {} : own.values.keys.toSet(),
+        onRun: () {
+          if (mounted) setState(() {});
+        },
       ),
       if (measuring && scene.parameters.any((x) => x.adjustable)) ...[
         const SizedBox(height: 8),
@@ -455,6 +482,7 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
           const SizedBox(height: 14),
         ],
         if (a.done) ...[
+          HandedInTrials(predictions: a.predictions),
           Text('Kết luận', style: TextStyle(color: p.muted, fontSize: 12)),
           const SizedBox(height: 4),
           Text(asString(a.predictions['conclusion']) ?? _conclusion.text, style: const TextStyle(height: 1.45)),
@@ -552,7 +580,7 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
               const SizedBox(height: 4),
               Text(
                   'Mô phỏng khoá vùng ${formatNumber(own.mysteryValue! - own.mysteryWindow)}–${formatNumber(own.mysteryValue! + own.mysteryWindow)} ${own.mysteryUnit}. '
-                  'Ghi ít nhất 3 lần thử ở giá trị khác, tìm quy luật rồi suy ra đáp số'
+                  'Ghi các lần thử ở giá trị khác, tìm quy luật rồi suy ra đáp số'
                   '${own.tolerancePercent == null ? '' : ' (sai số cho phép ±${formatNumber(own.tolerancePercent)}%)'}.',
                   style: const TextStyle(color: Color(0xFF8A5A12), fontSize: 12.5, height: 1.35)),
             ]),

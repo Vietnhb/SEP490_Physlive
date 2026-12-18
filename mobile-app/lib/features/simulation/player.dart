@@ -17,9 +17,12 @@ typedef Recompute = Future<Json> Function(SimulationScene scene, Map<String, dou
 /// sandboxed, no network), with native playback controls, the watched values
 /// and, when [recompute] is given, the plan's parameters as sliders.
 class SimulationPlayer extends StatefulWidget {
-  const SimulationPlayer({required this.scene, super.key, this.recompute, this.autoplay = true, this.locked = const {}});
+  const SimulationPlayer({required this.scene, super.key, this.recompute, this.autoplay = true, this.locked = const {}, this.onRun});
   final SimulationScene scene;
   final Recompute? recompute;
+
+  /// Called after the sliders gave a new run, which [scene] now holds.
+  final VoidCallback? onRun;
   final bool autoplay;
 
   /// Parameters fixed for this student (their own version): shown as values, never as sliders.
@@ -191,6 +194,7 @@ class _SimulationPlayerState extends State<SimulationPlayer> with WidgetsBinding
         _playing = true;
       });
       _send({'type': 'play', 'playing': true});
+      widget.onRun?.call();
     } catch (error) {
       if (mounted && run == _run) setState(() => _computeError = errorText(error));
     } finally {
