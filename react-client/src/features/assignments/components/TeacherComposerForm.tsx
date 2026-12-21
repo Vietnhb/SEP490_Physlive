@@ -4,7 +4,10 @@ import type { AssignmentActivityType } from "../../../shared/types/physlive";
 import { useAssignmentClock } from "../hooks/useAssignmentClock";
 import { StudioIcon } from "./StudioIcon";
 import SimulationPicker from "./SimulationPicker";
-import { ACTIVITIES, STEPS, assignmentChecks, localDateTime, type TeacherAssignmentFormProps, measurableSeries, simulationEnd } from "./assignmentComposer";
+import { ACTIVITIES, STEPS, assignmentChecks, localDateTime, type TeacherAssignmentFormProps, measurableSeries, parameterControls, simulationEnd } from "./assignmentComposer";
+import PersonalVersionsEditor from "./PersonalVersionsEditor";
+import { DecimalInput } from "../../../shared/ui/DecimalInput";
+import { sceneParameters, viNumber } from "../model/personalVersions";
 
 type Node = { icon: string; title: string; text: string; tone: "brand" | "info" | "success" };
 /** What a student goes through for each kind of activity (the "Học sinh sẽ trải qua" card of the canvas). */
@@ -54,13 +57,17 @@ export default function TeacherComposerForm(props: Readonly<TeacherAssignmentFor
     submitting, onSubmit, onLibraryChange, onTitleChange, onPromptChange, onActivityTypeChange, onTargetSeriesSourceChange,
     onSampleTimeChange, onMeasurementToleranceChange, onInvestigationParameterChange, onInvestigationOutcomeChange,
     onMaxScoreChange, onDueAtChange, onDescriptionChange, onToggleStudent, onSelectAll, onClassChange,
+    personalization = null, onPersonalizationChange, questions,
   } = props;
   const [step, setStep] = useState(0);
   const [search, setSearch] = useState("");
   const navigate = useNavigate();
   const now = useAssignmentClock();
   const series = measurableSeries(simulation);
-  const controls = simulation?.visualization?.controls ?? [];
+  const controls = parameterControls(simulation);
+  const sliders = sceneParameters(simulation);
+  const personalActivity = activityType === "MEASUREMENT" || activityType === "PARAMETER_INVESTIGATION" ? activityType : null;
+  const answerSeries = series.find(item => item.source === (activityType === "MEASUREMENT" ? targetSeriesSource : investigationOutcome));
   const activity = ACTIVITIES.find(item => item.value === activityType) ?? ACTIVITIES[0];
   const { typeConfigValid, contentValid, dueInPast, recipientsValid } = assignmentChecks(props, now);
   const selectedClass = classes.find(item => item.id === selectedClassId);
@@ -127,9 +134,10 @@ export default function TeacherComposerForm(props: Readonly<TeacherAssignmentFor
       <dt>Học sinh</dt><dd>{wholeClass ? `Cả lớp (${students.length})` : `${selectedStudents.length}/${students.length} học sinh`}</dd>
       <dt>Hạn nộp</dt><dd>{dueAt ? new Date(dueAt).toLocaleString("vi-VN", { dateStyle: "medium", timeStyle: "short" }) : "Không giới hạn"}</dd>
       <dt>Nộp trễ</dt><dd>{renderDueAt2()}</dd>
-      <dt>Chấm điểm</dt><dd>Thầy cô chấm · thang {maxScore}</dd>
+      <dt>Chấm điểm</dt><dd>Thầy cô chấm · thang {maxScore.replace(".", ",")}</dd>
       {activityType === "MEASUREMENT" && <><dt>Phép đo</dt><dd>{series.find(item => item.source === targetSeriesSource)?.label} tại {sampleTime} s, sai số ±{measurementTolerance}</dd></>}
       {activityType === "PARAMETER_INVESTIGATION" && <><dt>Khảo sát</dt><dd>Thay đổi {controls.find(item => item.key === investigationParameter)?.label}{investigationOutcome ? `, quan sát ${series.find(item => item.source === investigationOutcome)?.label}` : ""}</dd></>}
+      {personalization && <><dt>Đề riêng</dt><dd>{Object.keys(personalization.students).length} đề khác nhau{activityType === "PARAMETER_INVESTIGATION" ? ", mỗi em một giá trị bí ẩn" : ""} · đáp án tính trên máy chủ khi giao{personalization.grading?.tolerancePercent !== undefined && personalization.grading?.nearPercent !== undefined ? ` · đúng khi lệch ≤ ${personalization.grading.tolerancePercent}%, gần đúng ≤ ${personalization.grading.nearPercent}%` : ""}</dd></>}
       {!wholeClass && <><dt>Nhận bài</dt><dd>{students.filter(student => selectedStudents.includes(student.id)).map(student => student.fullName).join(", ")}</dd></>}
     </dl>
   );
@@ -169,10 +177,11 @@ export default function TeacherComposerForm(props: Readonly<TeacherAssignmentFor
                 <select {...field("measurement-series")} value={targetSeriesSource} disabled={series.length === 0} onChange={event => onTargetSeriesSourceChange(event.target.value)}>
                   <option value="">Chọn đại lượng</option>{series.map(item => <option key={item.source} value={item.source}>{item.label}{item.unit ? ` (${item.unit})` : ""}</option>)}</select></label>
               <label className="field"><span>Tại thời điểm (giây)</span>
-                <input {...field("measurement-time")} type="number" min={0} max={simulationEnd(simulation)} step="any" value={sampleTime} onChange={event => onSampleTimeChange(event.target.value)} />
-                {simulation && <span className="hint">Từ 0 đến {simulationEnd(simulation).toLocaleString("vi-VN")} s</span>}</label>
+                <DecimalInput {...field("measurement-time")} min={0} max={simulationEnd(simulation)} value={sampleTime} onValueChange={onSampleTimeChange}
+                  aria-invalid={sampleTime.trim() !== "" && !(Number(sampleTime) >= 0 && Number(sampleTime) <= simulationEnd(simulation))} />
+                {simulation && <span className="hint">Từ 0 đến {viNumber(simulationEnd(simulation), 6)} s</span>}</label>
               <label className="field"><span>Sai số chấp nhận</span>
-                <input {...field("measurement-tolerance")} type="number" min="0" step="any" value={measurementTolerance} onChange={event => onMeasurementToleranceChange(event.target.value)} />
+                <DecimalInput {...field("measurement-tolerance")} min={0} value={measurementTolerance} onValueChange={onMeasurementToleranceChange} />
                 <span className="hint">Cùng đơn vị với đại lượng đo.</span></label>
             </div>
             {series.length === 0 && !simulationOptionsLoading && <span className="err" role="alert"><StudioIcon name="alert" />Mô phỏng này không có đại lượng nào để đo. Hãy chọn hình thức khác.</span>}
@@ -186,15 +195,16 @@ export default function TeacherComposerForm(props: Readonly<TeacherAssignmentFor
                   <option value="">Chọn tham số</option>{controls.map(item => <option key={item.key} value={item.key}>{item.label}{item.unit ? ` (${item.unit})` : ""}</option>)}</select></label>
               <label className="field"><span>Đại lượng cần quan sát</span>
                 <select {...field("investigation-outcome")} value={investigationOutcome} disabled={series.length === 0} onChange={event => onInvestigationOutcomeChange(event.target.value)}>
-                  <option value="">Không bắt buộc</option>{series.map(item => <option key={item.source} value={item.source}>{item.label}</option>)}</select></label>
+                  <option value="">Chọn đại lượng</option>{series.map(item => <option key={item.source} value={item.source}>{item.label}</option>)}</select></label>
             </div>
             {controls.length === 0 && !simulationOptionsLoading && <span className="err" role="alert"><StudioIcon name="alert" />Mô phỏng này không có tham số nào để thay đổi. Hãy chọn hình thức khác.</span>}
+            {series.length === 0 && !simulationOptionsLoading && <span className="err" role="alert"><StudioIcon name="alert" />Mô phỏng này không có đại lượng nào để quan sát. Hãy chọn mô phỏng hoặc hình thức khác.</span>}
             <span className="hint">Học sinh được thử nhiều giá trị trong giới hạn của mô phỏng rồi giải thích quy luật.</span>
           </div>}
 
           <div className="form-row">
             <label className="field"><span>Thang điểm</span>
-              <input {...field("assignment-max-score")} type="number" min="1" step="0.5" value={maxScore} aria-invalid={!(Number(maxScore) >= 0.001 && Number(maxScore) <= 99999.999)} onChange={event => onMaxScoreChange(event.target.value)} /></label>
+              <DecimalInput {...field("assignment-max-score")} min={1} value={maxScore} aria-invalid={!(Number(maxScore) >= 0.001 && Number(maxScore) <= 99999.999)} onValueChange={onMaxScoreChange} /></label>
             <label className="field"><span>Cách chấm</span><input className="input" readOnly value="Thầy cô chấm theo bài làm" /></label>
           </div>
         </fieldset>
@@ -226,6 +236,9 @@ export default function TeacherComposerForm(props: Readonly<TeacherAssignmentFor
               {renderStudents()}
             </div>
           </div>
+          {personalActivity && sliders.length > 0 && onPersonalizationChange && questions && <PersonalVersionsEditor libraryItemId={libraryItemId} activity={personalActivity}
+            parameters={sliders} focusKey={investigationParameter} outcomeLabel={answerSeries?.label ?? ""} answerUnit={answerSeries?.unit ?? ""} questions={questions}
+            students={students.filter(student => selectedStudents.includes(student.id))} value={personalization} onChange={onPersonalizationChange} />}
         </fieldset>
 
         {step === 2 && <div className="card-b form" aria-label="Xem lại bài giao">

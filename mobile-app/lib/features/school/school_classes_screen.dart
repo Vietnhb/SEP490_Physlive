@@ -46,11 +46,11 @@ class _SchoolClassesScreenState extends State<SchoolClassesScreen> {
     final name = asString(c['name']) ?? 'lớp';
     final ok = await confirm(
       context,
-      title: active ? 'Lưu trữ lớp $name?' : 'Khôi phục lớp $name?',
+      title: active ? 'Kết thúc lớp $name?' : 'Mở lại lớp $name?',
       message: active
-          ? 'Lớp sẽ tạm ẩn khỏi danh sách hoạt động nhưng vẫn giữ toàn bộ dữ liệu và bảng điểm.'
-          : 'Lớp sẽ hoạt động trở lại bình thường.',
-      action: active ? 'Lưu trữ' : 'Khôi phục',
+          ? 'Phân công giáo viên và xếp lớp học sinh sẽ kết thúc, các bài đang mở được đóng lại. Danh sách, bài tập và bảng điểm vẫn được lưu; bạn có thể mở lại lớp.'
+          : 'Lớp sẽ hoạt động trở lại. Bạn cần phân công giáo viên và xếp học sinh lại.',
+      action: active ? 'Kết thúc lớp' : 'Mở lại lớp',
     );
     if (!ok || !mounted) return;
     try {
@@ -61,7 +61,7 @@ class _SchoolClassesScreenState extends State<SchoolClassesScreen> {
         await SessionScope.api(context).post('/schools/$schoolId/classes/$id/restore');
       }
       if (!mounted) return;
-      showMessage(context, active ? 'Đã lưu trữ lớp $name.' : 'Đã khôi phục lớp $name.');
+      showMessage(context, active ? 'Đã kết thúc lớp $name.' : 'Đã mở lại lớp $name.');
       setState(() => _reload++);
     } catch (error) {
       if (mounted) showMessage(context, errorText(error), error: true);
@@ -161,7 +161,7 @@ class _SchoolClassesScreenState extends State<SchoolClassesScreen> {
                 }),
                 options: const [
                   (false, 'Đang hoạt động', null),
-                  (true, 'Gồm lớp đã lưu trữ', null),
+                  (true, 'Gồm lớp đã kết thúc', null),
                 ],
               ),
               if (grades.length > 1) ...[
@@ -283,7 +283,7 @@ class _SchoolClassCard extends StatelessWidget {
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
                   ),
                 ),
-                Pill(active ? 'Hoạt động' : 'Đã lưu trữ', tone: active ? Tone.success : Tone.neutral),
+                Pill(active ? 'Hoạt động' : 'Đã kết thúc', tone: active ? Tone.success : Tone.neutral),
               ],
             ),
             const SizedBox(height: 4),
@@ -338,7 +338,7 @@ class _SchoolClassCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 4),
                 IconButton(
-                  tooltip: active ? 'Lưu trữ lớp' : 'Khôi phục lớp',
+                  tooltip: active ? 'Kết thúc lớp' : 'Mở lại lớp',
                   onPressed: onToggleArchive,
                   icon: Icon(
                     active ? Icons.archive_outlined : Icons.unarchive_outlined,
@@ -674,38 +674,12 @@ class _SchoolClassDetailScreenState extends State<SchoolClassDetailScreen> {
     }
   }
 
-  Future<void> _exportGradebookCsv(Json gradebook) async {
-    final assignments = asJsonList(gradebook['assignments']);
-    final students = asJsonList(gradebook['students']);
-    String cell(Object? v) => '"${'${v ?? ''}'.replaceAll('"', '""')}"';
-    final header = ['Hoc sinh', 'Email', for (final a in assignments) asString(a['title']) ?? 'Bai tap'];
-    final lines = <String>[
-      header.map(cell).join(','),
-      for (final st in students)
-        () {
-          final cellsByAssign = {
-            for (final c in asJsonList(st['cells'])) asString(c['assignmentId']) ?? '': c,
-          };
-          return [
-            asString(st['fullName']) ?? '',
-            asString(st['email']) ?? '',
-            for (final a in assignments)
-              () {
-                final c = cellsByAssign[asString(a['id']) ?? ''];
-                final score = asDouble(c?['score']);
-                if (score != null) return formatScore(score);
-                return asString(c?['state']) ?? '';
-              }(),
-          ].map(cell).join(',');
-        }(),
-    ];
-    await SimulationExport.share(
-      'bang-diem-${widget.className}.csv',
-      '\uFEFF${lines.join('\r\n')}',
-      'text/csv',
-      subject: 'Bảng điểm lớp ${widget.className}',
-    );
-  }
+  Future<void> _exportGradebook() => SimulationExport.shareServerTable(
+        context,
+        '/schools/${SessionScope.read(context).user!.schoolId}/classes/${widget.classId}/grades.csv',
+        'bang-diem-${widget.className}',
+        subject: 'Bảng điểm lớp ${widget.className}',
+      );
 
   Widget _buildGradebookTab(BuildContext context, Json? gradebook, Future<void> Function() reload) {
     final p = context.palette;
@@ -819,9 +793,9 @@ class _SchoolClassDetailScreenState extends State<SchoolClassDetailScreen> {
           ),
           const SizedBox(height: 14),
           OutlinedButton.icon(
-            onPressed: () => _exportGradebookCsv(gradebook),
+            onPressed: _exportGradebook,
             icon: const Icon(Icons.download_rounded, size: 18),
-            label: const Text('Xuất điểm CSV'),
+            label: const Text('Xuất bảng điểm'),
           ),
         ],
       ),

@@ -19,9 +19,9 @@ export default function CustomerEmailInbox(){
  const [page,setPage]=useState(0),[size,setSize]=useState(10);
  const search=new URLSearchParams({query,delivery,from,to,page:String(page),size:String(size)});
  if(!from){ search.delete("from"); }if(!to){ search.delete("to"); }if(school){ search.set("schoolId",school); }
- const resource=useResource<InboxPage>("/reports/customer-usage/email-inbox?"+search,true,15000);
+ const resource=useResource<InboxPage>("/reports/customer-usage/email-inbox?"+search);
  const data=resource.data;
- const automation=useResource<{enabled:boolean;configured:boolean}>("/reports/customer-usage/email-inbox/automation",true,15000);
+ const automation=useResource<{enabled:boolean;configured:boolean}>("/reports/customer-usage/email-inbox/automation");
  const change=(action:()=>void)=>{action();setPage(0);};
  const open=(item:InboxItem)=>{const next=new URLSearchParams(params);next.set("thread",item.id);next.set("threadSchool",item.schoolId);setParams(next);};
  const close=()=>{const next=new URLSearchParams(params);next.delete("thread");next.delete("threadSchool");setParams(next);};

@@ -601,7 +601,7 @@ class TeacherMoreScreen extends StatelessWidget {
                 _MoreTile(
                   icon: Icons.bar_chart_rounded,
                   title: 'Báo cáo kết quả',
-                  subtitle: 'Thống kê nộp bài, điểm TB và xuất CSV',
+                  subtitle: 'Thống kê nộp bài, điểm TB và xuất tệp',
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => const TeacherReportsScreen(),
@@ -620,10 +620,12 @@ class TeacherMoreScreen extends StatelessWidget {
                 Divider(height: 1, indent: 68, color: p.line),
                 _MoreTile(
                   icon: Icons.bug_report_outlined,
-                  title: 'Báo lỗi đã gửi',
-                  subtitle: 'Theo dõi phản hồi từ Reviewer',
+                  title: 'Báo lỗi mô phỏng',
+                  subtitle: 'Theo dõi phản hồi từ người kiểm duyệt',
                   onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const MySupportScreen()),
+                    MaterialPageRoute(
+                      builder: (_) => const MySupportScreen(reportsOnly: true),
+                    ),
                   ),
                 ),
                 if (isDepartmentLead) ...[
@@ -653,15 +655,6 @@ class TeacherMoreScreen extends StatelessWidget {
                   subtitle: 'Thông tin cá nhân, mật khẩu, giao diện',
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => const AccountScreen()),
-                  ),
-                ),
-                Divider(height: 1, indent: 68, color: p.line),
-                _MoreTile(
-                  icon: Icons.chat_bubble_outline_rounded,
-                  title: 'Hỗ trợ & khiếu nại',
-                  subtitle: 'Gửi và theo dõi yêu cầu',
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const MySupportScreen()),
                   ),
                 ),
               ],

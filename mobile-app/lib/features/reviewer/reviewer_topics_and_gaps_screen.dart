@@ -89,15 +89,6 @@ class ReviewerMoreScreen extends StatelessWidget {
                     MaterialPageRoute(builder: (_) => const AccountScreen()),
                   ),
                 ),
-                Divider(height: 1, indent: 68, color: p.line),
-                _MoreTile(
-                  icon: Icons.chat_bubble_outline_rounded,
-                  title: 'Hỗ trợ & góp ý',
-                  subtitle: 'Gửi và theo dõi yêu cầu với bộ phận vận hành',
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const MySupportScreen()),
-                  ),
-                ),
               ],
             ),
           ),

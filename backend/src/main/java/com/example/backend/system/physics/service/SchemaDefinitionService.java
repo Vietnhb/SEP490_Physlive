@@ -91,6 +91,24 @@ public class SchemaDefinitionService {
         return schema;
     }
 
+    /**
+     * The exact version a saved plan was verified against, for solving that plan again (a slider moved on a saved or
+     * assigned simulation): the current approved version, or a version since replaced (RETIRED) that is still on
+     * record. Drafts and rejected versions never qualify, and new plans still need the current version.
+     */
+    @Transactional(readOnly = true)
+    public SchemaVersion requireRecordedVersion(String schemaId, String version) {
+        try {
+            return requireCurrentApproved(schemaId, version);
+        } catch (ApiException notCurrent) {
+            SchemaVersion schema = schemas.findFirstBySchemaIdAndVersion(schemaId, version)
+                    .filter(found -> found.getLifecycleStatus() == LifecycleStatus.RETIRED)
+                    .orElseThrow(() -> notCurrent);
+            validateDefinition(schema.getDefinition(), schema.getSchemaId(), schema.getVersion(), schema.getTopic());
+            return schema;
+        }
+    }
+
     public void validateDefinition(JsonNode definition, String schemaId) {
         validateDefinition(definition, schemaId, "unspecified", "unspecified");
     }
@@ -109,6 +127,32 @@ public class SchemaDefinitionService {
 
     public void validateTopicPackForAuthoring(JsonNode definition, String schemaId) {
         validateDefinition(definition, schemaId);
+        requireKnownLawRoles(definition);
+    }
+
+    /**
+     * A law bound to a role no catalogue declares can never match a quantity, so it would be published and never
+     * apply. The roles are one vocabulary shared by every topic: the draft's own roles and those of the approved
+     * topics. Checked only while authoring; saved simulations are solved again without it.
+     */
+    private void requireKnownLawRoles(JsonNode definition) {
+        JsonNode catalogue = definition.path("lawCatalogue");
+        if (!catalogue.path("laws").isArray()) return;
+        java.util.Set<String> known = new java.util.HashSet<>();
+        catalogue.path("roles").fieldNames().forEachRemaining(known::add);
+        for (SchemaVersion schema : approvedSchemas())
+            if (schema.getDefinition() != null)
+                schema.getDefinition().path("lawCatalogue").path("roles").fieldNames().forEachRemaining(known::add);
+        List<String> unknown = new ArrayList<>();
+        for (JsonNode law : catalogue.path("laws"))
+            law.path("bind").fields().forEachRemaining(bound -> {
+                String role = bound.getValue().path("role").asText("").trim();
+                if (!role.isEmpty() && !known.contains(role))
+                    unknown.add(law.path("id").asText("?") + " (" + bound.getKey() + " → " + role + ")");
+            });
+        if (!unknown.isEmpty())
+            throw new SchemaCompilationException("Định luật dùng vai trò chưa có trong danh mục: " + String.join(", ", unknown)
+                    + ". Hãy khai báo vai trò này trong phần đại lượng của chủ đề trước.");
     }
 
 

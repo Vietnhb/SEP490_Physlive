@@ -23,6 +23,12 @@
     </properties>
 
     <dependencies>
+        <!-- reads .xlsx files for the school data import -->
+        <dependency>
+            <groupId>org.apache.poi</groupId>
+            <artifactId>poi-ooxml</artifactId>
+            <version>5.3.0</version>
+        </dependency>
 
         <!-- Spring Web -->
         <dependency>

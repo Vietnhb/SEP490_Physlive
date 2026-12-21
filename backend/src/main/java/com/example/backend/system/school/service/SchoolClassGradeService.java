@@ -100,6 +100,9 @@ public class SchoolClassGradeService {
         return submission.getGradingStatus() == null ? SUBMITTED : submission.getGradingStatus().name();
     }
 
+    private static final java.time.format.DateTimeFormatter GRADED_AT = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
+            .withZone(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+
     public byte[] csv(UUID schoolId, UUID classId) {
         ClassGradebook book = get(schoolId, classId);
         StringBuilder csv = new StringBuilder("\uFEFFLớp,Năm học,Học sinh,Email,Thành viên,Bài tập,Người giao bài,Trạng thái,Điểm,Điểm tối đa,Người chấm,Nhận xét,Ngày chấm\r\n");
@@ -109,7 +112,7 @@ public class SchoolClassGradeService {
             var lesson = lessons.get(result.assignmentId());
             List<String> row = Arrays.asList(book.className(), book.schoolYear(), student.fullName(), student.email(), student.current() ? "Đang học" : "Đã rời lớp",
                     lesson.title(), lesson.assignedBy(), stateLabel(result.state()), plain(result.score()),
-                    plain(result.maxScore()), result.gradedBy(), result.feedback(), java.util.Objects.toString(result.gradedAt(), ""));
+                    plain(result.maxScore()), result.gradedBy(), result.feedback(), result.gradedAt() == null ? "" : GRADED_AT.format(result.gradedAt()));
             csv.append(row.stream().map(SchoolClassGradeService::csvCell).collect(Collectors.joining(","))).append("\r\n");
         }
         return csv.toString().getBytes(StandardCharsets.UTF_8);

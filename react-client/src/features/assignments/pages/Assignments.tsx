@@ -6,7 +6,7 @@ import { createAssignment, setAssignmentOpen } from "../api/assignmentApi";
 import { createLibraryFolder } from "../../library/api/libraryApi";
 import { getSimulation } from "../../simulation/api/simulationApi";
 import TeacherLibraryPane from "../../library/components/TeacherLibraryPane";
-import type { Assignment, LibraryItem, StudentOption, Simulation, AssignmentActivityType, TeacherClassOption } from "../../../shared/types/physlive";
+import type { Assignment, AssignmentQuestions, LibraryItem, StudentOption, Simulation, AssignmentActivityType, PersonalizationRequest, TeacherClassOption } from "../../../shared/types/physlive";
 import { isStudentRole } from "../../../shared/auth/roles";
 import { useSessionStore } from "../../../shared/auth/sessionStore";
 import { useTeacherLibrary } from "../../library/hooks/useTeacherLibrary";
@@ -14,9 +14,11 @@ import { TeacherAssignmentForm } from "../components/TeacherAssignmentForm";
 import { TeacherAssignmentHistory } from "../components/TeacherAssignmentHistory";
 import "../styles/assignment-flow.css";
 import TeacherComposerForm from "../components/TeacherComposerForm";
-import { measurableSeries, simulationEnd } from "../components/assignmentComposer";
+import { measurableSeries, parameterControls, simulationEnd } from "../components/assignmentComposer";
 import { withoutLastWord } from "../../../shared/lib/textEdges";
 import { NoticeToast } from "../../../shared/ui/NoticeToast";
+import { apiMessage } from "../../../shared/lib/apiError";
+import { gradingProblem } from "../model/personalVersions";
 
 
 type Props = {
@@ -72,6 +74,7 @@ export default function Assignments({
   const [dueAt, setDueAt] = useState("");
   const [allowLateSubmission, setAllowLateSubmission] = useState(false);
   const [selectedStudents, setSelectedStudents] = useState<number[]>([]);
+  const [personalization, setPersonalization] = useState<PersonalizationRequest | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [actionError, setActionError] = useState("");
   const [notice, setNotice] = useState("");
@@ -135,6 +138,7 @@ export default function Assignments({
     setTargetSeriesSource("");
     setInvestigationParameter("");
     setInvestigationOutcome("");
+    setPersonalization(null);
     if (!selectedLibrary?.simulationId) return () => { active = false; };
     setSimulationOptionsLoading(true);
     void getSimulation(selectedLibrary.simulationId).then(simulation => {
@@ -144,7 +148,7 @@ export default function Assignments({
       setTargetSeriesSource(firstSeries?.source ?? "");
       setInvestigationOutcome(firstSeries?.source ?? "");
       setSampleTime(String(simulationEnd(simulation)));
-      setInvestigationParameter(Object.keys(simulation.parameters)[0] ?? "");
+      setInvestigationParameter(parameterControls(simulation)[0]?.key ?? Object.keys(simulation.parameters ?? {})[0] ?? "");
     }).catch(() => {
       if (active) { setAssignmentSimulation(null); setSimulationOptionsError(true); }
     }).finally(() => {
@@ -182,6 +186,22 @@ export default function Assignments({
     }
     setNotice("Đã nạp nội dung từ bài cũ — bạn có thể chỉnh sửa đề và giao bài mới.");
   }, [queryDuplicateFrom, items, assignmentsResource.loading]);
+
+  /** The task exactly as it is sent, shared by the submit and the per-student answer check. */
+  const questions = useMemo<AssignmentQuestions>(() => {
+    const selectedSeries = measurableSeries(assignmentSimulation).find(series => series.source === targetSeriesSource);
+    const outcomeSeries = measurableSeries(assignmentSimulation).find(series => series.source === investigationOutcome);
+    const selectedControl = parameterControls(assignmentSimulation).find(control => control.key === investigationParameter);
+    return {
+      prompt: prompt.trim(),
+      activityType,
+      measurement: activityType === "MEASUREMENT" ? { seriesSource: targetSeriesSource, seriesLabel: selectedSeries?.label ?? targetSeriesSource, unit: selectedSeries?.unit ?? "", sampleTime: Number(sampleTime), tolerance: Number(measurementTolerance) } : undefined,
+      investigation: activityType === "PARAMETER_INVESTIGATION" ? { parameterKey: investigationParameter, parameterLabel: selectedControl?.label ?? investigationParameter, outcomeSource: investigationOutcome || undefined, outcomeLabel: outcomeSeries?.label } : undefined,
+    };
+  }, [assignmentSimulation, targetSeriesSource, investigationOutcome, investigationParameter, prompt, activityType, sampleTime, measurementTolerance]);
+
+  // a different kind of activity, or a different parameter under study, makes the drawn versions meaningless
+  useEffect(() => { setPersonalization(null); }, [activityType, investigationParameter]);
 
   const toggleStudent = (id: number) => {
     setSelectedStudents((curr) =>
@@ -227,28 +247,23 @@ export default function Assignments({
       return;
 
     const measurementInvalid = activityType === "MEASUREMENT" && (!targetSeriesSource || !sampleTime.trim() || !Number.isFinite(Number(sampleTime)) || !measurementTolerance.trim() || !Number.isFinite(Number(measurementTolerance)) || Number(measurementTolerance) < 0);
-    const investigationInvalid = activityType === "PARAMETER_INVESTIGATION" && !investigationParameter;
+    const investigationInvalid = activityType === "PARAMETER_INVESTIGATION" && (!investigationParameter || !investigationOutcome);
     if (!Number.isFinite(Number(maxScore)) || Number(maxScore) <= 0 || (dueAt && (!Number.isFinite(new Date(dueAt).getTime()) || new Date(dueAt).getTime() <= Date.now())) || measurementInvalid || investigationInvalid) {
       setActionError("Chưa giao được: kiểm tra lại điểm tối đa, cấu hình loại bài và hạn nộp (phải ở tương lai)."); return;
     }
+    const personalGrading = personalization ? gradingProblem(personalization.grading) : "";
+    if (personalGrading) { setActionError("Chưa giao được: " + personalGrading.charAt(0).toLocaleLowerCase("vi") + personalGrading.slice(1) + " (mục Mỗi học sinh một đề)"); return; }
     setSubmitting(true);
     setActionError("");
     setNotice("");
     try {
-      const selectedSeries = measurableSeries(assignmentSimulation).find(series => series.source === targetSeriesSource);
-      const outcomeSeries = measurableSeries(assignmentSimulation).find(series => series.source === investigationOutcome);
-      const selectedControl = assignmentSimulation?.visualization?.controls?.find(control => control.key === investigationParameter);
       await createAssignment({
         libraryItemId,
         classId: selectedClassId,
         title: title.trim(),
         description: description.trim() || undefined,
-        questions: {
-          prompt: prompt.trim(),
-          activityType,
-          measurement: activityType === "MEASUREMENT" ? { seriesSource: targetSeriesSource, seriesLabel: selectedSeries?.label ?? targetSeriesSource, unit: selectedSeries?.unit ?? "", sampleTime: Number(sampleTime), tolerance: Number(measurementTolerance) } : undefined,
-          investigation: activityType === "PARAMETER_INVESTIGATION" ? { parameterKey: investigationParameter, parameterLabel: selectedControl?.label ?? investigationParameter, outcomeSource: investigationOutcome || undefined, outcomeLabel: outcomeSeries?.label } : undefined,
-        },
+        questions,
+        personalization: personalization ?? undefined,
         studentIds: selectedStudents,
         dueAt: dueAt ? new Date(dueAt).toISOString() : undefined,
         allowLateSubmission,
@@ -262,6 +277,7 @@ export default function Assignments({
       setDescription("");
       setPrompt("");
       setActivityType("PREDICT_OBSERVE_EXPLAIN");
+      setPersonalization(null);
       setDueAt("");
       setAllowLateSubmission(false);
       setMaxScore("10");
@@ -271,10 +287,8 @@ export default function Assignments({
       updateLibrarySelection("");
       setNotice("Đã giao bài tập cho học sinh thành công.");
       await loadData();
-    } catch {
-      setActionError(
-        "Không thể giao bài. Hãy kiểm tra mô phỏng, lớp và danh sách học sinh đã chọn.",
-      );
+    } catch (cause) {
+      setActionError(apiMessage(cause, "Không thể giao bài. Hãy kiểm tra mô phỏng, lớp và danh sách học sinh đã chọn."));
     } finally {
       setSubmitting(false);
     }
@@ -352,6 +366,9 @@ export default function Assignments({
     onToggleStudent: toggleStudent,
     onSelectAll: handleSelectAllStudents,
     onClassChange: handleClassChange,
+    personalization,
+    onPersonalizationChange: setPersonalization,
+    questions,
   };
 
   // the workspace keeps showing its saved simulations while the assignment list reloads

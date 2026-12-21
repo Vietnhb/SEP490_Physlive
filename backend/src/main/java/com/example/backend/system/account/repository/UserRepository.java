@@ -23,6 +23,16 @@ public interface UserRepository extends JpaRepository<User, Integer>, org.spring
     @Query("select count(u) from User u where u.school.id = :schoolId and u.role.name = :roleName and (u.active = true or u.active is null)")
     long countReportAccounts(@Param("schoolId") UUID schoolId, @Param("roleName") String roleName);
 
+    /** What decides whether work can be given to someone, read for a whole class at once. */
+    interface Recipient { Integer getId(); String getRole(); UUID getSchoolId(); }
+    @Query("select u.id as id, r.name as role, s.id as schoolId from User u left join u.role r left join u.school s where u.id in :ids")
+    java.util.List<Recipient> findRecipients(@org.springframework.data.repository.query.Param("ids") java.util.Collection<Integer> ids);
+
+    /** Only who they are: the whole row also carries the avatar, tens of kilobytes a person. */
+    interface PersonName { Integer getId(); String getFullName(); }
+    @Query("select u.id as id, u.fullName as fullName from User u where u.id in :ids")
+    java.util.List<PersonName> findNames(@org.springframework.data.repository.query.Param("ids") java.util.Collection<Integer> ids);
+
     interface RoleCount { String getRole(); Boolean getActive(); long getTotal(); }
     @Query("select r.name as role, u.active as active, count(u) as total from User u left join u.role r where (:schoolId is null or u.school.id = :schoolId) group by r.name, u.active")
     List<RoleCount> accountCounts(@Param("schoolId") UUID schoolId);

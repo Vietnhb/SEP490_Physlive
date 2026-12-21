@@ -291,15 +291,15 @@ class _ExportBarState extends State<_ExportBar> {
             onPressed: _busy
                 ? null
                 : () => _run(
-                    () => SimulationExport.share(
-                      '$stem.csv',
+                    () => SimulationExport.shareTable(
+                      context,
+                      '$stem',
                       SimulationExport.csv(scene),
-                      'text/csv',
                       subject: widget.title,
                     ),
                   ),
             icon: const Icon(Icons.table_chart_outlined),
-            label: const Text('Số liệu (CSV)'),
+            label: const Text('Số liệu (Excel, CSV)'),
           ),
           OutlinedButton.icon(
             onPressed: _busy || !scene.playable

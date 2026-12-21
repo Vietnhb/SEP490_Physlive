@@ -2,9 +2,9 @@ import { useEffect, useRef } from "react";
 import { useResource } from "./operationsData";
 import { queryClient } from "../api/queryClient";
 
-/** SSE refreshes immediately; polling also reconciles the inbox when an event was missed. */
+/** The waiting-request count, refreshed by realtime events; a new count also refreshes the inbox lists. */
 export function usePendingSupport(enabled = true) {
-  const result = useResource<{ count: number; revision?: number }>("/support/inbox/pending-count", enabled, 5_000);
+  const result = useResource<{ count: number; revision?: number }>("/support/inbox/pending-count", enabled);
   const previous = useRef<string | null>(null);
   const count = result.data?.count, revision = result.data?.revision;
   useEffect(() => {

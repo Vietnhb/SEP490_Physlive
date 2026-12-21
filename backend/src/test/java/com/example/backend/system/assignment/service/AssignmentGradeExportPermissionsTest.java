@@ -23,7 +23,7 @@ class AssignmentGradeExportPermissionsTest {
     final UserRepository users = mock(UserRepository.class);
     final CurrentUserService current = mock(CurrentUserService.class);
     final ClassTeacherAssignmentRepository links = mock(ClassTeacherAssignmentRepository.class);
-    final AssignmentService service = new AssignmentService(assignments, submissions, null, users, current, null, null, links, null, null);
+    final AssignmentService service = new AssignmentService(assignments, submissions, null, users, current, null, null, links, null, null, null);
     final Assignment assignment = new Assignment(); final User actor = new User(); final SchoolClass classroom = new SchoolClass();
     AssignmentGradeExportPermissionsTest() {
         School school = new School(); school.setId(UUID.randomUUID()); actor.setId(10); actor.setSchool(school); actor.setActive(true); Role role = new Role(); role.setName("STAFF"); actor.setRole(role); actor.grantPermission(new Permission("TEACH"), null);
@@ -50,7 +50,7 @@ class AssignmentGradeExportPermissionsTest {
     }
     @Test void controllerReturnsAnAttachmentWithUtf8CsvContentType() {
         AssignmentService stub = mock(AssignmentService.class); byte[] csv = "sample".getBytes(); when(stub.exportGrades(assignment.getId())).thenReturn(csv);
-        var result = new AssignmentController(stub).exportGrades(assignment.getId());
+        var result = new AssignmentController(stub).exportGrades(assignment.getId(), "csv");
         assertEquals("text/csv;charset=UTF-8", result.getHeaders().getContentType().toString()); assertEquals("attachment", result.getHeaders().getContentDisposition().getType()); assertArrayEquals(csv, result.getBody());
     }
 }

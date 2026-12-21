@@ -7,6 +7,8 @@ import 'package:physlive_mobile/core/models.dart';
 import 'package:physlive_mobile/core/session.dart';
 import 'package:physlive_mobile/ui/theme.dart';
 import 'package:physlive_mobile/ui/widgets.dart';
+import 'package:physlive_mobile/features/student/lab_notebook.dart';
+import 'package:physlive_mobile/features/simulation/formulas.dart';
 import 'package:physlive_mobile/features/simulation/player.dart';
 import 'package:physlive_mobile/features/simulation/scene.dart';
 
@@ -36,6 +38,8 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
   bool _sceneMissing = false;
 
   late final ApiClient _api = SessionScope.api(context);
+  late final LabNotebook _notebook = LabNotebook(_a);
+  String get _account => '${SessionScope.read(context).user?.id}';
 
   @override
   void initState() {
@@ -45,13 +49,20 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
       _prediction.text = asString(previous['answerText']) ?? '';
       _reasoning.text = asString(previous['reasoning']) ?? '';
       final estimate = asDouble(previous['estimatedValue']);
-      if (estimate != null) _estimate.text = formatScore(estimate);
+      // the exact number handed in, never rounded (a score format would turn 57.19 into 57.2)
+      if (estimate != null) _estimate.text = plainNumber(estimate);
     } else {
       _conclusion.text = asString(previous['conclusion']) ?? '';
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _log('ASSIGNMENT_OPENED');
-      if (!_a.needsPrediction) unawaited(_loadSimulation());
+      if (_notebook.used) {
+        unawaited(_notebook.restore(_account).then((_) {
+          if (mounted) setState(() {});
+        }));
+      }
+      // a strict deadline that closed the task opens the simulation for review only
+      if (!_a.needsPrediction || _a.reviewOnly) unawaited(_loadSimulation());
     });
   }
 
@@ -78,18 +89,42 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
       final data = asJson(await _api.get('/assignments/${_a.id}/simulation', timeout: const Duration(seconds: 30)));
       final result = data['rawResult'] ?? data['result'];
       if (!mounted) return;
-      setState(() {
-        if (SimulationScene.hasScene(result)) {
-          _scene = SimulationScene(asJson(result));
-        } else {
-          _sceneMissing = true;
-        }
-      });
+      if (!SimulationScene.hasScene(result)) {
+        setState(() => _sceneMissing = true);
+        return;
+      }
+      final scene = SimulationScene(asJson(result));
+      final own = _a.personal;
+      if (own != null && own.values.isNotEmpty) {
+        // the shared run carries the class's values: the student watches the run of their own version
+        final values = {...scene.values, ...own.values};
+        scene.replaceRun(await _recompute(scene, values), values);
+        if (!mounted) return;
+      }
+      setState(() => _scene = scene);
+      if (!_a.reviewOnly) _log('SIMULATION_STARTED');
     } catch (error) {
       if (mounted) setState(() => _simError = errorText(error));
     } finally {
       if (mounted) setState(() => _simLoading = false);
     }
+  }
+
+  /// The sliders, like the teacher's: the server solves the stored plan of this assignment again (no AI call).
+  Future<Json> _recompute(SimulationScene scene, Map<String, double> parameters) async => asJson(
+        await _api.post('/assignments/${_a.id}/simulation/compute', {'parameters': parameters},
+            const Duration(seconds: 45)),
+      );
+
+  void _record(LabTrial trial) {
+    setState(() => _notebook.trials.add(trial));
+    unawaited(_notebook.save(_account));
+    _log('PARAMETER_TRIAL_COMPLETED', {'parameters': trial.settings});
+  }
+
+  void _removeTrial(LabTrial trial) {
+    setState(() => _notebook.trials.remove(trial));
+    unawaited(_notebook.save(_account));
   }
 
   Future<void> _sendPrediction() async {
@@ -109,7 +144,6 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
     try {
       final submission = asJson(await _api.post('/assignments/${_a.id}/predictions', {'predictions': payload}));
       if (!mounted) return;
-      _log('PREDICTION_SUBMITTED', payload);
       setState(() => _a = _a.copyWith({
             'predictionSubmitted': true,
             'submissionCompleted': false,
@@ -131,16 +165,19 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
 
   Future<void> _submit() async {
     final conclusion = _conclusion.text.trim();
-    final measuring = _a.activity == ActivityType.measurement;
-    final value = double.tryParse(_estimate.text.trim().replaceAll(',', '.'));
+    final measuring = _numeric;
+    final value = readNumber(_estimate.text);
     if (measuring && value == null) {
-      setState(() => _submitError = 'Vui lòng nhập kết quả đo bằng số trước khi nộp bài.');
+      setState(() => _submitError = _a.personal?.hasMystery == true
+          ? 'Vui lòng nhập đáp số tại giá trị bí ẩn bằng số trước khi nộp bài.'
+          : 'Vui lòng nhập kết quả đo bằng số trước khi nộp bài.');
       return;
     }
     if (conclusion.isEmpty) {
       setState(() => _submitError = 'Hãy viết kết luận trước khi nộp.');
       return;
     }
+    final trials = _notebook.payload(_scene);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -161,19 +198,19 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
     try {
       final submission = asJson(await _api.post('/assignments/${_a.id}/submit', {
         'conclusion': conclusion,
-        'answerText': poe ? _a.predictions['answerText'] : conclusion,
+        if (poe) 'answerText': _a.predictions['answerText'],
         if (measuring) 'estimatedValue': value,
+        ...trials,
       }));
       if (!mounted) return;
-      _log('ASSIGNMENT_SUBMITTED', {'conclusion': conclusion});
       setState(() => _a = _a.copyWith({
             'submissionCompleted': true,
             'completedAt': submission['completedAt'],
             'predictions': {
               ..._a.predictions,
               'conclusion': conclusion,
-              if (!poe) 'answerText': conclusion,
               if (measuring) 'estimatedValue': value,
+              ...trials,
             },
             'score': submission['score'],
             'feedback': submission['feedback'],
@@ -187,6 +224,9 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
       if (mounted) setState(() => _submitting = false);
     }
   }
+
+  /// A number has to be handed in: a measurement, or the mystery value of a personal investigation.
+  bool get _numeric => _a.activity == ActivityType.measurement || (_a.personal?.hasMystery ?? false);
 
   @override
   Widget build(BuildContext context) {
@@ -207,7 +247,15 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
           const SizedBox(height: 14),
           if (a.feedback != null || (a.score != null && !a.retryAllowed)) ...[_result(p), const SizedBox(height: 12)],
           if (a.retryAllowed) ...[
-            _note(p, Icons.replay_rounded, 'Bài được trả lại. Xem nhận xét và gửi lại bài làm.', p.warning, p.warningSoft),
+            _note(
+              p,
+              Icons.replay_rounded,
+              a.returnReason == null || a.returnReason!.trim().isEmpty
+                  ? 'Bài được trả lại. Xem nhận xét và gửi lại bài làm.'
+                  : 'Bài được trả lại để làm lại.\nLý do của giáo viên: ${a.returnReason}',
+              p.warning,
+              p.warningSoft,
+            ),
             const SizedBox(height: 12),
           ],
           Section(
@@ -223,9 +271,20 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
             ]),
           ),
           const SizedBox(height: 12),
-          if (a.needsPrediction) _predictionForm(p) else ...[
+          if (a.personal != null) ...[_ticket(p, a.personal!), const SizedBox(height: 12)],
+          if (a.reviewOnly) ...[
+            _note(p, Icons.event_busy_rounded,
+                'Đã hết hạn nộp bài. Bài này không cho phép nộp trễ. Bạn chưa nộp bài hoàn chỉnh nên được ghi nhận 0/${formatScore(a.maxScore)} điểm. Bạn vẫn có thể xem lại mô phỏng bên dưới.',
+                p.danger, p.dangerSoft),
+            const SizedBox(height: 12),
+            Section(title: 'Xem lại mô phỏng', icon: Icons.visibility_outlined, trailing: const Pill('Chỉ xem'), child: _simulation(p)),
+          ] else if (a.needsPrediction) _predictionForm(p) else ...[
             Section(title: steps[1], icon: Icons.science_outlined, child: _simulation(p)),
             const SizedBox(height: 12),
+            if (_notebook.used && !a.done && _scene != null && _scene!.parameters.any((x) => x.adjustable)) ...[
+              LabNotebookCard(notebook: _notebook, scene: _scene!, onRecord: _record, onRemove: _removeTrial),
+              const SizedBox(height: 12),
+            ],
             _answer(p, steps[2]),
           ],
         ]),
@@ -278,8 +337,12 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
                   style: TextStyle(fontSize: 34, fontWeight: FontWeight.w800, color: p.accent, height: 1)),
               Text(' / ${formatScore(a.maxScore)}', style: TextStyle(fontSize: 16, color: p.muted)),
               const Spacer(),
-              Pill(a.gradingStatus == 'TEACHER_CONFIRMED' ? 'Đã xác nhận' : 'Tạm tính · chờ xác nhận',
-                  tone: a.gradingStatus == 'TEACHER_CONFIRMED' ? Tone.success : Tone.warning),
+              switch (a.gradingStatus) {
+                'TEACHER_CONFIRMED' => const Pill('Đã xác nhận', tone: Tone.success),
+                // the zero of a missed strict deadline is final, not a provisional grade
+                'MISSED_DEADLINE' => const Pill('Quá hạn · không nộp', tone: Tone.danger),
+                _ => const Pill('Tạm tính · chờ xác nhận', tone: Tone.warning),
+              },
             ]),
             if (a.feedback != null) const SizedBox(height: 12),
           ],
@@ -365,7 +428,35 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
     }
     final scene = _scene;
     if (scene == null) return const SizedBox(height: 40);
-    return SimulationPlayer(scene: scene);
+    // a measurement keeps the values its expected answer was computed with; a review only watches
+    final measuring = _a.activity == ActivityType.measurement;
+    final own = _a.personal;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      SimulationPlayer(
+        scene: scene,
+        recompute: measuring || _a.reviewOnly ? null : _recompute,
+        locked: own == null ? const {} : own.values.keys.toSet(),
+        onRun: () {
+          if (mounted) setState(() {});
+        },
+      ),
+      if (measuring && scene.parameters.any((x) => x.adjustable)) ...[
+        const SizedBox(height: 8),
+        Text(own == null
+                ? 'Bài đo lường giữ nguyên thông số của đề để kết quả đo khớp với đáp án.'
+                : 'Mô phỏng chạy đúng bộ số trong đề riêng của bạn.',
+            style: TextStyle(color: p.muted, fontSize: 12.5)),
+      ],
+      if (own?.hasMystery ?? false) ...[
+        const SizedBox(height: 8),
+        Text('Mô phỏng khoá vùng quanh giá trị bí ẩn; thử các giá trị khác, tìm quy luật rồi suy ra đáp số.',
+            style: TextStyle(color: p.muted, fontSize: 12.5)),
+      ],
+      if (SimulationFormulas.hasContent(scene)) ...[
+        const SizedBox(height: 12),
+        SimulationFormulas(scene: scene),
+      ],
+    ]);
   }
 
   Widget _answer(Palette p, String title) {
@@ -379,11 +470,11 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
       trailing: a.done ? const Pill('Đã nộp', tone: Tone.success) : null,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (a.activity == ActivityType.measurement && measurement != null)
-          _task(p, 'Nhiệm vụ đo', '${measurement.seriesLabel} tại t = ${formatNumber(measurement.sampleTime)} s',
-              'Đơn vị: ${measurement.unit.isEmpty ? 'không đơn vị' : measurement.unit} · Sai số: ±${formatNumber(measurement.tolerance)}'),
+          _task(p, 'Nhiệm vụ đo', '${taskName(measurement.seriesLabel)} tại t = ${formatNumber(measurement.sampleTime, significant: 6)} s',
+              'Đơn vị: ${measurement.unit.isEmpty ? 'không đơn vị' : measurement.unit} · Sai số: ${a.personal?.tolerancePercent == null ? '±${formatNumber(measurement.tolerance, significant: 6)}${measurement.unit.isEmpty ? '' : ' ${measurement.unit}'}' : '±${formatNumber(a.personal!.tolerancePercent)}% so với đáp án đề của bạn'}'),
         if (a.activity == ActivityType.parameterInvestigation && investigation != null)
-          _task(p, 'Nhiệm vụ khảo sát', 'Thay đổi ${investigation.parameterLabel}',
-              investigation.outcomeLabel == null ? null : 'Quan sát ${investigation.outcomeLabel}'),
+          _task(p, 'Nhiệm vụ khảo sát', 'Thay đổi ${inSentence(investigation.parameterLabel)}',
+              investigation.outcomeLabel == null ? null : 'Quan sát ${inSentence(taskName(investigation.outcomeLabel!))}'),
         if (a.activity == ActivityType.predictObserveExplain && asString(a.predictions['answerText']) != null) ...[
           Text('Dự đoán đã gửi', style: TextStyle(color: p.muted, fontSize: 12)),
           const SizedBox(height: 4),
@@ -391,6 +482,14 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
           const SizedBox(height: 14),
         ],
         if (a.done) ...[
+          if (asDouble(a.predictions['estimatedValue']) case final double answer) ...[
+            Text(a.personal?.hasMystery == true ? 'Đáp số bí ẩn của bạn' : 'Kết quả đo của bạn', style: TextStyle(color: p.muted, fontSize: 12)),
+            const SizedBox(height: 4),
+            Text('${formatNumber(answer, significant: 6)}${(measurement?.unit ?? '').isEmpty ? '' : ' ${measurement!.unit}'}',
+                style: const TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 14),
+          ],
+          HandedInTrials(predictions: a.predictions),
           Text('Kết luận', style: TextStyle(color: p.muted, fontSize: 12)),
           const SizedBox(height: 4),
           Text(asString(a.predictions['conclusion']) ?? _conclusion.text, style: const TextStyle(height: 1.45)),
@@ -399,12 +498,15 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
             Text('Nộp lúc ${formatDateTime(a.completedAt)}', style: TextStyle(color: p.muted, fontSize: 12)),
           ],
         ] else ...[
-          if (a.activity == ActivityType.measurement) ...[
+          if (_numeric) ...[
             TextField(
               controller: _estimate,
               enabled: !busy,
               keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-              decoration: InputDecoration(labelText: 'Kết quả đo (${measurement?.unit ?? 'giá trị số'}) *'),
+              decoration: InputDecoration(
+                  labelText: a.activity == ActivityType.measurement
+                      ? 'Kết quả đo (${measurement?.unit ?? 'giá trị số'}) *'
+                      : 'Đáp số tại giá trị bí ẩn${(a.personal?.outcomeLabel ?? '').isEmpty ? '' : ' – ${a.personal!.outcomeLabel}'} *'),
             ),
             const SizedBox(height: 12),
           ],
@@ -435,6 +537,65 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
                 : const Icon(Icons.send_rounded),
             label: Text(a.closed ? 'Bài đã đóng' : (a.overdue ? 'Nộp muộn' : 'Nộp bài')),
           ),
+        ],
+      ]),
+    );
+  }
+
+  /// The student's own version as a ticket: its number, their values and the mystery value.
+  Widget _ticket(Palette p, PersonalVersion own) {
+    final code = '#${own.code.toString().padLeft(2, '0')}';
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: p.accentSoft,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: p.accent.withValues(alpha: .35)),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(Icons.confirmation_number_outlined, color: p.accent, size: 20),
+          const SizedBox(width: 8),
+          Expanded(child: Text('Đề riêng của bạn', style: TextStyle(fontWeight: FontWeight.w700, color: p.accent))),
+          Text(code, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: p.accent)),
+        ]),
+        const SizedBox(height: 4),
+        Text('Cả lớp làm cùng một thí nghiệm nhưng mỗi bạn một bộ số — đáp số của bạn là duy nhất.',
+            style: TextStyle(color: p.muted, fontSize: 12.5, height: 1.35)),
+        for (final range in own.varied)
+          if (own.values[range.name] != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Row(children: [
+                Expanded(child: Text(sentenceCase(range.label))),
+                Text('${formatNumber(own.values[range.name], significant: 6)}${range.unit.isEmpty ? '' : ' ${range.unit}'}',
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+              ]),
+            ),
+        if (own.hasMystery) ...[
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(color: const Color(0xFFFDF3E1), borderRadius: BorderRadius.circular(10)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Thử thách giá trị bí ẩn', style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF8A5A12))),
+              const SizedBox(height: 4),
+              Text(
+                  'Khi ${inSentence(own.mysteryLabel)} = ${formatNumber(own.mysteryValue, significant: 6)} ${own.mysteryUnit}, '
+                  '${(own.outcomeLabel ?? '').isEmpty ? 'đại lượng quan sát' : inSentence(taskName(own.outcomeLabel!))} lúc kết thúc bằng bao nhiêu?',
+                  style: const TextStyle(color: Color(0xFF5C3D0C), height: 1.4)),
+              const SizedBox(height: 4),
+              Text(
+                  'Mô phỏng khoá vùng ${formatNumber(own.mysteryValue! - own.mysteryWindow)}–${formatNumber(own.mysteryValue! + own.mysteryWindow)} ${own.mysteryUnit}. '
+                  'Ghi các lần thử ở giá trị khác, tìm quy luật rồi suy ra đáp số'
+                  '${own.tolerancePercent == null ? '' : ' (sai số cho phép ±${formatNumber(own.tolerancePercent)}%)'}.',
+                  style: const TextStyle(color: Color(0xFF8A5A12), fontSize: 12.5, height: 1.35)),
+            ]),
+          ),
+        ] else if (own.tolerancePercent != null) ...[
+          const SizedBox(height: 8),
+          Text('Đáp số được tính đúng khi lệch không quá ${formatNumber(own.tolerancePercent)}% so với đáp án đề của bạn.',
+              style: TextStyle(color: p.muted, fontSize: 12.5)),
         ],
       ]),
     );

@@ -34,6 +34,12 @@ public class AssignmentController {
         return assignmentService.create(request);
     }
 
+    /** Checks the per-student versions and solves their answers before the assignment is sent; stores nothing. */
+    @PostMapping("/personal-preview")
+    public com.fasterxml.jackson.databind.JsonNode previewPersonalization(@Valid @RequestBody AssignmentContracts.PersonalPreviewRequest request) {
+        return assignmentService.previewPersonalization(request);
+    }
+
     @PutMapping("/{id}")
     public AssignmentResponse update(@PathVariable UUID id,
                                      @Valid @RequestBody AssignmentContracts.UpdateAssignmentRequest request) {
@@ -88,13 +94,10 @@ public class AssignmentController {
         return assignmentService.submissions(id);
     }
 
-    @GetMapping(value = "/{id}/grades.csv", produces = "text/csv")
-    public org.springframework.http.ResponseEntity<byte[]> exportGrades(@PathVariable UUID id) {
-        return org.springframework.http.ResponseEntity.ok()
-                .contentType(org.springframework.http.MediaType.parseMediaType("text/csv; charset=UTF-8"))
-                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
-                        org.springframework.http.ContentDisposition.attachment().filename("diem-bai-tap-" + id + ".csv").build().toString())
-                .body(assignmentService.exportGrades(id));
+    /** The grades as CSV, or as an Excel workbook with ?format=xlsx. */
+    @GetMapping("/{id}/grades.csv")
+    public org.springframework.http.ResponseEntity<byte[]> exportGrades(@PathVariable UUID id, @org.springframework.web.bind.annotation.RequestParam(defaultValue = "csv") String format) {
+        return com.example.backend.common.export.TabularFile.download(assignmentService.exportGrades(id), "diem-bai-tap-" + id, format);
     }
 
     @GetMapping("/{id}/report")

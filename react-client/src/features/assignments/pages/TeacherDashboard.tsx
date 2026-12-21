@@ -94,7 +94,7 @@ export default function TeacherDashboard() {
     ...assignments.filter(item => item.status !== "ACTIVE" && (byId.get(item.id)?.awaitingGrade ?? 0) > 0).map(item => ({ key: "closed" + item.id, icon: "check", kind: "info" as const, rank: 3,
       href: review(item), title: item.title, sub: [cls(item), handed(item)].filter(Boolean).join(" · "), tag: `${byId.get(item.id)!.awaitingGrade} chờ chấm` })),
     ...replied.slice(0, 2).map(item => ({ key: "reply" + item.id, icon: "message", kind: "brand" as const, rank: 4, href: "/lab/complaints",
-      title: `Khiếu nại “${item.subject || "Mô phỏng"}”`, sub: "Kiểm duyệt đã phản hồi" + (item.respondedAt ? " · " + dm(Date.parse(item.respondedAt)) : ""), tag: "Có phản hồi" })),
+      title: `Báo lỗi “${item.subject || "Mô phỏng"}”`, sub: "Kiểm duyệt đã phản hồi" + (item.respondedAt ? " · " + dm(Date.parse(item.respondedAt)) : ""), tag: "Có phản hồi" })),
   ].sort((a, b) => a.rank - b.rank).slice(0, 5);
   const tone = { danger: "b-danger", warn: "b-warn", info: "b-info", brand: "b-brand" };
 

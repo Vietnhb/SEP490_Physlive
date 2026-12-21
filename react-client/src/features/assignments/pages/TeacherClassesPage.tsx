@@ -1,3 +1,4 @@
+import { gradeText } from "../../../shared/lib/decimal";
 import StudentProfileDialog from "../components/StudentProfileDialog";
 import EditAssignmentDialog from "../components/EditAssignmentDialog";
 import { useMemo, useRef, useState } from "react";
@@ -12,9 +13,13 @@ import { downloadAssignmentGrades, gradeAssignmentSubmission, reopenAssignmentSu
 import { classReportUrl, type ClassReport } from "../api/classReportApi";
 import type { SubmissionFilter } from "../model/teacherSubmissionTypes";
 import TeacherGradebook from "../components/TeacherGradebook";
+import TeacherClassTimeline from "../components/TeacherClassTimeline";
 import { ClassReportPanel } from "./TeacherClassReport";
 import { apiMessage } from "../../../shared/lib/apiError";
 import { NoticeToast } from "../../../shared/ui/NoticeToast";
+import type { ExportFormat } from "../../../shared/lib/spreadsheet";
+import ExportMenu from "../../../shared/ui/ExportMenu";
+import { useAssignmentClock } from "../hooks/useAssignmentClock";
 
 type Progress = { assignmentId: string; recipients: number; submitted: number; awaitingGrade: number; confirmed: number };
 const icon = (name: string) => <svg className="icon" aria-hidden="true"><use href={`#i-${name}`} /></svg>;
@@ -49,7 +54,7 @@ export default function TeacherClassesPage() {
 function ClassAverage({ classroom, max }: Readonly<{ classroom: TeacherClassOption; max: number }>) {
   const report = useResource<ClassReport>(classReportUrl(classroom.id, ALL_TIME, 0, 1));
   const value = report.data?.summary.average10;
-  return <div className="hrow"><span><span>{classroom.name}</span><b>{value == null ? "—" : value.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}</b></span>
+  return <div className="hrow"><span><span>{classroom.name}</span><b>{gradeText(value)}</b></span>
     <span className="bar"><i style={{ width: value == null ? "0%" : Math.round(value / max * 100) + "%" }}></i></span></div>;
 }
 
@@ -121,7 +126,7 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
   const [params, setParams] = useSearchParams();
   const [editingAssignment, setEditingAssignment] = useState<Assignment | null>(null);
   const [togglingOpen, setTogglingOpen] = useState(false);
-  const tab = ["students", "assignments", "grades", "report"].includes(params.get("tab") ?? "") ? params.get("tab")! : "students";
+  const tab = ["students", "assignments", "timeline", "grades", "report"].includes(params.get("tab") ?? "") ? params.get("tab")! : "students";
   const ordered = useMemo(() => [...assignments].sort((a, b) => Date.parse(b.assignedAt) - Date.parse(a.assignedAt)), [assignments]);
   const selected = ordered.find(item => item.id === params.get("assignment")) ?? ordered[0];
   const [studentQuery, setStudentQuery] = useState("");
@@ -135,9 +140,12 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
   const [exportError, setExportError] = useState("");
   const [exportNotice, setExportNotice] = useState("");
   const [filter, setFilter] = useState<SubmissionFilter>("all");
-  const [now] = useState(() => Date.now());
+  const now = useAssignmentClock(assignments.map(item => item.status === "ACTIVE" ? item.dueAt : undefined));
   const students = useMemo(() => new Map<number, StudentOption>(classroom.students.map(student => [student.id, student])), [classroom.students]);
-  const submissions = useResource<AssignmentSubmission[]>("/assignments/" + (selected?.id ?? "none") + "/submissions", tab === "assignments" && Boolean(selected) && !assignmentsError);
+  const submissions = useResource<AssignmentSubmission[]>(
+    "/assignments/" + (selected?.id ?? "none") + "/submissions",
+    tab === "assignments" && Boolean(selected) && !assignmentsError,
+  );
   const report = useResource<ClassReport>(classReportUrl(classroom.id, ALL_TIME, 0, 1));
   const submittedCount = new Set((submissions.data ?? []).filter(item => item.completedAt && selected?.studentIds.includes(item.studentId)).map(item => item.studentId)).size;
   const matchingStudents = classroom.students.filter(student => (student.fullName + " " + (student.email ?? "")).toLocaleLowerCase("vi").includes(studentQuery.trim().toLocaleLowerCase("vi")));
@@ -148,7 +156,7 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
   const recentRate = pct(recent.reduce((s, p) => s + p.submitted, 0), recent.reduce((s, p) => s + p.recipients, 0));
   const state = (item: Assignment) => {
     if (item.status !== "ACTIVE") return { label: "Đã đóng", tone: "" };
-    return item.dueAt && Date.parse(item.dueAt) < now ? { label: "Quá hạn", tone: "b-danger" } : { label: "Đang mở", tone: "b-success" };
+    return item.dueAt && Date.parse(item.dueAt) <= now ? { label: "Quá hạn", tone: "b-danger" } : { label: "Đang mở", tone: "b-success" };
   };
   const navigateTab = (value: string, assignmentId?: string) => {
     const next = new URLSearchParams(params); next.set("tab", value);
@@ -156,11 +164,11 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
     setParams(next);
   };
   const invalidateGrades = () => void queryClient.invalidateQueries({ predicate: query => String(query.queryKey[2]).startsWith("/assignments/mine/teacher/classes/" + classroom.id + "/grades/page?") });
-  const exportGrades = async () => {
+  const exportGrades = async (format: ExportFormat) => {
     if (!selected || exportLock.current) return;
     exportLock.current = true; setExporting(true); setExportError(""); setExportNotice("");
-    try { await downloadAssignmentGrades(selected.id, selected.title); setExportNotice("Đã xuất điểm CSV cho bài: " + selected.title + ". File gồm toàn bộ học sinh được giao bài."); }
-    catch (error) { setExportError(apiMessage(error, "Không thể xuất điểm CSV. Vui lòng thử lại.")); }
+    try { await downloadAssignmentGrades(selected.id, selected.title, format); setExportNotice("Đã xuất điểm (" + format.toUpperCase() + ") cho bài: " + selected.title + ". File gồm toàn bộ học sinh được giao bài."); }
+    catch (error) { setExportError(apiMessage(error, "Không thể xuất điểm. Vui lòng thử lại.")); }
     finally { exportLock.current = false; setExporting(false); }
   };
   const save = async (id: string, score: number, feedback: string, reason?: string) => {
@@ -192,7 +200,7 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
   const openDuplicate = (item: Assignment) => {
     navigate("/assignments/workspace?classId=" + encodeURIComponent(classroom.id) + "&duplicateFrom=" + encodeURIComponent(item.id));
   };
-  const tabs: [string, string][] = [["students", "Học sinh"], ["assignments", "Bài tập & chấm bài"], ["grades", "Bảng điểm"], ["report", "Báo cáo"]];
+  const tabs: [string, string][] = [["students", "Học sinh"], ["assignments", "Bài tập & chấm bài"], ["timeline", "Dòng thời gian"], ["grades", "Bảng điểm"], ["report", "Báo cáo"]];
   const filters: [SubmissionFilter, string, number][] = selected ? [["all", "Tất cả", selected.studentIds.length], ["submitted", "Đã nộp", submittedCount], ["pending", "Chưa nộp", selected.studentIds.length - submittedCount]] : [];
 
   const pickAssignmentsLoading = () => {
@@ -220,7 +228,7 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
               {selected.canManage !== false && <button type="button" className="btn btn-sm" onClick={() => setEditingAssignment(selected)}>Sửa bài</button>}
               {selected.canManage !== false && <button type="button" className="btn btn-sm btn-ghost" onClick={() => openDuplicate(selected)}>Tạo bản sao</button>}
               {selected.canManage !== false && <button type="button" className="btn btn-sm btn-ghost" disabled={togglingOpen} onClick={() => void toggleOpen()}>{selected.status === "ACTIVE" ? "Đóng bài" : "Mở lại"}</button>}
-              <button type="button" className="btn btn-sm" disabled={exporting || selected.canManage === false} onClick={() => void exportGrades()}>{icon("download")}{exporting ? "Đang xuất…" : "Xuất điểm"}</button>
+              <ExportMenu onSelect={format => void exportGrades(format)}><button type="button" className="btn btn-sm" disabled={exporting || selected.canManage === false}>{icon("download")}{exporting ? "Đang xuất…" : "Xuất điểm"}</button></ExportMenu>
             </span>
           </div>
           <div className="card-b" style={{ display: "flex", flexDirection: "column", gap: 10, paddingBottom: 12 }}>
@@ -264,7 +272,7 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
       <div className="stat"><i className="stat-ic" data-k="Học sinh đang học" aria-hidden="true"></i><span className="stat-l">Học sinh đang học</span><span className="stat-v">{classroom.students.length}</span><span className="stat-h">Khối {classroom.gradeLevel} · môn {classroom.subject || "Vật lý"}</span></div>
       <div className="stat"><i className="stat-ic" data-k="Bài đã giao" aria-hidden="true"></i><span className="stat-l">Bài đã giao</span><span className="stat-v">{assignmentsLoading ? "—" : assignments.length}</span><span className="stat-h">{open} bài đang mở</span></div>
       <div className="stat"><i className="stat-ic" data-k="Tỉ lệ nộp" aria-hidden="true"></i><span className="stat-l">Tỉ lệ nộp</span><span className="stat-v">{recent.length ? recentRate + "%" : "—"}</span><span className="stat-h">{recent.length} bài gần nhất của lớp</span></div>
-      <div className="stat"><i className="stat-ic" data-k="Điểm trung bình" aria-hidden="true"></i><span className="stat-l">Điểm trung bình</span><span className="stat-v">{report.data?.summary.average10 == null ? "—" : report.data.summary.average10.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}</span><span className="stat-h">Trên các bài đã chấm</span></div>
+      <div className="stat"><i className="stat-ic" data-k="Điểm trung bình" aria-hidden="true"></i><span className="stat-l">Điểm trung bình</span><span className="stat-v">{gradeText(report.data?.summary.average10)}</span><span className="stat-h">Trên các bài đã chấm</span></div>
     </section>}
     <div className="tabs" role="tablist">{tabs.map(([value, label]) => <button key={value} role="tab" type="button" aria-selected={tab === value} onClick={() => { navigateTab(value); setSubmissionQuery(""); }}>{label}</button>)}</div>
 
@@ -290,6 +298,8 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
     </section>}
 
     {tab === "assignments" && (pickAssignmentsLoading())}
+
+    {tab === "timeline" && <TeacherClassTimeline classroom={classroom} assignments={ordered} />}
 
     {tab === "grades" && <section className="card" aria-label="Bảng điểm"><TeacherGradebook classId={classroom.id} onReviewSubmission={(assignmentId, studentId) => { setSubmissionQuery(students.get(studentId)?.fullName ?? ""); setFilter("all"); navigateTab("assignments", assignmentId); }} /></section>}
     {tab === "report" && <ClassReportPanel classId={classroom.id} />}

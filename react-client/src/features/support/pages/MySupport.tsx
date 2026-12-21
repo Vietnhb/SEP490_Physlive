@@ -33,12 +33,13 @@ function ReplyDate({ item }: Readonly<{ item: Case }>) {
   return <>{item.response ? "Đã có phản hồi" : "Chưa có phản hồi"}</>;
 }
 
-function CaseCard({ item, onOpen }: Readonly<{ item: Case; onOpen: (key: string) => void }>) {
-  return <article className={s.caseCard}>
-    <h3><span>{item.code}</span><span aria-hidden="true"> · </span>{item.subject}</h3>
-    <div className={s.caseMiddle}><div className={s.caseTags}><Badge color={item.color}>{item.statusLabel}</Badge><span>{item.typeLabel}</span>{item.referred && <span className={s.referral}>Người kiểm duyệt xử lý</span>}</div><Button variant="outline" size="2" onClick={() => onOpen(item.key)}><EyeOpenIcon />Xem chi tiết</Button></div>
-    <div className={s.caseDates}><span><b>Ngày gửi:</b> <time dateTime={item.createdAt}>{timestamp(item.createdAt)}</time></span><span><ReplyDate item={item} /></span></div>
-  </article>;
+function CaseRow({ item, onOpen }: Readonly<{ item: Case; onOpen: (key: string) => void }>) {
+  return <li className={s.row}>
+    <div className={s.rowMain}><h3>{item.subject}</h3><p><span className={s.code}>{item.code}</span><span>{item.typeLabel}</span>{item.referred && <span>Người kiểm duyệt xử lý</span>}</p></div>
+    <div className={s.rowStatus}><Badge color={item.color}>{item.statusLabel}</Badge></div>
+    <div className={s.rowDates}><span><b>Ngày gửi:</b> <time dateTime={item.createdAt}>{timestamp(item.createdAt)}</time></span><span><ReplyDate item={item} /></span></div>
+    <Button variant="soft" onClick={() => onOpen(item.key)} aria-label={`Xem chi tiết: ${item.subject}`}><EyeOpenIcon />Chi tiết</Button>
+  </li>;
 }
 
 export default function MySupport() {
@@ -62,12 +63,10 @@ export default function MySupport() {
   const [category, setCategory] = useState<Category>("ALL");
   const [query, setQuery] = useState("");
   const [phase, setPhase] = useState<Phase>("ALL");
-  const [applied, setApplied] = useState({ query: "", phase: "ALL" as Phase });
   const [page, setPage] = useState(1);
   const lock = useRef(false);
   const supportResource = useResource<SupportItem[]>("/support/mine");
   const appealsResource = useResource<Appeal[]>("/appeals/my");
-  const items = supportResource.data ?? [];
   const appeals = appealsResource.data ?? [];
   const setItems = supportResource.setData;
   const setAppeals = appealsResource.setData;
@@ -75,15 +74,16 @@ export default function MySupport() {
   const error = supportResource.error || appealsResource.error || "";
   const load = () => Promise.all([supportResource.refresh(), appealsResource.refresh()]);
   const suspended = isAccountSuspended(user);
+  const items = supportResource.data ?? [];
   const internalAdmin = suspended && ["MANAGER", "ADMIN"].includes(user?.role ?? "");
   const pendingAppeal = appeals.some(item => item.status === "PENDING" && item.currentSuspension !== false);
   const cases: Case[] = [
-    ...appeals.map((item): Case => ({ key: `account:${item.id}`, code: reference("KN", item.id), subject: item.reason, content: item.content,
+    ...appeals.map((item): Case => ({ key: `account:${item.id}`, code: reference("TK", item.id), subject: item.reason, content: item.content,
       category: "ACCOUNT", typeLabel: "Khiếu nại tài khoản", phase: item.status === "PENDING" ? "WAITING" : "DONE",
       statusLabel: { PENDING: "Chờ xử lý", APPROVED: "Đã duyệt mở khóa", REJECTED: "Đã từ chối" }[item.status],
       color: ({ PENDING: "orange", APPROVED: "green", REJECTED: "red" } as const)[item.status],
       createdAt: item.createdAt, response: item.resolutionNote, respondedAt: item.resolvedAt })),
-    ...items.map((item): Case => ({ key: `support:${item.id}`, code: reference("YC", item.id), subject: item.subject, content: item.content,
+    ...items.map((item): Case => ({ key: `support:${item.id}`, code: reference(item.kind === "COMPLAINT" ? "KN" : "YC", item.id), subject: item.subject, content: item.content,
       category: "SUPPORT", typeLabel: { MESSAGE: "Yêu cầu hỗ trợ", FEEDBACK: "Góp ý / phản hồi", COMPLAINT: "Báo lỗi mô phỏng" }[item.kind],
       phase: ({ OPEN: "WAITING", READ: "PROCESSING", RESOLVED: "DONE" } as const)[item.status],
       statusLabel: { OPEN: "Chờ xử lý", READ: "Đang xử lý", RESOLVED: "Đã xử lý" }[item.status],
@@ -93,12 +93,13 @@ export default function MySupport() {
   ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const completed = cases.filter(item => item.phase === "DONE").length;
   const filtered = cases.filter(item => (category === "ALL" || item.category === category)
-    && (applied.phase === "ALL" || item.phase === applied.phase)
-    && `${item.code} ${item.subject}`.toLocaleLowerCase("vi").includes(applied.query.toLocaleLowerCase("vi")));
+    && (phase === "ALL" || item.phase === phase)
+    && `${item.code} ${item.subject}`.toLocaleLowerCase("vi").includes(query.trim().toLocaleLowerCase("vi")));
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)), currentPage = Math.min(page, pages);
   const selected = cases.find(item => item.key === selectedKey);
   const changeCategory = (value: Category) => { setCategory(value); setPage(1); };
-  const resetFilters = () => { setQuery(""); setPhase("ALL"); setApplied({ query: "", phase: "ALL" }); setCategory("ALL"); setPage(1); };
+  const resetFilters = () => { setQuery(""); setPhase("ALL"); setCategory("ALL"); setPage(1); };
+  const filtering = Boolean(query.trim()) || phase !== "ALL" || category !== "ALL";
   const submit = async (event: FormEvent) => {
     event.preventDefault(); if (lock.current || !subject.trim() || !content.trim()) return;
     lock.current = true; setBusy(true); setFormError(""); setNotice("");
@@ -116,7 +117,7 @@ export default function MySupport() {
   const renderCases = () => {
     if (loading) return <CardLoadingSkeleton cards={3} />;
     if (filtered.length === 0) return <div className={s.empty}><LearningIcon name="file" /><h3>{cases.length ? "Không tìm thấy yêu cầu phù hợp" : "Bạn chưa có yêu cầu nào"}</h3><p>{cases.length ? "Thử thay đổi từ khóa hoặc trạng thái tìm kiếm." : "Các yêu cầu đã gửi và kết quả xử lý sẽ hiển thị tại đây."}</p></div>;
-    return filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE).map(item => <CaseCard key={item.key} item={item} onOpen={setSelectedKey} />);
+    return <ul className={s.rows}>{filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE).map(item => <CaseRow key={item.key} item={item} onOpen={setSelectedKey} />)}</ul>;
   };
   const renderCategory = () => {
     if (category === "ACCOUNT") return "Khiếu nại tài khoản";
@@ -146,19 +147,21 @@ export default function MySupport() {
       {renderNavigation()}
     </aside>
     <div className={s.main}>
-      <header className={s.banner}><span className={s.bannerIcon}><LearningIcon name="message" /></span><div><h1>Hỗ trợ & khiếu nại của tôi</h1><p>Theo dõi yêu cầu, tra cứu kết quả và phản hồi từ bộ phận hỗ trợ.</p></div></header>
-      <div className={s.toolbar}><span>{loading ? "Đang tải yêu cầu…" : `${cases.length} yêu cầu đã gửi`}</span><div><RefreshButton onClick={() => void load()} disabled={loading} />{!internalAdmin && <Button disabled={loading || (suspended && pendingAppeal)} onClick={() => { setFormError(""); setCreateOpen(true); }}><PlusIcon />{suspended ? "Gửi khiếu nại" : "Gửi yêu cầu"}</Button>}</div></div>
+      <header className={s.heading}>
+        <div><h1>Hỗ trợ & khiếu nại</h1><p>Gửi yêu cầu và theo dõi phản hồi từ bộ phận hỗ trợ.</p></div>
+        <div className={s.actions}><RefreshButton onClick={() => void load()} disabled={loading} />{!internalAdmin && <Button size="2" disabled={loading || (suspended && pendingAppeal)} onClick={() => { setFormError(""); setCreateOpen(true); }}><PlusIcon />{suspended ? "Gửi khiếu nại" : "Gửi yêu cầu"}</Button>}</div>
+      </header>
       {suspended && <p className={s.info}>{renderInternalAdmin()}</p>}
       {error && <p className={s.error} role="alert">{error}</p>}<NoticeToast message={notice} onDismiss={() => setNotice("")} />
-      <form className={s.filters} onSubmit={event => { event.preventDefault(); setApplied({ query: query.trim(), phase }); setPage(1); }}>
-        <label>Tên hoặc mã yêu cầu<TextField.Root size="3" value={query} onChange={e => setQuery(e.target.value)} placeholder="Nhập mã tham chiếu / tiêu đề yêu cầu"><TextField.Slot><MagnifyingGlassIcon /></TextField.Slot></TextField.Root></label>
-        <label>Trạng thái yêu cầu<Select.Root size="3" value={phase} onValueChange={value => setPhase(value as Phase)}><Select.Trigger /><Select.Content position="popper"><Select.Item value="ALL">Tất cả trạng thái</Select.Item><Select.Item value="WAITING">Chờ xử lý</Select.Item><Select.Item value="PROCESSING">Đang xử lý</Select.Item><Select.Item value="DONE">Đã hoàn tất</Select.Item></Select.Content></Select.Root></label>
-        <div className={s.searchActions}><Button size="3" type="submit"><MagnifyingGlassIcon />Tìm kiếm</Button>{(applied.query || applied.phase !== "ALL" || category !== "ALL") && <Button type="button" variant="ghost" color="gray" onClick={resetFilters}>Xóa bộ lọc</Button>}</div>
-      </form>
-      <section className={s.results} aria-label="Danh sách yêu cầu" aria-busy={loading}>
-        <div className={s.resultHeading}><h2>{renderCategory()}</h2><span>{loading ? "Đang tải…" : `${filtered.length} kết quả`}</span></div>
+      <section className={s.panel} aria-label="Danh sách yêu cầu" aria-busy={loading}>
+        <div className={s.panelHead}><h2>{renderCategory()}</h2><span aria-live="polite">{loading ? "Đang tải…" : `${filtered.length} yêu cầu`}</span></div>
+        <div className={s.filters}>
+          <TextField.Root size="2" type="search" aria-label="Tìm theo tiêu đề hoặc mã" value={query} onChange={e => { setQuery(e.target.value); setPage(1); }} placeholder="Tìm theo tiêu đề hoặc mã…"><TextField.Slot><MagnifyingGlassIcon /></TextField.Slot></TextField.Root>
+          <Select.Root size="2" value={phase} onValueChange={value => { setPhase(value as Phase); setPage(1); }}><Select.Trigger aria-label="Trạng thái yêu cầu" /><Select.Content position="popper"><Select.Item value="ALL">Tất cả trạng thái</Select.Item><Select.Item value="WAITING">Chờ xử lý</Select.Item><Select.Item value="PROCESSING">Đang xử lý</Select.Item><Select.Item value="DONE">Đã hoàn tất</Select.Item></Select.Content></Select.Root>
+          {filtering && <Button type="button" variant="ghost" color="gray" onClick={resetFilters}>Xóa bộ lọc</Button>}
+        </div>
         {renderCases()}
-        {!loading && filtered.length > 0 && <div className={s.pagination}><span>Hiển thị {(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, filtered.length)} / {filtered.length} yêu cầu</span><div><Button size="1" variant="soft" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Trước</Button><span>Trang {currentPage}/{pages}</span><Button size="1" variant="soft" disabled={currentPage >= pages} onClick={() => setPage(currentPage + 1)}>Sau</Button></div></div>}
+        {!loading && filtered.length > PAGE_SIZE && <div className={s.pagination}><span>{(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, filtered.length)} / {filtered.length}</span><div><Button size="1" variant="soft" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Trước</Button><span>Trang {currentPage}/{pages}</span><Button size="1" variant="soft" disabled={currentPage >= pages} onClick={() => setPage(currentPage + 1)}>Sau</Button></div></div>}
       </section>
     </div>
     <Dialog.Root open={!!selected} onOpenChange={open => { if (!open) setSelectedKey(""); }}><Dialog.Content maxWidth="900px" className={s.dialog}>

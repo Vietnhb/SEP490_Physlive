@@ -29,15 +29,6 @@
 .chrome :global(.admin-shell .admin-form-grid label) { font-size: 13px; font-weight: 500; }
 .chrome :global(.admin-shell .admin-form-grid input:not(.rt-reset)), .chrome :global(.admin-shell .admin-form-grid select), .chrome :global(.admin-shell .admin-form-grid textarea:not(.rt-reset)) { border: 1px solid var(--gray-6); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
 
-.chrome :global(.profile-page) { background: var(--bg); }
-.chrome :global(.profile-card) { border: 1px solid var(--gray-5); border-radius: 14px; box-shadow: var(--shadow-xs); }
-.chrome :global(.profile-cover) { background: var(--surface-3); height: 88px; }
-.chrome :global(.profile-role) { color: var(--accent-11); background: var(--accent-3); }
-.chrome :global(.profile-note), .chrome :global(.profile-section-heading p) { display: none; }
-.chrome :global(.profile-section-heading h1), .chrome :global(.profile-section-heading h2) { font-size: 19px; font-weight: 600; }
-.chrome :global(.profile-form input) { border-radius: 9px; }
-.chrome :global(.profile-form button:not(.rt-reset)) { background: var(--accent-9); border: 1px solid var(--accent-9); }
-.chrome :global(.profile-form .profile-outline-button) { background: var(--surface); color: var(--accent-11); }
 .chrome :global(.hero) { padding: 0; background: none; border: 0; margin-bottom: 24px; }
 .chrome :global(.hero h1) { font-size: 28px; letter-spacing: -.035em; }
  .chrome :global(.hero p) { display: none; }

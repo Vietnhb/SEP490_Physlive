@@ -104,10 +104,11 @@ public class SchoolPaymentService {
             if (code.equals(pending.getRegistrationSchoolCode())
                     && passwords.matches(request.password(), pending.getRegistrationPasswordHash()))
                 return recoverInternal(new SchoolPaymentRecoveryRequest(email, request.password()), ip);
-            throw ApiException.conflict("Email hoặc thông tin trường đang có giao dịch chờ thanh toán.");
+            throw ApiException.conflict(pendingMessage(pending));
         }
         if (payments.hasPendingRegistrationConflict(email, code, request.schoolName().trim()))
-            throw ApiException.conflict("Email hoặc trường đang có giao dịch chờ thanh toán.");
+            throw ApiException.conflict("Trường này đang có một đăng ký chờ thanh toán VNPAY. Người đăng ký trước có thể dùng \"Tiếp tục đăng ký\"; "
+                    + "nếu không thanh toán, đăng ký đó tự hết hạn sau khoảng 15 phút.");
         // checked only for a new registration, so one already waiting for payment can still be resumed
         PasswordPolicy.requireStrong(request.password());
         SchoolPayment payment = new SchoolPayment();
@@ -120,6 +121,41 @@ public class SchoolPaymentService {
         payment.setAnnualPriceVnd(plan.getAnnualPriceVnd());
         payments.save(payment);
         return new Checkout(payment.getId(), buildUrl(payment, ip));
+    }
+
+    /**
+     * The conflicts a registration would meet at checkout, checked as soon as the form is filled so the registrant
+     * learns of a used email or a registered school before the payment step. Field name → message; empty when free.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, String> registrationConflicts(String rawEmail, String rawCode, String rawName) {
+        String email = rawEmail == null ? "" : rawEmail.trim().toLowerCase(Locale.ROOT);
+        String code = rawCode == null ? "" : rawCode.trim().toUpperCase(Locale.ROOT);
+        String name = rawName == null ? "" : rawName.trim();
+        Map<String, String> conflicts = new LinkedHashMap<>();
+        if (!email.isEmpty() && users.findByEmail(email).isPresent())
+            conflicts.put("email", "Email đã được sử dụng. Vui lòng đăng nhập hoặc dùng email khác.");
+        if (!code.isEmpty() && schools.existsByCode(code))
+            conflicts.put("schoolCode", "Mã trường đã được đăng ký.");
+        if (!name.isEmpty() && schools.findByName(name).isPresent())
+            conflicts.put("schoolName", "Trường này đã đăng ký PhysLive. Vui lòng liên hệ người quản lý trường.");
+        if (conflicts.isEmpty() && !email.isEmpty()) {
+            var previous = payments.findFirstByRegistrationEmailIgnoreCaseOrderByCreatedAtDesc(email);
+            // the same registrant resuming their own pending payment is let through: checkout recovers it
+            if (previous.isPresent() && PENDING.equals(previous.get().getStatus()) && !code.equals(previous.get().getRegistrationSchoolCode()))
+                conflicts.put("email", pendingMessage(previous.get()));
+        }
+        return conflicts;
+    }
+
+    /** Why a pending registration blocks this one, and for how long the VNPAY payment of it can still complete. */
+    private static String pendingMessage(SchoolPayment pending) {
+        long minutes = Math.max(1, (pending.getCreatedAt().plusSeconds(900).getEpochSecond() - Instant.now().getEpochSecond() + 59) / 60);
+        boolean open = pending.getCreatedAt().plusSeconds(900).isAfter(Instant.now());
+        // the check is public: it never says which school the email is registering
+        return "Email này đang có một đăng ký chờ thanh toán VNPAY. "
+                + "Hãy dùng \"Tiếp tục đăng ký\" với đúng email và mật khẩu đã nhập"
+                + (open ? ", hoặc thử lại sau khoảng " + minutes + " phút khi giao dịch cũ hết hạn." : "; giao dịch cũ đang được đối soát với VNPAY.");
     }
 
     private void requireConfigured() {
@@ -278,7 +314,8 @@ public class SchoolPaymentService {
         manager.setPassword(payment.getRegistrationPasswordHash()); manager.setSchool(school); manager.setActive(true);
         manager.setRole(roles.findByName(RoleName.SCHOOL.name()).orElseThrow(() ->
             ApiException.unavailable("Role quản lý trường chưa được cấu hình.")));
-        manager.setMustChangePassword(true);
+        // the registrant chose this password on the signup form, so it is not an initial one to be replaced
+        manager.setMustChangePassword(false);
         accountAccess.applyPermissions(manager, RoleName.SCHOOL.name(), null, null);
         users.save(manager);
         payment.setSchool(school); payment.setManager(manager);

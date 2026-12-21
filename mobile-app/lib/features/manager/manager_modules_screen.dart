@@ -130,15 +130,6 @@ class _ManagerMoreScreenState extends State<ManagerMoreScreen> {
                     MaterialPageRoute(builder: (_) => const AccountScreen()),
                   ),
                 ),
-                Divider(height: 1, indent: 68, color: p.line),
-                _MoreTile(
-                  icon: Icons.chat_bubble_outline_rounded,
-                  title: 'Hỗ trợ & khiếu nại',
-                  subtitle: 'Gửi và theo dõi yêu cầu',
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const MySupportScreen()),
-                  ),
-                ),
               ],
             ),
           ),
@@ -302,40 +293,18 @@ class _ManagerUsageScreenState extends State<ManagerUsageScreen> {
     return res;
   }
 
-  Future<void> _exportCsv(List<Json> items) async {
-    String cell(Object? v) => '"${'${v ?? ''}'.replaceAll('"', '""')}"';
-    final lines = <String>[
-      [
-        'Truong',
-        'Ma',
-        'Goi',
-        'Nguoi dung',
-        'Luot AI',
-        'Token',
-        'Bai giao',
-        'Luot nop',
-        'Doanh thu',
-      ].map(cell).join(','),
-      for (final r in items)
-        [
-          r['name'],
-          r['code'],
-          r['plan'],
-          r['activeUsers'],
-          r['aiCalls'],
-          r['tokens'],
-          r['assignments'],
-          r['submissions'],
-          r['revenue'],
-        ].map(cell).join(','),
-    ];
-    await SimulationExport.share(
-      'su-dung-khach-hang-$_year.csv',
-      '\uFEFF${lines.join('\r\n')}',
-      'text/csv',
-      subject: 'Báo cáo sử dụng khách hàng $_year',
-    );
-  }
+  Future<void> _export() => SimulationExport.shareServerTable(
+    context,
+    '/reports/customer-usage/csv',
+    'su-dung-khach-hang-$_year',
+    query: {
+      'year': '$_year',
+      if (_month != null) 'month': '$_month',
+      if (_query.trim().isNotEmpty) 'query': _query.trim(),
+      'attention': _attention,
+    },
+    subject: 'Báo cáo sử dụng khách hàng $_year',
+  );
 
   static String _attentionLabel(String? key) =>
       switch ((key ?? '').toUpperCase()) {
@@ -812,11 +781,9 @@ class _ManagerUsageScreenState extends State<ManagerUsageScreen> {
                       Padding(
                         padding: const EdgeInsets.all(14),
                         child: OutlinedButton.icon(
-                          onPressed: rows.isEmpty
-                              ? null
-                              : () => _exportCsv(rows),
+                          onPressed: rows.isEmpty ? null : _export,
                           icon: const Icon(Icons.download_rounded, size: 18),
-                          label: const Text('Xuất báo cáo CSV'),
+                          label: const Text('Xuất báo cáo'),
                         ),
                       ),
                     ],

@@ -39,6 +39,12 @@ public class UserService {
 
     @Transactional
     public UserResponse updateProfile(String email, String fullName, java.time.LocalDate dateOfBirth) {
+        if (dateOfBirth != null && dateOfBirth.isBefore(java.time.LocalDate.of(1900, 1, 1))) {
+            throw ApiException.badRequest("Ngày sinh không được trước 01/01/1900");
+        }
+        if (dateOfBirth != null && dateOfBirth.isAfter(java.time.LocalDate.now())) {
+            throw ApiException.badRequest("Ngày sinh không được ở tương lai");
+        }
         User user = findCurrent(email);
         user.setFullName(fullName.trim());
         user.setDateOfBirth(dateOfBirth);

@@ -3,7 +3,10 @@ import { DropdownMenu } from "radix-ui";
 import Icon from "../../../shared/ui/LearningIcon";
 import type { SimulationWorkspaceModel } from "../hooks/useSimulationWorkspace";
 import { downloadFile, timelineCsv } from "../engine/exportData";
+import { namedFields, type FieldNames } from "../model/sceneModel";
 import { textOf } from "../../../shared/lib/textOf";
+import { tableBlob } from "../../../shared/lib/spreadsheet";
+import { saveFile } from "../../../shared/lib/saveFile";
 
 /** A file name from the simulation's description: lower-case ASCII words, never empty. */
 function fileStem(text: unknown) {
@@ -13,7 +16,7 @@ function fileStem(text: unknown) {
 }
 
 /**
- * Exports what is on screen: the data as CSV, the whole run as JSON, or a page that replays it offline (and prints to
+ * Exports what is on screen: the data as CSV or Excel, the whole run as JSON, or a page that replays it offline (and prints to
  * PDF). The workspace has no Radix Theme, so the menu is the unstyled primitive with its own styles.
  */
 export default function SimulationExport({ preview }: Readonly<Pick<SimulationWorkspaceModel, "preview">>) {
@@ -23,6 +26,8 @@ export default function SimulationExport({ preview }: Readonly<Pick<SimulationWo
   const snapshot = { ...simulation, presentation: preview.presentation,
     savedParameters: preview.runValues, validation: preview.validation,
     simulationSpec: { ...simulation.simulationSpec, solverTimeline: timeline } };
+  const { solverFieldMeta, observables } = simulation.simulationSpec;
+  const table = () => timelineCsv(timeline, namedFields((solverFieldMeta ?? {}) as FieldNames, observables));
   const stem = fileStem((simulation as { description?: unknown }).description);
   const replay = async () => {
     setBusy(true); setError("");
@@ -42,8 +47,11 @@ export default function SimulationExport({ preview }: Readonly<Pick<SimulationWo
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content className="sim-export-menu" align="end" sideOffset={6} collisionPadding={8}>
-          <DropdownMenu.Item className={item} onSelect={() => downloadFile(stem + ".csv", timelineCsv(timeline), "text/csv;charset=utf-8")}>
+          <DropdownMenu.Item className={item} onSelect={() => downloadFile(stem + ".csv", table(), "text/csv;charset=utf-8")}>
             Số liệu theo thời gian (CSV)
+          </DropdownMenu.Item>
+          <DropdownMenu.Item className={item} onSelect={() => saveFile(stem + ".xlsx", tableBlob(table(), "xlsx"))}>
+            Số liệu theo thời gian (Excel)
           </DropdownMenu.Item>
           <DropdownMenu.Item className={item} onSelect={() => void replay()}>Trang phát lại ngoại tuyến (HTML, in ra PDF)</DropdownMenu.Item>
           <DropdownMenu.Item className={item} onSelect={() => downloadFile(stem + ".json", JSON.stringify(snapshot, null, 2), "application/json")}>

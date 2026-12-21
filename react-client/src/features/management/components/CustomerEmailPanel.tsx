@@ -18,7 +18,7 @@ export function Delivery({status}:Readonly<{status:string}>){
 }
 /** One email of the log: what was sent, to whom, and how far its delivery got. */
 export function EmailDetail({schoolId,emailId,onClose}:Readonly<{schoolId:string;emailId:string;onClose:()=>void}>){
- const resource=useResource<Mail>("/reports/customer-usage/"+schoolId+"/emails/"+emailId,true,5000);const mail=resource.data;
+ const resource=useResource<Mail>("/reports/customer-usage/"+schoolId+"/emails/"+emailId);const mail=resource.data;
  const renderBody = () => {
    if (resource.error) return <p role="alert">{resource.error}</p>;
    if (mail) return <article className={s.message}><div className={s.messageTop}><strong>{mail.subject}</strong><Delivery status={mail.status}/></div><p className={s.meta}>Đến: {mail.recipient} · {date(mail.createdAt)} · {mail.actorName}</p>{mail.lastError&&<p className={s.failure}>{mail.lastError}</p>}<p className={s.body}>{mail.body}</p></article>;
@@ -28,7 +28,7 @@ export function EmailDetail({schoolId,emailId,onClose}:Readonly<{schoolId:string
 }
 export default function CustomerEmailPanel({schoolId}:Readonly<{schoolId:string}>){
  const [page,setPage]=useState(0),[selected,setSelected]=useState<string|null>(null);
- const resource=useResource<MailPage>("/reports/customer-usage/"+schoolId+"/emails?page="+page+"&size=10",true,5000);const data=resource.data;
+ const resource=useResource<MailPage>("/reports/customer-usage/"+schoolId+"/emails?page="+page+"&size=10");const data=resource.data;
  return <section className={s.panel} aria-label="Nhật ký email của trường">
   <header><div><h3>Nhật ký email</h3><Link to={"/manager/emails?school="+schoolId}>Xem tất cả nhật ký của trường</Link><p className={s.muted}>Hệ thống tự gửi nhắc hạn gói và hạn mức AI. Manager chỉ theo dõi kết quả gửi.</p></div></header>
   {resource.error&&<p role="alert" className={s.error}>{resource.error}</p>}

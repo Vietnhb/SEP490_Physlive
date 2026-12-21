@@ -56,7 +56,7 @@ class SchoolClassCsvExportTest {
             User student = new User(); student.setId(index); student.setFullName("Học sinh " + index); student.setEmail("hs" + index + "@example.test");
             ClassEnrollment enrollment = new ClassEnrollment(); enrollment.setStudent(student); return enrollment;
         }).toList());
-        var response = controller.exportStudents(schoolId, classId);
+        var response = controller.exportStudents(schoolId, classId, "csv");
         byte[] bytes = response.getBody(); assertNotNull(bytes);
         assertArrayEquals(new byte[] {(byte) 0xef, (byte) 0xbb, (byte) 0xbf}, java.util.Arrays.copyOf(bytes, 3));
         String csv = new String(bytes, StandardCharsets.UTF_8);
@@ -69,11 +69,11 @@ class SchoolClassCsvExportTest {
     @Test
     void deniedSchoolOrForeignClassCannotExport() {
         when(roles.canManageSchool(actor, schoolId)).thenReturn(false);
-        assertThrows(ApiException.class, () -> controller.exportStudents(schoolId, classId));
+        assertThrows(ApiException.class, () -> controller.exportStudents(schoolId, classId, "csv"));
         verifyNoInteractions(enrollments, assignments);
         when(roles.canManageSchool(actor, schoolId)).thenReturn(true);
         School other = new School(); other.setId(UUID.randomUUID()); classroom.setSchool(other);
-        assertThrows(ApiException.class, () -> controller.exportStudents(schoolId, classId));
+        assertThrows(ApiException.class, () -> controller.exportStudents(schoolId, classId, "csv"));
         verifyNoInteractions(enrollments, assignments);
     }
 
@@ -88,9 +88,22 @@ class SchoolClassCsvExportTest {
     }
 
     @Test
-    void archivedClassIsNotExportedAsACurrentRoster() {
+    void endedClassExportsItsHistoricalRoster() {
         classroom.setIsActive(false);
-        assertThrows(ApiException.class, () -> controller.exportStudents(schoolId, classId));
-        verifyNoInteractions(enrollments, assignments);
+        User teacher = new User(); teacher.setId(7); teacher.setFullName("Former Teacher"); teacher.setEmail("teacher@test");
+        ClassTeacherAssignment assignment = new ClassTeacherAssignment(); assignment.setTeacher(teacher);
+        when(assignments.findHistoryByClassId(classId)).thenReturn(List.of(assignment));
+        User student = new User(); student.setId(8); student.setFullName("Former Student"); student.setEmail("student@test");
+        ClassEnrollment enrollment = new ClassEnrollment(); enrollment.setStudent(student);
+        enrollment.setStatus(ClassEnrollment.EnrollmentStatus.COMPLETED);
+        when(enrollments.findByClassId(classId)).thenReturn(List.of(enrollment));
+
+        var response = controller.exportStudents(schoolId, classId, "csv");
+        String csv = new String(response.getBody(), StandardCharsets.UTF_8);
+
+        assertTrue(csv.contains("Former Teacher"));
+        assertTrue(csv.contains("Former Student"));
+        verify(enrollments, never()).findActiveStudentsByClassId(classId);
+        verify(assignments, never()).findByClassIdAndIsActiveTrue(classId);
     }
 }

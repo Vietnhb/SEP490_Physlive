@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:physlive_mobile/features/student/lab_notebook.dart';
 import 'package:physlive_mobile/core/format.dart';
 import 'package:physlive_mobile/core/models.dart';
 import 'package:physlive_mobile/core/session.dart';
@@ -279,6 +280,7 @@ class _TeacherAssignmentScreenState extends State<TeacherAssignmentScreen> {
                           _SubmissionTile(
                             submission: items[i],
                             onTap: () => _grade(items[i]),
+                            measurementTolerance: a.measurement?.tolerance,
                           ),
                         ],
                       ],
@@ -352,14 +354,16 @@ String _initial(String name) {
 }
 
 class _SubmissionTile extends StatelessWidget {
-  const _SubmissionTile({required this.submission, required this.onTap});
+  const _SubmissionTile({required this.submission, required this.onTap, this.measurementTolerance});
   final Submission submission;
   final VoidCallback onTap;
+  final double? measurementTolerance;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final s = submission;
+    final verdict = AnswerVerdict.of(asDouble(s.predictions['estimatedValue']), s.personal, absolute: measurementTolerance);
     final max = formatScore(s.maxScore);
     final String? scoreText;
     final String label;
@@ -404,9 +408,11 @@ class _SubmissionTile extends StatelessWidget {
         style: const TextStyle(fontWeight: FontWeight.w600),
       ),
       subtitle: Text(
-        s.completed
-            ? 'Nộp ${formatDateTime(s.completedAt)}'
-            : 'Đã gửi dự đoán ${formatDateTime(s.submittedAt)}',
+        [
+          if (s.personal != null) 'Đề #${s.personal!.code.toString().padLeft(2, '0')}',
+          if (s.completed && verdict != null) '${verdict.mark} ${formatNumber(asDouble(s.predictions['estimatedValue']))}',
+          if (s.completed) 'Nộp ${formatDateTime(s.completedAt)}' else 'Đã gửi dự đoán ${formatDateTime(s.submittedAt)}',
+        ].join(' · '),
         style: TextStyle(color: p.muted, fontSize: 12),
       ),
       trailing: Column(
@@ -442,11 +448,71 @@ class _GradeSheet extends StatefulWidget {
 }
 
 class _GradeSheetState extends State<_GradeSheet> {
+  /// The student's own version beside their number: the values, the answer solved for them and how close they came.
+  Widget _personalCard(Palette p, PersonalVersion own, double? answer) {
+    final verdict = AnswerVerdict.of(answer, own, absolute: widget.assignment.measurement?.tolerance);
+    final tone = verdict == null ? Tone.accent : (verdict.allowed ? Tone.success : (verdict.near ? Tone.warning : Tone.danger));
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: p.accentSoft, borderRadius: BorderRadius.circular(10)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Đề riêng #${own.code.toString().padLeft(2, '0')}', style: TextStyle(color: p.accent, fontWeight: FontWeight.w700)),
+        for (final range in own.varied)
+          if (own.values[range.name] != null)
+            Text('${sentenceCase(range.label)}: ${formatNumber(own.values[range.name], significant: 6)}${range.unit.isEmpty ? '' : ' ${range.unit}'}',
+                style: const TextStyle(height: 1.5)),
+        if (own.hasMystery)
+          Text('Giá trị bí ẩn ${own.mysteryLabel}: ${formatNumber(own.mysteryValue, significant: 6)} ${own.mysteryUnit}', style: const TextStyle(height: 1.5)),
+        const SizedBox(height: 6),
+        Row(children: [
+          Expanded(child: Text('Đáp án của đề này (từ mô phỏng): ${formatNumber(own.expected, significant: 6)}', style: const TextStyle(fontWeight: FontWeight.w600))),
+        ]),
+        if (verdict != null) ...[
+          const SizedBox(height: 6),
+          Pill('${verdict.label} · lệch ${!verdict.relative.isFinite ? '—' : (verdict.relative < 0.01 ? 'dưới 0,01' : formatNumber(double.parse(verdict.relative.toStringAsPrecision(3))))}%', tone: tone),
+          const SizedBox(height: 4),
+          Text(verdict.rule, style: TextStyle(color: p.muted, fontSize: 12)),
+        ],
+      ]),
+    );
+  }
+
+  String get _unit {
+    final unit = widget.submission.personal == null ? widget.assignment.measurement?.unit ?? '' : '';
+    return unit.isEmpty ? '' : ' $unit';
+  }
+
+  /// The simulation's own value for a measurement everyone shares, and how far the student's is from it: the teacher's
+  /// reference, as on the web (there is no automatic score).
+  List<Widget> _reference(Palette p, double? answer, Widget Function(String, Object?) field) {
+    final criteria = asJson(widget.assignment.json['gradingCriteria']);
+    final expected = asDouble(criteria['expectedValue']), tolerance = asDouble(criteria['tolerance']);
+    if (widget.assignment.activity != ActivityType.measurement || expected == null) return const [];
+    final gap = answer == null ? null : (answer - expected).abs();
+    final within = gap != null && tolerance != null ? gap <= tolerance + 1e-12 : null;
+    return [
+      field('Giá trị tham khảo từ mô phỏng',
+          '${formatNumber(expected, significant: 6)}$_unit${tolerance == null ? '' : ' (sai số cho phép ±${formatNumber(tolerance, significant: 6)})'}'),
+      if (gap != null) ...[
+        field('Độ sai lệch', '${formatNumber(gap, significant: 6)}$_unit'),
+        if (within != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Pill(within ? 'Trong sai số cho phép' : 'Vượt sai số cho phép', tone: within ? Tone.success : Tone.danger),
+            ),
+          ),
+      ],
+    ];
+  }
+
   final _reason = TextEditingController();
   late final _score = TextEditingController(
     text: widget.submission.score == null
         ? ''
-        : formatScore(widget.submission.score!),
+        : plainNumber(widget.submission.score!),
   );
   late final _feedback = TextEditingController(
     text: widget.submission.feedback ?? '',
@@ -464,7 +530,7 @@ class _GradeSheetState extends State<_GradeSheet> {
 
   Future<void> _save() async {
     final max = widget.submission.maxScore;
-    final score = double.tryParse(_score.text.trim().replaceAll(',', '.'));
+    final score = readNumber(_score.text);
     if (score == null || score < 0 || score > max) {
       setState(() => _error = 'Điểm từ 0 đến ${formatScore(max)}.');
       return;
@@ -578,7 +644,13 @@ class _GradeSheetState extends State<_GradeSheet> {
                   : null,
             ),
             field('Lập luận', work['reasoning']),
-            if (estimate != null) field('Giá trị số', formatNumber(estimate)),
+            if (estimate != null)
+              field(
+                s.personal?.hasMystery == true ? 'Đáp số bí ẩn của học sinh' : 'Kết quả học sinh đo',
+                '${formatNumber(estimate, significant: 6)}$_unit',
+              ),
+            if (s.personal != null) _personalCard(p, s.personal!, estimate) else ..._reference(p, estimate, field),
+            HandedInTrials(predictions: work),
             field('Kết luận', work['conclusion']),
             if (s.gradingStatus == 'AI_GRADED')
               Container(
@@ -682,7 +754,7 @@ class _EditAssignmentScreenState extends State<_EditAssignmentScreen> {
     text: widget.assignment.description ?? '',
   );
   late final _maxScore = TextEditingController(
-    text: formatScore(widget.assignment.maxScore),
+    text: plainNumber(widget.assignment.maxScore),
   );
   late DateTime? _dueAt = widget.assignment.dueAt;
   late bool _allowLate = widget.assignment.allowLateSubmission;
@@ -809,6 +881,13 @@ class _EditAssignmentScreenState extends State<_EditAssignmentScreen> {
           });
           return;
         }
+        if ((readNumber(_maxScore.text) ?? 0) <= 0) {
+          setState(() {
+            _busy = false;
+            _error = 'Thang điểm phải là số lớn hơn 0.';
+          });
+          return;
+        }
       }
       if (_selectedIds.isEmpty) {
         setState(() {
@@ -838,7 +917,7 @@ class _EditAssignmentScreenState extends State<_EditAssignmentScreen> {
                   ? null
                   : _note.text.trim(),
               'questions': {...existingQ, 'prompt': _prompt.text.trim()},
-              'maxScore': double.tryParse(_maxScore.text.trim()) ?? a.maxScore,
+              'maxScore': readNumber(_maxScore.text),
               'dueAt': _dueAt?.toUtc().toIso8601String(),
               'allowLateSubmission': _allowLate,
               'studentIds': _selectedIds.toList(),

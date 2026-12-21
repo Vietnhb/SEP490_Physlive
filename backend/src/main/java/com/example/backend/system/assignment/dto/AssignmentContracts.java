@@ -30,20 +30,27 @@ public final class AssignmentContracts {
             Instant dueAt,
             JsonNode gradingCriteria,
             @DecimalMin("0.001") @Digits(integer = 5, fraction = 3) BigDecimal maxScore,
-            Boolean autoGrade, Boolean allowLateSubmission) {
+            Boolean autoGrade, Boolean allowLateSubmission,
+            /** "Mỗi học sinh một đề": the varied parameters, their ranges and each student's values (optional). */
+            JsonNode personalization) {
+        public CreateAssignmentRequest(UUID libraryItemId, UUID classId, String title, String description, JsonNode questions,
+                                       Set<Integer> studentIds, Instant dueAt, JsonNode gradingCriteria, BigDecimal maxScore,
+                                       Boolean autoGrade, Boolean allowLateSubmission) {
+            this(libraryItemId, classId, title, description, questions, studentIds, dueAt, gradingCriteria, maxScore, autoGrade, allowLateSubmission, null);
+        }
         public CreateAssignmentRequest(UUID libraryItemId, UUID classId, String title, String description, JsonNode questions,
                                        Set<Integer> studentIds, Instant dueAt, JsonNode gradingCriteria, BigDecimal maxScore, Boolean autoGrade) {
-            this(libraryItemId, classId, title, description, questions, studentIds, dueAt, gradingCriteria, maxScore, autoGrade, true);
+            this(libraryItemId, classId, title, description, questions, studentIds, dueAt, gradingCriteria, maxScore, autoGrade, true, null);
         }
         public CreateAssignmentRequest(UUID libraryItemId, String title, String description, JsonNode questions,
                                        Set<Integer> studentIds, Instant dueAt) {
-            this(libraryItemId, null, title, description, questions, studentIds, dueAt, null, null, false, true);
+            this(libraryItemId, null, title, description, questions, studentIds, dueAt, null, null, false, true, null);
         }
 
         public CreateAssignmentRequest(UUID libraryItemId, String title, String description, JsonNode questions,
                                        Set<Integer> studentIds, Instant dueAt, JsonNode gradingCriteria,
                                        BigDecimal maxScore, Boolean autoGrade) {
-            this(libraryItemId, null, title, description, questions, studentIds, dueAt, gradingCriteria, maxScore, autoGrade, true);
+            this(libraryItemId, null, title, description, questions, studentIds, dueAt, gradingCriteria, maxScore, autoGrade, true, null);
         }
     }
 
@@ -56,15 +63,30 @@ public final class AssignmentContracts {
             Instant dueAt,
             JsonNode gradingCriteria,
             @DecimalMin("0.001") @Digits(integer = 5, fraction = 3) BigDecimal maxScore,
-            Boolean allowLateSubmission) {
+            Boolean allowLateSubmission,
+            /** New per-student versions; null keeps the current ones (extended to students added later). */
+            JsonNode personalization) {
+        public UpdateAssignmentRequest(UUID libraryItemId, String title, String description, JsonNode questions, Set<Integer> studentIds,
+                                       Instant dueAt, JsonNode gradingCriteria, BigDecimal maxScore, Boolean allowLateSubmission) {
+            this(libraryItemId, title, description, questions, studentIds, dueAt, gradingCriteria, maxScore, allowLateSubmission, null);
+        }
     }
+
+    /** The versions the composer asks to check before the assignment is sent (nothing is stored). */
+    public record PersonalPreviewRequest(@NotNull UUID libraryItemId, @NotNull JsonNode questions,
+                                         @NotEmpty Set<Integer> studentIds, @NotNull JsonNode personalization) { }
 
     public record CompleteAssignmentRequest(
             @NotBlank @Size(max = 4000) String conclusion,
             @Size(max = 4000) String answerText,
-            Double estimatedValue) {
+            Double estimatedValue,
+            JsonNode investigationTrials,
+            JsonNode explorationTrials) {
         public CompleteAssignmentRequest(String conclusion) {
-            this(conclusion, null, null);
+            this(conclusion, null, null, null, null);
+        }
+        public CompleteAssignmentRequest(String conclusion, String answerText, Double estimatedValue, JsonNode investigationTrials) {
+            this(conclusion, answerText, estimatedValue, investigationTrials, null);
         }
     }
 
@@ -119,7 +141,10 @@ public final class AssignmentContracts {
             Integer assignedById,
             String assignedByName,
             boolean allowLateSubmission,
-            boolean hasStudentActivity) {
+            boolean hasStudentActivity,
+            String returnReason,
+            /** A student's own version (no answer); every version with its answer for the teacher; null without. */
+            JsonNode personal) {
         public AssignmentResponse(
                 UUID id, UUID libraryItemId, String libraryItemTitle, UUID classId, String className,
                 Integer classGradeLevel, UUID specificationId, UUID simulationRunId, String title, String description,
@@ -132,7 +157,7 @@ public final class AssignmentContracts {
                     simulationRunId, title, description, questions, studentIds, status, assignedAt, dueAt,
                     predictionSubmitted, submissionCompleted, completedAt, gradingCriteria, maxScore, autoGrade,
                     score, feedback, gradingStatus, retryAllowed, predictions, canManage, assignedById,
-                    assignedByName, allowLateSubmission, false);
+                    assignedByName, allowLateSubmission, false, null, null);
         }
     }
 
@@ -140,7 +165,16 @@ public final class AssignmentContracts {
                                                String studentName, JsonNode predictions, Instant submittedAt, Instant completedAt,
                                                BigDecimal score, BigDecimal maxScore, String feedback,
                                                GradingStatus gradingStatus, Instant gradedAt, boolean retryAllowed,
-                                               Integer gradedById, String gradedByName, String studentAvatarUrl) {
+                                               Integer gradedById, String gradedByName, String studentAvatarUrl,
+                                               /** The student's own version with its answer, when the assignment gives one. */
+                                               JsonNode personal) {
+        public AssignmentSubmissionResponse(UUID id, UUID assignmentId, Integer studentId, String studentName, JsonNode predictions,
+                                            Instant submittedAt, Instant completedAt, BigDecimal score, BigDecimal maxScore, String feedback,
+                                            GradingStatus gradingStatus, Instant gradedAt, boolean retryAllowed,
+                                            Integer gradedById, String gradedByName, String studentAvatarUrl) {
+            this(id, assignmentId, studentId, studentName, predictions, submittedAt, completedAt, score, maxScore, feedback,
+                    gradingStatus, gradedAt, retryAllowed, gradedById, gradedByName, studentAvatarUrl, null);
+        }
     }
 
     public record StudentActionLogRequest(

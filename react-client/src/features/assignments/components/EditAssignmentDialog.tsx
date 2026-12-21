@@ -7,6 +7,7 @@ import { updateAssignment } from "../api/assignmentApi";
 import { ACTIVITIES, localDateTime } from "./assignmentComposer";
 import { questionPrompt } from "../model/teacherAssignmentUtils";
 import { useStudioPortal } from "./useStudioPortal";
+import { DecimalInput } from "../../../shared/ui/DecimalInput";
 
 type Props = {
   assignment: Assignment;
@@ -142,7 +143,7 @@ export default function EditAssignmentDialog({ assignment, students, onClose, on
                 }}
               >
                 {locked
-                  ? "Đã có học sinh bắt đầu/nộp bài: đề bài, mô phỏng, hình thức hoạt động và thang điểm đã được khóa để đảm bảo công bằng. Bạn vẫn có thể gia hạn hạn nộp, đổi quyền nộp trễ, bổ sung lời dặn hoặc thêm học sinh mới — hoặc bấm \"Tạo bản sao để sửa đề\"."
+                  ? "Đã có học sinh bắt đầu/nộp bài: đề bài, mô phỏng, hình thức hoạt động và thang điểm đã được khóa để đảm bảo công bằng. Khi gia hạn hoặc cho phép nộp trễ, điểm bài đã nộp được giữ nguyên; học sinh bị 0 do quá hạn sẽ được mở lại để làm bài. Bạn cũng có thể bổ sung lời dặn, thêm học sinh mới hoặc tạo bản sao để sửa đề."
                   : "Chưa có học sinh nào bắt đầu làm bài: bạn có thể chỉnh sửa toàn bộ nội dung bài tập."}
               </div>
 
@@ -193,7 +194,7 @@ export default function EditAssignmentDialog({ assignment, students, onClose, on
               <div className="form-row">
                 <label className="field">
                   <span>Thang điểm</span>
-                  <input className="input" type="number" min="1" step="0.5" value={maxScore} disabled={busy || locked} onChange={e => setMaxScore(e.target.value)} />
+                  <DecimalInput className="input" min={1} value={maxScore} disabled={busy || locked} onValueChange={setMaxScore} />
                 </label>
                 <label className="field">
                   <span>Hạn nộp (bỏ trống = không giới hạn)</span>

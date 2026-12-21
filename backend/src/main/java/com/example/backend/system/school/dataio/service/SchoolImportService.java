@@ -116,13 +116,15 @@ public class SchoolImportService {
         int year = LocalDate.now().getMonthValue() >= 8 ? LocalDate.now().getYear() : LocalDate.now().getYear() - 1;
         String schoolYear = year + "-" + (year + 1);
         List<String> example = switch (kind) {
-            case USERS -> List.of("Nguyễn Minh An", "2010-09-15", "minhan@example.edu.vn", "ChangeMe2026!", STUDENT, "", "", "", "");
+            case USERS -> List.of("Nguyễn Minh An", "2010-09-15", "minhan@example.edu.vn", "ChangeMe2026!", STUDENT, "", "", "");
             case CLASSES -> List.of("10A1", "10", schoolYear, "Vật lý");
             case ENROLLMENTS -> List.of("minhan@example.edu.vn", "10A1", schoolYear);
             case TEACHER_ASSIGNMENTS -> List.of("giaovien@example.edu.vn", "10A1", schoolYear);
         };
-        String teacherExample = kind == SchoolImport.Kind.USERS ? csv(List.of("Trần Thu Hà", "1988-04-23", "thuha@example.edu.vn", "ChangeMe2026!", STAFF, "TEACH", "", "", "")) + "\r\n" : "";
-        return ("\uFEFF" + csv(columns(kind)) + "\r\n" + csv(example) + "\r\n" + teacherExample).getBytes(StandardCharsets.UTF_8);
+        String teacherExample = kind == SchoolImport.Kind.USERS ? csv(List.of("Trần Thu Hà", "1988-04-23", "thuha@example.edu.vn", "ChangeMe2026!", STAFF, "TEACH", "", "")) + "\r\n" : "";
+        // avatarUrl is still read from older files but no longer offered: a photo is uploaded on the profile instead
+        List<String> header = columns(kind).stream().filter(column -> !column.equals(AVATAR_URL)).toList();
+        return ("\uFEFF" + csv(header) + "\r\n" + csv(example) + "\r\n" + teacherExample).getBytes(StandardCharsets.UTF_8);
     }
 
     @Transactional(readOnly = true)
@@ -165,7 +167,7 @@ public class SchoolImportService {
                 case USERS -> {
                     var created = admin.createUser(new CreateManagedUserRequest(data.get(EMAIL), data.get(INITIAL_PASSWORD),
                             data.get(FULL_NAME), data.get("role"), schoolId.toString(), LocalDate.parse(data.get(DATE_OF_BIRTH)),
-                            blankToNull(data.get(AVATAR_URL)), permissionCodes(data.get(PERMISSIONS)).orElse(null)));
+                            null, permissionCodes(data.get(PERMISSIONS)).orElse(null)));
                     if (!data.get(CLASS_CODE).isBlank()) {
                         SchoolClass target = findClass(schoolId, data.get(CLASS_CODE), data.get(SCHOOL_YEAR));
                         if (RoleName.STUDENT.matches(data.get("role"))) classService.enrollStudent(schoolId, target.getId(), created.id());
@@ -266,7 +268,6 @@ public class SchoolImportService {
             java.util.Optional<List<String>> codes = permissionCodes(data.get(PERMISSIONS));
             if (codes.isEmpty() || !STAFF_PERMISSIONS.containsAll(codes.get())) errors.add("permissions phải là TEACH, DEPARTMENT_HEAD_PHYSICS hoặc TEACH|DEPARTMENT_HEAD_PHYSICS.");
         } else if (!data.get(PERMISSIONS).isBlank()) errors.add("permissions chỉ áp dụng cho STAFF.");
-        if (!data.get(AVATAR_URL).isBlank() && (data.get(AVATAR_URL).length() > 2000 || !data.get(AVATAR_URL).matches("https?://[^\\s]+"))) errors.add("Ảnh đại diện cần URL http hoặc https hợp lệ.");
     }
 
     /** Accounts of the school with the same name and date of birth. */
@@ -415,18 +416,36 @@ public class SchoolImportService {
         return true;
     }
 
-    private static LocalDate date(String value, List<String> errors) {
+    /** Says which part is wrong (the form, the calendar or the range) and repeats the value read from the file. */
+    static LocalDate date(String value, List<String> errors) {
+        if (value == null || value.isBlank()) {
+            errors.add("Ngày sinh không được để trống.");
+            return null;
+        }
+        if (value.matches("\\d{1,2}[/.-]\\d{1,2}[/.-]\\d{4}")) {
+            // a day-first date still in this form did not exist on the calendar (31/02/2010)
+            errors.add("Ngày sinh \"" + value + "\" không phải ngày có thật.");
+            return null;
+        }
+        if (!value.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            errors.add("Ngày sinh \"" + value + "\" chưa đúng dạng: dùng yyyy-MM-dd (2010-09-15) hoặc dd/MM/yyyy (15/09/2010).");
+            return null;
+        }
+        LocalDate date;
         try {
-            if (!value.matches("\\d{4}-\\d{2}-\\d{2}")) throw new DateTimeParseException("format", value, 0);
-            LocalDate date = LocalDate.parse(value);
-            if (date.isAfter(LocalDate.now()) || date.isBefore(LocalDate.of(1900, 1, 1))) throw new DateTimeParseException("range", value, 0);
-            return date;
-        } catch (DateTimeParseException ex) { errors.add("Ngày sinh cần yyyy-MM-dd và không được ở tương lai."); return null; }
+            date = LocalDate.parse(value);
+        } catch (DateTimeParseException ex) {
+            errors.add("Ngày sinh \"" + value + "\" không phải ngày có thật.");
+            return null;
+        }
+        if (date.isAfter(LocalDate.now())) errors.add("Ngày sinh \"" + value + "\" ở tương lai.");
+        else if (date.isBefore(LocalDate.of(1900, 1, 1))) errors.add("Ngày sinh \"" + value + "\" trước năm 1900.");
+        else return date;
+        return null;
     }
     private static void validYear(String value, List<String> errors) {
         if (!value.matches("\\d{4}-\\d{4}") || Integer.parseInt(value.substring(5)) != Integer.parseInt(value.substring(0, 4)) + 1) errors.add("Năm học cần dạng 2026-2027 với hai năm liên tiếp.");
     }
-    private static String blankToNull(String value) { return value == null || value.isBlank() ? null : value; }
     private static String csv(List<String> fields) { return String.join(",", fields.stream().map(value -> "\"" + value.replace("\"", "\"\"") + "\"").toList()); }
     private static final SecureRandom RANDOM = new SecureRandom();
     private static byte[] randomBytes(int size) { byte[] bytes = new byte[size]; RANDOM.nextBytes(bytes); return bytes; }

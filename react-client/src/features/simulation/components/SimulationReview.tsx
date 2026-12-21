@@ -1,6 +1,7 @@
 import { useState, type CSSProperties } from "react";
 import MathFormula from "../../../shared/ui/MathFormula";
-import { prettyUnit } from "../model/sceneModel";
+import { DecimalInput } from "../../../shared/ui/DecimalInput";
+import { formatNumber, prettyUnit } from "../model/sceneModel";
 import type { IntentResult, RecognitionResult, SimulationParameter, SimulationFormulaBinding } from "../api/simulationUnderstandingApi";
 
 export function RecognitionDisplay({ recognition }: Readonly<{ recognition: RecognitionResult }>) {
@@ -45,9 +46,8 @@ export function SimulationParameterControl({ parameter, value, onChange }: Reado
     <div className="simulation-control__head">
       <label htmlFor={`sim-param-${parameter.name}`}>{label}</label>
       <span className="simulation-control__value">
-        <input id={`sim-param-${parameter.name}`} type="number" inputMode="decimal" step="any"
-          value={draft ?? String(shown)}
-          onFocus={(event) => { setDraft(String(value)); event.currentTarget.select(); }} onChange={(event) => setDraft(event.target.value)}
+        <DecimalInput id={`sim-param-${parameter.name}`} value={draft ?? String(shown)}
+          onFocus={(event) => { setDraft(String(value)); event.currentTarget.select(); }} onValueChange={setDraft}
           onBlur={commit} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />
         {unit && <span className="simulation-control__unit">{unit}</span>}
       </span>
@@ -62,7 +62,7 @@ export function SimulationParameterControl({ parameter, value, onChange }: Reado
   </div>;
 }
 
-const formatBound = String;
+const formatBound = (value: number) => formatNumber(value, 6);
 
 const bindingSource = (row: SimulationFormulaBinding) =>
   { if (row.source === "PARAMETER") { return `thanh trượt “${row.parameterLabel || row.parameter}”`; } if (row.source === "OUTPUT") { return `${row.outputLabel || row.output} của “${row.participantLabel || row.participant}”`; } if (row.source === "FIXED") { return "giá trị cố định (không có thanh trượt)"; } return "giá trị mặc định của định luật"; };
@@ -75,13 +75,13 @@ function BindingTable({ bindings }: Readonly<{ bindings: SimulationFormulaBindin
     <tbody>{bindings.map(row => <tr key={row.quantity}>
       <td>{row.label}</td>
       <td className="simulation-bindings__value">{typeof row.value === "number" && Number.isFinite(row.value)
-        ? `${String(row.value)} ${prettyUnit(row.unit)}`.trim() : "—"}</td>
+        ? `${formatNumber(Number(row.value), 6)} ${prettyUnit(row.unit)}`.trim() : "—"}</td>
       <td>{bindingSource(row)}</td>
     </tr>)}</tbody>
   </table>;
 }
 
-export function FormulaReview({ intent }: Readonly<{ intent: IntentResult }>) {
+export function FormulaReview({ intent }: Readonly<{ intent: Pick<IntentResult, "formulas" | "simulationSpec"> }>) {
   const labels = new Map((intent.simulationSpec?.physicsModels ?? []).map(model => [model.id, model.label]));
   return <div className="simulation-formulas">
     <h3>Công thức áp dụng</h3>

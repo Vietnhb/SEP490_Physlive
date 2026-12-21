@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import pixiBundle from "../../../../node_modules/pixi.js/dist/webworker.min.js?raw"; // NOSONAR: pixi.js does not export its prebuilt worker bundle, which the sandbox must inline as text
 import Icon from "../../../shared/ui/LearningIcon";
 import { sampleTimeline, type SolverTimeline, type PixiVisualProgram } from "../model/svgScene";
-import { describeScene, formatNumber, formatTime, sentenceCase, seriesColor,
+import { describeScene, formatNumber, formatReading, prettyUnit, formatTime, sentenceCase, seriesColor,
   type BackendFieldMeta, type SceneDescriptor, type SceneObservable, type SimulationModelRef } from "../model/sceneModel";
 import { PIXI_WORKER, PIXI_BRIDGE } from "../engine/pixiRuntime";
 import SimulationCharts from "./SimulationCharts";
@@ -24,7 +24,7 @@ function rateNoteOf(effectiveRate: number) {
   return "";
 }
 
-export default function SvgPixiScene({ program, timeline, parameters, parameterInfo, verificationStatus, models, fieldMeta, observables, onRenderError, toolbarActions, cover = false, coverPlaying = false, onCoverFailed, readoutsTarget, presentation }: Readonly<{
+export default function SvgPixiScene({ program, timeline, parameters, parameterInfo, verificationStatus, models, fieldMeta, observables, onRenderError, toolbarActions, cover = false, coverPlaying = false, onCoverFailed, readoutsTarget, presentation, playToTime }: Readonly<{
   program: PixiVisualProgram; timeline: SolverTimeline; parameters: Record<string, number>; verificationStatus: string;
   presentation?: TeacherPresentation;
   models?: readonly SimulationModelRef[]; fieldMeta?: BackendFieldMeta; onRenderError?: (message: string) => void;
@@ -42,6 +42,8 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
   coverPlaying?: boolean;
   /** In cover mode, called when the authored scene cannot be drawn. */
   onCoverFailed?: () => void;
+  /** External replay command: restart at zero, play, then pause exactly at target. */
+  playToTime?: { target: number; revision: number };
 }>) {
   const theme = useWorkspaceTheme();
   const verification = readVerification(verificationStatus);
@@ -61,6 +63,7 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
   const rateNote = rateNoteOf(effectiveRate);
   const [loop, setLoop] = useState(cover);
   const iframe = useRef<HTMLIFrameElement>(null);
+  const stopAtTime = useRef<number | null>(null);
   const scene = useMemo(() => presentation ? presentation.scene : describeScene(timeline, models ?? [], fieldMeta ?? {}, observables ?? [], parameterInfo ?? []),
     [presentation, timeline, models, fieldMeta, observables, parameterInfo]);
   const dataRef = useRef({ timeline, parameters, verificationStatus, fieldMeta, models, observables, parameterInfo, presentation });
@@ -91,7 +94,12 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
     if (shownTimeline.current === timeline) { send({ type: "data", ...dataRef.current }); return; }
     shownTimeline.current = timeline;
     send({ type: "replace", ...dataRef.current }); // the worker restarts at t = 0 and reports it through its ticks
-  }, [timeline, parameters, verificationStatus, fieldMeta, models, observables, parameterInfo, presentation, send]);
+    if (!cover) {
+      setTime(0);
+      setPlaying(true);
+      send({ type: "play", playing: true });
+    }
+  }, [timeline, parameters, verificationStatus, fieldMeta, models, observables, parameterInfo, presentation, send, cover]);
   useEffect(() => { send({ type: "theme", theme }); }, [theme, send]);
   useEffect(() => {
     const receive = (event: MessageEvent) => {
@@ -107,7 +115,14 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
       if ((event.data.type === "tick" || event.data.type === "ready" || event.data.type === "ended") && Number.isFinite(event.data.t)) {
         // Coalesce worker ticks into one React update per animation frame so a
         // busy main thread never builds a backlog (clock and charts stay in sync).
-        latestTime = event.data.t;
+        const requestedStop = stopAtTime.current;
+        if (requestedStop != null && event.data.t >= requestedStop) {
+          stopAtTime.current = null;
+          latestTime = requestedStop;
+          send({ type: "seek", t: requestedStop });
+          send({ type: "play", playing: false });
+          setPlaying(false);
+        } else latestTime = event.data.t;
         // A cover shows no clock or charts, so it skips the per-frame React update entirely.
         if (coverRef.current) return;
         if (!pending) pending = requestAnimationFrame(() => { pending = 0; setTime(latestTime); });
@@ -116,7 +131,20 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
     let latestTime = 0, pending = 0;
     addEventListener("message", receive);
     return () => { removeEventListener("message", receive); cancelAnimationFrame(pending); };
-  }, [setError]);
+  }, [send, setError]);
+
+  useEffect(() => {
+    if (!playToTime || cover || !ready) return;
+    const target = Math.min(timeline.durationSeconds, Math.max(0, playToTime.target));
+    stopAtTime.current = target > 0 ? target : null;
+    setLoop(false);
+    send({ type: "loop", loop: false });
+    send({ type: "seek", t: 0 });
+    setTime(0);
+    const shouldPlay = target > 0;
+    setPlaying(shouldPlay);
+    send({ type: "play", playing: shouldPlay });
+  }, [cover, playToTime, ready, send, timeline.durationSeconds]);
 
   const start = () => {
     if (!code) {
@@ -204,13 +232,16 @@ function SceneReadouts({ scene, values, theme, exact = false }: Readonly<{
 }>) {
   if (!scene.participants.length) return null;
   const focus = scene.observables.map(key => ({ key, label: scene.fields[key].caption ?? scene.fields[key].label }));
-  const reading = (key: string) => {
+  const reading = (key: string, significant: number) => {
     const meta = scene.fields[key];
-    return formatNumber(values[key], exact ? 6 : 4, Math.max(Math.abs(meta.min), Math.abs(meta.max))) + (meta.unit ? " " + meta.unit : "");
+    const unit = prettyUnit(meta.unit);
+    return formatReading(values[key], significant, Math.max(Math.abs(meta.min), Math.abs(meta.max))) + (unit ? "\u00a0" + unit : "");
   };
+  // the cards are glanced at while the run plays: four significant digits; the fuller reading is one hover or the table away
+  const full = exact ? 6 : 4;
   return <section className="sim-measurements" aria-label="Số liệu mô phỏng">
     {focus.length > 0 && <dl className="sim-focus-readouts">
-      {focus.map(item => <div key={item.key}><dt>{sentenceCase(item.label)}</dt><dd>{reading(item.key)}</dd></div>)}
+      {focus.map(item => <div key={item.key}><dt>{sentenceCase(item.label)}</dt><dd title={reading(item.key, full)}>{reading(item.key, 4)}</dd></div>)}
     </dl>}
     <details className="sim-data-details">
       <summary>Toàn bộ đại lượng và kết quả tính ({Object.keys(scene.fields).length})</summary>
@@ -218,7 +249,7 @@ function SceneReadouts({ scene, values, theme, exact = false }: Readonly<{
         {scene.participants.map(participant => <div className="sim-readouts__row" key={participant.id}>
           <dt><span className="sim-readouts__dot" style={{ background: seriesColor(theme, participant.colorIndex) }} />{participant.label}</dt>
           {Object.values(scene.fields).filter(meta => meta.participantId === participant.id).map(meta =>
-            <dd key={meta.key}><span title={meta.label}>{meta.symbol}</span>{reading(meta.key)}</dd>)}
+            <dd key={meta.key}><span title={meta.label}>{meta.symbol}</span>{reading(meta.key, full)}</dd>)}
         </div>)}
       </dl>
     </details>

@@ -31,10 +31,10 @@ class SceneField {
   final String unit;
   final double scale;
 
-  /// Four significant digits, as a reading on an instrument; the full precision stays in the exported data.
-  String read(double? value) {
-    final number = formatNumber(value, scale: scale);
-    return unit.isEmpty ? number : '$number $unit';
+  /// A reading on an instrument, number and unit never parted; the full precision stays in the exported data.
+  String read(double? value, {int significant = 4}) {
+    final number = formatReading(value, significant: significant, scale: scale);
+    return unit.isEmpty ? number : '$number\u00a0$unit';
   }
 }
 
@@ -55,6 +55,9 @@ class SimulationScene {
   late Map<String, SceneField> fields;
   late List<String> watched;
   late Map<String, String> captions;
+
+  /// The described object each value belongs to ("Xe 1").
+  late Map<String, String> objects;
 
   String get code => asString(asJson(spec['visualProgram'])['code']) ?? '';
   String get description => asString(result['description']) ?? '';
@@ -109,14 +112,23 @@ class SimulationScene {
     });
     watched = [];
     captions = {};
+    objects = {
+      for (final key in fields.keys)
+        if ((asString(asJson(meta[key])['participantLabel']) ?? '').trim().isNotEmpty) key: asJson(meta[key])['participantLabel'].toString().trim(),
+    };
     for (final item in asJsonList(spec['observables'])) {
       final key = asString(item['field']);
       if (key == null || !fields.containsKey(key) || watched.contains(key)) continue;
       watched.add(key);
       final caption = (asString(item['label']) ?? '').trim();
       if (caption.isNotEmpty) captions[key] = sentenceCase(caption);
+      final object = (asString(item['object']) ?? '').trim();
+      if (object.isNotEmpty) objects[key] = object;
     }
   }
+
+  /// The value's name with its object, unless the name already says whose it is ("Động lượng · Xe 1").
+  String nameOf(String key) => quantityName(labelOf(key), objects[key] ?? '');
 
   /// The value's name as the plan words it, without a trailing "(m/s)" when the reading shows that unit anyway.
   String labelOf(String key) {

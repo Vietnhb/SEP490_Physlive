@@ -38,13 +38,21 @@ public interface AssignmentSubmissionRepository extends JpaRepository<Assignment
             @org.springframework.data.repository.query.Param("w3") java.time.Instant w3, @org.springframework.data.repository.query.Param("w4") java.time.Instant w4);
 
     Optional<AssignmentSubmission> findByAssignmentIdAndStudentId(UUID assignmentId, Integer studentId);
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    List<AssignmentSubmission> findByAssignmentIdAndGradingStatus(UUID assignmentId,
+            com.example.backend.system.assignment.model.enums.GradingStatus gradingStatus);
     List<AssignmentSubmission> findByStudentIdAndAssignmentIdIn(Integer studentId, java.util.Collection<UUID> assignmentIds);
     List<AssignmentSubmission> findByAssignmentIdOrderBySubmittedAtDesc(UUID assignmentId);
     boolean existsByAssignmentId(UUID assignmentId);
+
+    /** Which of these assignments students have started, asked once for a whole list. */
+    @org.springframework.data.jpa.repository.Query("select distinct s.assignment.id from AssignmentSubmission s where s.assignment.id in :assignmentIds")
+    java.util.Set<UUID> findStartedAssignmentIds(
+            @org.springframework.data.repository.query.Param("assignmentIds") java.util.Collection<UUID> assignmentIds);
     boolean existsByAssignmentIdAndStudentId(UUID assignmentId, Integer studentId);
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"student", "gradedBy", "assignment"})
     List<AssignmentSubmission> findByAssignmentIdInAndStudentIdIn(java.util.Collection<UUID> assignmentIds, java.util.Collection<Integer> studentIds);
 
-    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"student", "gradedBy"})
+    /** Students and graders come from batched reads, so an avatar is read once instead of once per submission. */
     List<AssignmentSubmission> findByAssignmentIdIn(java.util.Collection<UUID> assignmentIds);
 }

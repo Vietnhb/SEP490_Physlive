@@ -1,5 +1,6 @@
 import axiosClient from "../../../../shared/api/client";
 import { saveFile } from "../../../../shared/lib/saveFile";
+import type { ExportFormat } from "../../../../shared/lib/spreadsheet";
 
 export type ImportKind = "USERS" | "CLASSES" | "ENROLLMENTS" | "TEACHER_ASSIGNMENTS";
 export const IMPORT_LABELS: Record<ImportKind, string> = {
@@ -28,8 +29,8 @@ export async function commitImport(schoolId: string, preview: ImportPreview) {
 export function downloadBlob(blob: Blob, filename: string) {
   saveFile(filename, blob);
 }
-export async function downloadImportTemplate(schoolId: string, kind: ImportKind) {
-  const response = await axiosClient.get<Blob>(`${base(schoolId)}/template`, { params: { kind }, responseType: "blob" });
-  downloadBlob(response.data, `mau-${kind.toLowerCase()}.csv`);
+export async function downloadImportTemplate(schoolId: string, kind: ImportKind, format: ExportFormat = "csv") {
+  const response = await axiosClient.get<Blob>(`${base(schoolId)}/template`, { params: { kind, format }, responseType: "blob" });
+  downloadBlob(response.data, `mau-${kind.toLowerCase()}.${format}`);
 }
 export { credentialsCsv } from "../model/credentialsCsv";

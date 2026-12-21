@@ -16,6 +16,8 @@ import {
 } from "../api/importApi";
 import s from "./SchoolBulkImport.module.css";
 import ImportTemplateExample from "./ImportTemplateExample";
+import { tableBlob, type ExportFormat } from "../../../../shared/lib/spreadsheet";
+import ExportMenu from "../../../../shared/ui/ExportMenu";
 
 const columnLabels: Record<string, string> = {
   fullName: "Họ và tên",
@@ -34,6 +36,13 @@ const columnLabels: Record<string, string> = {
 };
 
 const STEPS = ["Chọn tệp", "Kiểm tra dữ liệu", "Xem trước & xác nhận"] as const;
+const localIsoDate = () => {
+  const today = new Date();
+  const year = today.getFullYear();
+  const month = String(today.getMonth() + 1).padStart(2, "0");
+  const day = String(today.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
 type Props = { schoolId: string; kind: ImportKind; label?: string; disabled?: boolean; onImported?: () => void | Promise<void> };
 export type ImportCompletion = { kind: ImportKind; filename: string; imported: number; warnings: number; completedAt: string };
 type WorkflowProps = Props & { showTemplateExample?: boolean; onCompleted?: (entry: ImportCompletion) => void; onPendingChange?: (pending: boolean) => void; onBusyChange?: (busy: boolean) => void };
@@ -57,6 +66,7 @@ export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChan
   const [result, setResult] = useState<ImportResult | null>(null);
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState("");
+  const maximumDateOfBirth = localIsoDate();
 
   const pending = Boolean(selectedFile || preview) && !result;
   useEffect(() => onPendingChange?.(pending), [onPendingChange, pending]);
@@ -85,19 +95,20 @@ export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChan
   const selectFile = (file?: File) => {
     if (!file || busyRef.current) return;
     setError("");
-    if (!file.name.toLocaleLowerCase("vi").endsWith(".csv")) {
+    const name = file.name.toLocaleLowerCase("vi");
+    if (!name.endsWith(".csv") && !name.endsWith(".xlsx")) {
       setSelectedFile(null);
-      setError("Chỉ chấp nhận tệp có định dạng .csv.");
+      setError("Chỉ chấp nhận tệp .csv hoặc Excel .xlsx.");
       return;
     }
     if (file.size === 0) {
       setSelectedFile(null);
-      setError("Tệp CSV trống.");
+      setError("Tệp trống.");
       return;
     }
     if (file.size > 1_048_576) {
       setSelectedFile(null);
-      setError("Tệp CSV tối đa 1 MB.");
+      setError("Tệp tối đa 1 MB.");
       return;
     }
     setSelectedFile(file);
@@ -126,7 +137,7 @@ export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChan
       setDirty(false);
       setStep(2);
     } catch (err) {
-      setError(apiMessage(err, err instanceof Error ? err.message : "Không thể kiểm tra CSV."));
+      setError(apiMessage(err, err instanceof Error ? err.message : "Không thể kiểm tra tệp."));
     } finally { finish(); }
   };
 
@@ -165,7 +176,7 @@ export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChan
     try {
       const next = await commitImport(schoolId, preview);
       setResult(next);
-      onCompleted?.({ kind, filename: selectedFile?.name ?? "Dữ liệu CSV", imported: next.imported, warnings: preview.rows.filter(row => row.warnings.length > 0).length, completedAt: new Date().toISOString() });
+      onCompleted?.({ kind, filename: selectedFile?.name ?? "Dữ liệu nhập", imported: next.imported, warnings: preview.rows.filter(row => row.warnings.length > 0).length, completedAt: new Date().toISOString() });
       setPreview(null);
       setSelectedFile(null);
       setDirty(false);
@@ -177,11 +188,11 @@ export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChan
     } finally { finish(); }
   };
 
-  const template = async () => {
+  const template = async (format: ExportFormat) => {
     if (templateBusy) return;
     setTemplateBusy(true);
     setError("");
-    try { await downloadImportTemplate(schoolId, kind); }
+    try { await downloadImportTemplate(schoolId, kind, format); }
     catch (err) { setError(apiMessage(err, "Không thể tải tệp mẫu.")); }
     finally { setTemplateBusy(false); }
   };
@@ -195,7 +206,7 @@ export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChan
     <div><Text as="p" size="5" weight="bold">Nhập dữ liệu thành công</Text><Text as="p" size="2" color="gray">Đã nhập thành công {result.imported.toLocaleString("vi-VN")} bản ghi.</Text></div>
     <div className={s.resultCount}><span>Đã xử lý</span><strong>{result.imported.toLocaleString("vi-VN")}</strong></div>
     {error && <Callout.Root color="amber" role="alert"><Callout.Text>{error}</Callout.Text></Callout.Root>}
-    {result.credentials.length > 0 && <div className={s.credentials}><Text as="p" size="2">Hãy tải danh sách tài khoản và mật khẩu ban đầu ngay. Mật khẩu sẽ không hiển thị lại trong danh sách người dùng.</Text><Button onClick={() => downloadBlob(new Blob([credentialsCsv(result.credentials)], { type: "text/csv;charset=utf-8" }), "tai-khoan-moi.csv")}><DownloadIcon />Tải tài khoản và mật khẩu</Button></div>}
+    {result.credentials.length > 0 && <div className={s.credentials}><Text as="p" size="2">Hãy tải danh sách tài khoản và mật khẩu ban đầu ngay. Mật khẩu sẽ không hiển thị lại trong danh sách người dùng.</Text><ExportMenu onSelect={format => downloadBlob(tableBlob(credentialsCsv(result.credentials), format), "tai-khoan-moi." + format)}><Button><DownloadIcon />Tải tài khoản và mật khẩu</Button></ExportMenu></div>}
     <Button variant="soft" color="gray" onClick={reset}><ReloadIcon />Nhập tệp khác</Button>
   </div>;
 
@@ -212,13 +223,13 @@ export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChan
     {error && <Callout.Root color="red" role="alert"><Callout.Text>{error}</Callout.Text></Callout.Root>}
 
     {step === 1 && <section className={s.stepContent} aria-labelledby="import-step-file">
-      <div className={s.sectionHeading}><div><h2 id="import-step-file">Chọn tệp {IMPORT_LABELS[kind].toLocaleLowerCase("vi")}</h2><p>Tải lên tệp CSV để hệ thống kiểm tra trước khi ghi dữ liệu.</p></div><Button variant="outline" onClick={() => void template()} loading={templateBusy} disabled={templateBusy || busy}><DownloadIcon />Tải CSV mẫu</Button></div>
+      <div className={s.sectionHeading}><div><h2 id="import-step-file">Chọn tệp {IMPORT_LABELS[kind].toLocaleLowerCase("vi")}</h2><p>Tải lên tệp CSV hoặc Excel (.xlsx) để hệ thống kiểm tra trước khi ghi dữ liệu.</p></div><ExportMenu onSelect={format => void template(format)}><Button variant="outline" loading={templateBusy} disabled={templateBusy || busy}><DownloadIcon />Tải tệp mẫu</Button></ExportMenu></div>
       <div className={`${s.dropzone} ${dragging ? s.dropzoneActive : ""}`} onDragEnter= /* NOSONAR: drop target; the file button inside is the keyboard way to pick a file */{event => { event.preventDefault(); setDragging(true); }} onDragOver={event => event.preventDefault()} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }} onDrop={dropFile}>
         <span className={s.uploadIcon}><UploadIcon /></span>
-        <strong>{selectedFile ? selectedFile.name : "Kéo và thả tệp CSV vào đây"}</strong>
+        <strong>{selectedFile ? selectedFile.name : "Kéo và thả tệp CSV hoặc Excel vào đây"}</strong>
         <Text size="2" color="gray">{selectedFile ? `${Math.max(1, Math.ceil(selectedFile.size / 1024)).toLocaleString("vi-VN")} KB · Sẵn sàng kiểm tra` : "hoặc chọn tệp từ máy tính"}</Text>
-        <Button type="button" variant="soft" disabled={busy} onClick={() => fileRef.current?.click()}><FileTextIcon />{selectedFile ? "Chọn tệp khác" : "Chọn tệp CSV"}</Button>
-        <input ref={fileRef} type="file" accept=".csv,text/csv" hidden aria-label="Chọn tệp CSV" disabled={busy} onChange={chooseFile} />
+        <Button type="button" variant="soft" disabled={busy} onClick={() => fileRef.current?.click()}><FileTextIcon />{selectedFile ? "Chọn tệp khác" : "Chọn tệp CSV / Excel"}</Button>
+        <input ref={fileRef} type="file" accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden aria-label="Chọn tệp CSV hoặc Excel" disabled={busy} onChange={chooseFile} />
       </div>
       {showTemplateExample && <ImportTemplateExample kind={kind} />}
       <div className={s.actions}><span /><Button size="3" disabled={!selectedFile || busy} loading={busy} onClick={() => void inspectFile()}>Tiếp tục kiểm tra</Button></div>
@@ -259,7 +270,7 @@ export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChan
             return <div key={column} className={s.field}>
               <span className={s.fieldLabel}>{columnLabels[column] ?? column}</span>
               {options ? <Select.Root size="2" value={row.data[column] || undefined} disabled={busy} onValueChange={value => edit(row.row, column, value)}><Select.Trigger aria-label={label} placeholder="Chọn…" style={{ width: "100%" }} /><Select.Content>{options.map(option => <Select.Item key={option.value} value={option.value}>{option.label}</Select.Item>)}</Select.Content></Select.Root>
-                : <TextField.Root aria-label={label} disabled={busy || notApplicable} placeholder={notApplicable ? "Không áp dụng" : undefined} type={pickType()} value={row.data[column] ?? ""} onChange={event => edit(row.row, column, event.target.value)} />}
+                : <TextField.Root aria-label={label} disabled={busy || notApplicable} placeholder={notApplicable ? "Không áp dụng" : undefined} type={pickType()} min={column === "dateOfBirth" ? "1900-01-01" : undefined} max={column === "dateOfBirth" ? maximumDateOfBirth : undefined} value={row.data[column] ?? ""} onChange={event => edit(row.row, column, event.target.value)} />}
             </div>;
           })}</div>
           {!dirty && (row.errors.length > 0 || row.warnings.length > 0 || row.matches.length > 0) && <div className={s.rowMessages}>

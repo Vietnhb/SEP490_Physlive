@@ -39,7 +39,7 @@ const steps = [
 const audiences = [
   { role: "Giáo viên", lead: "Từ đề bài đến mô phỏng trong vài phút.", points: ["Nhập đề bằng văn bản, LaTeX hoặc ảnh", "Mô phỏng được đối chiếu với lời giải tham chiếu", "Giao bài theo lớp, xem bài nộp và chấm điểm"] },
   { role: "Học sinh", lead: "Học bằng cách tự thử, không chỉ đọc lời giải.", points: ["Làm bài theo trình tự dự đoán – quan sát – giải thích", "Điều chỉnh thông số và xem đồ thị ngay", "Khám phá kho mô phỏng của cộng đồng"] },
-  { role: "Nhà trường", lead: "Quản lý tập trung cho cả tổ Vật lý.", points: ["Tạo tài khoản, lớp học bằng tệp CSV", "Theo dõi mức sử dụng và báo cáo theo lớp", "Một gói năm cho toàn trường"] },
+  { role: "Nhà trường", lead: "Quản lý tập trung cho cả tổ Vật lý.", points: ["Tạo tài khoản, lớp học bằng tệp Excel hoặc CSV", "Theo dõi mức sử dụng và báo cáo theo lớp", "Một gói năm cho toàn trường"] },
 ];
 
 function HomePlanCatalog() {

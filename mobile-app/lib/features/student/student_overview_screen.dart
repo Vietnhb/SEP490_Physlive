@@ -213,7 +213,7 @@ class _StudentOverviewScreenState extends State<StudentOverviewScreen> {
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         Text(
-                                          avgScore == null ? '—' : avgScore.toStringAsFixed(1).replaceAll('.', ','),
+                                          avgScore == null ? '—' : formatScore(avgScore),
                                           style: TextStyle(
                                             fontSize: 21,
                                             fontWeight: FontWeight.w800,

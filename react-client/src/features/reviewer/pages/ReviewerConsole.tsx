@@ -27,12 +27,12 @@ export default function ReviewerLayout() {
   const user = useSessionStore(state => state.user);
   const [params] = useSearchParams();
   const access = reviewerAccess(user);
-  const pendingResource = useResource<{ PENDING?: number }>("/reviewer/library/counts", access.canReview, 60_000);
+  const pendingResource = useResource<{ PENDING?: number }>("/reviewer/library/counts", access.canReview);
   const pending = pendingResource.data?.PENDING ?? 0;
   const canHandleComplaints = !access.isManager && (access.canEdit || access.canReview);
-  const complaintsResource = useResource<{ open?: number; read?: number }>("/support/complaints/counts", canHandleComplaints, 60_000);
+  const complaintsResource = useResource<{ open?: number; read?: number }>("/support/complaints/counts", canHandleComplaints);
   const openComplaints = (complaintsResource.data?.open ?? 0) + (complaintsResource.data?.read ?? 0);
-  const gapsResource = useResource<{ OPEN?: number }>("/reviewer/law-gaps/counts", access.canEdit, 60_000);
+  const gapsResource = useResource<{ OPEN?: number }>("/reviewer/law-gaps/counts", access.canEdit);
   const openGaps = gapsResource.data?.OPEN ?? 0;
 
   const legacy = params.get("view") ?? params.get("tab");

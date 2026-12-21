@@ -29,6 +29,8 @@ export default function AppShell({ children }: PropsWithChildren) {
       "/assignments/workspace",
       "/models",
       "/lab",
+      "/profile",
+      "/support",
     ].includes(pathname) ||
     ["/signup", "/admin", "/manager", "/school", "/reviewer", "/student", "/lab"].some(
       (prefix) => pathname === prefix || pathname.startsWith(prefix + "/"),

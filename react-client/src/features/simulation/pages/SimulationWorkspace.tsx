@@ -13,20 +13,27 @@ import "../styles/learning.css";
 import "../styles/simulation.css";
 import "../styles/teacher-workspace.css";
 
+/** The width under which the library, the stage and the details share one column (the same as in learning.css). */
+const oneColumn = () => globalThis.matchMedia?.("(max-width: 850px)").matches ?? false;
+
 export default function SimulationWorkspace({ embedded = false }: Readonly<{ embedded?: boolean }>) {
-  const [libraryCollapsed, setLibraryCollapsed] = useState(false);
+  const { state, search } = useLocation();
+  // in one column the library has the screen to itself, so it folds as soon as there is a simulation to look at
+  const [libraryCollapsed, setLibraryCollapsed] = useState(() => embedded && oneColumn() && new URLSearchParams(search).has("simulationId"));
+  const showStage = () => { if (oneColumn()) { setLibraryCollapsed(true); setMobilePanel("observe"); } };
   const [mobilePanel, setMobilePanel] = useState<"observe" | "inspect">("observe");
   const [readoutsTarget, setReadoutsTarget] = useState<HTMLDivElement | null>(null);
   const libraryState = useTeacherLibrary();
   const { canManageLearningContent, events, library, input, preview, experiment, explanation, save } = useSimulationWorkspace(libraryState);
   // "Mô phỏng mới" in the teacher side bar arrives with a fresh state: start over even when the workspace is already open
-  const fresh = (useLocation().state as { fresh?: number } | null)?.fresh;
+  const fresh = (state as { fresh?: number } | null)?.fresh;
   const startFresh = useEffectEvent(() => {
     // a description is still being turned into a simulation: leave it alone rather than wipe what the teacher typed
     if (input.busy) return;
     input.reset();
     input.setText("");
     setMobilePanel("observe");
+    showStage();
     requestAnimationFrame(() => document.getElementById("simulation-input")?.focus());
   });
   useEffect(() => { if (fresh) startFresh(); }, [fresh]);
@@ -50,7 +57,8 @@ export default function SimulationWorkspace({ embedded = false }: Readonly<{ emb
         </nav>
         <div className="learn-layout" data-mobile-panel={mobilePanel} data-library-pane={canManageLearningContent}
           data-library-collapsed={libraryCollapsed}>
-          {canManageLearningContent && <TeacherLibraryPane {...library} {...(embedded ? { collapsed: libraryCollapsed, onToggleCollapsed: () => setLibraryCollapsed(value => !value), onNewSimulation: input.reset } : {})} />}
+          {canManageLearningContent && <TeacherLibraryPane {...library} {...(embedded ? { collapsed: libraryCollapsed, onToggleCollapsed: () => setLibraryCollapsed(value => !value),
+            onOpen: item => { showStage(); return library.onOpen(item); }, onNewSimulation: () => { input.reset(); showStage(); } } : {})} />}
           <SimulationStage input={input} preview={preview} readoutsTarget={readoutsTarget}
             complaint={canManageLearningContent ? { simulationId: save.currentSimulationId || undefined, description: experiment.simulation?.description, parameters: experiment.values } : undefined} />
           <SimulationInspector experiment={experiment} explanation={explanation} save={save} library={library}

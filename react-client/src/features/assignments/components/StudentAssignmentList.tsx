@@ -1,12 +1,14 @@
+import { gradeText } from "../../../shared/lib/decimal";
 import s from "./StudentAssignmentList.module.css";
 import { StudentAssignmentsArt } from "./StudentAssignmentsArt";
 import RefreshButton from "../../../shared/ui/RefreshButton";
 import { compareStudentWork, studentAssignmentState, studentAssignmentSummary } from "../model/studentAssignmentState";
 import { missedDeadline } from "../model/assignmentDeadline";
+import { activityLabels } from "../model/activityLabels";
 import { useState } from "react";
 import { Badge, Button, Callout, Card, Heading, SegmentedControl, Select, Table, Text, TextField, VisuallyHidden } from "@radix-ui/themes";
 import { motion, useReducedMotion } from "motion/react";
-import type { Assignment, AssignmentActivityType } from "../../../shared/types/physlive";
+import type { Assignment } from "../../../shared/types/physlive";
 import { useAssignmentClock } from "../hooks/useAssignmentClock";
 import LearningIcon from "../../../shared/ui/LearningIcon";
 import { TableLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
@@ -20,12 +22,6 @@ type AssignmentListProps = {
 };
 type Filter = "todo" | "submitted" | "expired" | "all";
 const needsWork = (item: Assignment, now: number) => studentAssignmentState(item, now).actionable;
-const activityLabels: Record<AssignmentActivityType, string> = {
-  PREDICT_OBSERVE_EXPLAIN: "Dự đoán · Quan sát · Giải thích",
-  MEASUREMENT: "Đo lường",
-  PARAMETER_INVESTIGATION: "Khảo sát thông số",
-  FREE_EXPLORATION: "Khám phá mô phỏng",
-};
 
 export function AssignmentList({ assignments, loading, error, onRefresh, onSelect }: Readonly<AssignmentListProps>) {
   const [filter, setFilter] = useState<Filter>("todo");
@@ -59,7 +55,6 @@ export function AssignmentList({ assignments, loading, error, onRefresh, onSelec
   const datedSubmissions = assignments.filter(item => item.submissionCompleted && !item.retryAllowed && item.dueAt && item.completedAt && Number.isFinite(Date.parse(item.dueAt)) && Number.isFinite(Date.parse(item.completedAt)));
   const onTime = datedSubmissions.filter(item => Date.parse(item.completedAt!) <= Date.parse(item.dueAt!)).length;
   const upcoming = assignments.filter(item => needsWork(item,now) && item.dueAt && Date.parse(item.dueAt) > now && (!classFilter || item.classId === classFilter)).sort((a,b) => Date.parse(a.dueAt!) - Date.parse(b.dueAt!)).slice(0,4);
-  const format = (value:number) => value.toLocaleString("vi-VN",{maximumFractionDigits:1});
   const show = (value:string|number) => loading || error ? "—" : value;
   const hasSearch = Boolean(keyword || classFilter);
   let emptyTitle: string;
@@ -77,7 +72,7 @@ export function AssignmentList({ assignments, loading, error, onRefresh, onSelec
   const renderLoading3 = () => {
     if (loading) return <p aria-live="polite" aria-atomic="true" className={s.empty}>Đang tải…</p>;
     if (error) return <p className={s.empty}>Chưa tải được điểm.</p>;
-    if (graded.length) return Object.entries(activityLabels).map(([type,label],index) => {const items=graded.filter(item => (typeof item.questions === "object" ? item.questions?.activityType || "PREDICT_OBSERVE_EXPLAIN" : "PREDICT_OBSERVE_EXPLAIN")===type);if(!items.length){ return null; }const value=items.reduce((sum,item)=>sum+item.score!/(item.maxScore??10)*10,0)/items.length;return <div className={s.scoreBar} key={type}><div><span>{label}</span><strong>{format(value)}</strong></div><div className={s.track}><span style={{width:Math.max(0,Math.min(100,value*10))+"%",background:index%2?"#6d8fc9":"#23919a"}} /></div><small>{items.length} bài đã chấm</small></div>;});
+    if (graded.length) return Object.entries(activityLabels).map(([type,label],index) => {const items=graded.filter(item => (typeof item.questions === "object" ? item.questions?.activityType || "PREDICT_OBSERVE_EXPLAIN" : "PREDICT_OBSERVE_EXPLAIN")===type);if(!items.length){ return null; }const value=items.reduce((sum,item)=>sum+item.score!/(item.maxScore??10)*10,0)/items.length;return <div className={s.scoreBar} key={type}><div><span>{label}</span><strong>{gradeText(value)}</strong></div><div className={s.track}><span style={{width:Math.max(0,Math.min(100,value*10))+"%",background:index%2?"#6d8fc9":"#23919a"}} /></div><small>{items.length} bài đã chấm</small></div>;});
     return <p className={s.empty}>Chưa có bài được chấm chính thức.</p>;
   };
   const renderLoading2 = () => {
@@ -94,9 +89,9 @@ export function AssignmentList({ assignments, loading, error, onRefresh, onSelec
       const { label: status, color, action } = studentAssignmentState(item, now);
       const activityType = typeof item.questions === "object" && item.questions ? item.questions.activityType || "PREDICT_OBSERVE_EXPLAIN" : "PREDICT_OBSERVE_EXPLAIN";
       return <Table.Row key={item.id}>
-        <Table.Cell className="student-assignment-title"><Heading as="h3" size="3" title={item.title}>{item.title}</Heading><Text as="p" color="gray" size="2">{item.className && <>{item.className}<span aria-hidden="true"> · </span></>}{activityLabels[activityType]}</Text>{item.feedback && <details className="student-assignment-feedback"><summary>Nhận xét của giáo viên</summary><p>{item.feedback}</p></details>}</Table.Cell>
+        <Table.Cell className="student-assignment-title"><Heading as="h3" size="3" title={item.title}>{item.title}</Heading><Text as="p" color="gray" size="2">{item.className && <>{item.className}<span aria-hidden="true"> · </span></>}{activityLabels[activityType]}</Text>{item.retryAllowed && item.returnReason && <details className="student-assignment-feedback"><summary>Lý do cần làm lại</summary><p>{item.returnReason}</p></details>}{item.feedback && <details className="student-assignment-feedback"><summary>Nhận xét của giáo viên</summary><p>{item.feedback}</p></details>}</Table.Cell>
         <Table.Cell className="student-assignment-deadline">{item.dueAt ? <><Text asChild size="2"><time dateTime={item.dueAt}>{new Date(item.dueAt).toLocaleDateString("vi-VN")}</time></Text><Text as="div" color="gray" size="1">{new Date(item.dueAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</Text></> : <Text color="gray" size="2">Không giới hạn</Text>}</Table.Cell>
-        <Table.Cell><Badge color={color} size="2">{status}</Badge>{(missed || item.score != null) && !item.retryAllowed && <Text as="div" className="student-assignment-score" size="1" color="gray">{missed ? 0 : item.score}/{item.maxScore ?? 10}{item.gradingStatus === "AI_GRADED" ? " · Tạm tính" : ""}</Text>}</Table.Cell>
+        <Table.Cell><Badge color={color} size="2">{status}</Badge>{(missed || item.score != null) && !item.retryAllowed && <Text as="div" className="student-assignment-score" size="1" color="gray">{gradeText(missed ? 0 : item.score)}/{gradeText(item.maxScore ?? 10)}{item.gradingStatus === "AI_GRADED" ? " · Tạm tính" : ""}</Text>}</Table.Cell>
         <Table.Cell className="student-assignment-action"><Button type="button" variant={item.submissionCompleted && !item.retryAllowed ? "soft" : "solid"} onClick={() => onSelect(item)} aria-label={`${action}: ${item.title}`}>{action}<LearningIcon name="arrow" /></Button></Table.Cell>
       </Table.Row>;
     })}</Table.Body></Table.Root>;
@@ -106,7 +101,7 @@ export function AssignmentList({ assignments, loading, error, onRefresh, onSelec
     <div className={s.stats} aria-label="Thống kê bài tập">
       <article><span className={s.icon}><LearningIcon name="edit" /></span><span>Cần làm</span><strong>{show(pending)}</strong><small>{show(assignments.filter(item => item.retryAllowed && needsWork(item,now)).length)} bài cần làm lại</small></article>
       <article><span className={s.icon}><LearningIcon name="check" /></span><span>Đã nộp</span><strong>{show(summary.submitted)}</strong><small>{show(graded.length)} bài đã chấm chính thức</small></article>
-      <article><span className={s.icon}><LearningIcon name="chart" /></span><span>Điểm trung bình</span><strong>{show(average == null ? "—" : format(average))}</strong><small>Thang 10 · chỉ tính điểm đã xác nhận</small>{graded.length > 1 && <svg viewBox="0 0 200 30" className={s.spark} aria-hidden="true"><polyline points={graded.slice(-6).map((item,i,all) => (i*200/(all.length-1))+","+(28-item.score!/(item.maxScore??10)*25)).join(" ")} fill="none" stroke="var(--teal-9)" strokeWidth="2" /></svg>}</article>
+      <article><span className={s.icon}><LearningIcon name="chart" /></span><span>Điểm trung bình</span><strong>{show(gradeText(average))}</strong><small>Thang 10 · chỉ tính điểm đã xác nhận</small>{graded.length > 1 && <svg viewBox="0 0 200 30" className={s.spark} aria-hidden="true"><polyline points={graded.slice(-6).map((item,i,all) => (i*200/(all.length-1))+","+(28-item.score!/(item.maxScore??10)*25)).join(" ")} fill="none" stroke="var(--teal-9)" strokeWidth="2" /></svg>}</article>
       <article><span className={s.icon}><LearningIcon name="check" /></span><span>Nộp đúng hạn</span><strong>{show(datedSubmissions.length ? Math.round(onTime/datedSubmissions.length*100)+"%" : "—")}</strong><small>{show(onTime)} / {show(datedSubmissions.length)} bài đã nộp có hạn nộp</small></article>
     </div>
     <div className={s.layout}><div className={s.main}>

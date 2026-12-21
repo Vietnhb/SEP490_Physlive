@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { Badge, Button, Callout, Dialog, Flex, IconButton, TextArea, TextField } from "@radix-ui/themes";
 import { Cross2Icon, ExclamationTriangleIcon, LockClosedIcon } from "@radix-ui/react-icons";
 import { useSessionStore } from "../../../shared/auth/sessionStore";
@@ -9,6 +9,7 @@ import modal from "../../../shared/ui/ModalScroll.module.css";
 
 export default function AccountSuspendedBanner() {
   const user = useSessionStore(state => state.user);
+  const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("Yêu cầu xem xét mở khóa tài khoản");
   const [content, setContent] = useState("");
@@ -83,7 +84,7 @@ export default function AccountSuspendedBanner() {
           <ExclamationTriangleIcon /> Gửi khiếu nại tài khoản
         </Button>}
         {internalAdmin && <span>Vui lòng liên hệ quản trị viên hệ thống để mở lại tài khoản.</span>}
-        <Link to="/support">Xem lịch sử và phản hồi</Link>
+        {pathname !== "/support" && <Link to="/support">Xem lịch sử và phản hồi</Link>}
       </div>
 
       <Dialog.Root open={open} onOpenChange={setOpen}>

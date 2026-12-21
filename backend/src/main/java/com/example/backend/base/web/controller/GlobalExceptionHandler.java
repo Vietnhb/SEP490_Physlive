@@ -69,13 +69,70 @@ public class GlobalExceptionHandler {
                 .body(new ErrorResponse(500, "Kết quả tính toán mô phỏng không hợp lệ. Vui lòng thử lại sau."));
     }
 
+    /** What people call the fields of the request forms; a field not listed is reported by its message alone. */
+    private static final java.util.Map<String, String> FIELD_LABELS = java.util.Map.ofEntries(
+            java.util.Map.entry("email", "Email"), java.util.Map.entry("password", "Mật khẩu"),
+            java.util.Map.entry("currentPassword", "Mật khẩu hiện tại"), java.util.Map.entry("newPassword", "Mật khẩu mới"),
+            java.util.Map.entry("fullName", "Họ và tên"), java.util.Map.entry("phoneNumber", "Số điện thoại"),
+            java.util.Map.entry("schoolName", "Tên trường"), java.util.Map.entry("schoolCode", "Mã trường"),
+            java.util.Map.entry("address", "Địa chỉ"), java.util.Map.entry("planCode", "Gói"),
+            java.util.Map.entry("dateOfBirth", "Ngày sinh"), java.util.Map.entry("reason", "Lý do"),
+            java.util.Map.entry("title", "Tiêu đề"), java.util.Map.entry("description", "Mô tả"),
+            java.util.Map.entry("name", "Tên"), java.util.Map.entry("comment", "Nhận xét"),
+            java.util.Map.entry("feedback", "Nhận xét"), java.util.Map.entry("score", "Điểm"),
+            java.util.Map.entry("maxScore", "Điểm tối đa"), java.util.Map.entry("conclusion", "Kết luận"),
+            java.util.Map.entry("answerText", "Câu trả lời"), java.util.Map.entry("questions", "Đề bài"),
+            java.util.Map.entry("studentIds", "Học sinh nhận bài"), java.util.Map.entry("libraryItemId", "Mô phỏng"),
+            java.util.Map.entry("content", "Nội dung"), java.util.Map.entry("message", "Nội dung"),
+            java.util.Map.entry("subject", "Chủ đề"), java.util.Map.entry("topic", "Chủ đề"),
+            java.util.Map.entry("schemaId", "Mã chủ đề"), java.util.Map.entry("version", "Phiên bản"),
+            java.util.Map.entry("role", "Vai trò"), java.util.Map.entry("folderId", "Thư mục"),
+            java.util.Map.entry("avatarUrl", "Ảnh đại diện"), java.util.Map.entry("teacherId", "Giáo viên"),
+            java.util.Map.entry("studentId", "Học sinh"), java.util.Map.entry("sortOrder", "Thứ tự"),
+            java.util.Map.entry("lessonId", "Bài học"), java.util.Map.entry("code", "Mã"), java.util.Map.entry("body", "Nội dung"),
+            java.util.Map.entry("text", "Nội dung"), java.util.Map.entry("visibility", "Phạm vi chia sẻ"),
+            java.util.Map.entry("vi", "Tên tiếng Việt"), java.util.Map.entry("en", "Tên tiếng Anh"),
+            java.util.Map.entry("studentQuota", "Số học sinh tối đa"), java.util.Map.entry("monthlyTokenQuota", "Hạn mức token mỗi tháng"),
+            java.util.Map.entry("annualPriceVnd", "Giá theo năm"), java.util.Map.entry("expectedAmountVnd", "Số tiền"),
+            java.util.Map.entry("status", "Trạng thái"), java.util.Map.entry("active", "Trạng thái hoạt động"),
+            java.util.Map.entry("slug", "Mã định danh"), java.util.Map.entry("schoolYear", "Năm học"),
+            java.util.Map.entry("gradeLevel", "Khối lớp"), java.util.Map.entry("response", "Phản hồi"),
+            java.util.Map.entry("recognizedText", "Văn bản nhận dạng"), java.util.Map.entry("correctedText", "Văn bản đã sửa"),
+            java.util.Map.entry("simulation", "Mô phỏng"), java.util.Map.entry("simulationId", "Mô phỏng"),
+            java.util.Map.entry("assignmentId", "Bài tập"), java.util.Map.entry("predictions", "Bài làm"),
+            java.util.Map.entry("parameters", "Thông số"), java.util.Map.entry("adjustableParams", "Thông số"),
+            java.util.Map.entry("personalization", "Đề riêng"), java.util.Map.entry("intent", "Mục đích"),
+            java.util.Map.entry("action", "Thao tác"), java.util.Map.entry("resolutionNote", "Lý do xử lý"),
+            java.util.Map.entry("newPasswordConfirmation", "Xác nhận mật khẩu"), java.util.Map.entry("planChoice", "Gói"));
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ErrorResponse> handleValidation(MethodArgumentNotValidException ex) {
+        // every wrong field at once, each by the name the form shows (never the code's field name)
         String message = ex.getBindingResult().getFieldErrors().stream()
-                .findFirst()
-                .map(error -> error.getField() + ": " + error.getDefaultMessage())
-                .orElse("Dữ liệu yêu cầu không hợp lệ");
-        return ResponseEntity.badRequest().body(new ErrorResponse(400, message));
+                .sorted(java.util.Comparator.comparing(org.springframework.validation.FieldError::getField))
+                .map(error -> {
+                    String text = error.getDefaultMessage();
+                    // a length limit on text reads as characters, not as the generic "length or count"
+                    if ("Size".equals(error.getCode()) && error.getRejectedValue() instanceof CharSequence && text != null)
+                        text = text.replaceFirst("^Độ dài hoặc số lượng phải từ (\\d+) đến (\\d+)$", "Phải có từ $1 đến $2 ký tự");
+                    String label = labelOf(error.getField());
+                    return label == null ? text : label + ": " + lowerFirst(text);
+                })
+                .distinct().limit(4)
+                .collect(java.util.stream.Collectors.joining("; "));
+        return ResponseEntity.badRequest().body(new ErrorResponse(400, message.isBlank() ? "Dữ liệu yêu cầu không hợp lệ" : message));
+    }
+
+    /** The form's name for a field; a nested one (students[2].email) goes by its last part. Null for an internal field. */
+    private static String labelOf(String field) {
+        if (field == null) return null;
+        String last = field.replaceAll("\\[[^]]*]", "");
+        last = last.substring(last.lastIndexOf('.') + 1);
+        return FIELD_LABELS.get(last);
+    }
+
+    private static String lowerFirst(String text) {
+        return text == null || text.isEmpty() ? "" : text.substring(0, 1).toLowerCase(java.util.Locale.forLanguageTag("vi")) + text.substring(1);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
@@ -134,6 +191,19 @@ public class GlobalExceptionHandler {
         if (normalized.contains("check_role_school_consistency") || normalized.contains("user role and school"))
             return "Vai trò và trường của tài khoản không hợp lệ";
         return "Dữ liệu đã tồn tại hoặc đang được sử dụng";
+    }
+
+    /**
+     * The browser closed the connection: the page was left, or a newer read replaced this one. There is nobody to answer,
+     * and it is not a server failure. An event stream whose reader left comes back here as a failed write of its own.
+     */
+    @ExceptionHandler(java.io.IOException.class)
+    public ResponseEntity<ErrorResponse> handleInputOutput(java.io.IOException ex, HttpServletRequest request) {
+        boolean readerLeft = ex instanceof org.springframework.web.context.request.async.AsyncRequestNotUsableException
+                || request.getDispatcherType() == jakarta.servlet.DispatcherType.ASYNC;
+        if (!readerLeft) return handleAllException(ex, request);
+        log.debug("The client left {} {}: {}", request.getMethod(), request.getRequestURI(), ex.getMessage());
+        return null;
     }
 
     @ExceptionHandler(Exception.class)

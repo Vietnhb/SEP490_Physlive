@@ -22,6 +22,9 @@ public interface ClassTeacherAssignmentRepository extends JpaRepository<ClassTea
     @Query("SELECT a.schoolClass.id AS classId, t.fullName AS fullName FROM ClassTeacherAssignment a JOIN a.teacher t WHERE a.schoolClass.id IN :classIds AND a.isActive = true ORDER BY t.id")
     List<ClassTeacherName> activeTeacherNames(@Param("classIds") java.util.Collection<UUID> classIds);
 
+    @Query("SELECT a.schoolClass.id AS classId, t.fullName AS fullName FROM ClassTeacherAssignment a JOIN a.teacher t WHERE a.schoolClass.id IN :classIds ORDER BY a.assignedAt, t.id")
+    List<ClassTeacherName> historicalTeacherNames(@Param("classIds") java.util.Collection<UUID> classIds);
+
     @Query("SELECT a.schoolClass.id AS classId, COUNT(a) AS total FROM ClassTeacherAssignment a WHERE a.schoolClass.id IN :classIds AND a.isActive = true GROUP BY a.schoolClass.id")
     List<ClassCount> countActiveByClasses(@Param("classIds") java.util.Collection<UUID> classIds);
 
@@ -33,6 +36,10 @@ public interface ClassTeacherAssignmentRepository extends JpaRepository<ClassTea
      */
     @Query("SELECT a FROM ClassTeacherAssignment a WHERE a.schoolClass.id = :classId AND a.isActive = true")
     List<ClassTeacherAssignment> findByClassIdAndIsActiveTrue(@Param("classId") UUID classId);
+
+    /** All assignments are retained so an ended class can be viewed as history. */
+    @Query("SELECT a FROM ClassTeacherAssignment a WHERE a.schoolClass.id = :classId ORDER BY a.assignedAt, a.id")
+    List<ClassTeacherAssignment> findHistoryByClassId(@Param("classId") UUID classId);
 
     boolean existsBySchoolClassIdAndTeacherIdAndIsActiveTrue(UUID classId, Integer teacherId);
 

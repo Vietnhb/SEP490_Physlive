@@ -96,9 +96,10 @@ public class AccountAppealService {
                 .orElseThrow(() -> ApiException.notFound("Không tìm thấy yêu cầu."));
         User target = userRepository.findByIdForUpdate(appeal.getUser().getId())
                 .orElseThrow(() -> ApiException.notFound(ACCOUNT_NOT_FOUND));
+        // an answered appeal says so; the authority check below would only see that the suspension is gone
+        if (!PENDING.equals(appeal.getStatus())) throw ApiException.conflict("Yêu cầu đã được xử lý.");
         if (!canHandle(actor, appeal, target))
             throw ApiException.forbidden("Bạn không có quyền xử lý yêu cầu này hoặc quyết định khóa đã thay đổi.");
-        if (!PENDING.equals(appeal.getStatus())) throw ApiException.conflict("Yêu cầu đã được xử lý.");
         if (request == null || request.status() == null || request.resolutionNote() == null || request.resolutionNote().isBlank())
             throw ApiException.badRequest("Vui lòng nhập kết quả và lý do xử lý.");
         String status = request.status().trim().toUpperCase(Locale.ROOT);

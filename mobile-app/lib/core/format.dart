@@ -1,9 +1,28 @@
 /// Numbers, units and dates as the web shows them, so both read the same.
 library;
 
+import 'dart:math' show ln10, log;
+
 const _superscript = {
   '-': '⁻', '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹',
 };
+
+/// A Vietnamese decimal comma and a real minus sign; physical values take no point between thousands, because next to
+/// "4,2 m/s²" a "1.000 kg" could be one kilogram or a thousand.
+String _written(String number) => number.replaceAll('.', ',').replaceAll('-', '−');
+
+/// 7.0 → "7", every other number in full.
+String _bare(double value) {
+  final text = value.toString();
+  return text.endsWith('.0') ? text.substring(0, text.length - 2) : text;
+}
+
+/// 6,661×10⁵; a number that stands still drops its idle zeros (5×10⁻²⁹), a running reading keeps its digits in place.
+String _powerOfTen(double value, int decimals, {required bool still}) {
+  final parts = value.toStringAsExponential(decimals).split('e');
+  final exponent = parts[1].replaceAll('+', '').split('').map((c) => _superscript[c] ?? c).join();
+  return '${_written(still ? _bare(double.parse(parts[0])) : parts[0])}×10$exponent';
+}
 
 /// Significant digits, scientific form for very large or small values; values
 /// negligible against [scale] (rounding noise at zero) print as 0.
@@ -11,14 +30,26 @@ String formatNumber(double? value, {int significant = 4, double scale = 0}) {
   if (value == null || !value.isFinite) return '—';
   if (value == 0 || value.abs() < (scale > 0 ? scale * 1e-9 : 1e-300)) return '0';
   final magnitude = value.abs();
-  if (magnitude >= 1e5 || magnitude < 1e-3) {
-    final parts = value.toStringAsExponential(2).split('e');
-    final exponent = parts[1].replaceAll('+', '').split('').map((c) => _superscript[c] ?? c).join();
-    return '${parts[0].replaceAll('-', '−')}×10$exponent';
+  if (magnitude >= 1e5 || magnitude < 1e-3) return _powerOfTen(value, significant - 1, still: true);
+  return _written(_bare(double.parse(value.toStringAsPrecision(significant))));
+}
+
+/// A reading of a quantity that changes while the run plays (the web's formatReading): the decimals come from the
+/// quantity's own range [scale], so the digits stay in place (3,750, not 3,75). Values too small for those decimals,
+/// and ranges written with powers of ten, keep their own significant digits.
+String formatReading(double? value, {int significant = 4, double scale = 0}) {
+  if (value == null || !value.isFinite) return '—';
+  final magnitude = value.abs();
+  final tiny = magnitude > scale * 1e-9 && magnitude < scale * 1e-3;
+  if (!(scale >= 1e-3 && scale < 1e5) || tiny) {
+    // three digits are enough at a glance and keep a card on one line
+    return magnitude >= 1e5 || (magnitude < 1e-3 && magnitude > scale * 1e-9)
+        ? _powerOfTen(value, significant > 4 ? significant - 1 : 2, still: false)
+        : formatNumber(value, significant: significant, scale: scale);
   }
-  var text = double.parse(value.toStringAsPrecision(significant)).toString();
-  if (text.endsWith('.0')) text = text.substring(0, text.length - 2);
-  return text.replaceAll('-', '−');
+  final decimals = significant - 1 - (log(scale) / ln10 + 1e-9).floor();
+  final text = value.toStringAsFixed(decimals < 0 ? 0 : decimals);
+  return _written(double.parse(text) == 0 ? text.replaceAll('-', '') : text);
 }
 
 /// SI unit strings from the schema in display form (m/s^2 → m/s², degC → °C, ohm → Ω).
@@ -40,10 +71,7 @@ const _timeUnits = <(double, String)>[
 /// A time in the unit that suits the whole run (6000 s → h, 1.3e-7 s → ns).
 String formatTime(double seconds, double duration, {int digits = 2}) {
   final unit = _timeUnits.firstWhere((u) => duration / u.$1 >= 1, orElse: () => _timeUnits.last);
-  final value = double.parse((seconds / unit.$1).toStringAsFixed(digits));
-  var text = value.toString();
-  if (text.endsWith('.0')) text = text.substring(0, text.length - 2);
-  return '$text ${unit.$2}';
+  return '${_written(_bare(double.parse((seconds / unit.$1).toStringAsFixed(digits))))} ${unit.$2}';
 }
 
 /// 1250000 → "1.250.000".
@@ -84,4 +112,30 @@ String formatDue(DateTime due) {
   return late ? 'Quá hạn $text' : 'Còn $text';
 }
 
-String formatScore(double value) => value == value.roundToDouble() ? value.toInt().toString() : value.toStringAsFixed(1);
+/// A name inside a sentence: only its first letter changes ("động lượng của xe A" keeps its A).
+String inSentence(String text) => text.isEmpty ? text : text[0].toLowerCase() + text.substring(1);
+
+/// "Động lượng · Xe 1": a quantity named with its object, unless its name already says whose it is.
+String quantityName(String name, [String object = '']) {
+  final label = sentenceCase(name);
+  return object.isEmpty || label.toLowerCase().contains(object.toLowerCase()) ? label : '$label · $object';
+}
+
+/// A task's stored name for a quantity: work given before names were tidied may still end with "· Ô tô" a second time.
+String taskName(String stored) {
+  final parts = stored.split(' · ');
+  return quantityName(parts.first, parts.length > 1 ? parts[1] : '');
+}
+
+/// A grade or an average: at most two decimals, so 7,25 is never shown as 7,3.
+String formatScore(double value) => plainNumber(double.parse(value.toStringAsFixed(2)));
+
+/// A number as typed back into a field: every digit kept, a Vietnamese decimal comma, no trailing ".0".
+String plainNumber(double value) =>
+    (value == value.roundToDouble() && value.abs() < 1e15 ? value.toInt().toString() : value.toString()).replaceAll('.', ',');
+
+/// A number typed the Vietnamese way or the English way: "2,5" and "2.5" are both two and a half.
+double? readNumber(String text) {
+  final value = double.tryParse(text.trim().replaceAll(',', '.').replaceAll('−', '-'));
+  return value != null && value.isFinite ? value : null;
+}

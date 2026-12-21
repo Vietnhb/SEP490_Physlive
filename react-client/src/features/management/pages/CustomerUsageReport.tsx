@@ -12,6 +12,8 @@ import { useResource } from "../../../shared/hooks/operationsData";
 import LearningIcon from "../../../shared/ui/LearningIcon";
 import type { CustomerUsageReport as Report, UsageMetric, UsagePoint, UsageSchool } from "../api/customerUsageApi";
 import s from "./CustomerUsageReport.module.css";
+import type { ExportFormat } from "../../../shared/lib/spreadsheet";
+import ExportMenu from "../../../shared/ui/ExportMenu";
 
 const numbers = (value: number) => value.toLocaleString("vi-VN");
 const compact = (value: number) => new Intl.NumberFormat("vi-VN", { notation: "compact", maximumFractionDigits: 1 }).format(value);
@@ -82,7 +84,7 @@ export default function CustomerUsageReport() {
   const period = periodText(Number(filter.year), filter.month);
   const apply = (event: React.FormEvent) => { event.preventDefault(); setFilter({ ...draft, query: draft.query.trim() }); setPage(0); setNotice(""); };
   const chooseAttention = (attention: string) => { setDraft(v => ({ ...v, attention })); setFilter(v => ({ ...v, attention })); setPage(0); };
-  const download = async () => { if (exportLock.current) { return; } exportLock.current = true; setExporting(true); setError(""); setNotice(""); try { const result = await api.get<Blob>("/reports/customer-usage/csv?" + params, { responseType: "blob" }); saveFile("khach-hang-" + filter.year + (filter.month ? "-" + filter.month : "") + ".csv", result.data); setNotice("Đã xuất toàn bộ trường theo bộ lọc hiện tại."); } catch (cause) { setError(apiMessage(cause, "Không xuất được báo cáo.")); } finally { exportLock.current = false; setExporting(false); } };
+  const download = async (format: ExportFormat) => { if (exportLock.current) { return; } exportLock.current = true; setExporting(true); setError(""); setNotice(""); try { const result = await api.get<Blob>("/reports/customer-usage/csv?" + params, { responseType: "blob", params: { format } }); saveFile("khach-hang-" + filter.year + (filter.month ? "-" + filter.month : "") + "." + format, result.data); setNotice("Đã xuất toàn bộ trường theo bộ lọc hiện tại."); } catch (cause) { setError(apiMessage(cause, "Không xuất được báo cáo.")); } finally { exportLock.current = false; setExporting(false); } };
   const totalCare = data?.attention.reduce((sum, group) => sum + (group.key === "NONE" ? 0 : group.count), 0) ?? 0;
   let gradientStart = 0;
   const donut = data?.attention.filter(g => g.count).map(g => { const start = gradientStart; gradientStart += g.count * 100 / Math.max(data.totalElements, 1); return care[g.key].color + " " + start + "% " + gradientStart + "%"; }).join(",");
@@ -114,7 +116,7 @@ export default function CustomerUsageReport() {
       { label: "Doanh thu trong kỳ", value: compact(data.summary.revenue) + " ₫", note: "Chỉ giao dịch đã thanh toán", icon: "chart", tone: s.teal },
     ] as const).map(card => <article data-kpi className={s.stat + " " + card.tone} key={card.label}><span className={s.statIcon}><LearningIcon name={card.icon} /></span><span>{card.label}</span><strong title={card.label === "Doanh thu trong kỳ" ? valueText(data.summary.revenue, "revenue") : card.value}>{card.value}</strong><small>{card.note}</small></article>)}</section><div className={s.periodRow}><span className={s.period}><LearningIcon name="activity" />{period}</span><small>Dữ liệu cập nhật {new Date(data.asOf).toLocaleString("vi-VN")}</small></div></>)}
     <RefreshButton disabled={resource.refreshing} onClick={() => void resource.refresh()} />
-    <PageActions><Button disabled={exporting || !data?.totalElements || !!resource.error} onClick={() => void download()}><LearningIcon name="download" />{exporting ? "Đang xuất…" : "Xuất CSV"}</Button></PageActions>
+    <PageActions><ExportMenu onSelect={format => void download(format)}><Button disabled={exporting || !data?.totalElements || !!resource.error}><LearningIcon name="download" />{exporting ? "Đang xuất…" : "Xuất báo cáo"}</Button></ExportMenu></PageActions>
     <form className={s.filters} aria-label="Bộ lọc khách hàng" onSubmit={apply}>
       <Choice label="Năm báo cáo" value={draft.year} onChange={year => setDraft({ ...draft, year })} options={Array.from({ length: localYear() - 1999 }, (_, i) => [String(localYear() - i), String(localYear() - i)])} />
       <Choice label="Tháng" value={draft.month || "ALL"} onChange={month => setDraft({ ...draft, month: month === "ALL" ? "" : month })} options={[["ALL", "Cả năm"], ...Array.from({ length: 12 }, (_, i): [string, string] => [String(i + 1), "Tháng " + (i + 1)])]} />

@@ -64,8 +64,7 @@
   font-weight: 650;
 }
 
-.simulation-card textarea,
-.simulation-card input[type="number"] {
+.simulation-card textarea {
   width: 100%;
   padding: 12px 14px;
   border: 1px solid var(--line-strong);
@@ -336,7 +335,7 @@
   border-color: var(--accent);
   box-shadow: var(--focus-ring);
 }
-.simulation-control .simulation-control__value input[type="number"] {
+.simulation-control .simulation-control__value input[type="text"] {
   width: 58px;
   min-height: 0;
   height: 28px;
@@ -350,13 +349,6 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   text-align: right;
-  appearance: textfield;
-  -moz-appearance: textfield;
-}
-.simulation-control__value input::-webkit-outer-spin-button,
-.simulation-control__value input::-webkit-inner-spin-button {
-  margin: 0;
-  -webkit-appearance: none;
 }
 .simulation-control__unit {
   min-width: 14px;
@@ -522,8 +514,7 @@
   background: #1c2938;
 }
 
-:root[data-theme-effective="dark"] .simulation-card textarea,
-:root[data-theme-effective="dark"] .simulation-card input[type="number"] {
+:root[data-theme-effective="dark"] .simulation-card textarea {
   border-color: #4b5e76;
   color: #eaf1f9;
   background: #263448;
@@ -729,7 +720,7 @@
 .sim-legend__item { display: inline-flex; align-items: center; gap: 6px; }
 .sim-legend__item i { width: 16px; height: 3px; border-radius: 2px; display: inline-block; }
 .sim-legend__item i[data-dashed] { background-image: none !important; -webkit-mask: repeating-linear-gradient(90deg, var(--ink) 0 5px, transparent 5px 8px); }
-.sim-legend__item b { font-weight: 700; margin-left: 2px; }
+.sim-legend__item b { font-weight: 700; margin-left: 2px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .sim-chart { width: 100%; overflow: hidden; touch-action: none; cursor: crosshair; }
 .sim-chart svg { display: block; user-select: none; }
 .sim-chart__grid { stroke: var(--sim-grid); stroke-width: 1; }
@@ -743,7 +734,11 @@
 .sim-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .sim-table th { text-align: left; font-weight: 600; color: var(--sim-muted); padding: 6px 8px; border-bottom: 1px solid var(--sim-border); white-space: nowrap; }
 .sim-table td { padding: 6px 8px; border-bottom: 1px solid var(--sim-grid); }
-.sim-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sim-table__unit { white-space: nowrap; color: var(--sim-muted); }
+.sim-num, .sim-table th.sim-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sim-table .sim-num { min-width: 5.6em; }
+.sim-table td:first-child { min-width: 7em; }
+.sim-table td:nth-child(2) { min-width: 11em; }
 .sim-muted { color: var(--sim-muted); }
 @media (max-width: 640px) {
   .sim-stage { height: clamp(260px, 46vh, 420px); }
@@ -881,9 +876,10 @@
 /* Focused readings follow visual bindings; full solver data is progressively disclosed. */
 .sim-measurements { min-width: 0; }
 .sim-focus-readouts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
-.sim-focus-readouts > div { flex: 1 1 140px; padding: 10px 14px; border: 1px solid var(--sim-border); border-radius: 10px; background: var(--sim-surface); }
-.sim-focus-readouts dt { color: var(--sim-muted); font-size: 12px; line-height: 1.5; }
-.sim-focus-readouts dd { margin: 3px 0 0; color: var(--sim-ink); font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; }
+/* the number never breaks: it alone sets the card's least width, the label wraps above it and numbers share one line */
+.sim-focus-readouts > div { display: flex; flex-direction: column; justify-content: space-between; flex: 1 1 140px; padding: 10px 14px; border: 1px solid var(--sim-border); border-radius: 10px; background: var(--sim-surface); }
+.sim-focus-readouts dt { width: 0; min-width: 100%; color: var(--sim-muted); font-size: 12px; line-height: 1.5; }
+.sim-focus-readouts dd { margin: 3px 0 0; color: var(--sim-ink); font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sim-data-details { margin-top: 10px; }
 .sim-data-details > summary { cursor: pointer; color: var(--sim-muted); font-size: 13px; padding: 6px 2px; }
 .sim-data-details[open] > summary { margin-bottom: 6px; }

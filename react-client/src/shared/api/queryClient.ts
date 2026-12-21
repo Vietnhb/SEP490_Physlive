@@ -19,6 +19,8 @@ export const apiKey = (url: string) => ["api", sessionScope(), url] as const;
 export type DataChange = { path?: string };
 export function affectedBy(read: string, write?: string) {
   if (!write) return true;
+  // a student opening work or recording a run only adds to the class timeline
+  if (/\/student\/action-logs/.test(write)) return /\/timeline(\?|$)/.test(read);
   // the bell gathers notices from every part of the system
   if (read.startsWith("/notifications")) return true;
   if (read.startsWith("/reports/customer-usage")) return /customer-usage|schools|plans|payments|billing|assignments|submissions|simulation|problems|evaluations/.test(write);

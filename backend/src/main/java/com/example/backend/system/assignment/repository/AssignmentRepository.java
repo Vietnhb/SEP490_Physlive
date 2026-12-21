@@ -13,7 +13,16 @@ public interface AssignmentRepository extends JpaRepository<Assignment, UUID> {
     List<Assignment> findByTeacherIdOrderByCreatedAtDesc(Integer teacherId);
     List<Assignment> findByAssignedStudentIdsContaining(Integer studentId);
 
-    @EntityGraph(attributePaths = {"teacher", "assignedStudentIds"})
+    @EntityGraph(attributePaths = {"assignedStudentIds", "libraryItem", "libraryItem.simulation",
+            "libraryItem.simulation.specification"})
+    @Query("select a from Assignment a where a.id = :id")
+    java.util.Optional<Assignment> findForStudentAdjustment(
+            @org.springframework.data.repository.query.Param("id") UUID id);
+
+    /**
+     * Teachers and recipients come from separate batched reads. Joining them repeated the whole assignment and the
+     * teacher's avatar once per recipient: one class of 23 assignments read 10 MB.
+     */
     List<Assignment> findBySchoolClassIdOrderByAssignedAtDesc(UUID classId);
 
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)

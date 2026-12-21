@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import LearningIcon from "../ui/LearningIcon";
 import { useSessionStore } from "../auth/sessionStore";
+import { canUseSupport } from "../auth/permissions";
 import { getRoleLabel } from "../auth/roles";
 import { clearToken } from "../lib/token";
 import { ThemeSegmented } from "../theme/ThemeToggle";
@@ -96,11 +97,11 @@ export default function AccountMenu({ variant }: Readonly<{ variant: AccountMenu
               <LearningIcon name="chevronRight" />
             </Link>
 
-            <Link role="menuitem" className="account-menu__item" to="/support" onClick={close}>
+            {canUseSupport(user) && <Link role="menuitem" className="account-menu__item" to="/support" onClick={close}>
               <span className="account-menu__item-icon"><LearningIcon name="message" /></span>
-              <span>Hỗ trợ & khiếu nại của tôi</span>
+              <span>Hỗ trợ & khiếu nại</span>
               <LearningIcon name="chevronRight" />
-            </Link>
+            </Link>}
             <div className="account-menu__divider" />
 
             <Link role="menuitem" className="account-menu__item" to="/profile#profile-security" onClick={close}>
