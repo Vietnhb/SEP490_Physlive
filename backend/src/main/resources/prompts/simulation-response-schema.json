@@ -53,7 +53,7 @@
             },
             "layout": {
               "type": "string",
-              "description": "Composition and framing."
+              "description": "The plan the code then follows: where every object sits and how large it is, as fractions of the stage's width and height, with a place of its own; for things that are joined, the points where each one begins and ends and what is joined there."
             },
             "animation": {
               "type": "string",

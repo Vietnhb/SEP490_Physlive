@@ -452,7 +452,10 @@ public final class LawChecks {
      */
     private static List<Symbol> withoutStartingValues(List<Symbol> found, boolean many, Set<String> evolving) {
         List<Symbol> computed = found.stream().filter(symbol -> !symbol.given()).toList();
-        if (!many) return found.size() > 1 && computed.size() == 1 ? computed : found;
+        if (!many) {
+            List<Symbol> apart = withoutRepeats(computed);
+            return apart.size() == 1 ? apart : withoutRepeats(found);
+        }
         return found.stream().filter(symbol -> {
             if (!symbol.given()) return true;
             List<Symbol> beside = computed.stream().filter(other -> other.attributes().entrySet().containsAll(symbol.attributes().entrySet())).toList();
@@ -463,10 +466,25 @@ public final class LawChecks {
         }).toList();
     }
 
+    /**
+     * One quantity written more than once (g for each of three pendulums, one current under two names, an energy in
+     * joules and in electronvolts) is one quantity: equal at every instant, whichever a law reads it says the same.
+     */
+    private static List<Symbol> withoutRepeats(List<Symbol> found) {
+        List<Symbol> apart = new ArrayList<>();
+        for (Symbol symbol : found) {
+            if (apart.stream().noneMatch(other -> java.util.Objects.equals(other.get("kind"), symbol.get("kind")) && sameSeries(other.values(), symbol.values())))
+                apart.add(symbol);
+        }
+        return apart;
+    }
+
+    /** Whether two quantities are equal at every instant, to within the rounding of numbers of their size. */
     private static boolean sameSeries(double[] a, double[] b) {
         if (a.length != b.length) return false;
+        double rounding = 1e-9 * Math.max(largest(a), largest(b));
         for (int i = 0; i < a.length; i++)
-            if (Math.abs(a[i] - b[i]) > 1e-9 * Math.max(1, Math.max(Math.abs(a[i]), Math.abs(b[i])))) return false;
+            if (Double.isNaN(a[i]) != Double.isNaN(b[i]) || Math.abs(a[i] - b[i]) > rounding) return false;
         return true;
     }
 

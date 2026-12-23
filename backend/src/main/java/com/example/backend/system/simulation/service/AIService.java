@@ -251,16 +251,23 @@ public class AIService {
         return slips;
     }
 
-    /** Every object of the plan has values of its own; a drawing that never reads them shows it with another's motion. */
+    /**
+     * Whatever changes along the run has values of its own; a drawing that never reads them shows it with another's
+     * motion. What stays as it is (a resistor, a track) may be drawn without reading anything.
+     */
     private static String unreadObjectsSlip(String code, JsonNode plan, JsonNode timeline) {
-        java.util.Set<String> reported = new java.util.LinkedHashSet<>();
-        timeline.path(FRAMES).path(0).path(VALUES).fieldNames().forEachRemaining(key -> { int dot = key.indexOf('.'); if (dot > 0) reported.add(key.substring(0, dot)); });
+        java.util.Set<String> changing = new java.util.LinkedHashSet<>();
+        JsonNode start = timeline.path(FRAMES).path(0).path(VALUES);
+        for (JsonNode frame : timeline.path(FRAMES)) frame.path(VALUES).fields().forEachRemaining(value -> {
+            int dot = value.getKey().indexOf('.');
+            if (dot > 0 && !value.getValue().equals(start.path(value.getKey()))) changing.add(value.getKey().substring(0, dot));
+        });
         java.util.List<String> unread = new java.util.ArrayList<>();
         for (JsonNode object : plan.path(OBJECTS)) {
             String id = object.path("id").asText();
-            if (reported.contains(id) && !code.contains(id + ".")) unread.add(id + " (" + object.path(LABEL).asText(id) + ")");
+            if (changing.contains(id) && !code.contains(id + ".")) unread.add(id + " (" + object.path(LABEL).asText(id) + ")");
         }
-        if (unread.isEmpty() || unread.size() >= Math.max(1, reported.size())) return null;
+        if (unread.isEmpty() || unread.size() >= Math.max(1, changing.size())) return null;
         return "The code never reads the backend values of " + String.join(", ", unread)
                 + ": each object must be drawn from its own fields in frame.fields (keys begin with its id and a dot) and its own sliders, never from another object's values.";
     }
@@ -275,7 +282,8 @@ public class AIService {
         if (code.startsWith("```")) code = com.example.backend.common.text.CodeText.withoutClosingFence(
                 com.example.backend.common.text.CodeText.withoutOpeningFence(code, c -> c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z')).strip();
         if (code.startsWith("export default ")) code = code.substring("export default ".length()).strip();
-        while (code.endsWith(";")) code = code.substring(0, code.length() - 1).stripTrailing();
+        // the program is one function: what follows its last bracket is no part of it
+        code = code.substring(0, Math.max(code.lastIndexOf('}'), code.lastIndexOf(')')) + 1);
         holder.put("code", code);
     }
 
@@ -698,6 +706,7 @@ public class AIService {
             models.tidy(spec, catalogue());
             models.project(spec);
             ObjectNode computed = models.compute(catalogue(), spec, json.createObjectNode());
+            requireStarted(computed);
             if (computed.path(VALIDATION).path(STATUS).asText().equals(FreeModel.FLAGGED))
                 computed.path(VALIDATION).path("flags").forEach(flag -> problems.add(flag.asText()));
             reportIdleObjects(spec, problems);
@@ -712,18 +721,38 @@ public class AIService {
     }
 
     /**
+     * An end that has already come when the run begins freezes its object where it starts (pendulums let go from rest
+     * that stop "when their speed has fallen to almost nothing"), and no law is asked of what has stopped: there is no
+     * run to show.
+     */
+    private static void requireStarted(JsonNode computed) {
+        computed.path(SOLVER_TIMELINE).path("phases").fields().forEachRemaining(phase -> {
+            if (phase.getValue().path("end").isNumber() && phase.getValue().path("end").asDouble() == 0)
+                throw ApiException.unprocessable("Điều kiện dừng (until) của " + phase.getKey() + " đã thoả ngay lúc bắt đầu nên nó đứng yên suốt lần chạy. "
+                        + "Điều kiện dừng phải là điều chỉ xảy ra sau khi vật đã chuyển động; chuyển động không có điểm dừng thì bỏ điều kiện này");
+        });
+    }
+
+    /**
      * A thing the learner can set but of which nothing is computed is a model left unfinished: the drawing would then
-     * have to invent its motion. The author is told; the model stands if nothing better comes.
+     * have to invent its motion. The author is told; the model stands if nothing better comes. A field or a medium,
+     * whose settings the equations of other things read, has done its part.
      */
     private static void reportIdleObjects(ObjectNode spec, java.util.List<String> problems) {
         java.util.Set<String> computedFor = new java.util.LinkedHashSet<>();
         spec.path(MODEL).path(QUANTITIES).forEach(quantity -> computedFor.add(quantity.path("of").asText("")));
+        java.util.Set<String> read = FreeModel.namesRead(spec);
         java.util.List<String> idle = new java.util.ArrayList<>();
         for (JsonNode object : spec.path(OBJECTS)) {
             String id = object.path("id").asText();
             boolean set = false;
-            for (JsonNode parameter : spec.path(PARAMETERS)) set |= parameter.path("of").asText("").equals(id);
-            if (set && !computedFor.contains(id)) idle.add(id + " (" + object.path(LABEL).asText(id) + ")");
+            boolean used = false;
+            for (JsonNode parameter : spec.path(PARAMETERS)) {
+                boolean own = parameter.path("of").asText("").equals(id);
+                set |= own;
+                used |= own && read.contains(parameter.path("name").asText());
+            }
+            if (set && !used && !computedFor.contains(id)) idle.add(id + " (" + object.path(LABEL).asText(id) + ")");
         }
         if (!idle.isEmpty()) problems.add("Mô hình chưa tính đại lượng nào cho " + String.join(", ", idle)
                 + ": mỗi đối tượng cần các đại lượng của riêng nó (of = id của nó), tính từ thanh trượt của chính nó — ít nhất là vị trí hoặc góc theo thời gian và những gì mô tả muốn xem. Phần vẽ chỉ được dùng số liệu đã tính ở đây, không tự tính chuyển động.");
@@ -790,34 +819,15 @@ public class AIService {
 
     /**
      * A model the laws cannot reach is a model left unfinished, not a verified one: a position with no velocity beside
-     * it, a motion along one axis only, a starting value dressed up as a quantity. Two signs of it, both read from the
-     * catalogue and never from the kind of situation:
-     * a quantity with a role that no law could check, while the catalogue has laws for that role that need roles the
-     * model does not declare for the same object (the author is told which laws and which roles are missing); and a
-     * slider or constant carrying a role that laws take the rate of — it only sets where something starts, so a law
-     * bound to it checks a fixed number, which proves nothing.
+     * it, a motion along one axis only. Two signs of it, both read from the catalogue and never from the kind of
+     * situation: a quantity with a role that no law could check, while the catalogue has laws for that role that need
+     * roles the model does not declare for the same object (the author is told which laws and which roles are missing);
+     * and a law bound to nothing but settings, which compares fixed numbers and says nothing of the run.
      */
     private static void reportUncheckedChange(ObjectNode spec, ObjectNode computed, JsonNode catalogue, java.util.List<String> problems) {
         JsonNode model = spec.path(MODEL);
-        java.util.Set<String> evolving = LawChecks.evolvingRoles(catalogue);
-        reportSettingRoles(spec, model, evolving, problems);
         reportIdleLaws(model, computed, problems);
         reportMissingPartners(spec, model, computed, catalogue, problems);
-    }
-
-    /** A slider or constant only sets a starting value, so it must not carry the role of a quantity that changes. */
-    private static void reportSettingRoles(ObjectNode spec, JsonNode model, java.util.Set<String> evolving, java.util.List<String> problems) {
-        java.util.List<String> settings = new java.util.ArrayList<>();
-        java.util.List<JsonNode> fixed = new java.util.ArrayList<>();
-        spec.path(PARAMETERS).forEach(fixed::add);
-        model.path(KEY_CONSTANTS).forEach(fixed::add);
-        for (JsonNode node : fixed) {
-            String role = node.path("role").asText("");
-            if (!role.isEmpty() && evolving.contains(role))
-                settings.add(node.path("id").asText() + " (role " + role + ")");
-        }
-        if (!settings.isEmpty()) problems.add("Thanh trượt hoặc hằng số chỉ đặt giá trị ban đầu nhưng lại mang role của đại lượng thay đổi theo thời gian: "
-                + String.join(", ", settings) + ". Bỏ role của chúng; dùng chúng trong \"initial\" của đại lượng tương ứng (role đó, of và axis của vật), để định luật kiểm đại lượng thay đổi chứ không kiểm một con số cố định.");
     }
 
     private static void reportIdleLaws(JsonNode model, ObjectNode computed, java.util.List<String> problems) {
@@ -825,26 +835,28 @@ public class AIService {
         java.util.Set<String> computedIds = new java.util.HashSet<>();
         model.path(QUANTITIES).forEach(quantity -> computedIds.add(quantity.path("id").asText()));
         java.util.Set<String> idle = new java.util.LinkedHashSet<>();
+        java.util.Set<String> repeated = new java.util.LinkedHashSet<>();
         for (JsonNode check : computed.path(VALIDATION).path("lawChecks")) {
             boolean touchesRun = false;
             java.util.List<String> used = new java.util.ArrayList<>();
             for (JsonNode id : check.path(QUANTITIES)) { used.add(id.asText()); touchesRun |= computedIds.contains(id.asText()); }
-            if (!touchesRun && !used.isEmpty()) idle.add("«" + check.path("title").asText(check.path("law").asText()) + "» chỉ gắn với " + String.join(", ", used));
+            // a bound on one setting (a resistance is not negative) is all that law has to say: nothing is missing
+            if (touchesRun || used.size() < 2) continue;
+            boolean unclear = check.path(STATUS).asText().equals("AMBIGUOUS");
+            (unclear ? repeated : idle).add("«" + check.path("title").asText(check.path("law").asText()) + "»" + (unclear ? ": " : " chỉ gắn với ") + String.join(", ", used));
         }
+        if (!repeated.isEmpty()) problems.add("Có định luật không áp được vì không biết dùng giá trị nào trong nhiều thanh trượt, hằng số cùng role: "
+                + String.join("; ", repeated) + ". Giá trị dùng chung chỉ khai báo một lần; giá trị riêng của từng vật thì ghi of.");
         if (!idle.isEmpty()) problems.add("Có định luật chỉ được đối chiếu với thanh trượt hoặc hằng số cố định, nên phép kiểm không nói gì về chuyển động: "
                 + String.join("; ", idle) + ". Thanh trượt chỉ đặt giá trị ban đầu thì không mang role; đại lượng mà định luật nói tới phải là đại lượng tính theo thời gian trong quantities.");
     }
 
     /** For each unchecked quantity with a role, the laws about that role and what the model still lacks for them. */
     private static void reportMissingPartners(ObjectNode spec, JsonNode model, ObjectNode computed, JsonNode catalogue, java.util.List<String> problems) {
-        // the roles each object has, over sliders, constants and quantities alike
-        java.util.Map<String, java.util.Set<String>> rolesOf = new java.util.HashMap<>();
         java.util.List<JsonNode> everything = new java.util.ArrayList<>();
         spec.path(PARAMETERS).forEach(everything::add);
         model.path(KEY_CONSTANTS).forEach(everything::add);
         model.path(QUANTITIES).forEach(everything::add);
-        for (JsonNode node : everything)
-            rolesOf.computeIfAbsent(node.path("of").asText(""), of -> new java.util.LinkedHashSet<>()).add(node.path("role").asText(KEY_OTHER));
         java.util.Set<String> unchecked = new java.util.LinkedHashSet<>();
         computed.path(VALIDATION).path("uncheckedQuantities").forEach(id -> unchecked.add(id.asText()));
         java.util.List<String> hints = new java.util.ArrayList<>();
@@ -853,29 +865,55 @@ public class AIService {
             String role = quantity.path("role").asText(KEY_OTHER);
             if (!unchecked.contains(id) || role.equals(KEY_OTHER)) continue;
             String of = quantity.path("of").asText("");
-            java.util.Set<String> present = rolesOf.getOrDefault(of, java.util.Set.of());
-            java.util.List<String> wanted = lawsWanting(role, present, catalogue);
+            // what belongs to the object, and what belongs to none and so is shared by all
+            java.util.List<JsonNode> present = everything.stream().filter(node -> !node.hasNonNull("of") || node.path("of").asText().equals(of)).toList();
+            java.util.List<String> wanted = lawsWanting(quantity, present, unclearLaws(computed, of), catalogue);
             if (!wanted.isEmpty())
                 hints.add(id + " (" + quantity.path(LABEL).asText(id) + ", role " + role + (of.isEmpty() ? "" : ", of " + of) + "): " + String.join("; ", wanted));
         }
-        if (!hints.isEmpty()) problems.add("Không định luật nào kiểm được các đại lượng sau vì mô hình thiếu các đại lượng mà định luật liên hệ với chúng — "
-                + String.join(" | ", hints) + ". Khai báo các đại lượng đó cho cùng vật (cùng of, cùng axis), tính từ mô tả, để định luật có đủ hai vế; "
+        if (!hints.isEmpty()) problems.add("Không định luật nào kiểm được các đại lượng sau — " + String.join(" | ", hints)
+                + ". Trong ngoặc là thuộc tính đại lượng đó phải ghi (with), không được ghi (no) hoặc phải ghi đúng giá trị. Đại lượng còn thiếu thì khai báo cho cùng vật (cùng of, cùng axis), tính từ mô tả, để định luật có đủ hai vế; "
                 + "với vật chuyển động, viết vị trí bằng initial + rate = vận tốc trên từng trục mà nó chuyển động, và vận tốc bằng initial + rate = gia tốc từ các lực.");
     }
 
-    /** Up to three laws about the role, each with the roles the object still has to declare for it. */
-    private static java.util.List<String> lawsWanting(String role, java.util.Set<String> present, JsonNode catalogue) {
-        java.util.List<String> wanted = new java.util.ArrayList<>();
-        for (JsonNode law : catalogue.path("laws")) {
-            java.util.Set<String> needs = new java.util.LinkedHashSet<>();
-            law.path("bind").forEach(variable -> needs.add(variable.path("role").asText()));
-            if (!needs.contains(role)) continue;
-            needs.removeAll(present);
-            needs.remove("");
-            if (!needs.isEmpty() && wanted.size() < 3)
-                wanted.add("«" + law.path("title").asText(law.path("id").asText()) + "» cần thêm " + String.join(", ", needs));
+    /** The laws that found more than one quantity of a role on the object, each with those quantities. */
+    private static java.util.Map<String, String> unclearLaws(ObjectNode computed, String of) {
+        java.util.Map<String, String> unclear = new java.util.HashMap<>();
+        for (JsonNode law : computed.path(VALIDATION).path("ambiguousLaws")) {
+            java.util.List<String> several = new java.util.ArrayList<>();
+            law.path(QUANTITIES).forEach(id -> several.add(id.asText()));
+            if (law.path("scope").path("of").asText(of).equals(of)) unclear.put(law.path("law").asText(), String.join(", ", several));
         }
-        return wanted;
+        return unclear;
+    }
+
+    /**
+     * Up to three laws about the quantity, each with what keeps it from being checked: what is not declared, or is
+     * declared with other attributes than the law asks for; first those that lack the least. An attribute too many
+     * lacks nothing: the law is there as soon as it is dropped.
+     */
+    private static java.util.List<String> lawsWanting(JsonNode quantity, java.util.List<JsonNode> present, java.util.Map<String, String> unclear, JsonNode catalogue) {
+        java.util.Map<String, Integer> wanted = new java.util.LinkedHashMap<>();
+        for (JsonNode law : catalogue.path("laws")) {
+            java.util.List<JsonNode> variables = needed(law);
+            if (variables.stream().noneMatch(variable -> standsFor(quantity, variable, true))) continue;
+            java.util.Set<String> needs = new java.util.LinkedHashSet<>();
+            int absent = 0;
+            for (JsonNode variable : variables) {
+                if (present.stream().anyMatch(node -> standsFor(node, variable, false))) continue;
+                needs.add(asked(variable));
+                if (present.stream().noneMatch(node -> standsFor(node, variable, true))) absent++;
+            }
+            for (JsonNode shared : law.path("scope")) {
+                boolean written = present.stream().anyMatch(node -> node.hasNonNull(shared.asText()) && variables.stream().anyMatch(variable -> standsFor(node, variable, true)));
+                if (!written) needs.add("cùng ghi " + shared.asText());
+            }
+            String several = unclear.get(law.path("id").asText());
+            String name = "«" + law.path("title").asText(law.path("id").asText()) + "» ";
+            if (!needs.isEmpty()) wanted.put(name + "cần " + String.join(", ", needs), absent);
+            else if (several != null) wanted.put(name + "không biết dùng đại lượng nào trong " + several + " vì cùng role, cùng vật: mỗi vật chỉ giữ một đại lượng cho role đó", 0);
+        }
+        return wanted.entrySet().stream().sorted(java.util.Map.Entry.comparingByValue()).limit(3).map(java.util.Map.Entry::getKey).toList();
     }
 
     /** How many sliders and how many quantities are written as an object's own. */
@@ -1054,7 +1092,7 @@ public class AIService {
         for (String part : java.util.List.of("axes", "roles", "kinds", "forceKinds", KEY_CONSTANTS))
             if (all.has(part))
                 laws.set(part, all.get(part));
-        own.path("laws").forEach(law -> laws.withArray("laws").add(law.path(TITLE).asText() + " [" + law.path(CURRICULUM).asText() + "]"));
+        own.path("laws").forEach(law -> laws.withArray("laws").add(stated(law)));
         for (JsonNode capability : definition.path(CAPABILITIES)) {
             ObjectNode example = input.withArray("examples").addObject().put(TITLE, capability.path(TITLE).asText());
             example.set("equations", capability.path("equationSet").path("canonical"));
@@ -1069,6 +1107,61 @@ public class AIService {
         if (result == null || !result.isObject() || !result.path(STATUS).isTextual())
             throw ApiException.upstream("Kết quả phân tích mô phỏng của AI không hợp lệ");
         return result;
+    }
+
+    /**
+     * A law as whoever writes a model has to know it: what it says, the roles it relates, and what the quantities with
+     * those roles must have in common. Only its title would leave the author to guess which of the roles it means.
+     */
+    private ObjectNode stated(JsonNode law) {
+        ObjectNode stated = json.createObjectNode().put("law", law.path(TITLE).asText() + " [" + law.path(CURRICULUM).asText() + "]");
+        ArrayNode roles = stated.putArray("roles");
+        needed(law).forEach(variable -> roles.add(asked(variable)));
+        stated.set("same", law.path("scope"));
+        return stated;
+    }
+
+    /** The variables a law cannot do without; what it takes any number of, none included, is not among them. */
+    private static java.util.List<JsonNode> needed(JsonNode law) {
+        java.util.List<JsonNode> variables = new java.util.ArrayList<>();
+        for (JsonNode variable : law.path("bind"))
+            if (variable.hasNonNull("role") && (!variable.path("many").asBoolean() || variable.path("min").asInt(0) > 0)) variables.add(variable);
+        return variables;
+    }
+
+    /** A variable of a law the way a quantity has to be declared to stand for it: its role and the attributes the law asks for. */
+    private static String asked(JsonNode variable) {
+        java.util.List<String> terms = new java.util.ArrayList<>();
+        variable.path("where").fields().forEachRemaining(term -> {
+            JsonNode value = term.getValue();
+            if (value.isNull()) terms.add("no " + term.getKey());
+            else if (value.asText().equals("*")) terms.add("with " + term.getKey());
+            else if (!value.asText().startsWith("$")) terms.add(term.getKey() + " " + String.join(" | ", options(value)));
+        });
+        return variable.path("role").asText() + (terms.isEmpty() ? "" : " (" + String.join(", ", terms) + ")");
+    }
+
+    private static java.util.List<String> options(JsonNode value) {
+        java.util.List<String> options = new java.util.ArrayList<>();
+        if (value.isArray()) value.forEach(option -> options.add(option.asText())); else options.add(value.asText());
+        return options;
+    }
+
+    /** Whether a declared quantity has the role of a law's variable and the attributes the law asks for; with spare, also when it carries one the law does without. */
+    private static boolean standsFor(JsonNode quantity, JsonNode variable, boolean spare) {
+        if (!quantity.path("role").asText(KEY_OTHER).equals(variable.path("role").asText())) return false;
+        var terms = variable.path("where").fields();
+        while (terms.hasNext()) {
+            var term = terms.next();
+            String own = quantity.path(term.getKey()).asText("");
+            String value = term.getValue().asText("");
+            boolean met;
+            if (term.getValue().isNull()) met = spare || own.isEmpty();
+            else if (value.equals("*")) met = !own.isEmpty();
+            else met = value.startsWith("$") || options(term.getValue()).contains(own);
+            if (!met) return false;
+        }
+        return true;
     }
 
     private String resource(String path) {
@@ -1167,14 +1260,16 @@ public class AIService {
         return input;
     }
 
-    private static final int PREVIEW_FRAMES = 160;
+    private static final int PREVIEW_FRAMES = 16;
+    private static final java.math.MathContext PREVIEW_DIGITS = new java.math.MathContext(5);
     private static final int PREVIEW_MEMBERS = 3;
     private static final int PREVIEW_CELLS = 400;
 
     /**
-     * What the drawing model studies of a run: an even sample of the frames, the frames at every stage
-     * boundary and the exact extremes of every field. The page still receives every frame; sending them all
-     * to the model only multiplies its input (thousands of frames for a refined run) without telling it more.
+     * What the drawing model studies of a run: a few rounded frames, the frames at every stage boundary and the
+     * exact extremes of every field. The page still receives every frame; sending them all to the model only fills
+     * its input with digits without telling it more. The few are closer together at the start: at even distances a
+     * motion that repeats can be met at the same point each time and look still.
      */
     static ObjectNode timelinePreview(ObjectMapper json, JsonNode timeline) {
         ObjectNode preview = (ObjectNode) timeline.deepCopy();
@@ -1183,22 +1278,28 @@ public class AIService {
         // a group is studied through its first members and the extremes over all of them; a quantity over space
         // through its axes, its extremes and one instant
         java.util.Set<String> beyond = foldLaterMembers(ranges);
-        if (!beyond.isEmpty()) for (JsonNode frame : preview.path(FRAMES)) ((ObjectNode) frame.path(VALUES)).remove(beyond);
         for (JsonNode space : preview.path("fields")) keepFirstInstant((ObjectNode) space);
         preview.set("fieldRanges", ranges);
         preview.put("frameCount", frames.size());
-        if (frames.size() <= PREVIEW_FRAMES)
-            return preview;
         java.util.TreeSet<Integer> kept = new java.util.TreeSet<>();
         for (int i = 0; i < PREVIEW_FRAMES; i++)
-            kept.add((int) Math.round(i * (frames.size() - 1) / (double) (PREVIEW_FRAMES - 1)));
+            kept.add((int) Math.round(Math.pow(i / (PREVIEW_FRAMES - 1.0), 2) * (frames.size() - 1)));
         for (JsonNode phase : timeline.path("phases"))
             for (String edge : java.util.List.of("start", "end")) {
                 if (phase.path(edge).isNumber()) keepAround(kept, nearestFrame(frames, phase.path(edge).asDouble()), frames.size());
             }
         com.fasterxml.jackson.databind.node.ArrayNode sample = preview.putArray(FRAMES);
-        kept.forEach(index -> sample.add(frames.get(index)));
+        kept.forEach(index -> {
+            ObjectNode frame = sample.addObject().put("t", rounded(frames.get(index).path("t")));
+            ObjectNode values = frame.putObject(VALUES);
+            frames.get(index).path(VALUES).fields().forEachRemaining(value -> { if (!beyond.contains(value.getKey())) values.put(value.getKey(), rounded(value.getValue())); });
+        });
         return preview;
+    }
+
+    private static double rounded(JsonNode number) {
+        double value = number.asDouble();
+        return Double.isFinite(value) ? new java.math.BigDecimal(value).round(PREVIEW_DIGITS).doubleValue() : value;
     }
 
     /** The exact extremes of every field over all frames. */

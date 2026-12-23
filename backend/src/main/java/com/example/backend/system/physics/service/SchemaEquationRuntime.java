@@ -103,6 +103,11 @@ public class SchemaEquationRuntime {
         return value * unitFactor.getOrDefault(from, 1.0) / unitFactor.getOrDefault(to, 1.0);
     }
 
+    /** Whether a number is what turns some unit of the catalog into SI. */
+    boolean isFactor(double number) {
+        return unitFactor.values().stream().anyMatch(factor -> Math.abs(factor / number - 1) < 1e-3);
+    }
+
     /** The unit the catalog computes in for the quantity this spelling measures (cm → m, km/h → m/s); null when unknown. */
     public String canonical(String unit) {
         return canonicalUnit.get(unit);
@@ -1256,13 +1261,20 @@ public class SchemaEquationRuntime {
             symbols.put(quantity.path("key").asText(), unitDimensions.get(unit));
         }
         JsonNode math = capability.path(EXECUTION).path("math");
-        for (String phase : List.of(INITIAL, RATES, OUTPUTS, CLOSED_FORM, INVARIANTS)) {
-            var equations = math.path(phase).fields();
-            while (equations.hasNext()) {
-                var equation = equations.next();
-                checkEquation(phase, equation.getKey(), equation.getValue(), symbols);
-            }
-        }
+        List<String> wrong = new ArrayList<>();
+        for (String phase : List.of(INITIAL, RATES, OUTPUTS, CLOSED_FORM, INVARIANTS))
+            math.path(phase).fields().forEachRemaining(equation -> noting(wrong, () -> checkEquation(phase, equation.getKey(), equation.getValue(), symbols)));
+        reportAll(wrong);
+    }
+
+    /** Takes a step of a check and notes what it objects to, so that the steps after it are still taken. */
+    static void noting(List<String> wrong, Runnable step) {
+        try { step.run(); } catch (ApiException objection) { wrong.add(objection.getMessage()); }
+    }
+
+    /** Everything that is wrong at once: whoever wrote it corrects it in one go instead of meeting the next slip each time. */
+    static void reportAll(List<String> wrong) {
+        if (!wrong.isEmpty()) throw ApiException.unprocessable(String.join(". ", wrong));
     }
 
     /** The value after a jump has the dimension of the quantity it replaces. */
@@ -1295,7 +1307,8 @@ public class SchemaEquationRuntime {
         if (phase.equals(RATES)) expected = combine(expected, Map.of("T", 1.0), -1);
         require(actual == null || actual.equals(expected), "Hai vế không cùng thứ nguyên trong phương trình của " + key
                 + phaseNote(phase, " (tốc độ biến thiên phải có đơn vị của đại lượng chia cho giây)", " (giá trị ban đầu)")
-                + ": đơn vị khai báo không khớp với biểu thức");
+                + ": đơn vị khai báo không khớp với biểu thức, cần [" + baseUnits(expected) + "] nhưng biểu thức cho [" + baseUnits(actual)
+                + "]. Trong phương trình mọi giá trị đã ở đơn vị SI (kể cả thanh trượt ghi eV, km/h, độ…), nên không phương trình nào tự đổi đơn vị");
     }
 
     private static final Set<String> UNARY = Set.of("neg", "sin", "cos", "tan", "sqrt", "exp", "abs", "log", "asin", "acos", "atan", "sign", OP_FLOOR, OP_LATCHED);
@@ -1319,18 +1332,34 @@ public class SchemaEquationRuntime {
         Map<String, Double> a = dimension(ast.get(1), symbols, depth + 1, nodes);
         Map<String, Double> b = ast.size() > 2 ? dimension(ast.get(2), symbols, depth + 1, nodes) : Map.of();
         return switch (op) {
-            case "add", "sub", "min", "max", "mod" -> { require(a == null || b == null || a.equals(b), "Không thể cộng các đại lượng khác thứ nguyên"); yield a == null ? b : a; }
+            case "add", "sub", "min", "max", "mod" -> {
+                if (a != null && b != null && !a.equals(b)) throw ApiException.unprocessable("Không thể cộng các đại lượng khác thứ nguyên: " + measured(ast.get(1), a) + " với " + measured(ast.get(2), b));
+                yield a == null ? b : a; }
             case "mul" -> a == null || b == null ? null : combine(a, b, 1);
             case "div" -> a == null ? null : combine(a, java.util.Objects.requireNonNullElse(b, Map.of()), -1);
             case "neg", "abs" -> a;
             case "sqrt", "pow" -> powerDimension(op.equals("sqrt") ? 0.5 : ast.path(2).asDouble(Double.NaN), a, b);
             case "sin", "cos", "tan", "exp", "log", "asin", "acos", "atan", OP_FLOOR -> {
-                require(a == null || a.isEmpty(), "Đầu vào hàm siêu việt phải không có thứ nguyên; góc dùng đơn vị radian"); yield Map.of(); }
+                if (a != null && !a.isEmpty()) throw ApiException.unprocessable("Đầu vào hàm siêu việt phải không có thứ nguyên, góc dùng đơn vị radian: " + op + " nhận " + measured(ast.get(1), a));
+                yield Map.of(); }
             case "sign", OP_LATCHED -> Map.of();
             case OP_ATAN2 -> { require(a == null || b == null || a.equals(b), "Hai thành phần của atan2 phải cùng thứ nguyên"); yield Map.of(); }
             case "if" -> branchDimension(b, dimension(ast.get(3), symbols, depth + 1, nodes));
             default -> throw ApiException.unprocessable("Phép toán thứ nguyên không xác định: " + op);
         };
+    }
+
+    /** A term with its unit, so that whoever wrote the equation sees which one is out of place. */
+    private static String measured(JsonNode term, Map<String, Double> dimension) { return FreeModel.text(term) + " [" + baseUnits(dimension) + "]"; }
+
+    private static final Map<String, String> BASE_UNITS = Map.of("M", "kg", "L", "m", "T", "s", "I", "A", "K", "K", "N", "mol");
+
+    private static String baseUnits(Map<String, Double> dimension) {
+        if (dimension == null || dimension.isEmpty()) return "số không có đơn vị";
+        StringBuilder units = new StringBuilder();
+        new java.util.TreeMap<>(dimension).forEach((base, power) -> units.append(units.isEmpty() ? "" : "·").append(BASE_UNITS.getOrDefault(base, base))
+                .append(power == 1 ? "" : "^" + (power == Math.rint(power) ? String.valueOf(power.intValue()) : power)));
+        return units.toString();
     }
 
     /** A power needs a constant exponent; each dimension is multiplied by it. */

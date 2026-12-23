@@ -25,7 +25,10 @@ public class AIClient {
     private static final String CHOICES = "choices";
     private static final String CONTENT = "content";
     private static final String ERROR = "error";
+    private static final String CUT_SHORT = "length";
+    private static final String FINISH_REASON = "finish_reason";
     private static final String JSON_OBJECT = "json_object";
+    private static final String MAX_COMPLETION_TOKENS = "max_completion_tokens";
     private static final String MESSAGE = "message";
     private static final String MESSAGES = "messages";
     private static final String MODEL = "model";
@@ -78,15 +81,16 @@ public class AIClient {
             ObjectNode body = json.createObjectNode();
             body.put(MODEL, ai.provider().textModel());
             body.put(TEMPERATURE, ai.provider().understandingTemperature());
+            body.put(MAX_COMPLETION_TOKENS, AnthropicMessages.DEFAULT_MAX_TOKENS);
             var messages = body.putArray(MESSAGES);
             messages.addObject().put("role", SYSTEM).put(CONTENT, prompt.get());
             messages.addObject().put("role", "user").put(CONTENT, json.writeValueAsString(input));
             body.set(RESPONSE_FORMAT, json.createObjectNode().put("type", JSON_OBJECT));
             JsonNode completion = post("MODEL", endpoint(ai.provider().baseUrl(), CHAT_COMPLETIONS), ai.provider().apiKey(),
                     body, ai.provider().readTimeout());
-            return json.readTree(completion.path(CHOICES).path(0).path(MESSAGE).path(CONTENT).asText(""));
+            return parseJsonObject(wholeAnswer(completion));
         } catch (IOException ex) {
-            throw ApiException.internal("Không thể chuẩn bị yêu cầu phân tích mô phỏng");
+            throw ApiException.upstream("Kết quả phân tích của AI không hợp lệ");
         }
     }
 
@@ -109,6 +113,7 @@ public class AIClient {
             ObjectNode body = json.createObjectNode();
             body.put(MODEL, ai.provider().visionModel());
             body.put(TEMPERATURE, ai.provider().understandingTemperature());
+            body.put(MAX_COMPLETION_TOKENS, AnthropicMessages.DEFAULT_MAX_TOKENS);
             var messages = body.putArray(MESSAGES);
             messages.addObject().put("role", SYSTEM).put(CONTENT, prompt.get());
             ObjectNode user = messages.addObject();
@@ -119,10 +124,21 @@ public class AIClient {
             body.set(RESPONSE_FORMAT, json.createObjectNode().put("type", JSON_OBJECT));
             JsonNode completion = post("OCR", endpoint(ai.provider().baseUrl(), CHAT_COMPLETIONS), ai.provider().apiKey(),
                     body, ai.provider().readTimeout());
-            return json.readTree(completion.path(CHOICES).path(0).path(MESSAGE).path(CONTENT).asText(""));
+            return parseJsonObject(wholeAnswer(completion));
         } catch (IOException ex) {
             throw ApiException.upstream("Kết quả nhận dạng ảnh không hợp lệ");
         }
+    }
+
+    /**
+     * The text of the first choice. A provider that runs out of room still closes the JSON, so an answer cut short
+     * reads like a whole one with its end missing: only the reason it stopped tells them apart.
+     */
+    private static String wholeAnswer(JsonNode completion) {
+        JsonNode choice = completion.path(CHOICES).path(0);
+        if (CUT_SHORT.equals(choice.path(FINISH_REASON).asText()))
+            throw ApiException.upstream("Câu trả lời của AI chưa được tạo đầy đủ. Vui lòng thử lại hoặc rút gọn mô tả");
+        return choice.path(MESSAGE).path(CONTENT).asText("");
     }
 
     public JsonNode visual(JsonNode input, String system, JsonNode contract) {
@@ -151,7 +167,7 @@ public class AIClient {
             body.put(TEMPERATURE, ai.visual().temperature());
             // OpenRouter normalises max_tokens across providers; reasoning tokens count
             // toward it.
-            body.put(openRouter ? "max_tokens" : "max_completion_tokens", ai.visual().maxCompletionTokens());
+            body.put(openRouter ? "max_tokens" : MAX_COMPLETION_TOKENS, ai.visual().maxCompletionTokens());
             if (!ai.visual().reasoningEffort().isEmpty()) putReasoning(body, openRouter);
             // The JSON contract is written into the prompt only for requests where the
             // provider
@@ -207,7 +223,7 @@ public class AIClient {
     /** The scene JSON from the first choice; a cut-off answer or a provider error is an upstream failure. */
     private JsonNode visualAnswer(JsonNode completion) throws IOException {
         JsonNode choice = completion.path(CHOICES).path(0);
-        if ("length".equals(choice.path("finish_reason").asText()))
+        if (CUT_SHORT.equals(choice.path(FINISH_REASON).asText()))
             throw ApiException.upstream("Cảnh minh họa AI chưa được tạo đầy đủ. Vui lòng thử lại hoặc rút gọn mô tả");
         if (completion.has(ERROR) && choice.isMissingNode()) {
             log.warn("Visual AI provider error: {}", completion.path(ERROR).path(MESSAGE)
@@ -352,11 +368,13 @@ public class AIClient {
             if (gemini) builder.header("x-goog-api-key", apiKey).header("Api-Revision", "2026-05-20");
             else builder.header("Authorization", "Bearer " + apiKey);
             HttpRequest request = builder.POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(payload))).build();
-            HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                log.warn("AI provider returned HTTP {}{}", response.statusCode(), errorDetail(response.body(), apiKey));
+            HttpResponse<String> response = send(request, apiKey);
+            if (response.statusCode() == 429)
+                throw ApiException.unavailable("Dịch vụ AI đang nhận quá nhiều yêu cầu (HTTP 429). Vui lòng thử lại sau ít phút.");
+            if (!succeeded(response) && refusedItsAnswer(response))
+                throw ApiException.upstream("AI chưa viết được câu trả lời đúng khuôn dạng. Vui lòng thử lại.");
+            if (!succeeded(response))
                 throw ApiException.upstream("Yêu cầu đến dịch vụ AI thất bại với mã HTTP " + response.statusCode() + ". Vui lòng thử lại.");
-            }
             JsonNode answer = json.readTree(response.body());
             if (meter != null) recordUsage(operation, answer, request, response.body());
             return answer;
@@ -368,14 +386,45 @@ public class AIClient {
         }
     }
 
+    private static final int MAX_RETRIES = 2;
+    /** A provider that asks for a longer pause is out of quota rather than busy: whoever is waiting is told at once. */
+    private static final long LONGEST_PAUSE_SECONDS = 20;
+
+    private static boolean succeeded(HttpResponse<String> response) { return response.statusCode() >= 200 && response.statusCode() < 300; }
+
+    /**
+     * Sends a request, again where another try can succeed: after the pause it asks for when the provider is only busy
+     * (the Claude client does the same by itself), and when it refused the answer it had just written.
+     */
+    private HttpResponse<String> send(HttpRequest request, String apiKey) throws IOException, InterruptedException {
+        for (int retries = 0; ; retries++) {
+            HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
+            if (succeeded(response)) return response;
+            log.warn("AI provider returned HTTP {}{}", response.statusCode(), errorDetail(response.body(), apiKey));
+            boolean busy = response.statusCode() == 429 || response.statusCode() >= 500;
+            long pause = response.headers().firstValue("retry-after").filter(value -> value.matches("\\d{1,6}")).map(Long::parseLong).orElse(1L + retries);
+            if (!(busy || refusedItsAnswer(response)) || retries == MAX_RETRIES || pause > LONGEST_PAUSE_SECONDS) return response;
+            Thread.sleep(Duration.ofSeconds(pause));
+        }
+    }
+
     /** The provider's own error message for the log, without the key; empty where the body holds none. */
     private String errorDetail(String body, String apiKey) {
+        String message = errorOf(body).path(MESSAGE).asText("").replace(apiKey, "[redacted]");
+        return message.isBlank() ? "" : ": " + message.substring(0, Math.min(400, message.length()));
+    }
+
+    /** The provider takes the JSON form asked for, but this answer did not keep to it: worth another answer, not another form. */
+    private boolean refusedItsAnswer(HttpResponse<String> response) {
+        return "json_validate_failed".equals(errorOf(response.body()).path("code").asText());
+    }
+
+    private JsonNode errorOf(String body) {
         try {
-            String message = json.readTree(body).path(ERROR).path(MESSAGE).asText("").replace(apiKey, "[redacted]");
-            return message.isBlank() ? "" : ": " + message.substring(0, Math.min(400, message.length()));
+            return json.readTree(body).path(ERROR);
         } catch (IOException ignored) {
             // Provider errors need not be JSON; never return the raw response body.
-            return "";
+            return com.fasterxml.jackson.databind.node.MissingNode.getInstance();
         }
     }
 

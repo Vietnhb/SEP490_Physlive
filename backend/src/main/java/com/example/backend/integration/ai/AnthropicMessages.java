@@ -39,7 +39,8 @@ final class AnthropicMessages {
     private static final Set<String> SERVER_FALLBACK_MODELS = Set.of(
             "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-fable-5-1", "claude-fable-5-2");
     private static final Set<String> EFFORTS = Set.of("low", "medium", "high", "xhigh", "max");
-    private static final long DEFAULT_MAX_TOKENS = 16_000;
+    /** Room for the longest model and the thinking before it; a provider left to its own default may allow far less. */
+    static final long DEFAULT_MAX_TOKENS = 16_000;
 
     /** One client per key and timeout: clients hold connection pools and are meant to be reused. */
     private final Map<String, AnthropicClient> clients = new ConcurrentHashMap<>();
