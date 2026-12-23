@@ -48,9 +48,9 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
   const theme = useWorkspaceTheme();
   const verification = readVerification(verificationStatus);
   const code = program.code ?? "";
-  const [failure, setFailure] = useState<{ code: string; message: string } | null>(null);
+  const [failure, setFailure] = useState<{ code: string; message: string; technical?: string } | null>(null);
   const error = failure?.code === code ? failure.message : "";
-  const setError = useCallback((message: string) => setFailure({ code, message }), [code]);
+  const setError = useCallback((message: string, technical?: string) => setFailure({ code, message, technical }), [code]);
   const [ready, setReady] = useState(false);
   const [time, setTime] = useState(0);
   const [receivedSample, setReceivedSample] = useState<{ contract: TeacherPresentation | undefined; sample: TeacherPresentation["initialFrame"] }>();
@@ -106,7 +106,8 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
       if (event.source !== iframe.current?.contentWindow || event.data?.channel !== "pixi-runtime") return;
       if (event.data.type === "error") {
         const message = String(event.data.message);
-        setError(message); setReady(false);
+        // the program's own words are for whoever repairs it, not for a class
+        setError("Hình minh họa chưa chạy được. Số liệu vật lý không bị ảnh hưởng.", message); setReady(false);
         callbackRef.current?.(message);
       }
       if (event.data.type === "ready") setReady(true);
@@ -197,7 +198,10 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
       {!error && <iframe key={code} ref={iframe} className="sim-stage__frame"
         title={program.description || "Mô phỏng vật lý"} sandbox="allow-scripts" referrerPolicy="no-referrer"
         srcDoc={html} onLoad={start} />}
-      {error && <p role="alert" className="simulation-error">{error}</p>}
+      {error && <div role="alert" className="simulation-error">
+        <p>{error}</p>
+        {failure?.technical && <details><summary>Chi tiết kỹ thuật</summary><code>{failure.technical}</code></details>}
+      </div>}
       {!error && !ready && <div className="sim-stage__loading" aria-live="polite" aria-atomic="true"><span className="sim-spinner" /> Đang dựng cảnh…</div>}
     </div>
     {renderReadoutsTarget()}

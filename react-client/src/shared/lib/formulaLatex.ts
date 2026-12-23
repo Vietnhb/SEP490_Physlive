@@ -34,7 +34,8 @@ type Wrap = (value: unknown, minimum: number) => string;
 
 const numberLatex = (value: number) => {
   if (!Number.isFinite(value)) throw new FormulaError("Giá trị không hữu hạn");
-  return String(value).replace(/e([+-]?\d+)$/i, String.raw`\times 10^{$1}`);
+  // the braces keep KaTeX from spacing the decimal comma like a list
+  return String(value).replace(".", "{,}").replace(/e\+?(-?\d+)$/i, String.raw`\times 10^{$1}`);
 };
 
 /** How tightly a stored node binds: a negative literal reads like a sign, plain values and calls never need brackets. */
@@ -128,7 +129,8 @@ function displayExpression(source: string): string {
     const derivative = /^d(\d*)([A-Za-z_]\w*)$/.exec(token.text);
     // Conventional differential notation only; an ordinary identifier such as
     // "distance / dt" must not become the derivative of a made-up "istance".
-    const differential = derivative && (derivative[1] || GREEK.has(derivative[2]) || /^[A-Za-z](?:\d+|_\w+)?$/.test(derivative[2]));
+    const differential = derivative && (derivative[1] || GREEK.has(derivative[2].replace(/[\d_].*$/, ""))
+      || /^[A-Za-z](?:\d+|_\w+)?$/.test(derivative[2]));
     if (!differential || !derivative || !peek("/") || tokens[index + 1]?.text !== `dt${derivative[1]}`) return null;
     index += 2;
     const order = derivative[1] ? "^{" + derivative[1] + "}" : "";

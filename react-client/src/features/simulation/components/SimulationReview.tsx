@@ -81,6 +81,15 @@ function BindingTable({ bindings }: Readonly<{ bindings: SimulationFormulaBindin
   </table>;
 }
 
+/** The values the model starts from, as its author lists them: read before building, when a wrong one is cheapest to put right. */
+export function ChosenValues({ values }: Readonly<{ values?: readonly string[] }>) {
+  if (!values?.length) return null;
+  return <div className="simulation-defaults">
+    <strong>Giá trị AI sẽ dùng, hãy kiểm tra trước khi dựng</strong>
+    <ul>{values.map((item, index) => <li key={index} /* NOSONAR: read-only list rebuilt from the same data on every render and never reordered; its position is its identity */>{item}</li>)}</ul>
+  </div>;
+}
+
 export function FormulaReview({ intent }: Readonly<{ intent: Pick<IntentResult, "formulas" | "simulationSpec"> }>) {
   const labels = new Map((intent.simulationSpec?.physicsModels ?? []).map(model => [model.id, model.label]));
   return <div className="simulation-formulas">

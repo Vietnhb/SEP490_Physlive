@@ -6,7 +6,7 @@ import SimulationComplaintDialog from "../../support/components/SimulationCompla
 import SvgPixiScene from "./SvgPixiScene";
 import SimulationExport from "./SimulationExport";
 import ClarifyQuestion from "./ClarifyQuestion";
-import { RecognitionDisplay, FormulaReview } from "./SimulationReview";
+import { ChosenValues, RecognitionDisplay, FormulaReview } from "./SimulationReview";
 import { visualSource, type SimulationWorkspaceModel } from "../hooks/useSimulationWorkspace";
 
 /** What a complaint about the simulation on screen should carry; absent for accounts that cannot file one. */
@@ -49,8 +49,9 @@ export default function SimulationStage({ input, preview, complaint, readoutsTar
         else void event.currentTarget.closest<HTMLElement>(".sim-player")?.requestFullscreen();
       }}><Icon name="fullscreen" /></button>
   </>;
+  // Each step and each simulation is an element of its own (key): reused, it would keep how far the last one was scrolled.
   const renderPlayer = (shown: NonNullable<typeof simulation>) => (
-    <div className="simulation-stage-container">
+    <div key={shown.planSignature} className="simulation-stage-container">
       {complaintOpen && complaint && <SimulationComplaintDialog {...complaint} simulationSnapshot={complaint.simulationId ? undefined : shown} onClose={() => setComplaintOpen(false)} />}
       {liveTimeline && presentation ? (
         <div className="simulation-scene-frame" aria-busy={recomputing}>
@@ -75,7 +76,8 @@ export default function SimulationStage({ input, preview, complaint, readoutsTar
         <><div className="sim-player__actions">{stageActions}</div><p className="simulation-muted">Chưa có dữ liệu chuyển động để hiển thị. Hãy thử dựng lại mô phỏng.</p></>
       )}
       {renderError && <div className="simulation-warning" role="alert">
-        <p>Hình minh họa chưa hiển thị được. Số liệu vật lý vẫn đúng; bạn có thể nhờ AI vẽ lại hình.</p>
+        <p>{busy ? "AI đang tự vẽ lại hình minh họa. Bạn vẫn xem được số liệu và đồ thị bên dưới."
+          : "Hình minh họa chưa hiển thị được. Số liệu vật lý vẫn đúng; bạn có thể nhờ AI vẽ lại hình."}</p>
         <button type="button" className="simulation-restart-button" disabled={busy}
           onClick={() => void generate({ code: visualSource(shown), message: renderError + "\n" + visualFeedback })}>
           {busy ? "AI đang vẽ lại…" : "Vẽ lại hình minh họa"}
@@ -101,7 +103,7 @@ export default function SimulationStage({ input, preview, complaint, readoutsTar
   );
 
   const renderComposer = () => (
-    <div className={"simulation-stage-input-container" + (recognition || intent ? "" : " is-entry")}>
+    <div key={intent?.stage ?? (recognition ? "recognition" : "description")} className={"simulation-stage-input-container" + (recognition || intent ? "" : " is-entry")}>
       <ol className="simulation-steps" aria-label="Tiến trình dựng mô phỏng">
         {[
           { title: "Mô tả tình huống", detail: "Văn bản hoặc ảnh đề bài" },
@@ -280,6 +282,7 @@ export default function SimulationStage({ input, preview, complaint, readoutsTar
             <>
               <h2>Xem lại mô phỏng sẽ dựng</h2>
               <p className="simulation-explanation">{intent.explanation}</p>
+              <ChosenValues values={intent.defaults} />
               <FormulaReview intent={intent} />
               <p className="simulation-muted">
                 Số liệu chính xác sẽ có sau khi mô phỏng được tính và kiểm tra theo định luật.
