@@ -66,10 +66,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _events?.cancel();
     _events = SessionScope.api(context).changes().listen(
       (path) {
-        // a classmate opening work or recording a run changes nothing the app shows
-        if (path.startsWith('/api/student/action-logs')) return;
-        invalidateData();
-        unawaited(_sync());
+        announceChange(path);
+        // nobody is sent a notice because a student opened work or recorded a run
+        if (!path.startsWith('/api/student/action-logs')) unawaited(_sync());
       },
       onError: (_) => _retry(),
       onDone: _retry,

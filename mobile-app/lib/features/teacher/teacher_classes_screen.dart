@@ -6,6 +6,7 @@ import 'package:physlive_mobile/core/session.dart';
 import 'package:physlive_mobile/ui/theme.dart';
 import 'package:physlive_mobile/ui/widgets.dart';
 import 'package:physlive_mobile/features/account/account_screens.dart';
+import 'package:physlive_mobile/features/teacher/class_timeline.dart';
 import 'package:physlive_mobile/features/teacher/teacher_assignment_screen.dart';
 import 'package:physlive_mobile/features/teacher/teacher_composer_and_lab_screen.dart';
 import 'package:physlive_mobile/features/teacher/teacher_reports_screen.dart';
@@ -258,7 +259,7 @@ class _ClassCard extends StatelessWidget {
   }
 }
 
-/// MTeacherClass — Chi tiết lớp (3 tab: Học sinh, Bài đã giao, Bảng điểm).
+/// MTeacherClass — Chi tiết lớp (4 tab: Học sinh, Bài đã giao, Bảng điểm, Dòng thời gian).
 class TeacherClassScreen extends StatefulWidget {
   const TeacherClassScreen({required this.item, super.key});
   final TeacherClass item;
@@ -311,7 +312,7 @@ class _TeacherClassScreenState extends State<TeacherClassScreen> {
         .toList();
 
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Scaffold(
         appBar: AppBar(
           title: Text('Lớp ${c.name}'),
@@ -332,10 +333,14 @@ class _TeacherClassScreenState extends State<TeacherClassScreen> {
             ),
           ],
           bottom: TabBar(
+            // four names do not fit side by side on a phone
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
             tabs: [
               Tab(text: 'Học sinh (${students.length})'),
               const Tab(text: 'Bài đã giao'),
               const Tab(text: 'Bảng điểm'),
+              const Tab(text: 'Dòng thời gian'),
             ],
           ),
         ),
@@ -459,6 +464,9 @@ class _TeacherClassScreenState extends State<TeacherClassScreen> {
               key: ValueKey('gradebook-$_reload'),
               classItem: c,
             ),
+
+            // Tab 4: everything that happened in the class
+            ClassTimelineTab(classItem: c),
           ],
         ),
       ),
