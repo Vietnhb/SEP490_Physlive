@@ -111,8 +111,16 @@ class _ReviewerTopicsScreenState extends State<ReviewerTopicsScreen> {
   late String _status = widget.initialStatus == 'DEPRECATED'
       ? 'RETIRED'
       : widget.initialStatus;
+  String _gradeFilter = 'ALL';
   String _query = '';
   int _reload = 0;
+
+  String _rawGradeOf(Json schema) {
+    final def = schema['definition'] is Map
+        ? asJson(schema['definition'])
+        : const <String, dynamic>{};
+    return (asString(def['grade']) ?? '').trim();
+  }
 
   Future<List<Json>> _load() async =>
       asJsonList(await SessionScope.api(context).get('/reviewer/schemas'));
@@ -275,20 +283,80 @@ class _ReviewerTopicsScreenState extends State<ReviewerTopicsScreen> {
         load: _load,
         reloadKey: _reload,
         builder: (context, items, reload) {
-          final approved = items
+          final allApproved = items
               .where(
                 (s) =>
                     _normLifecycle(asString(s['lifecycleStatus'])) ==
                     'APPROVED',
               )
               .toList();
-          final draft = items
+
+          // Unique topics approved within the last 30 days
+          final cutoff = DateTime.now().subtract(const Duration(days: 30));
+          final recentSchemas = <String>{};
+          for (final s in items) {
+            final stamp =
+                asString(s['approvedAt']) ??
+                (_normLifecycle(asString(s['lifecycleStatus'])) == 'APPROVED'
+                    ? asString(s['createdAt'])
+                    : null);
+            if (stamp == null || stamp.isEmpty) continue;
+            final dt = DateTime.tryParse(stamp);
+            if (dt != null && !dt.isBefore(cutoff)) {
+              final sid = (asString(s['schemaId']) ?? asString(s['id']) ?? '')
+                  .toLowerCase();
+              if (sid.isNotEmpty) recentSchemas.add(sid);
+            }
+          }
+
+          // Grade counts across active (APPROVED) topics & available filter grades
+          final gradeCounts = <String, int>{'10': 0, '11': 0, '12': 0};
+          var approvedUnset = 0;
+          for (final s in allApproved) {
+            final g = _rawGradeOf(s);
+            if (g.isEmpty) {
+              approvedUnset += 1;
+            } else {
+              gradeCounts[g] = (gradeCounts[g] ?? 0) + 1;
+            }
+          }
+          final extraGrades = <String>{};
+          var anyUnset = false;
+          for (final s in items) {
+            final g = _rawGradeOf(s);
+            if (g.isEmpty) {
+              anyUnset = true;
+            } else if (g != '10' && g != '11' && g != '12') {
+              extraGrades.add(g);
+            }
+          }
+          final sortedExtra = extraGrades.toList()..sort();
+          final filterGrades = ['10', '11', '12', ...sortedExtra];
+
+          // Scope status counts by selected grade filter
+          final gradeScoped = _gradeFilter == 'ALL'
+              ? items
+              : items.where((s) {
+                  final g = _rawGradeOf(s);
+                  return _gradeFilter == 'UNSET'
+                      ? g.isEmpty
+                      : g == _gradeFilter;
+                }).toList();
+
+          final approved = gradeScoped
+              .where(
+                (s) =>
+                    _normLifecycle(asString(s['lifecycleStatus'])) ==
+                    'APPROVED',
+              )
+              .toList();
+          final draft = gradeScoped
               .where(
                 (s) =>
                     _normLifecycle(asString(s['lifecycleStatus'])) == 'DRAFT',
               )
               .toList();
-          final retired = items
+          final retired = gradeScoped
               .where(
                 (s) =>
                     _normLifecycle(asString(s['lifecycleStatus'])) == 'RETIRED',
@@ -299,16 +367,17 @@ class _ReviewerTopicsScreenState extends State<ReviewerTopicsScreen> {
               switch (_status) {
                     'DRAFT' => draft,
                     'RETIRED' => retired,
-                    'ALL' => items,
+                    'ALL' => gradeScoped,
                     _ => approved,
                   }
-                  .where(
-                    (s) =>
-                        q.isEmpty ||
-                        '${asString(s['name']) ?? ''} ${asString(s['topic']) ?? ''} ${asString(s['schemaId']) ?? ''}'
-                            .toLowerCase()
-                            .contains(q),
-                  )
+                  .where((s) {
+                    if (q.isEmpty) return true;
+                    final g = _rawGradeOf(s);
+                    final hay =
+                        '${asString(s['name']) ?? ''} ${asString(s['topic']) ?? ''} ${asString(s['schemaId']) ?? ''} ${g.isNotEmpty ? 'lớp $g' : ''}'
+                            .toLowerCase();
+                    return hay.contains(q);
+                  })
                   .toList();
 
           return RefreshIndicator(
@@ -351,11 +420,113 @@ class _ReviewerTopicsScreenState extends State<ReviewerTopicsScreen> {
                   ],
                 ),
                 const SizedBox(height: 12),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Số lượng chủ đề có trong từng lớp',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: p.muted,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 14,
+                          runSpacing: 6,
+                          children: [
+                            for (final entry in gradeCounts.entries)
+                              RichText(
+                                text: TextSpan(
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    color: p.muted,
+                                  ),
+                                  children: [
+                                    TextSpan(text: 'Lớp ${entry.key}: '),
+                                    TextSpan(
+                                      text: '${entry.value}',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        color: p.ink,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            if (approvedUnset > 0)
+                              RichText(
+                                text: TextSpan(
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    color: p.muted,
+                                  ),
+                                  children: [
+                                    const TextSpan(text: 'Chưa gắn lớp: '),
+                                    TextSpan(
+                                      text: '$approvedUnset',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        color: p.ink,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          child: Divider(height: 1, color: p.line),
+                        ),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Đã duyệt gần đây (30 ngày qua)',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: p.muted,
+                              ),
+                            ),
+                            Text(
+                              '${recentSchemas.length} chủ đề',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                color: p.brand,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
                 SearchBox(
                   hint: 'Tìm tên hoặc mã chủ đề...',
                   onChanged: (v) => setState(() => _query = v),
                 ),
                 const SizedBox(height: 10),
+                ChoiceRow<String>(
+                  selected: _gradeFilter,
+                  onSelected: (v) => setState(() => _gradeFilter = v),
+                  options: [
+                    ('ALL', 'Tất cả lớp', null),
+                    for (final g in filterGrades) (g, 'Lớp $g', null),
+                    if (anyUnset) ('UNSET', 'Chưa gắn lớp', null),
+                  ],
+                ),
+                const SizedBox(height: 8),
                 ChoiceRow<String>(
                   selected: _status,
                   onSelected: (v) => setState(() => _status = v),
@@ -363,7 +534,7 @@ class _ReviewerTopicsScreenState extends State<ReviewerTopicsScreen> {
                     ('APPROVED', 'Đang dùng', approved.length),
                     ('DRAFT', 'Bản nháp', draft.length),
                     ('RETIRED', 'Ngừng dùng', retired.length),
-                    ('ALL', 'Tất cả', items.length),
+                    ('ALL', 'Tất cả', gradeScoped.length),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -383,16 +554,7 @@ class _ReviewerTopicsScreenState extends State<ReviewerTopicsScreen> {
                           Builder(
                             builder: (context) {
                               final item = shown[i];
-                              final def = item['definition'] is Map
-                                  ? asJson(item['definition'])
-                                  : const <String, dynamic>{};
-                              final grade = asString(def['grade']);
-                              final cat = def['lawCatalogue'] is Map
-                                  ? asJson(def['lawCatalogue'])
-                                  : const <String, dynamic>{};
-                              final lawCount = cat['laws'] is List
-                                  ? (cat['laws'] as List).length
-                                  : 0;
+                              final grade = _rawGradeOf(item);
                               final st = _normLifecycle(
                                 asString(item['lifecycleStatus']),
                               );
@@ -426,10 +588,8 @@ class _ReviewerTopicsScreenState extends State<ReviewerTopicsScreen> {
                                     asString(item['schemaId']) ??
                                         asString(item['topic']) ??
                                         '',
-                                    if (grade != null && grade.isNotEmpty)
-                                      'Lớp $grade',
+                                    if (grade.isNotEmpty) 'Lớp $grade',
                                     'v${asString(item['version']) ?? '1.0'}',
-                                    if (lawCount > 0) '$lawCount định luật',
                                   ].where((s) => s.isNotEmpty).join(' · '),
                                   style: TextStyle(
                                     color: p.muted,

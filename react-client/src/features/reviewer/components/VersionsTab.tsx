@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Badge, Button, Card, Heading, Text } from "@radix-ui/themes";
 import api from "../../../shared/api/client";
 import { apiKey, queryClient } from "../../../shared/api/queryClient";
@@ -22,24 +22,17 @@ type Lifecycle = "DRAFT" | "APPROVED" | "RETIRED";
 
 const ORDER = ["DRAFT", "APPROVED", "RETIRED"];
 const number = (value: number) => value.toLocaleString("vi-VN");
-const gradeOf = (version: Version) => {
+const rawGradeOf = (version: Version) => {
   const grade = (version.definition as { grade?: unknown } | undefined)?.grade;
-  return grade ? `Lớp ${textOf(grade)}` : "";
+  return textOf(grade).trim();
+};
+const gradeOf = (version: Version) => {
+  const grade = rawGradeOf(version);
+  return grade ? `Lớp ${grade}` : "";
 };
 
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
-}
-
-function statsOfVersion(version: Version) {
-  const def = asRecord(version.definition);
-  const cat = asRecord(def.lawCatalogue);
-  const laws = Array.isArray(cat.laws) ? cat.laws.length : 0;
-  const roles = Object.keys(asRecord(cat.roles)).length;
-  const objects = Array.isArray(def.objectTypes) ? def.objectTypes.length : 0;
-  const quantities = Array.isArray(def.quantityDefinitions) ? def.quantityDefinitions.length : 0;
-  const capabilities = Array.isArray(def.capabilities) ? def.capabilities.length : 0;
-  return { laws, roles: Math.max(roles, quantities), objects, capabilities };
 }
 
 function LifecyclePill({ status }: Readonly<{ status: string }>) {
@@ -72,11 +65,14 @@ function LifecyclePill({ status }: Readonly<{ status: string }>) {
 }
 
 export function VersionsTab() {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const resource = useResource<Version[]>("/reviewer/schemas");
+  const gapsResource = useResource<{ OPEN?: number }>("/reviewer/law-gaps/counts");
   const action = useAction();
   const [viewMode, setViewMode] = useState<"topics" | "history">(() => searchParams.get("mode") === "history" ? "history" : "topics");
   const [filter, setFilter] = useState<"ALL" | Lifecycle>("APPROVED");
+  const [gradeFilter, setGradeFilter] = useState<string>("ALL");
   const [query, setQuery] = useState(() => searchParams.get("topic") ?? "");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -118,45 +114,104 @@ export function VersionsTab() {
   const approvedVersions = useMemo(() => all.filter(v => v.lifecycleStatus === "APPROVED"), [all]);
   const draftVersions = useMemo(() => all.filter(v => v.lifecycleStatus === "DRAFT"), [all]);
   const retiredCount = count("RETIRED");
+  const openGaps = gapsResource.data?.OPEN ?? 0;
 
-  // Aggregate real physics structure counts across all APPROVED versions
-  const structure = useMemo(() => {
-    return approvedVersions.reduce(
-      (acc, v) => {
-        const st = statsOfVersion(v);
-        acc.objects += st.objects;
-        acc.roles += st.roles;
-        acc.laws += st.laws;
-        acc.capabilities += st.capabilities;
-        return acc;
-      },
-      { objects: 0, roles: 0, laws: 0, capabilities: 0 },
-    );
+  // Unique topics approved within the last 30 days
+  const recentApprovedCount = useMemo(() => {
+    const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    const recentSchemas = new Set<string>();
+    all.forEach(v => {
+      const stamp = v.approvedAt ?? (v.lifecycleStatus === "APPROVED" ? v.createdAt : null);
+      if (!stamp) return;
+      const ms = Date.parse(stamp);
+      if (!Number.isNaN(ms) && ms >= cutoff) {
+        recentSchemas.add(v.schemaId.toLowerCase());
+      }
+    });
+    return recentSchemas.size;
+  }, [all]);
+
+  // Available grades for the toolbar filter
+  const gradeOptions = useMemo(() => {
+    const base = ["10", "11", "12"];
+    const extra = new Set<string>();
+    let hasUnset = false;
+    all.forEach(v => {
+      const g = rawGradeOf(v);
+      if (!g) {
+        hasUnset = true;
+      } else if (!base.includes(g)) {
+        extra.add(g);
+      }
+    });
+    const ordered = [...base, ...Array.from(extra).sort((a, b) => a.localeCompare(b, "vi", { numeric: true }))];
+    return { grades: ordered, hasUnset };
+  }, [all]);
+
+  // Top 5 most recently approved topics for quick inspection
+  const recentApprovedList = useMemo(() => {
+    return approvedVersions
+      .map(v => ({
+        version: v,
+        ts: Date.parse(v.approvedAt ?? v.createdAt ?? "") || 0,
+      }))
+      .sort((a, b) => b.ts - a.ts)
+      .slice(0, 5)
+      .map(item => item.version);
   }, [approvedVersions]);
 
-  // Top 5 approved topics by laws + roles density
-  const topTopics = useMemo(() => {
-    const items = approvedVersions
-      .map(v => {
-        const st = statsOfVersion(v);
-        return {
-          id: v.id,
-          name: v.name || v.schemaId,
-          score: st.laws + st.roles,
-          laws: st.laws,
-        };
-      })
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 5);
-    const max = Math.max(1, ...items.map(i => i.score));
-    return items.map(item => ({ ...item, pct: Math.round((item.score / max) * 100) }));
+  // Active (APPROVED) topic distribution by grade
+  const gradeBreakdown = useMemo(() => {
+    const counts = new Map<string, number>([["10", 0], ["11", 0], ["12", 0]]);
+    let unsetCount = 0;
+    approvedVersions.forEach(v => {
+      const g = rawGradeOf(v);
+      if (!g) {
+        unsetCount += 1;
+      } else {
+        counts.set(g, (counts.get(g) ?? 0) + 1);
+      }
+    });
+    const items = Array.from(counts.entries()).map(([grade, total]) => ({
+      key: grade,
+      shortLabel: `L${grade}`,
+      label: `Lớp ${grade}`,
+      count: total,
+    }));
+    if (unsetCount > 0) {
+      items.push({ key: "UNSET", shortLabel: "Khác", label: "Chưa gắn lớp", count: unsetCount });
+    }
+    return items;
   }, [approvedVersions]);
+
+  const gradeScoped = useMemo(() => {
+    if (gradeFilter === "ALL") return all;
+    return all.filter(version => {
+      const g = rawGradeOf(version);
+      return gradeFilter === "UNSET" ? !g : g === gradeFilter;
+    });
+  }, [all, gradeFilter]);
+
+  const tabCounts = useMemo(() => {
+    let draft = 0;
+    let approved = 0;
+    let retired = 0;
+    gradeScoped.forEach(version => {
+      if (version.lifecycleStatus === "DRAFT") draft += 1;
+      else if (version.lifecycleStatus === "APPROVED") approved += 1;
+      else if (version.lifecycleStatus === "RETIRED") retired += 1;
+    });
+    return { draft, approved, retired, all: gradeScoped.length };
+  }, [gradeScoped]);
 
   const rows = useMemo(
-    () => all
-      .filter(version => (filter === "ALL" || version.lifecycleStatus === filter) && matches(query, version.schemaId, version.name, version.topic, version.version))
+    () => gradeScoped
+      .filter(version => {
+        if (filter !== "ALL" && version.lifecycleStatus !== filter) return false;
+        return matches(query, version.schemaId, version.name, version.topic, version.version, gradeOf(version));
+      })
       .sort((a, b) => ORDER.indexOf(a.lifecycleStatus) - ORDER.indexOf(b.lifecycleStatus)),
-    [all, filter, query],
+    [gradeScoped, filter, query],
   );
 
   const sharedCatalogue = useMemo(() => {
@@ -268,18 +323,31 @@ export function VersionsTab() {
         <div className={s.toolbar}>
           <fieldset className={s.seg} data-ui="group" aria-label="Lọc trạng thái">
             <button type="button" className={s.segItem} aria-pressed={filter === "DRAFT"} onClick={() => { setFilter("DRAFT"); setPage(1); }}>
-              Bản nháp ({draftVersions.length})
+              Bản nháp ({tabCounts.draft})
             </button>
             <button type="button" className={s.segItem} aria-pressed={filter === "APPROVED"} onClick={() => { setFilter("APPROVED"); setPage(1); }}>
-              Đang dùng ({approvedVersions.length})
+              Đang dùng ({tabCounts.approved})
             </button>
             <button type="button" className={s.segItem} aria-pressed={filter === "RETIRED"} onClick={() => { setFilter("RETIRED"); setPage(1); }}>
-              Ngừng dùng ({retiredCount})
+              Ngừng dùng ({tabCounts.retired})
             </button>
             <button type="button" className={s.segItem} aria-pressed={filter === "ALL"} onClick={() => { setFilter("ALL"); setPage(1); }}>
-              Tất cả ({all.length})
+              Tất cả ({tabCounts.all})
             </button>
           </fieldset>
+
+          <select
+            className={s.gradeSelect}
+            aria-label="Lọc theo khối lớp"
+            value={gradeFilter}
+            onChange={event => { setGradeFilter(event.target.value); setPage(1); }}
+          >
+            <option value="ALL">Tất cả lớp</option>
+            {gradeOptions.grades.map(grade => (
+              <option key={grade} value={grade}>Lớp {grade}</option>
+            ))}
+            {gradeOptions.hasUnset && <option value="UNSET">Chưa gắn lớp</option>}
+          </select>
 
           <div className={s.searchWrap}>
             <svg className={s.searchIcon} width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -383,7 +451,7 @@ export function VersionsTab() {
               </table>
               {!resource.error && rows.length === 0 && (
                 <p className={s.empty}>
-                  {query || filter !== "ALL" ? "Không có chủ đề phù hợp." : "Chưa có chủ đề nào. Bấm “Thêm chủ đề” để bắt đầu."}
+                  {query || filter !== "ALL" || gradeFilter !== "ALL" ? "Không có chủ đề phù hợp." : "Chưa có chủ đề nào. Bấm “Thêm chủ đề” để bắt đầu."}
                 </p>
               )}
             </div>
@@ -442,35 +510,29 @@ export function VersionsTab() {
       <article className={`${s.stat} ${s.statLav}`}>
         <span className={`${s.statIcon} ${s.icPlum}`} aria-hidden="true">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6M16 13H8M16 17H8" />
+            <circle cx="12" cy="12" r="9" /><path d="m8.5 12.5 2.4 2.4 4.8-5.2" />
           </svg>
         </span>
-        <span className={s.statLabel}>Định luật</span>
-        <strong className={s.statVal}>{number(structure.laws)}</strong>
-        <span className={s.statHint}>Trong {number(approvedVersions.length)} chủ đề đang dùng</span>
-        <svg className={s.spark} viewBox="0 0 120 28" preserveAspectRatio="none" aria-hidden="true">
-          <defs>
-            <linearGradient id="topicsSparkGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#23919A" stopOpacity="0.28" />
-              <stop offset="100%" stopColor="#23919A" stopOpacity="0" />
-            </linearGradient>
-          </defs>
-          <path d="M0 24 C20 21, 45 18, 70 15 C92 12, 108 8, 120 5 L120 28 L0 28 Z" fill="url(#topicsSparkGrad)" />
-          <path d="M0 24 C20 21, 45 18, 70 15 C92 12, 108 8, 120 5" fill="none" stroke="#23919A" strokeWidth="2" strokeLinecap="round" />
-        </svg>
+        <span className={s.statLabel}>Đã duyệt gần đây</span>
+        <strong className={s.statVal}>{number(recentApprovedCount)}</strong>
+        <span className={s.statHint}>Trong 30 ngày qua</span>
       </article>
 
       <article className={`${s.stat} ${s.statMint}`}>
         <span className={`${s.statIcon} ${s.icTeal}`} aria-hidden="true">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="12" cy="12" r="1" />
-            <path d="M20.2 20.2c2-2 0-7.4-4.5-11.9S5.8 1.8 3.8 3.8s0 7.4 4.5 11.9 9.9 6.5 11.9 4.5z" />
-            <path d="M15.7 15.7c4.5-4.5 6.5-9.9 4.5-11.9s-7.4 0-11.9 4.5-6.5 9.9-4.5 11.9 7.4 0 11.9-4.5z" />
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
           </svg>
         </span>
-        <span className={s.statLabel}>Đại lượng vật lý</span>
-        <strong className={s.statVal}>{number(structure.roles)}</strong>
-        <span className={s.statHint}>{number(structure.objects)} đối tượng vật lý</span>
+        <span className={s.statLabel}>Số lượng chủ đề có trong từng lớp</span>
+        <ul className={s.gradeStatList}>
+          {gradeBreakdown.map(item => (
+            <li key={item.key} className={s.gradeStatItem}>
+              <span>{item.label}:</span>
+              <b>{number(item.count)}</b>
+            </li>
+          ))}
+        </ul>
       </article>
     </section>
   );
@@ -534,118 +596,66 @@ export function VersionsTab() {
 
         {/* Right Insight Column */}
         <aside className={s.asideCol}>
-          {topTopics.length > 0 && (
-            <section className={s.card}>
+          <button
+            type="button"
+            className={`${s.card} ${s.actionCard}`}
+            onClick={() => navigate("/reviewer/gaps")}
+          >
+            <div className={s.actionCardTop}>
+              <div>
+                <h2 className={s.cardTitle}>Định luật cần rà soát</h2>
+                <p className={s.actionCardHint}>Đang chờ kiểm duyệt</p>
+              </div>
+              <span className={`${s.statIcon} ${s.icPlum} ${s.actionCardIcon}`} aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3 3v18h18" /><path d="m19 9-5 5-4-4-3 3" />
+                </svg>
+              </span>
+            </div>
+            <div className={s.actionCardFoot}>
+              <strong className={s.actionCardVal}>{number(openGaps)}</strong>
+              <span className={s.actionCardLink}>Đi tới xử lý →</span>
+            </div>
+          </button>
+
+          {recentApprovedList.length > 0 && (
+            <section className={s.card} aria-label="Chủ đề vừa duyệt gần đây">
               <div className={s.cardHead}>
-                <h2 className={s.cardTitle}>Độ phủ định luật theo chủ đề</h2>
-                <span className={s.cardMuted}>Định luật + đại lượng</span>
+                <h2 className={s.cardTitle}>Vừa duyệt gần đây</h2>
+                <button
+                  type="button"
+                  className={s.cardLinkBtn}
+                  onClick={() => setViewMode("history")}
+                >
+                  Lịch sử →
+                </button>
               </div>
               <div className={s.cardBody}>
-                <div className={s.hbars}>
-                  {topTopics.map((item, idx) => (
-                    <div key={item.id} className={s.hrow}>
-                      <div className={s.hrowTop}>
-                        <span title={item.name}>{item.name}</span>
-                        <b>{number(item.score)}</b>
-                      </div>
-                      <div className={s.barTrack}>
-                        <i
-                          className={`${s.barFill} ${idx === 0 ? s.barFillFirst : ""}`}
-                          style={{ width: `${Math.max(8, item.pct)}%` }}
-                        />
-                      </div>
-                    </div>
-                  ))}
+                <div className={s.recentList}>
+                  {recentApprovedList.map(version => {
+                    const grade = gradeOf(version);
+                    const stamp = version.approvedAt ?? version.createdAt;
+                    return (
+                      <button
+                        key={version.id}
+                        type="button"
+                        className={s.recentItem}
+                        onClick={() => setSelected(version)}
+                      >
+                        <div className={s.recentTop}>
+                          <span className={s.recentName}>{version.name || version.schemaId}</span>
+                          <span className={s.recentVer}>v{version.version}</span>
+                        </div>
+                        <span className={s.recentMeta}>
+                          {[grade, stamp ? formatDate(stamp) : ""].filter(Boolean).join(" · ")}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </section>
           )}
-
-          <details className={`${s.card} ${s.structureDisclosure}`} open>
-            <summary className={s.cardHead}>
-              <h2 className={s.cardTitle}>Cấu trúc một chủ đề</h2>
-              <span className={s.cardMuted}>Bản đang dùng ▾</span>
-            </summary>
-            <div className={s.cardBody}>
-              <div className={s.flow}>
-                <div className={`${s.fnode} ${s.fnodeOn}`}>
-                  <span className={`${s.fnodeIc} ${s.icBgTeal}`} aria-hidden="true">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <circle cx="12" cy="12" r="1" />
-                      <path d="M20.2 20.2c2-2 0-7.4-4.5-11.9S5.8 1.8 3.8 3.8s0 7.4 4.5 11.9 9.9 6.5 11.9 4.5z" />
-                      <path d="M15.7 15.7c4.5-4.5 6.5-9.9 4.5-11.9s-7.4 0-11.9 4.5-6.5 9.9-4.5 11.9 7.4 0 11.9-4.5z" />
-                    </svg>
-                  </span>
-                  <span className={s.fnodeText}>
-                    <b>Chủ đề</b>
-                    <small>{approvedVersions[0]?.name || "Ví dụ: Chuyển động ném"}</small>
-                  </span>
-                  <span className={s.fnodeNum}>{number(approvedVersions.length)}</span>
-                </div>
-
-                <span className={s.edge} aria-hidden="true"><i style={{ animationDelay: "0.3s" }} /></span>
-
-                <div className={s.fnode}>
-                  <span className={`${s.fnodeIc} ${s.icBgBlue}`} aria-hidden="true">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" />
-                      <rect x="14" y="14" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" />
-                    </svg>
-                  </span>
-                  <span className={s.fnodeText}>
-                    <b>Đối tượng</b>
-                    <small>vật, mặt đất, lò xo…</small>
-                  </span>
-                  <span className={s.fnodeNum}>{number(structure.objects)}</span>
-                </div>
-
-                <span className={s.edge} aria-hidden="true"><i style={{ animationDelay: "0.7s" }} /></span>
-
-                <div className={s.fnode}>
-                  <span className={`${s.fnodeIc} ${s.icBgBlue}`} aria-hidden="true">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4" />
-                    </svg>
-                  </span>
-                  <span className={s.fnodeText}>
-                    <b>Đại lượng vật lý</b>
-                    <small>vận tốc, độ cao, khối lượng…</small>
-                  </span>
-                  <span className={s.fnodeNum}>{number(structure.roles)}</span>
-                </div>
-
-                <span className={s.edge} aria-hidden="true"><i style={{ animationDelay: "1.1s" }} /></span>
-
-                <div className={s.fnode}>
-                  <span className={`${s.fnodeIc} ${s.icBgBlue}`} aria-hidden="true">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6M16 13H8M16 17H8" />
-                    </svg>
-                  </span>
-                  <span className={s.fnodeText}>
-                    <b>Định luật</b>
-                    <small>t = √(2h/g), L = v₀·t…</small>
-                  </span>
-                  <span className={s.fnodeNum}>{number(structure.laws)}</span>
-                </div>
-
-                <span className={s.edge} aria-hidden="true"><i style={{ animationDelay: "1.5s" }} /></span>
-
-                <div className={s.fnode}>
-                  <span className={`${s.fnodeIc} ${s.icBgGreen}`} aria-hidden="true">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M20 6 9 17l-5-5" />
-                    </svg>
-                  </span>
-                  <span className={s.fnodeText}>
-                    <b>Bài mẫu & đối chiếu</b>
-                    <small>kiểm định từng đại lượng</small>
-                  </span>
-                  <span className={s.fnodeNum}>{number(structure.capabilities)}</span>
-                </div>
-              </div>
-            </div>
-          </details>
         </aside>
       </div>
         </>

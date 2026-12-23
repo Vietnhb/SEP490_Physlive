@@ -792,6 +792,202 @@ button.inlineTopicLink:hover {
   background: #23919A;
 }
 
+select.gradeSelect {
+  width: auto;
+  min-width: 118px;
+  flex: none;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--gray-5);
+  background: var(--color-panel-solid);
+  color: var(--gray-12);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+select.gradeSelect:focus-visible {
+  outline: 2px solid #23919A;
+  outline-offset: 1px;
+}
+
+.gradeStatList {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+
+.gradeStatItem {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-size: 14px;
+  color: var(--gray-11);
+}
+
+.gradeStatItem b {
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--gray-12);
+}
+
+.actionCard {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  padding: 18px 20px;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  background:
+    radial-gradient(circle at 100% 100%, rgba(255, 255, 255, 0.55) 0 58px, transparent 59px),
+    #F7EEF3;
+  border-color: rgba(180, 65, 110, 0.14);
+  transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.actionCard:hover {
+  transform: translateY(-1px);
+  border-color: rgba(180, 65, 110, 0.32);
+  box-shadow: 0 4px 12px rgba(180, 65, 110, 0.08);
+}
+
+:global(.dark) .actionCard {
+  background: rgba(180, 65, 110, 0.14);
+  border-color: rgba(224, 122, 162, 0.25);
+}
+
+.actionCardTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.actionCardIcon {
+  position: static;
+  flex-shrink: 0;
+}
+
+.actionCardHint {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--gray-11);
+}
+
+.actionCardFoot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.actionCardVal {
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--gray-12);
+}
+
+.actionCardLink {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #B4416E;
+}
+
+:global(.dark) .actionCardLink {
+  color: #E07AA2;
+}
+
+button.cardLinkBtn {
+  width: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #147B84;
+  cursor: pointer;
+}
+
+button.cardLinkBtn:hover {
+  text-decoration: underline;
+}
+
+:global(.dark) button.cardLinkBtn {
+  color: #5CD0D9;
+}
+
+.recentList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+button.recentItem {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  margin: 0 -10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+button.recentItem:hover {
+  background: var(--gray-2);
+}
+
+.recentTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.recentName {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gray-12);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recentVer {
+  flex: none;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #147B84;
+}
+
+:global(.dark) .recentVer {
+  color: #5CD0D9;
+}
+
+.recentMeta {
+  font-size: 12px;
+  color: var(--gray-10);
+}
+
 .spin {
   animation: spinAnim 0.8s linear infinite;
 }
