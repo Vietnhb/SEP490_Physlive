@@ -75,6 +75,7 @@ export function VersionsTab() {
   const [gradeFilter, setGradeFilter] = useState<string>("ALL");
   const [query, setQuery] = useState(() => searchParams.get("topic") ?? "");
   const [page, setPage] = useState(1);
+  const [openedAt] = useState(() => Date.now());
   const [pageSize, setPageSize] = useState(10);
   const [selected, setSelected] = useState<Version | null>(null);
   const [editor, setEditor] = useState<{ version?: Version; clone: boolean } | null>(null);
@@ -118,7 +119,7 @@ export function VersionsTab() {
 
   // Unique topics approved within the last 30 days
   const recentApprovedCount = useMemo(() => {
-    const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    const cutoff = openedAt - 30 * 24 * 60 * 60 * 1000;
     const recentSchemas = new Set<string>();
     all.forEach(v => {
       const stamp = v.approvedAt ?? (v.lifecycleStatus === "APPROVED" ? v.createdAt : null);
@@ -129,7 +130,7 @@ export function VersionsTab() {
       }
     });
     return recentSchemas.size;
-  }, [all]);
+  }, [all, openedAt]);
 
   // Available grades for the toolbar filter
   const gradeOptions = useMemo(() => {
