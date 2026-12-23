@@ -25,16 +25,21 @@ export default function SimulationWorkspace({ embedded = false }: Readonly<{ emb
   const [readoutsTarget, setReadoutsTarget] = useState<HTMLDivElement | null>(null);
   const libraryState = useTeacherLibrary();
   const { canManageLearningContent, events, library, input, preview, experiment, explanation, save } = useSimulationWorkspace(libraryState);
-  // "Mô phỏng mới" in the teacher side bar arrives with a fresh state: start over even when the workspace is already open
-  const fresh = (state as { fresh?: number } | null)?.fresh;
-  const startFresh = useEffectEvent(() => {
+  /** "Mô phỏng mới", wherever it is pressed: an empty page, not the last description waiting to be typed after. */
+  const startNew = () => {
     // a description is still being turned into a simulation: leave it alone rather than wipe what the teacher typed
     if (input.busy) return;
     input.reset();
     input.setText("");
+    requestAnimationFrame(() => document.getElementById("simulation-input")?.focus());
+  };
+  // "Mô phỏng mới" in the teacher side bar arrives with a fresh state: start over even when the workspace is already open
+  const fresh = (state as { fresh?: number } | null)?.fresh;
+  const startFresh = useEffectEvent(() => {
+    if (input.busy) return;
+    startNew();
     setMobilePanel("observe");
     showStage();
-    requestAnimationFrame(() => document.getElementById("simulation-input")?.focus());
   });
   useEffect(() => { if (fresh) startFresh(); }, [fresh]);
   return (
@@ -42,7 +47,7 @@ export default function SimulationWorkspace({ embedded = false }: Readonly<{ emb
       onDragOver={event => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}>
       {/* "Mô phỏng mới" lives in the library pane; the header offers it only when that pane is not on screen */}
       {/* in the teacher shell the library pane folds itself (its own buttons); the top bar keeps only "Mô phỏng mới" for readers without a library */}
-      {embedded ? !canManageLearningContent && <PageActions><button type="button" className="btn btn-sm" onClick={input.reset}><svg className="icon" aria-hidden="true"><use href="#i-plus" /></svg>Mô phỏng mới</button></PageActions> : <LearningHeader onNewSimulation={!canManageLearningContent || libraryCollapsed ? input.reset : undefined} libraryCollapsed={libraryCollapsed}
+      {embedded ? !canManageLearningContent && <PageActions><button type="button" className="btn btn-sm" onClick={startNew}><svg className="icon" aria-hidden="true"><use href="#i-plus" /></svg>Mô phỏng mới</button></PageActions> : <LearningHeader onNewSimulation={!canManageLearningContent || libraryCollapsed ? startNew : undefined} libraryCollapsed={libraryCollapsed}
         onToggleLibrary={canManageLearningContent ? () => setLibraryCollapsed(value => !value) : undefined} />}
       <main className="learn-workspace" id="learning-workspace">
         <FallbackHeading title="Mô phỏng" />
@@ -58,7 +63,7 @@ export default function SimulationWorkspace({ embedded = false }: Readonly<{ emb
         <div className="learn-layout" data-mobile-panel={mobilePanel} data-library-pane={canManageLearningContent}
           data-library-collapsed={libraryCollapsed}>
           {canManageLearningContent && <TeacherLibraryPane {...library} {...(embedded ? { collapsed: libraryCollapsed, onToggleCollapsed: () => setLibraryCollapsed(value => !value),
-            onOpen: item => { showStage(); return library.onOpen(item); }, onNewSimulation: () => { input.reset(); showStage(); } } : {})} />}
+            onOpen: item => { showStage(); return library.onOpen(item); }, onNewSimulation: () => { startNew(); showStage(); } } : {})} />}
           <SimulationStage input={input} preview={preview} readoutsTarget={readoutsTarget}
             complaint={canManageLearningContent ? { simulationId: save.currentSimulationId || undefined, description: experiment.simulation?.description, parameters: experiment.values } : undefined} />
           <SimulationInspector experiment={experiment} explanation={explanation} save={save} library={library}
