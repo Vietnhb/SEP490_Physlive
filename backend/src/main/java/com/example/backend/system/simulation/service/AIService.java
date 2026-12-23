@@ -187,6 +187,7 @@ public class AIService {
         JsonNode program = client.visual(input, resource("prompts/simulation-visual-system.txt"),
                 jsonResource("prompts/simulation-response-schema.json")).path(VISUAL_PROGRAM);
         asExpression(program);
+        setPlaybackRate(program, computed.path(SOLVER_TIMELINE).path(DURATION_SECONDS).asDouble());
         // The LLM owns the presentation. The frontend executes its lifecycle without assembling or correcting a scene.
         requireVisualProgram(program, maxProgramCharacters);
         // A drawing that breaks a rule it was given goes back to its author once, with the rule named; what comes
@@ -200,6 +201,7 @@ public class AIService {
                 JsonNode repaired = client.visual(again, resource("prompts/simulation-visual-system.txt"),
                         jsonResource("prompts/simulation-response-schema.json")).path(VISUAL_PROGRAM);
                 asExpression(repaired);
+                setPlaybackRate(repaired, computed.path(SOLVER_TIMELINE).path(DURATION_SECONDS).asDouble());
                 requireVisualProgram(repaired, maxProgramCharacters);
                 if (drawingSlips(repaired.path("code").asText(), brief, computed.path(SOLVER_TIMELINE)).size() < slips.size())
                     program = repaired;
@@ -229,6 +231,7 @@ public class AIService {
         return response;
     }
 
+    private static final String SCREEN_SECONDS = "screenSeconds";
     private static final java.util.regex.Pattern LEGACY_DRAWING = java.util.regex.Pattern.compile("\\.(beginFill|endFill|drawCircle|drawRect|drawRoundedRect|drawEllipse|drawPolygon|lineStyle)\\s*\\(");
     private static final java.util.regex.Pattern BUILT_KEY = java.util.regex.Pattern.compile("\\$\\{[^}]*\\}\\.|[\"'`]\\s*\\+[^;\\n]*\\+\\s*[\"'`]\\.");
 
@@ -285,6 +288,17 @@ public class AIService {
         // the program is one function: what follows its last bracket is no part of it
         code = code.substring(0, Math.max(code.lastIndexOf('}'), code.lastIndexOf(')')) + 1);
         holder.put("code", code);
+    }
+
+    /**
+     * The author says how long the run lasts on screen; the rate of play follows from how long it really lasts. A rate
+     * asked for directly is a ratio of two times that may be fifteen orders of magnitude apart, and comes back as 1.
+     */
+    static void setPlaybackRate(JsonNode program, double duration) {
+        if (!(program instanceof ObjectNode holder)) return;
+        double onScreen = program.path(SCREEN_SECONDS).asDouble(Double.NaN);
+        holder.remove(SCREEN_SECONDS);
+        if (onScreen > 0) holder.put("playbackRate", duration / onScreen); else holder.remove("playbackRate");
     }
 
     static void requireVisualProgram(JsonNode program, int maxCharacters) {

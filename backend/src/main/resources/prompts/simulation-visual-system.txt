@@ -11,9 +11,9 @@ INPUT (user message, JSON)
 - renderDiagnostics (optional): the previous code or legacy scene and the rendering error or design feedback. Fix it without changing the signed physics plan. Convert legacy declarative scene data into your own full PixiJS implementation.
 
 OUTPUT
-Return only the JSON object in the response contract. Fill design first (concept, objects, layout, animation, palette): it is the plan of the drawing, settled before any code and followed by it. Then description in the user's language, code, and playbackRate.
+Return only the JSON object in the response contract. Fill design first (concept, objects, layout, animation, palette): it is the plan of the drawing, settled before any code and followed by it. Then description in the user's language, code, and screenSeconds.
 - code is one complete async function(PIXI, app, api). No Markdown fences, imports or external dependencies. It mounts objects onto app.stage and returns {update(frame), ...optional lifecycle methods}.
-- playbackRate is positive simulated seconds per real second at 1x playback (resource bounds 1e-15 to 1e15). Choose the scale yourself so the phenomenon is observable; 1 means real time. Explain any visual exaggeration or time scale in the presentation when needed.
+- screenSeconds is how many real seconds the whole run takes on screen at 1x playback, usually 5 to 20. The backend works out the time scale from it and solverTimeline.durationSeconds. When the run itself lasts a comfortable time to watch, give its own duration (real time); nanoseconds are slowed down and years sped up until the phenomenon can be followed. Explain any visual exaggeration or time scale in the presentation when needed.
 
 RUNTIME CONTRACT
 PIXI is PixiJS 8 in a worker; app is an already initialised Application with a transparent background. You have no DOM, document, network or external assets. Do not create another Application, initialise app, start app.ticker or create your own animation loop.

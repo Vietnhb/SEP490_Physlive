@@ -12,7 +12,7 @@
         "design",
         "description",
         "code",
-        "playbackRate"
+        "screenSeconds"
       ],
       "properties": {
         "design": {
@@ -73,9 +73,9 @@
           "type": "string",
           "description": "A complete async function(PIXI, app, api) returning update(frame), with optional setData(), resize(width,height), pointer(event), destroy(). All artwork, layout, labels and animation are authored here; no StageKit or scene template API."
         },
-        "playbackRate": {
+        "screenSeconds": {
           "type": "number",
-          "description": "Positive simulated seconds per real second at playback 1x. Choose a suitable scale for the phenomenon; use 1 for real time. The frontend does not infer a scale."
+          "description": "How many real seconds the whole run takes on screen at playback 1x, usually 5 to 20. When solverTimeline.durationSeconds is itself comfortable to watch, use that same number (real time)."
         }
       }
     }
