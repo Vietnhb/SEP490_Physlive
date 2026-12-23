@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Badge, Button, Card, Heading, Text, TextField } from "@radix-ui/themes";
 import api from "../../../shared/api/client";
@@ -6,9 +6,37 @@ import { useAction } from "../../../shared/hooks/operationsData";
 import type { Version } from "../model/reviewerTypes";
 import { ReviewerDialog } from "./ReviewerDialog";
 import { TopicDefinitionForm } from "./TopicDefinitionForm";
+import { TopicSandboxModal } from "./TopicSandboxModal";
+import { textOf } from "../../../shared/lib/textOf";
 
 type Definition = Record<string, unknown>;
 type DryRunResult = { valid: boolean; errors: string[]; openGapsTotal: number; coveredCount: number; gaps: { id: string; kind: string; label: string; occurrences: number; covered: boolean }[] };
+type ExistingSchemaRef = { schemaId: string; name?: string; topic?: string };
+
+const SCHEMA_ID_PATTERN = /^[a-z][a-z0-9_]*$/;
+const CUSTOM_TOPIC_VALUE = "__CUSTOM__";
+
+function slugifySchemaId(raw: string): string {
+  const ascii = raw
+    .normalize("NFD")
+    .replaceAll(/[\u0300-\u036f]/g, "")
+    .replaceAll(/[đĐ]/g, "d")
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9]+/g, "_")
+    .replaceAll(/^_+|_+$/g, "");
+  if (!ascii) return "";
+  return ascii.startsWith("thpt_") ? ascii : `thpt_${ascii}`;
+}
+
+function normalizeTopicGroup(raw: string): string {
+  return raw
+    .normalize("NFD")
+    .replaceAll(/[\u0300-\u036f]/g, "")
+    .replaceAll(/[đĐ]/g, "D")
+    .toUpperCase()
+    .replaceAll(/[^A-Z0-9]+/g, "_")
+    .replaceAll(/^_+|_+$/g, "");
+}
 
 function plainObject(value: unknown): Definition {
   return value && typeof value === "object" && !Array.isArray(value) ? structuredClone(value as Definition) : {};
@@ -26,7 +54,23 @@ function nextVersion(version?: string) {
 
 export type VersionSaveOutcome = { saved?: Version; deletedId?: string };
 
-export function VersionEditorModal({ initial, clone, sharedCatalogue, onClose, onSaved }: Readonly<{ initial?: Version; clone: boolean; sharedCatalogue?: Definition; onClose: () => void; onSaved: (outcome?: VersionSaveOutcome) => void }>) {
+export function VersionEditorModal({
+  initial,
+  clone,
+  sharedCatalogue,
+  existingSchemas = [],
+  onClose,
+  onSaved,
+}: Readonly<{
+  initial?: Version;
+  clone: boolean;
+  sharedCatalogue?: Definition;
+  existingSchemas?: ExistingSchemaRef[];
+  onClose: () => void;
+  onSaved: (outcome?: VersionSaveOutcome) => void;
+}>) {
+  const isEdit = Boolean(initial && !clone);
+  const lockSchemaId = isEdit || (clone && Boolean(initial));
   const [initialMeta] = useState(() => ({
     schemaId: initial?.schemaId ?? "",
     version: clone ? nextVersion(initial?.version) : initial?.version ?? "1.0",
@@ -34,16 +78,30 @@ export function VersionEditorModal({ initial, clone, sharedCatalogue, onClose, o
     topic: initial?.topic ?? "",
   }));
   const [schemaId, setSchemaId] = useState(initialMeta.schemaId);
+  const [schemaIdTouched, setSchemaIdTouched] = useState(lockSchemaId || Boolean(initialMeta.schemaId));
   const [version, setVersion] = useState(initialMeta.version);
   const [name, setName] = useState(initialMeta.name);
   const [topic, setTopic] = useState(initialMeta.topic);
+  const topicOptions = useMemo(() => {
+    const set = new Set<string>();
+    existingSchemas.forEach(item => {
+      const t = (item.topic ?? "").trim().toUpperCase();
+      if (t) set.add(t);
+    });
+    if (initialMeta.topic.trim()) set.add(initialMeta.topic.trim().toUpperCase());
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [existingSchemas, initialMeta.topic]);
+  const [customTopicMode, setCustomTopicMode] = useState(
+    () => Boolean(initialMeta.topic) && !topicOptions.includes(initialMeta.topic.trim().toUpperCase()),
+  );
   const navigate = useNavigate();
   const location = useLocation();
   const [definition, setDefinition] = useState<Definition>(() => plainObject(initial?.definition));
-  const [confirmAction, setConfirmAction] = useState<"leave" | "delete" | null>(null);
+  const [confirmAction, setConfirmAction] = useState<"leave" | "delete" | "approve" | null>(null);
   const [pendingRoute, setPendingRoute] = useState<string | null>(null);
   const [dryRunResult, setDryRunResult] = useState<DryRunResult | null>(null);
   const [dryRunBusy, setDryRunBusy] = useState(false);
+  const [sandboxOpen, setSandboxOpen] = useState(false);
   const dryRunRef = useRef<HTMLDivElement | null>(null);
   const action = useAction();
   const [original] = useState(() => JSON.stringify(plainObject(initial?.definition)));
@@ -52,6 +110,13 @@ export function VersionEditorModal({ initial, clone, sharedCatalogue, onClose, o
     || version !== initialMeta.version
     || name !== initialMeta.name
     || topic !== initialMeta.topic;
+
+  const gradeValue = textOf(definition.grade).trim();
+  const duplicateSchemaId = !lockSchemaId && Boolean(schemaId.trim())
+    && existingSchemas.some(item => item.schemaId.toLowerCase() === schemaId.trim().toLowerCase());
+  const invalidSchemaId = !lockSchemaId && Boolean(schemaId.trim()) && !SCHEMA_ID_PATTERN.test(schemaId.trim());
+  const duplicateName = !lockSchemaId && Boolean(name.trim())
+    && existingSchemas.some(item => (item.name ?? "").trim().toLowerCase() === name.trim().toLowerCase());
   // Leaving with unsaved edits asks first: both browser tab close and sidebar link clicks.
   useEffect(() => {
     if (!dirty) return;
@@ -82,10 +147,24 @@ export function VersionEditorModal({ initial, clone, sharedCatalogue, onClose, o
     setPendingRoute(null);
     setConfirmAction("leave");
   };
-  const isEdit = Boolean(initial && !clone);
 
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const handleNameChange = (nextName: string) => {
+    setName(nextName);
+    if (!lockSchemaId && !schemaIdTouched) {
+      setSchemaId(slugifySchemaId(nextName));
+    }
+  };
+
+  const handleGradeChange = (nextGrade: string) => {
+    setDefinition(prev => {
+      const next = { ...prev };
+      if (nextGrade) next.grade = nextGrade;
+      else delete next.grade;
+      return next;
+    });
+  };
+
+  const saveDraftAndOptionallyApprove = async (approveAfterSave: boolean) => {
     let savedVersion: Version | undefined;
     const ok = await action.run(async () => {
       const body = {
@@ -99,8 +178,24 @@ export function VersionEditorModal({ initial, clone, sharedCatalogue, onClose, o
       const endpoint = isEdit ? `/reviewer/schema-versions/${initial?.id}` : "/schemas";
       const response = await (isEdit ? api.put<Version>(endpoint, body) : api.post<Version>(endpoint, body));
       savedVersion = response.data;
-    }, "Đã lưu bản nháp. Bản nháp cần được phê duyệt trước khi hệ thống sử dụng.");
-    if (ok) onSaved({ saved: savedVersion });
+      if (approveAfterSave && savedVersion?.id) {
+        const approved = await api.put<Version>(`/reviewer/schema-versions/${savedVersion.id}/lifecycle`, null, {
+          params: { status: "APPROVED" },
+        });
+        savedVersion = approved.data;
+      }
+    }, approveAfterSave
+      ? "Đã lưu và phê duyệt chủ đề. Phiên bản này đã chuyển sang Đang dùng cho toàn bộ giáo viên."
+      : "Đã lưu bản nháp. Bản nháp chỉ dùng trong thử nghiệm cho đến khi bạn phê duyệt.");
+    if (ok) {
+      setConfirmAction(null);
+      onSaved({ saved: savedVersion });
+    }
+  };
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    await saveDraftAndOptionallyApprove(false);
   };
 
   const runDryCheck = async () => {
@@ -148,14 +243,98 @@ export function VersionEditorModal({ initial, clone, sharedCatalogue, onClose, o
     </div>
     {clone && initial && <div className="reviewer-note"><strong>Phiên bản đang dùng không sửa trực tiếp được.</strong> Bạn đang tạo bản nháp mới dựa trên v{initial.version}; bản cũ vẫn hoạt động cho tới khi bản mới được phê duyệt.</div>}
     <div className="reviewer-form-row">
-      <label className="reviewer-field"><span>Mã chủ đề *</span>
-        <TextField.Root size="3" name="schemaId" required maxLength={80} readOnly={isEdit || (clone && Boolean(initial))} value={schemaId} onChange={event => setSchemaId(event.target.value)} placeholder="thpt_kinematics" />
-        {!isEdit && !clone && <Text size="1" color="gray">Viết thường, không dấu, nối bằng dấu gạch dưới.</Text>}
+      <label className="reviewer-field">
+        <span>Tên chủ đề *</span>
+        <TextField.Root size="3" name="name" required value={name} onChange={event => handleNameChange(event.target.value)} placeholder="Động học" />
+        {duplicateName && <Text size="1" color="amber">Tên chủ đề này đã tồn tại trong danh sách.</Text>}
       </label>
-      <label className="reviewer-field"><span>Phiên bản *</span><TextField.Root size="3" name="version" required maxLength={16} readOnly={isEdit} value={version} onChange={event => setVersion(event.target.value)} placeholder="1.0" /></label>
+      <label className="reviewer-field">
+        <span>Mã chủ đề *</span>
+        <TextField.Root
+          size="3"
+          name="schemaId"
+          required
+          maxLength={80}
+          readOnly={lockSchemaId}
+          value={schemaId}
+          onChange={event => {
+            setSchemaIdTouched(true);
+            setSchemaId(event.target.value);
+          }}
+          placeholder="thpt_kinematics"
+        />
+        {!lockSchemaId && !invalidSchemaId && !duplicateSchemaId && (
+          <Text size="1" color="gray">Tự sinh từ tên chủ đề (có thể sửa tay, dạng chữ thường không dấu nối bằng gạch dưới).</Text>
+        )}
+        {invalidSchemaId && <Text size="1" color="red">Mã chỉ được chứa chữ thường a–z, số 0–9 và dấu gạch dưới (_), bắt đầu bằng chữ cái.</Text>}
+        {duplicateSchemaId && <Text size="1" color="red">Mã chủ đề này đã tồn tại. Nếu muốn cập nhật, hãy tạo phiên bản mới từ chủ đề đó.</Text>}
+        {lockSchemaId && <Text size="1" color="gray">Mã chủ đề được khóa cố định để nối đúng lịch sử phiên bản.</Text>}
+      </label>
     </div>
-      <div className="reviewer-form-row"><label className="reviewer-field"><span>Tên chủ đề *</span><TextField.Root size="3" name="name" required value={name} onChange={event => setName(event.target.value)} placeholder="Động học" /></label><label className="reviewer-field"><span>Nhóm chủ đề *</span><TextField.Root size="3" name="topic" required value={topic} onChange={event => setTopic(event.target.value)} placeholder="KINEMATICS" /></label></div>
-      <TopicDefinitionForm value={definition} sharedCatalogue={sharedCatalogue} onChange={setDefinition} />
+    <div className="reviewer-form-row">
+      <label className="reviewer-field">
+        <span>Nhóm chủ đề *</span>
+        {!customTopicMode && topicOptions.length > 0 ? (
+          <select
+            name="topic"
+            required
+            value={topicOptions.includes(topic.trim().toUpperCase()) ? topic.trim().toUpperCase() : ""}
+            onChange={event => {
+              if (event.target.value === CUSTOM_TOPIC_VALUE) {
+                setCustomTopicMode(true);
+                setTopic("");
+              } else {
+                setTopic(event.target.value);
+              }
+            }}
+            style={{ height: 40, padding: "0 12px", borderRadius: 8, border: "1px solid var(--gray-6)", background: "var(--color-panel-solid)", color: "var(--gray-12)", fontSize: 14 }}
+          >
+            <option value="" disabled>Chọn nhóm chủ đề…</option>
+            {topicOptions.map(opt => <option key={opt} value={opt}>{opt}</option>)}
+            <option value={CUSTOM_TOPIC_VALUE}>+ Thêm nhóm chủ đề mới…</option>
+          </select>
+        ) : (
+          <div style={{ display: "flex", gap: 8 }}>
+            <TextField.Root
+              size="3"
+              name="topic"
+              required
+              style={{ flex: 1 }}
+              value={topic}
+              onChange={event => setTopic(event.target.value)}
+              onBlur={() => setTopic(prev => normalizeTopicGroup(prev))}
+              placeholder="KINEMATICS"
+            />
+            {topicOptions.length > 0 && (
+              <Button type="button" variant="soft" color="gray" size="3" onClick={() => { setCustomTopicMode(false); setTopic(topicOptions[0] ?? ""); }}>
+                Chọn có sẵn
+              </Button>
+            )}
+          </div>
+        )}
+      </label>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+        <label className="reviewer-field">
+          <span>Khối lớp</span>
+          <select
+            name="grade"
+            value={gradeValue}
+            onChange={event => handleGradeChange(event.target.value)}
+            style={{ height: 40, padding: "0 12px", borderRadius: 8, border: "1px solid var(--gray-6)", background: "var(--color-panel-solid)", color: "var(--gray-12)", fontSize: 14 }}
+          >
+            <option value="">Chưa gắn lớp</option>
+            <option value="10">Lớp 10</option>
+            <option value="11">Lớp 11</option>
+            <option value="12">Lớp 12</option>
+          </select>
+        </label>
+        <label className="reviewer-field">
+          <span>Phiên bản *</span>
+          <TextField.Root size="3" name="version" required maxLength={16} readOnly={isEdit} value={version} onChange={event => setVersion(event.target.value)} placeholder="1.0" />
+        </label>
+      </div>
+    </div>
+    <TopicDefinitionForm value={definition} sharedCatalogue={sharedCatalogue} onChange={setDefinition} />
     {dryRunResult && <div ref={dryRunRef} className={dryRunResult.valid ? "reviewer-diff" : "reviewer-note reviewer-note-danger"} aria-live="polite" aria-atomic="true">
       <Text as="div" size="2" weight="bold">
         {dryRunResult.valid ? "Kiểm thử bản nháp hợp lệ" : "Bản nháp có lỗi định nghĩa"}
@@ -169,12 +348,93 @@ export function VersionEditorModal({ initial, clone, sharedCatalogue, onClose, o
       </div>}
     </div>}
     {action.feedback}
-    <div className="reviewer-form-footer reviewer-sticky-footer">
-      {isEdit && initial?.id && <Button type="button" variant="soft" color="red" size="3" disabled={action.busy} onClick={() => setConfirmAction("delete")} style={{ marginRight: "auto" }}>Xoá bản nháp</Button>}
-      <Button type="button" variant="soft" size="3" disabled={action.busy || dryRunBusy || !schemaId.trim() || !topic.trim()} onClick={() => void runDryCheck()}>{dryRunBusy ? "Đang kiểm thử…" : "Kiểm thử định luật"}</Button>
-      <Button type="button" variant="soft" color="gray" size="3" onClick={leave}>Hủy</Button>
-      <Button type="submit" size="3" disabled={action.busy}>{action.busy ? "Đang lưu…" : "Lưu bản nháp"}</Button>
+    <div
+      className="reviewer-form-footer reviewer-sticky-footer"
+      style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}
+    >
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+        {isEdit && initial?.id && (
+          <Button type="button" variant="soft" color="red" size="2" disabled={action.busy} onClick={() => setConfirmAction("delete")}>
+            Xoá bản nháp
+          </Button>
+        )}
+        <Button
+          type="button"
+          variant="soft"
+          color="gray"
+          size="2"
+          disabled={action.busy || dryRunBusy || !schemaId.trim() || !topic.trim() || invalidSchemaId}
+          onClick={() => void runDryCheck()}
+        >
+          {dryRunBusy ? "Đang kiểm thử…" : "Kiểm thử định luật"}
+        </Button>
+        <Button
+          type="button"
+          variant="soft"
+          color="teal"
+          size="2"
+          disabled={action.busy || !schemaId.trim() || invalidSchemaId}
+          onClick={() => setSandboxOpen(true)}
+        >
+          Thử tạo mô phỏng
+        </Button>
+      </div>
+
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginLeft: "auto" }}>
+        <Button type="button" variant="ghost" color="gray" size="2" onClick={leave}>
+          Hủy
+        </Button>
+        <Button
+          type="submit"
+          variant="soft"
+          size="2"
+          disabled={action.busy || invalidSchemaId || duplicateSchemaId}
+        >
+          {action.busy ? "Đang lưu…" : "Lưu bản nháp"}
+        </Button>
+        <Button
+          type="button"
+          size="2"
+          color="green"
+          disabled={action.busy || !schemaId.trim() || !version.trim() || !name.trim() || !topic.trim() || invalidSchemaId || duplicateSchemaId}
+          onClick={() => setConfirmAction("approve")}
+        >
+          Lưu & Phê duyệt
+        </Button>
+      </div>
     </div>
+    {confirmAction === "approve" && (
+      <ReviewerDialog title="Lưu và phê duyệt thành Đang dùng?" onClose={() => setConfirmAction(null)}>
+        <Text as="p" size="3">
+          <strong>{name.trim() || schemaId.trim()}</strong> · v{version.trim()}
+        </Text>
+        <ul className="reviewer-consequences">
+          <li>Bản nháp hiện tại sẽ được lưu và chuyển ngay sang trạng thái <strong>Đang dùng</strong>.</li>
+          <li>Toàn bộ <strong>giáo viên</strong> sẽ áp dụng phiên bản này khi tạo mô phỏng mới.</li>
+          <li>Nếu chủ đề đã có phiên bản đang dùng trước đó, phiên bản cũ sẽ tự động chuyển sang <strong>Ngừng dùng</strong>.</li>
+        </ul>
+        {action.feedback}
+        <div className="reviewer-form-footer">
+          <Button type="button" variant="soft" color="gray" size="2" onClick={() => setConfirmAction(null)}>Hủy</Button>
+          <Button type="button" color="green" size="2" disabled={action.busy} onClick={() => void saveDraftAndOptionallyApprove(true)}>
+            {action.busy ? "Đang phê duyệt…" : "Xác nhận phê duyệt"}
+          </Button>
+        </div>
+      </ReviewerDialog>
+    )}
+    {sandboxOpen && (
+      <TopicSandboxModal
+        target={{
+          schemaId: schemaId.trim(),
+          version: version.trim() || "draft",
+          name: name.trim() || schemaId.trim(),
+          topic: topic.trim() || schemaId.trim().toUpperCase(),
+          lifecycleStatus: "DRAFT",
+          definition,
+        }}
+        onClose={() => setSandboxOpen(false)}
+      />
+    )}
     {confirmAction === "delete" && initial && <ReviewerDialog title="Xoá bản nháp?" onClose={() => setConfirmAction(null)}>
       <Text as="p" size="3"><strong>{initial.name || initial.schemaId}</strong> · v{initial.version}</Text>
       <ul className="reviewer-consequences">
