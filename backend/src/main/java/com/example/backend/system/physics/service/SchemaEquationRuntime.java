@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -524,7 +525,8 @@ public class SchemaEquationRuntime {
         final Map<String, Map<String, Double>> finished = new LinkedHashMap<>();
         final Map<String, Double> started = new LinkedHashMap<>();
         double time;
-        private final Map<String, Double> memo = new LinkedHashMap<>();
+        /** What is already worked out at this instant: participant, phase, name. */
+        private final Map<String, Map<String, Map<String, Double>>> memo = new HashMap<>();
         private final Set<String> resolving = new LinkedHashSet<>();
 
         Simulation(List<Bound> bounds) {
@@ -535,8 +537,10 @@ public class SchemaEquationRuntime {
         void at(Map<String, Map<String, Double>> states, double time) {
             this.states = states;
             this.time = time;
-            memo.clear();
+            forget();
         }
+
+        private void forget() { memo.values().forEach(phases -> phases.values().forEach(Map::clear)); }
 
         boolean running(String id) { return states.containsKey(id); }
 
@@ -544,9 +548,10 @@ public class SchemaEquationRuntime {
 
         /** A named expression of one participant, evaluated once per instant; expressions that need each other in a circle are rejected. */
         double named(Bound bound, String phase, String key) {
-            String slot = phase + "\u0000" + bound.id + "\u0000" + key;
-            Double known = memo.get(slot);
+            Map<String, Double> worked = memo.computeIfAbsent(bound.id, id -> new HashMap<>()).computeIfAbsent(phase, name -> new HashMap<>());
+            Double known = worked.get(key);
             if (known != null) return known;
+            String slot = phase + "\u0000" + bound.id + "\u0000" + key;
             JsonNode expressions = bound.math().path(phase);
             require(expressions.has(key), "Đại lượng trong phương trình không xác định: " + key);
             require(resolving.add(slot) && resolving.size() <= maxDepth * 8, "Các phương trình phụ thuộc vòng hoặc vượt quá độ sâu cho phép");
@@ -559,7 +564,7 @@ public class SchemaEquationRuntime {
                 throw ApiException.unprocessable(error.getMessage() + AT_PARTICIPANT + bound.id + ", đại lượng " + key + ")");
             }
             resolving.remove(slot);
-            memo.put(slot, value);
+            worked.put(key, value);
             return value;
         }
 
@@ -619,7 +624,7 @@ public class SchemaEquationRuntime {
             for (JsonNode node : conditions.computeIfAbsent(bound.id, id -> located(bound)))
                 if (node.get(0).asText().equals(OP_LATCHED) && holds(bound, node.get(1)))
                     notYetLeft.computeIfAbsent(bound.id, id -> new java.util.IdentityHashMap<>()).put(node.get(1), 1);
-            memo.clear();
+            forget();
         }
 
         private boolean holds(Bound bound, JsonNode condition) {
@@ -788,11 +793,11 @@ public class SchemaEquationRuntime {
         /** Holds every condition on the side it is on now (true), or lets conditions evaluate as they are (false). */
         void hold(boolean on) {
             lock = null;
-            memo.clear();
+            forget();
             if (on) {
                 for (Bound bound : bounds)
                     if (running(bound.id) && notYetLeft.containsKey(bound.id)) notYetLeft.get(bound.id).keySet().removeIf(condition -> !holds(bound, condition));
-                memo.clear();
+                forget();
                 lock = sides();
                 // "latched" remembers: once its condition has held at an instant the run has reached, it holds for good
                 for (Bound bound : bounds) {
@@ -801,7 +806,7 @@ public class SchemaEquationRuntime {
                             latched.computeIfAbsent(bound.id, id -> new java.util.IdentityHashMap<>()).put(node.get(1), 1);
                     }
                 }
-                memo.clear();
+                forget();
             }
         }
 
@@ -879,7 +884,69 @@ public class SchemaEquationRuntime {
         for (int i = 1; i < ast.size(); i++) collectConditions(ast.get(i), into);
     }
 
-    private Trajectory integrate(List<Bound> bounds, double duration, int steps) {
+    /**
+     * The same equations with every part that cannot change during the run already worked out (a decay instant drawn
+     * for each of a thousand nuclei), so that it is not worked out again at every instant. Conditions stay conditions.
+     */
+    private Bound withFixedPartsWorkedOut(Bound bound) {
+        if (!(bound.math() instanceof ObjectNode written)) return bound;
+        FixedParts fixed = new FixedParts(bound);
+        ObjectNode math = json.createObjectNode().setAll(written);
+        for (String phase : List.of(RATES, OUTPUTS)) {
+            if (!written.path(phase).isObject()) continue;
+            ObjectNode equations = math.putObject(phase);
+            written.path(phase).fields().forEachRemaining(equation -> equations.set(equation.getKey(), fixed.fold(equation.getValue())));
+        }
+        ObjectNode execution = json.createObjectNode().setAll((ObjectNode) bound.capability.path(EXECUTION));
+        ObjectNode capability = json.createObjectNode().setAll((ObjectNode) bound.capability);
+        capability.set(EXECUTION, execution.set("math", math));
+        return new Bound(bound.id, capability, bound.constants, bound.references, bound.referenceFactor, bound.changing, bound.after, bound.until);
+    }
+
+    /** What in one participant's equations is the same number throughout a run. */
+    private final class FixedParts {
+        private final Bound bound;
+        /** The number a result keeps, or null for one that may change (also while it is being looked at). */
+        private final Map<String, Double> results = new HashMap<>();
+
+        FixedParts(Bound bound) { this.bound = bound; }
+
+        private Double valueOf(String name) {
+            JsonNode math = bound.math();
+            if (name.equals("t") || math.path(INITIAL).has(name) || math.path(RATES).has(name)) return null;
+            if (bound.constants.containsKey(name)) return bound.constants.get(name);
+            if (bound.references.containsKey(name) || !math.path(OUTPUTS).has(name)) return null;
+            if (!results.containsKey(name)) {
+                results.put(name, null);
+                JsonNode folded = fold(math.path(OUTPUTS).get(name));
+                if (folded.isNumber()) results.put(name, folded.asDouble());
+            }
+            return results.get(name);
+        }
+
+        JsonNode fold(JsonNode ast) {
+            if (ast.isTextual()) {
+                Double value = valueOf(ast.asText());
+                return value == null ? ast : json.getNodeFactory().numberNode(value);
+            }
+            if (!ast.isArray() || ast.size() < 2) return ast;
+            var folded = json.createArrayNode().add(ast.get(0));
+            boolean numbers = true;
+            for (int i = 1; i < ast.size(); i++) {
+                JsonNode part = fold(ast.get(i));
+                numbers &= part.isNumber();
+                folded.add(part);
+            }
+            String op = ast.get(0).asText();
+            if (!numbers || op.equals("if") || op.equals("sign") || op.equals(OP_LATCHED)) return folded;
+            // what has no value is left as written: it is refused, or never needed, when the run gets there
+            try { return json.getNodeFactory().numberNode(evaluate(folded, name -> Double.NaN, 0, new int[]{0})); }
+            catch (ApiException undefined) { return ast; }
+        }
+    }
+
+    private Trajectory integrate(List<Bound> plan, double duration, int steps) {
+        List<Bound> bounds = plan.stream().map(this::withFixedPartsWorkedOut).toList();
         Simulation sim = new Simulation(bounds);
         Trajectory out = new Trajectory();
         for (Bound bound : bounds) {
