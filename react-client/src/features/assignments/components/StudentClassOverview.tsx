@@ -1,79 +1,64 @@
-import "./StudentClassOverview.css";
-import { StudentStudyArt } from "./StudentLearningInsights";
-import { Badge, Button, Callout, Heading, Text } from "@radix-ui/themes";
-import { motion, useReducedMotion } from "motion/react";
 import type { ReactNode } from "react";
+import { Button, Callout, Text } from "@radix-ui/themes";
+import { motion, useReducedMotion } from "motion/react";
 import type { StudentClassSummary } from "../../school/api/schoolApi";
+import { PhysicsPoster } from "../../library/components/PhysicsPoster";
 import LearningIcon from "../../../shared/ui/LearningIcon";
 import { CardLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
+import s from "./StudentHome.module.css";
 
 type Props = {
   studentName: string;
-  schoolName?: string | null;
   classes: StudentClassSummary[];
   loading: boolean;
-  pendingAssignments: number;
-  completedAssignments: number;
-  totalAssignments: number;
-  expiredAssignments: number;
-  assignmentsLoading: boolean;
-  assignmentsError: string;
   classesError: string;
+  /** One sentence on where the student stands today. */
+  status: string;
   onRetryClasses: () => void;
-  onAssignments: () => void;
   onExplore: () => void;
-  /** Rendered between the greeting and the class list: what the student should do next. */
-  upNext?: ReactNode;
-  results?: ReactNode;
-  learningResults?: ReactNode;
+  /** The assignment to open now, large, and the ones after it. */
+  upNext: ReactNode;
+  journey: ReactNode;
+  results: ReactNode;
+  scores: ReactNode;
 };
 
-export function StudentClassOverview({ classes, loading, pendingAssignments, completedAssignments, totalAssignments, assignmentsLoading, assignmentsError, classesError, onRetryClasses, onExplore, onAssignments, upNext, results, learningResults }: Readonly<Props>) {
-  const reducedMotion = useReducedMotion();
-  const assignmentCount = (value: number) => assignmentsLoading || assignmentsError ? "—" : value;
-  const stats = [
-    { label: "Cần làm / làm lại", value: assignmentCount(pendingAssignments), icon: "edit", tone: "primary" },
-    { label: "Đã nộp", value: assignmentCount(completedAssignments), icon: "check", tone: "success" },
-    { label: "Lớp học", value: loading || classesError ? "—" : classes.length, icon: "users", tone: "secondary" },
-    { label: "Tổng bài tập", value: assignmentCount(totalAssignments), icon: "book", tone: "neutral" },
-  ] as const;
+/** Vietnamese names end with the given name, the one people are called by. */
+const givenName = (fullName: string) => fullName.trim().split(/\s+/).at(-1) || "bạn";
 
-  const renderLoading = () => {
+export function StudentClassOverview({ studentName, classes, loading, classesError, status, onRetryClasses, onExplore, upNext, journey, results, scores }: Readonly<Props>) {
+  const reducedMotion = useReducedMotion();
+  const renderClasses = () => {
     if (loading) return <CardLoadingSkeleton cards={1} label="Đang tải thông tin lớp…" />;
     if (classesError) return <Callout.Root color="red"><Callout.Text>{classesError}</Callout.Text><Button variant="ghost" color="red" onClick={onRetryClasses}>Thử lại</Button></Callout.Root>;
-    if (classes.length === 0) return <div className="student-quiet-state"><Text color="gray">Chưa được xếp vào lớp học.</Text></div>;
-    return <div className="student-class-list">{classes.map(item => <article className="student-class-card" key={item.id}>
-              <div className="student-class-title"><Badge color="indigo" variant="soft" size="2">Khối {item.gradeLevel}</Badge><Text size="1" color="gray">{item.schoolYear}</Text></div>
-              <Heading as="h3" size="4">{item.name}</Heading>
-              <Text as="p" size="2" color="gray">{item.subject || "Chưa cập nhật môn học"} · {item.classmateCount} bạn cùng lớp</Text>
-              <div className="student-class-teacher"><span className="student-dashboard-teacher-icon"><LearningIcon name="users" /></span><div><Text as="p" size="1" color="gray">Giáo viên phụ trách</Text>{item.teachers.length ? <ul>{item.teachers.map(teacher => <li key={teacher.id}><Text size="2">{teacher.fullName}</Text></li>)}</ul> : <Text size="2">Chưa phân công giáo viên</Text>}</div></div>
-            </article>)}</div>;
+    if (classes.length === 0) return <p className={s.quiet}>Bạn chưa được xếp vào lớp học.</p>;
+    return <ul className={s.classList}>{classes.map(item => <li key={item.id}>
+      <span className={s.classBadge} aria-hidden="true">{item.gradeLevel}</span>
+      <div>
+        <h3>{item.name}</h3>
+        <p>{[item.subject, `${item.classmateCount} bạn cùng lớp`, item.schoolYear].filter(Boolean).join(" · ")}</p>
+        <p>{item.teachers.length ? <>Giáo viên: <strong>{item.teachers.map(teacher => teacher.fullName).join(", ")}</strong></> : "Chưa phân công giáo viên"}</p>
+      </div>
+    </li>)}</ul>;
   };
-  return <motion.div className="student-dashboard" data-analytics="dashboard" data-dashboard-role="student" data-student-design="study" initial={reducedMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .2 }}>
-    <section className="student-study-banner"><div><h2>Học tập qua mô phỏng</h2><p>Dự đoán, quan sát và khám phá các hiện tượng vật lý.</p></div><Button variant="soft" onClick={onAssignments}>Xem bài tập<LearningIcon name="arrow" /></Button><StudentStudyArt /></section>
-    <section className="student-hero" aria-label="Tổng quan học tập">
-
-      <dl data-kpis className="student-hero-stats">
-        {stats.map(stat => <div data-kpi key={stat.label} className={"student-dashboard-stat student-dashboard-stat--" + stat.tone}>
-          <dt><span className="student-dashboard-stat-icon"><LearningIcon name={stat.icon} /></span>{stat.label}</dt><dd>{stat.value}</dd>
-        </div>)}
-      </dl>
-    </section>
-    <div className="student-dashboard-grid">
-      <div className="student-dashboard-main">{upNext}{results}</div>
-      <aside className="student-dashboard-aside" aria-label="Lớp học và tài nguyên">{learningResults}
-        <section className="student-classes" aria-labelledby="student-classes-title">
-          <div className="student-section-title"><Heading as="h2" size="4" id="student-classes-title">Lớp của tôi</Heading><span className="student-dashboard-section-icon"><LearningIcon name="users" /></span></div>
-          {renderLoading()}
+  return <motion.div className={s.home} initial={reducedMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .25 }}>
+    <header className={s.greeting}><h1>Chào {givenName(studentName)}</h1><p>{status}</p></header>
+    {upNext}
+    {journey}
+    <div className={s.columns}>
+      <div className={s.column}>{results}</div>
+      <div className={s.column}>
+        {scores}
+        <section className={s.panel} aria-labelledby="student-classes-title">
+          <h2 id="student-classes-title">Lớp của tôi</h2>
+          {renderClasses()}
         </section>
-
-        <section className="student-dashboard-explore" aria-labelledby="student-explore-title">
-          <span className="student-dashboard-explore-icon"><LearningIcon name="atom" /></span>
-          <Heading as="h2" size="4" id="student-explore-title">Học qua khám phá</Heading>
-          <Text as="p" size="2">Quan sát hiện tượng và thử những ý tưởng mới trong kho mô phỏng.</Text>
-          <Button variant="soft" onClick={onExplore}>Khám phá mô phỏng<LearningIcon name="arrow" /></Button>
-        </section>
-      </aside>
+        <button type="button" className={s.explore} onClick={onExplore}>
+          <span className={s.explorePoster}><PhysicsPoster kind="wave" tone="solid" /></span>
+          <span className={s.exploreText}><strong>Kho cộng đồng</strong><Text as="span" size="2">Mở thử những hiện tượng ngoài bài tập được giao.</Text></span>
+          <LearningIcon name="arrow" />
+        </button>
+      </div>
     </div>
   </motion.div>;
 }

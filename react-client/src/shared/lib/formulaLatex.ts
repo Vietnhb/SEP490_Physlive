@@ -2,7 +2,7 @@
 import { FormulaError, parseFormula, tokenPattern } from "./equationAst.ts";
 
 /** The operators a written relation may use: an ellipsis, two-character comparisons, then single symbols. */
-const RELATION_SYMBOLS = /\.\.\.|[<>!]=|[-+*/^()|,'=~<>]/;
+const RELATION_SYMBOLS = /\.\.\.|[<>!=]=|[-+*/^()|,'=~<>]/;
 
 const GREEK = new Set("alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi pi rho sigma tau upsilon phi chi psi omega Gamma Delta Theta Lambda Xi Pi Sigma Upsilon Phi Psi Omega".split(" "));
 const PRECEDENCE: Record<string, number> = { add: 1, sub: 1, mul: 2, div: 2, neg: 3, pow: 4 };
@@ -28,6 +28,12 @@ function symbolLatex(name: string): string {
   if (numberedBase) return `${atom(numberedBase[1])}_{${[numberedBase[2], ...subscript].map(atom).join(THIN_SPACE)}}`;
   return atom(base) + (subscript.length ? `_{${subscript.map(atom).join(THIN_SPACE)}}` : "");
 }
+
+/** if(condition, a, b): a where the condition holds (a bare expression holds when it is positive), b elsewhere. */
+const casesLatex = (condition: string, met: string, otherwise: string) => {
+  const holds = /[<>=]|\\(?:le|ge|ne)\b/.test(condition) ? condition : `${condition} > 0`;
+  return String.raw`\begin{cases} ${met} & \text{khi } ${holds} \\ ${otherwise} & \text{còn lại} \end{cases}`;
+};
 
 type Render = (value: unknown) => string;
 type Wrap = (value: unknown, minimum: number) => string;
@@ -86,7 +92,7 @@ export function astLatex(ast: unknown): string {
     let text: string | null = null;
     if (node.length === 2) text = unaryLatex(op, a, child, wrap);
     else if (node.length === 3) text = binaryLatex(op, a, b, child, wrap);
-    else if (op === "if") text = String.raw`\begin{cases} ${child(b)} & \text{khi } ${child(a)} > 0 \\ ${child(c)} & \text{còn lại} \end{cases}`;
+    else if (op === "if") text = casesLatex(child(a), child(b), child(c));
     if (text === null) throw new FormulaError(`Phép toán hiển thị chưa hỗ trợ: ${String(op)}`);
     return text;
   };
@@ -144,6 +150,7 @@ function displayExpression(source: string): string {
     expect(")");
     if (token.text === "sqrt" && args.length === 1) return String.raw`\sqrt{${args[0]}}`;
     if (token.text === "abs" && args.length === 1) return String.raw`\left|${args[0]}\right|`;
+    if (token.text === "if" && args.length === 3) return casesLatex(args[0], args[1], args[2]);
     const name = FUNCTIONS[token.text] ? "\\" + FUNCTIONS[token.text] : symbolLatex(token.text);
     return String.raw`${name}\left(${args.join(", ")}\right)`;
   };
@@ -208,7 +215,7 @@ function displayExpression(source: string): string {
   };
   const relation = (): string => {
     let text = sum().text;
-    const signs: Record<string, string> = { "=": "=", "~": String.raw`\sim`, "<=": String.raw`\le`, ">=": String.raw`\ge`, "!=": String.raw`\ne`, "<": "<", ">": ">" };
+    const signs: Record<string, string> = { "=": "=", "==": "=", "~": String.raw`\sim`, "<=": String.raw`\le`, ">=": String.raw`\ge`, "!=": String.raw`\ne`, "<": "<", ">": ">" };
     while (signs[tokens[index]?.text]) { const sign = signs[tokens[index++].text]; text += ` ${sign} ${sum().text}`; }
     return text;
   };
@@ -225,6 +232,9 @@ export function equationLatex(source: string): PresentedEquation {
   const convert = (text: string): string => {
     try { return astLatex(parseFormula(text)); } catch { return displayExpression(text); }
   };
+  // a value that changes in an instant: "khi condition: quantity ← new value"
+  const jump = /^khi (.+): (\w+) ← (.+)$/.exec(normalized);
+  if (jump) return { latex: String.raw`\text{khi } ${convert(jump[1])}\colon\quad ${symbolLatex(jump[2])} \leftarrow ${convert(jump[3])}` };
   try { return { latex: convert(normalized) }; } catch { /* Try separating prose without changing mathematics. */ }
   const colon = normalized.indexOf(":");
   if (colon >= 0) {

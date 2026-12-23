@@ -36,6 +36,15 @@
   --danger-soft: #fef0ec;
   --danger-line: #f8c4b4;
 
+  /* Branches of physics on student pages: white text is readable on each (4.5:1 or more). */
+  --field-motion: #1d4fd7;
+  --field-waves: #0b7268;
+  --field-electric: #6b3fd1;
+  --field-heat: #b4440f;
+  --field-general: #33415c;
+  /* arrows on the drawings: velocities and forces */
+  --field-mark: #f5a524;
+
   --radius-xs: 6px;
   --radius-sm: 8px;
   --radius: 10px;

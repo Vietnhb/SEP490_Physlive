@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { Outlet, useLocation, useNavigate, useOutletContext, useSearchParams } from "react-router-dom";
 import { AssignmentList } from "../components/StudentAssignmentList";
 import { StudentClassOverview } from "../components/StudentClassOverview";
+import { StudentJourney } from "../components/StudentJourney";
 import { StudentUpNext } from "../components/StudentUpNext";
 import { usePageBreadcrumb } from "../../../shared/layout/PageBreadcrumbContext";
 const AssignmentWorkbench = lazy(() => import("../components/StudentAssignmentWorkbench").then(module => ({ default: module.AssignmentWorkbench })));
@@ -11,10 +12,10 @@ const ResourceDiscovery = lazy(() => import("../../library/components/ResourceDi
 import { useAssignmentPractice } from "../hooks/useAssignmentPractice";
 import { useStudentResources } from "../hooks/useStudentResources";
 import { useSessionStore } from "../../../shared/auth/sessionStore";
+import type { Assignment } from "../../../shared/types/physlive";
 import type { User } from "../../../shared/auth/types";
 import AppSidebarLayout, { type SidebarGroup } from "../../../shared/layout/AppSidebar";
 import "./student-workspace.css";
-import "./student-dashboard.css";
 
 type StudentContext = {
   user: User | null;
@@ -31,7 +32,7 @@ function StudentArea({ user }: Readonly<{ user: User | null }>) {
   const groups: SidebarGroup[] = [
     { items: [{ to: "/student", label: "Tổng quan", icon: "grid", end: true }] },
     { label: "Học tập", items: [
-      { to: "/student/assignments", label: "Bài tập được giao", icon: "book", badge: practice.pending },
+      { to: "/student/assignments", label: "Bài tập", title: "Bài tập được giao", icon: "book", badge: practice.pending },
       { to: "/student/community", label: "Kho cộng đồng", icon: "atom" },
     ] },
   ];
@@ -52,25 +53,27 @@ function StudentPage({ layout, children }: Readonly<{ layout: "assigned" | "libr
 export function StudentHomePage() {
   const { user, practice, resources } = useStudent();
   const navigate = useNavigate();
+  const open = (assignment: Assignment) => { void navigate(`/student/assignments?bai=${encodeURIComponent(assignment.id)}`); };
+  const all = () => { void navigate("/student/assignments"); };
+  const explore = () => { void navigate("/student/community"); };
+  const status = () => {
+    if (practice.list.loading) return "Đang tải bài tập của bạn…";
+    if (practice.list.error) return "Chưa tải được bài tập.";
+    return practice.pending ? `Hôm nay bạn có ${practice.pending} bài cần làm.` : "Hôm nay bạn không có bài nào cần làm.";
+  };
   return <StudentPage layout="assigned">
     <StudentClassOverview
       studentName={user?.fullName || "bạn"}
-      schoolName={resources.classes[0]?.schoolName ?? user?.schoolName}
       classes={resources.classes}
       loading={resources.classesLoading}
-      pendingAssignments={practice.pending}
-      completedAssignments={practice.completed}
-      totalAssignments={practice.summary.total}
-      expiredAssignments={practice.summary.expired}
-      assignmentsLoading={practice.list.loading}
-      assignmentsError={practice.list.error}
       classesError={resources.classesError}
+      status={status()}
       onRetryClasses={() => void resources.loadClasses()}
-      onAssignments={() => navigate("/student/assignments")}
-      onExplore={() => navigate("/student/community")}
-      learningResults={<StudentLearningResults {...practice.list} onSelect={assignment => navigate(`/student/assignments?bai=${encodeURIComponent(assignment.id)}`)} />}
-      results={<StudentRecentResults {...practice.list} onSelect={assignment => navigate(`/student/assignments?bai=${encodeURIComponent(assignment.id)}`)} />}
-      upNext={<StudentUpNext {...practice.list} onSelect={assignment => navigate(`/student/assignments?bai=${encodeURIComponent(assignment.id)}`)} onAll={() => navigate("/student/assignments")} />}
+      onExplore={explore}
+      upNext={<StudentUpNext {...practice.list} onSelect={open} onAll={all} onExplore={explore} />}
+      journey={<StudentJourney {...practice.list} onAll={all} />}
+      results={<StudentRecentResults {...practice.list} onSelect={open} />}
+      scores={<StudentLearningResults {...practice.list} onSelect={open} />}
     />
   </StudentPage>;
 }
