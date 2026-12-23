@@ -363,17 +363,54 @@ public final class FreeModel {
     /**
      * The solver's step follows durationSeconds, the longest the run may take. A run that ends far sooner — at its
      * "duration" or "until" (an electron crossing a capacitor in nanoseconds, with seconds allowed) — would keep only
-     * a handful of frames, too few for any law of rates to be checked. Such a run is solved again over its own span.
+     * a handful of frames, too few for any law of rates to be checked or to follow a fast oscillation. Such a run is
+     * solved again over its own span. Where that step is so long that the run does not even settle (a rod braked in a
+     * tenth of a second, with a minute allowed), shorter spans are tried until one holds the whole run.
      */
-    private ObjectNode overItsOwnSpan(ObjectNode definition, ObjectNode solverSpec, JsonNode overrides, ObjectNode computed) {
-        JsonNode frames = computed.path(SOLVER_TIMELINE).path(FRAMES);
+    private ObjectNode overItsOwnSpan(ObjectNode definition, ObjectNode solverSpec, JsonNode overrides, boolean ends) {
+        ObjectNode computed = null;
+        ApiException refused = null;
+        try { computed = equations.compute(definition, solverSpec, overrides); }
+        catch (ApiException undefined) {
+            if (!ends || solverSpec.has(DURATION_PARAMETER)) throw undefined;
+            refused = undefined;
+        }
+        if (solverSpec.has(DURATION_PARAMETER)) return computed;
         double allowed = solverSpec.path(DURATION_SECONDS).asDouble(0);
-        if (solverSpec.has(DURATION_PARAMETER) || frames.size() < 2 || frames.size() >= FEW_FRAMES) return computed;
-        double end = frames.get(frames.size() - 1).path("t").asDouble();
-        if (!(end > 0) || end >= 0.5 * allowed) return computed;
-        ObjectNode shorter = solverSpec.deepCopy();
-        shorter.put(DURATION_SECONDS, end * (1 + 1e-9));
-        return equations.compute(definition, shorter, overrides);
+        ObjectNode found = computed;
+        for (int i = 0; ends && !settled(found) && i < SHORTER_SPANS; i++) {
+            allowed /= 8;
+            try {
+                ObjectNode tried = over(allowed, definition, solverSpec, overrides);
+                if (settled(tried) && endOf(tried) < 0.999 * allowed) found = tried;
+            } catch (ApiException stillUndefined) {
+                // the next, shorter span may hold; if none does, the first refusal is what is told
+            }
+        }
+        if (!settled(found)) {
+            if (computed == null) throw refused;
+            return computed;
+        }
+        JsonNode frames = found.path(SOLVER_TIMELINE).path(FRAMES);
+        double end = endOf(found);
+        boolean early = frames.size() > 1 && end > 0 && end < 0.5 * allowed;
+        if (!early || frames.size() >= FEW_FRAMES && !SchemaEquationRuntime.underSampled(frames)) return found;
+        return over(end * (1 + 1e-9), definition, solverSpec, overrides);
+    }
+
+    private static final int SHORTER_SPANS = 5;
+
+    private ObjectNode over(double span, ObjectNode definition, ObjectNode solverSpec, JsonNode overrides) {
+        return equations.compute(definition, solverSpec.deepCopy().put(DURATION_SECONDS, span), overrides);
+    }
+
+    private static boolean settled(JsonNode computed) {
+        return computed != null && computed.path("validation").path(STATUS).asText().startsWith("VERIFIED");
+    }
+
+    private static double endOf(JsonNode computed) {
+        JsonNode frames = computed.path(SOLVER_TIMELINE).path(FRAMES);
+        return frames.path(frames.size() - 1).path("t").asDouble();
     }
 
     private Run solve(JsonNode catalogue, JsonNode spec, JsonNode overrides) {
@@ -403,7 +440,8 @@ public final class FreeModel {
         solver.stopObjects(model);
         solver.endRun(participant);
         JsonNode given = overrides == null ? json.createObjectNode() : overrides;
-        ObjectNode computed = overItsOwnSpan(definition, solverSpec, given, equations.compute(definition, solverSpec, given));
+        ObjectNode computed = overItsOwnSpan(definition, solverSpec, given,
+                model.hasNonNull(UNTIL) || model.hasNonNull(DURATION));
 
         JsonNode frames = computed.path(SOLVER_TIMELINE).path(FRAMES);
         double[] time = new double[frames.size()];
@@ -1113,7 +1151,7 @@ public final class FreeModel {
     }
 
     /** Every expression of the model, rewritten: the equations, and the values its ends wait for. */
-    private void rewriteModel(ObjectNode model, java.util.function.UnaryOperator<JsonNode> rewrite) {
+    private static void rewriteModel(ObjectNode model, java.util.function.UnaryOperator<JsonNode> rewrite) {
         for (JsonNode quantity : model.path(QUANTITIES)) rewriteEquations(quantity, rewrite);
         for (JsonNode until : listOf(model.path(UNTIL))) if (until.hasNonNull(VALUE)) ((ObjectNode) until).set(VALUE, rewrite.apply(until.get(VALUE)));
         if (model.has(DURATION)) model.set(DURATION, rewrite.apply(model.get(DURATION)));
@@ -1404,9 +1442,10 @@ public final class FreeModel {
     }
 
     /** An "until" written as one condition or as a list of them, always as a list (empty when absent). */
-    private JsonNode listOf(JsonNode node) {
+    private static JsonNode listOf(JsonNode node) {
         if (node.isArray()) return node;
-        return node.isObject() ? json.createArrayNode().add(node) : json.createArrayNode();
+        ArrayNode list = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.arrayNode();
+        return node.isObject() ? list.add(node) : list;
     }
 
     /** The AST operator of a function as written: ln is log, sqr is pow, others keep their name. */
@@ -1490,6 +1529,7 @@ public final class FreeModel {
             for (int i = 0; i < written.size(); i++) copy.add(i == 0 ? written.get(i) : formula(written.get(i)));
             return copy;
         }
+        if (written.isTextual() && written.asText().trim().equals("pi")) return json.getNodeFactory().numberNode(Math.PI);
         if (!written.isTextual() || written.asText().matches("\\s*[A-Za-z_]\\w*\\s*")) return written.isTextual() ? json.getNodeFactory().textNode(written.asText().trim()) : written;
         String text = written.asText().replace("·", "*").replace("×", "*").replace("−", "-").replace("÷", "/").replace("²", "^2").replace("³", "^3").replace("π", "pi").replace("√", "sqrt");
         return new FormulaReader(text).read();
@@ -1729,23 +1769,59 @@ public final class FreeModel {
         String id = quantity.path("id").asText();
         if (quantity.has("rate")) formula.withArray(CANONICAL).add("d" + id + "/dt = " + text(quantity.path("rate"))).add(id + "(0) = " + text(quantity.path(INITIAL)));
         else formula.withArray(CANONICAL).add(id + " = " + text(quantity.path(VALUE)));
-        for (JsonNode jump : quantity.path(JUMPS)) formula.withArray(CANONICAL).add("khi " + text(jump.path("when")) + " > 0: " + id + " ← " + text(jump.path("to")));
+        for (JsonNode jump : quantity.path(JUMPS)) formula.withArray(CANONICAL).add("khi " + condition(jump.path("when")) + ": " + id + " ← " + text(jump.path("to")));
     }
 
     private static final Map<String, String> INFIX = Map.of("add", " + ", "sub", " - ", "mul", "*", "div", "/", "pow", "^");
     private static final Map<String, Integer> RANK = Map.of("add", 1, "sub", 1, "mul", 2, "div", 2, "neg", 3, "pow", 4);
 
-    /** An equation tree in ordinary notation: a*(b + c), sqrt(x), if(c, a, b). */
-    static String text(JsonNode ast) {
+    /** A condition holds when it is positive; a difference is read as the comparison it was written as. */
+    private static String condition(JsonNode ast) {
+        if (isDifference(ast)) return text(ast.get(1)) + " > " + text(ast.get(2));
+        if (isApartness(ast)) return text(ast.get(1).get(1)) + " != " + text(ast.get(1).get(2));
+        boolean equal = ast.isArray() && ast.size() == 4 && ast.get(0).asText().equals("if") && isApartness(ast.get(1))
+                && isNumber(ast.get(2), 0) && isNumber(ast.get(3), 1);
+        return equal ? text(ast.get(1).get(1).get(1)) + " == " + text(ast.get(1).get(1).get(2)) : text(ast) + " > 0";
+    }
+
+    private static boolean isDifference(JsonNode ast) { return ast.isArray() && ast.size() == 3 && ast.get(0).asText().equals("sub"); }
+
+    /** |a - b|: what a != b was read as. */
+    private static boolean isApartness(JsonNode ast) { return ast.isArray() && ast.size() == 2 && ast.get(0).asText().equals("abs") && isDifference(ast.get(1)); }
+
+    private static boolean isNumber(JsonNode ast, double value) { return ast.isNumber() && ast.asDouble() == value; }
+
+    /** An equation tree in ordinary notation: a*(b + c), sqrt(x), if(c > d, a, b). */
+    public static String text(JsonNode ast) {
+        if (ast.isNumber() && ast.asDouble() == Math.PI) return "pi";
         if (ast.isNumber() || ast.isTextual()) return ast.asText();
         if (!ast.isArray() || ast.isEmpty()) return "?";
         String op = ast.get(0).asText();
         if (op.equals("neg") && ast.size() == 2) return "-" + within(ast.get(1), 3, false);
         if (INFIX.containsKey(op) && ast.size() == 3)
-            return within(ast.get(1), RANK.get(op), false) + INFIX.get(op) + within(ast.get(2), RANK.get(op), !op.equals("add") && !op.equals("mul"));
+            return within(ast.get(1), RANK.get(op), op.equals("pow")) + INFIX.get(op) + within(ast.get(2), RANK.get(op), !op.equals("add") && !op.equals("mul"));
+        if (op.equals("if") && ast.size() == 4) return "if(" + condition(ast.get(1)) + ", " + text(ast.get(2)) + ", " + text(ast.get(3)) + ")";
         StringBuilder call = new StringBuilder(op).append("(");
         for (int i = 1; i < ast.size(); i++) call.append(i > 1 ? ", " : "").append(text(ast.get(i)));
         return call.append(")").toString();
+    }
+
+    /**
+     * The plan as its author writes one: every equation in ordinary notation, and none of what the server worked out
+     * from it but the field each observable is reported under. Whoever reads the model reads formulas, not the
+     * solver's equation trees.
+     */
+    public static ObjectNode asWritten(JsonNode spec) {
+        ObjectNode plan = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
+        for (String part : List.of(DURATION_SECONDS, "durationParameter", PARAMETERS, OBJECTS, "observables", MODEL))
+            if (spec.has(part)) plan.set(part, spec.get(part).deepCopy());
+        if (plan.path(MODEL).isObject()) rewriteModel((ObjectNode) plan.path(MODEL), FreeModel::notation);
+        for (JsonNode object : plan.path(OBJECTS)) if (object.has(PRESENT)) ((ObjectNode) object).set(PRESENT, notation(object.get(PRESENT)));
+        return plan;
+    }
+
+    private static JsonNode notation(JsonNode ast) {
+        return ast.isArray() ? com.fasterxml.jackson.databind.node.TextNode.valueOf(text(ast)) : ast;
     }
 
     /** How tightly a node binds: its operator's rank, a negative number like a sign, anything else never needs brackets. */

@@ -231,6 +231,7 @@ public class AIService {
         return response;
     }
 
+    private static final String LAW_CHECKS = "lawChecks";
     private static final String SCREEN_SECONDS = "screenSeconds";
     private static final java.util.regex.Pattern LEGACY_DRAWING = java.util.regex.Pattern.compile("\\.(beginFill|endFill|drawCircle|drawRect|drawRoundedRect|drawEllipse|drawPolygon|lineStyle)\\s*\\(");
     private static final java.util.regex.Pattern BUILT_KEY = java.util.regex.Pattern.compile("\\$\\{[^}]*\\}\\.|[\"'`]\\s*\\+[^;\\n]*\\+\\s*[\"'`]\\.");
@@ -427,7 +428,7 @@ public class AIService {
         ObjectNode opened = storage.open(id);
         JsonNode spec = opened.path(SIMULATION_SPEC);
         // runs saved before checks carried their formula get it from today's catalogue, so every saved run shows its evidence
-        JsonNode checks = opened.path(VALIDATION).path("lawChecks");
+        JsonNode checks = opened.path(VALIDATION).path(LAW_CHECKS);
         if (checks.isArray() && !checks.isEmpty() && !checks.get(0).has("relation"))
             LawChecks.explain(checks, catalogue(), spec.path(MODEL).path("quantities"));
         if (spec.path(SOLVER_TIMELINE).path(FRAMES).isArray() && !spec.path(SOLVER_TIMELINE).path(FRAMES).isEmpty())
@@ -711,6 +712,10 @@ public class AIService {
 
     /** One attempt at a model: what the solver computed, and what the solver or the laws object to. */
     private record Attempt(ObjectNode spec, ObjectNode computed, java.util.List<String> problems) {
+        /** How many quantities no law reached: one objection names them all, so its count alone hides an improvement. */
+        int unchecked() {
+            return computed.path(VALIDATION).path("uncheckedQuantities").size();
+        }
     }
 
     private Attempt attempt(ObjectNode spec) {
@@ -802,33 +807,51 @@ public class AIService {
     }
 
     /**
-     * Things of one kind (their names differ only by a number) are modelled alike: the same sliders and the same
-     * quantities for each. One written in full and the others in part is a model left unfinished.
+     * Things of one kind (their names differ only by a number) are modelled alike: the same sliders for each, and for
+     * each what the learner watches or sees move on any of them. One written in full and the others in part is a model
+     * left unfinished; a side result worked out for one alone (the charge through the first resistor) is not.
      */
     private static void reportUnevenKinds(ObjectNode spec, java.util.List<String> problems) {
+        java.util.Set<String> watched = new java.util.HashSet<>();
+        spec.path(OBSERVABLES).forEach(observable -> watched.add(observable.path("quantity").asText()));
         java.util.Map<String, java.util.List<JsonNode>> kinds = new java.util.LinkedHashMap<>();
         for (JsonNode object : spec.path(OBJECTS))
             kinds.computeIfAbsent(object.path(LABEL).asText(object.path("id").asText()).replaceAll("\\d", "").trim().toLowerCase(), kind -> new java.util.ArrayList<>()).add(object);
         for (java.util.List<JsonNode> alike : kinds.values()) {
             if (alike.size() < 2) continue;
-            java.util.Map<String, int[]> size = new java.util.LinkedHashMap<>();
-            int[] most = {0, 0};
+            int sliders = 0;
+            java.util.Map<String, String> wanted = new java.util.LinkedHashMap<>();
             for (JsonNode object : alike) {
                 String id = object.path("id").asText();
-                int[] own = ownCounts(spec, id);
-                size.put(object.path(LABEL).asText(id), own);
-                most[0] = Math.max(most[0], own[0]);
-                most[1] = Math.max(most[1], own[1]);
+                sliders = Math.max(sliders, ownSliders(spec, id));
+                for (JsonNode quantity : spec.path(MODEL).path(QUANTITIES)) {
+                    boolean shown = watched.contains(quantity.path("id").asText()) || PLACES.contains(quantity.path("role").asText());
+                    if (shown && quantity.path("of").asText("").equals(id)) wanted.putIfAbsent(sort(quantity), quantity.path(LABEL).asText(quantity.path("id").asText()));
+                }
             }
             java.util.List<String> less = new java.util.ArrayList<>();
-            for (var entry : size.entrySet()) {
-                if (entry.getValue()[0] < most[0] || entry.getValue()[1] < most[1])
-                    less.add(entry.getKey() + " (" + entry.getValue()[0] + " thanh trượt, " + entry.getValue()[1] + " đại lượng)");
+            for (JsonNode object : alike) {
+                String id = object.path("id").asText();
+                java.util.Map<String, String> missing = new java.util.LinkedHashMap<>(wanted);
+                for (JsonNode quantity : spec.path(MODEL).path(QUANTITIES)) if (quantity.path("of").asText("").equals(id)) missing.remove(sort(quantity));
+                java.util.List<String> lacks = new java.util.ArrayList<>();
+                if (ownSliders(spec, id) < sliders) lacks.add(ownSliders(spec, id) + "/" + sliders + " thanh trượt");
+                if (!missing.isEmpty()) lacks.add("đại lượng như «" + String.join("», «", missing.values()) + "»");
+                if (!lacks.isEmpty()) less.add(object.path(LABEL).asText(id) + " (" + String.join(", ", lacks) + ")");
             }
-            if (!less.isEmpty()) problems.add("Các đối tượng cùng loại phải được viết như nhau, mỗi cái có đủ thanh trượt riêng và đủ đại lượng riêng (đầy đủ nhất hiện có "
-                    + most[0] + " thanh trượt, " + most[1] + " đại lượng). Còn thiếu ở: " + String.join("; ", less)
-                    + ". Viết lại đầy đủ cho từng đối tượng, mỗi đại lượng tính từ thanh trượt của chính đối tượng đó.");
+            if (!less.isEmpty()) problems.add("Các đối tượng cùng loại phải được viết như nhau, mỗi cái có đủ thanh trượt riêng và đủ đại lượng riêng. Còn thiếu ở: "
+                    + String.join("; ", less) + ". Viết lại đầy đủ cho từng đối tượng, mỗi đại lượng tính từ thanh trượt của chính đối tượng đó.");
         }
+    }
+
+    /** Roles that say where a thing is: the drawing needs them of every thing it moves. */
+    private static final java.util.Set<String> PLACES = java.util.Set.of("position", "displacement", "swing_angle", "angular_position");
+
+    /** What a quantity is, whichever of the like things it belongs to: its role, or its name without the number. */
+    private static String sort(JsonNode quantity) {
+        String role = quantity.path("role").asText(KEY_OTHER);
+        return role.equals(KEY_OTHER) ? quantity.path("id").asText().replaceAll("\\d", "") + " " + quantity.path("unit").asText()
+                : role + " " + quantity.path("kind").asText("") + " " + quantity.path("axis").asText("");
     }
 
     /**
@@ -850,7 +873,7 @@ public class AIService {
         model.path(QUANTITIES).forEach(quantity -> computedIds.add(quantity.path("id").asText()));
         java.util.Set<String> idle = new java.util.LinkedHashSet<>();
         java.util.Set<String> repeated = new java.util.LinkedHashSet<>();
-        for (JsonNode check : computed.path(VALIDATION).path("lawChecks")) {
+        for (JsonNode check : computed.path(VALIDATION).path(LAW_CHECKS)) {
             boolean touchesRun = false;
             java.util.List<String> used = new java.util.ArrayList<>();
             for (JsonNode id : check.path(QUANTITIES)) { used.add(id.asText()); touchesRun |= computedIds.contains(id.asText()); }
@@ -914,9 +937,12 @@ public class AIService {
             java.util.Set<String> needs = new java.util.LinkedHashSet<>();
             int absent = 0;
             for (JsonNode variable : variables) {
-                if (present.stream().anyMatch(node -> standsFor(node, variable, false))) continue;
-                needs.add(asked(variable));
-                if (present.stream().noneMatch(node -> standsFor(node, variable, true))) absent++;
+                // a velocity along the slope is no partner of a position along x: what the law shares has to agree
+                java.util.List<JsonNode> partners = present.stream().filter(node -> clash(law, variable, quantity, node).isEmpty()).toList();
+                if (partners.stream().anyMatch(node -> standsFor(node, variable, false))) continue;
+                String elsewhere = present.stream().filter(node -> standsFor(node, variable, false)).map(node -> clash(law, variable, quantity, node)).findFirst().orElse("");
+                needs.add(asked(variable) + elsewhere);
+                if (partners.stream().noneMatch(node -> standsFor(node, variable, true))) absent++;
             }
             for (JsonNode shared : law.path("scope")) {
                 boolean written = present.stream().anyMatch(node -> node.hasNonNull(shared.asText()) && variables.stream().anyMatch(variable -> standsFor(node, variable, true)));
@@ -930,15 +956,22 @@ public class AIService {
         return wanted.entrySet().stream().sorted(java.util.Map.Entry.comparingByValue()).limit(3).map(java.util.Map.Entry::getKey).toList();
     }
 
-    /** How many sliders and how many quantities are written as an object's own. */
-    private static int[] ownCounts(ObjectNode spec, String id) {
-        int[] own = {0, 0};
-        for (JsonNode parameter : spec.path(PARAMETERS)) {
-            if (parameter.path("of").asText("").equals(id)) own[0]++;
+    /** The attributes a law wants the same on both that the two write differently, as the quantity has them; empty when they agree. */
+    private static String clash(JsonNode law, JsonNode variable, JsonNode quantity, JsonNode node) {
+        if (!variable.path("scope").asBoolean(true)) return "";
+        StringBuilder differing = new StringBuilder();
+        for (JsonNode shared : law.path("scope")) {
+            String own = quantity.path(shared.asText()).asText("");
+            String other = node.path(shared.asText()).asText("");
+            if (!own.isEmpty() && !other.isEmpty() && !own.equals(other)) differing.append(" cùng ").append(shared.asText()).append(' ').append(own);
         }
-        for (JsonNode quantity : spec.path(MODEL).path(QUANTITIES)) {
-            if (quantity.path("of").asText("").equals(id)) own[1]++;
-        }
+        return differing.toString();
+    }
+
+    /** How many sliders are written as an object's own. */
+    private static int ownSliders(ObjectNode spec, String id) {
+        int own = 0;
+        for (JsonNode parameter : spec.path(PARAMETERS)) if (parameter.path("of").asText("").equals(id)) own++;
         return own;
     }
 
@@ -949,7 +982,9 @@ public class AIService {
     private java.util.Optional<JsonNode> correctedAnswer(String description, SchemaVersion selected, Attempt latest) {
         ObjectNode feedback = json.createObjectNode();
         feedback.put("error", String.join(" ", latest.problems()));
-        feedback.set("previousModel", latest.spec());
+        ObjectNode previous = FreeModel.asWritten(latest.spec());
+        previous.path("observables").forEach(watched -> ((ObjectNode) watched).remove(java.util.List.of("field", "object")));
+        feedback.set("previousModel", previous);
         JsonNode retry;
         try {
             retry = askModel(description, selected, feedback);
@@ -986,7 +1021,11 @@ public class AIService {
     private Attempts repair(String description, SchemaVersion selected, ObjectNode response, Attempt first) {
         Attempt best = first;
         Attempt latest = first;
+        java.util.List<String> told = java.util.List.of();
         for (int round = 0; round < MAX_MODEL_REPAIRS && !latest.problems().isEmpty(); round++) {
+            // the same objections again: its author has no better answer, and another call would only cost
+            if (latest.problems().equals(told)) break;
+            told = latest.problems();
             log.info("MODEL_REPAIR round={} problems={}", round + 1, latest.problems());
             java.util.Optional<JsonNode> answer = correctedAnswer(description, selected, latest);
             if (answer.isEmpty())
@@ -994,7 +1033,8 @@ public class AIService {
             JsonNode retry = answer.get();
             latest = attempt((ObjectNode) retry.path(SIMULATION_SPEC).deepCopy());
             boolean better = latest.computed() != null
-                    && (best.computed() == null || latest.problems().size() < best.problems().size());
+                    && (best.computed() == null || latest.problems().size() < best.problems().size()
+                            || latest.problems().size() == best.problems().size() && latest.unchecked() < best.unchecked());
             if (better) {
                 best = latest;
                 adopt(response, latest, retry);
@@ -1086,13 +1126,13 @@ public class AIService {
     }
 
     /**
-     * Asks for the model of a description. The author is told the roles of every approved topic (a quantity of any
-     * of them can be declared and will be checked), the laws and curriculum of the routed topic, worked examples of
-     * that topic, and how units may be written.
+     * Asks for the model of a description. What is the same for every description stands in the instructions: the
+     * roles of every approved topic (a quantity of any of them can be declared and will be checked) and how units may
+     * be written. Then come the curriculum, laws and worked examples of the routed topic, and last the description:
+     * a provider that caches reads back the first for any topic, and the second for a correction round.
      */
     private JsonNode askModel(String description, SchemaVersion selected, JsonNode planFeedback) {
         ObjectNode input = json.createObjectNode();
-        input.put(DESCRIPTION, description);
         JsonNode definition = selected.getDefinition();
         ObjectNode topic = input.putObject(TOPIC).put("name", selected.getName());
         for (String field : java.util.List.of(GRADE, DESCRIPTION))
@@ -1101,26 +1141,33 @@ public class AIService {
         JsonNode own = definition.path(LAW_CATALOGUE);
         if (own.path(CONTENTS).isArray())
             topic.set(CONTENTS, own.path(CONTENTS));
-        ObjectNode all = catalogue();
-        ObjectNode laws = input.putObject("laws");
-        for (String part : java.util.List.of("axes", "roles", "kinds", "forceKinds", KEY_CONSTANTS))
-            if (all.has(part))
-                laws.set(part, all.get(part));
-        own.path("laws").forEach(law -> laws.withArray("laws").add(stated(law)));
+        ArrayNode laws = input.putArray("laws");
+        own.path("laws").forEach(law -> laws.add(stated(law)));
         for (JsonNode capability : definition.path(CAPABILITIES)) {
             ObjectNode example = input.withArray("examples").addObject().put(TITLE, capability.path(TITLE).asText());
             example.set("equations", capability.path("equationSet").path("canonical"));
             example.set("assumptions", capability.path("assumptions"));
         }
-        ObjectNode units = input.putObject("units");
-        equations.unitSpellings().forEach((unit, spellings) -> spellings.forEach(units.withArray(unit)::add));
+        input.put(DESCRIPTION, description);
         if (planFeedback != null)
             input.set("planFeedback", planFeedback);
         JsonNode result = client.text(input, () -> resource("prompts/simulation-model-system.txt")
-                + resource("prompts/simulation-model-response-schema.json"));
+                + "\n" + jsonResource("prompts/simulation-model-response-schema.json") + "\n\nVOCABULARY\n" + vocabulary());
         if (result == null || !result.isObject() || !result.path(STATUS).isTextual())
             throw ApiException.upstream("Kết quả phân tích mô phỏng của AI không hợp lệ");
         return result;
+    }
+
+    /** What a model may be written with, whatever its topic. */
+    private ObjectNode vocabulary() {
+        ObjectNode all = catalogue();
+        ObjectNode vocabulary = json.createObjectNode();
+        for (String part : java.util.List.of("axes", "roles", "kinds", "forceKinds", KEY_CONSTANTS))
+            if (all.has(part))
+                vocabulary.set(part, all.get(part));
+        ObjectNode units = vocabulary.putObject("units");
+        equations.unitSpellings().forEach((unit, spellings) -> spellings.forEach(units.withArray(unit)::add));
+        return vocabulary;
     }
 
     /**
@@ -1128,7 +1175,7 @@ public class AIService {
      * those roles must have in common. Only its title would leave the author to guess which of the roles it means.
      */
     private ObjectNode stated(JsonNode law) {
-        ObjectNode stated = json.createObjectNode().put("law", law.path(TITLE).asText() + " [" + law.path(CURRICULUM).asText() + "]");
+        ObjectNode stated = json.createObjectNode().put("law", law.path(TITLE).asText());
         ArrayNode roles = stated.putArray("roles");
         needed(law).forEach(variable -> roles.add(asked(variable)));
         stated.set("same", law.path("scope"));
@@ -1259,19 +1306,37 @@ public class AIService {
         });
     }
 
-    /** Preserve the signed plan and solver data without field filtering, rounding or resampling. */
+    /** What the server and an earlier drawing added to a plan that was drawn before: solved and sent anew each time. */
+    private static final java.util.List<String> DRAWN_FIELDS = java.util.List.of(SOLVER_TIMELINE, SOLVER_FIELD_META, VISUAL_PROGRAM, "visualDesign", "runtimeKind");
+    /** What a drawing can use of the checks: how far the numbers may be trusted. The evidence itself is for the page. */
+    private static final java.util.List<String> VERDICT_FIELDS = java.util.List.of(STATUS, "flags", "assumptions", "verificationScope", "uncheckedQuantities");
+
+    /**
+     * What the drawing model is given: the signed plan with its equations in ordinary notation, a preview of the run and the outcome of the checks.
+     * A saved simulation comes back with its whole run and its old drawing inside the plan; those are left out.
+     */
     static ObjectNode completeVisualInput(ObjectMapper json, JsonNode request, JsonNode schemaDefinition,
             JsonNode fieldMeta, JsonNode computed) {
         ObjectNode input = json.createObjectNode();
         input.set(DESCRIPTION, request.path(DESCRIPTION).deepCopy());
         if (request.has(EXPLANATION))
             input.set("planExplanation", request.get(EXPLANATION).deepCopy());
-        input.set("confirmedPlan", request.path(SIMULATION_SPEC).deepCopy());
+        JsonNode plan = request.path(SIMULATION_SPEC);
+        ObjectNode bound = plan instanceof ObjectNode spec && !written(spec) ? without(json, spec, DRAWN_FIELDS) : null;
+        input.set("confirmedPlan", bound == null ? FreeModel.asWritten(plan) : bound);
         input.set("physicsSchema", schemaDefinition.deepCopy());
         input.set(SOLVER_FIELD_META, fieldMeta.deepCopy());
         input.set(SOLVER_TIMELINE, timelinePreview(json, computed.path(SOLVER_TIMELINE)));
-        input.set("solverValidation", computed.path(VALIDATION).deepCopy());
+        ObjectNode validation = input.putObject("solverValidation");
+        for (String field : VERDICT_FIELDS)
+            if (computed.path(VALIDATION).has(field)) validation.set(field, computed.path(VALIDATION).get(field));
         return input;
+    }
+
+    private static ObjectNode without(ObjectMapper json, ObjectNode node, java.util.List<String> left) {
+        ObjectNode kept = json.createObjectNode();
+        node.properties().forEach(field -> { if (!left.contains(field.getKey())) kept.set(field.getKey(), field.getValue()); });
+        return kept;
     }
 
     private static final int PREVIEW_FRAMES = 16;
@@ -1281,9 +1346,10 @@ public class AIService {
 
     /**
      * What the drawing model studies of a run: a few rounded frames, the frames at every stage boundary and the
-     * exact extremes of every field. The page still receives every frame; sending them all to the model only fills
-     * its input with digits without telling it more. The few are closer together at the start: at even distances a
-     * motion that repeats can be met at the same point each time and look still.
+     * extremes of every field; one that never changes is given in the first frame alone. The page still receives
+     * every frame; sending them all to the model only fills its input with digits without telling it more. The few
+     * are closer together at the start: at even distances a motion that repeats can be met at the same point each
+     * time and look still.
      */
     static ObjectNode timelinePreview(ObjectMapper json, JsonNode timeline) {
         ObjectNode preview = (ObjectNode) timeline.deepCopy();
@@ -1293,6 +1359,15 @@ public class AIService {
         // through its axes, its extremes and one instant
         java.util.Set<String> beyond = foldLaterMembers(ranges);
         for (JsonNode space : preview.path("fields")) keepFirstInstant((ObjectNode) space);
+        java.util.Set<String> constant = new java.util.HashSet<>();
+        ranges.properties().forEach(field -> {
+            double min = rounded(field.getValue().path("min"));
+            double max = rounded(field.getValue().path("max"));
+            if (field.getValue().path("min").asDouble() == field.getValue().path("max").asDouble()) constant.add(field.getKey());
+            // a change too small for the rounding is still a change: its ends stay as they are
+            else if (min == max) return;
+            ((ObjectNode) field.getValue()).put("min", min).put("max", max);
+        });
         preview.set("fieldRanges", ranges);
         preview.put("frameCount", frames.size());
         java.util.TreeSet<Integer> kept = new java.util.TreeSet<>();
@@ -1306,7 +1381,7 @@ public class AIService {
         kept.forEach(index -> {
             ObjectNode frame = sample.addObject().put("t", rounded(frames.get(index).path("t")));
             ObjectNode values = frame.putObject(VALUES);
-            frames.get(index).path(VALUES).fields().forEachRemaining(value -> { if (!beyond.contains(value.getKey())) values.put(value.getKey(), rounded(value.getValue())); });
+            frames.get(index).path(VALUES).fields().forEachRemaining(value -> { if (!beyond.contains(value.getKey()) && (index == 0 || !constant.contains(value.getKey()))) values.put(value.getKey(), rounded(value.getValue())); });
         });
         return preview;
     }
@@ -1349,12 +1424,20 @@ public class AIService {
         return beyond;
     }
 
-    /** A quantity over space keeps one instant, and none when that instant alone is too large. */
+    /** A quantity over space keeps its axes by their ends, and one instant, or none when that instant alone is too large. */
     private static void keepFirstInstant(ObjectNode space) {
         com.fasterxml.jackson.databind.node.ArrayNode instants = (com.fasterxml.jackson.databind.node.ArrayNode) space.path(FRAMES);
         space.put("instants", instants.size());
         while (instants.size() > 1) instants.remove(1);
         if (instants.size() == 1 && instants.get(0).size() > PREVIEW_CELLS) space.remove(FRAMES);
+        for (JsonNode instant : space.path(FRAMES))
+            for (int i = 0; i < instant.size(); i++)
+                if (instant.get(i).isNumber()) ((ArrayNode) instant).set(i, rounded(instant.get(i)));
+        for (JsonNode axis : space.path("axes")) {
+            JsonNode points = ((ObjectNode) axis).remove("values");
+            if (points != null && !points.isEmpty())
+                ((ObjectNode) axis).put("from", rounded(points.get(0))).put("to", rounded(points.get(points.size() - 1))).put("points", points.size());
+        }
     }
 
     /** The first frame closest in time. */

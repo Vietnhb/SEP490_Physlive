@@ -4,6 +4,7 @@ import com.example.backend.exception.ApiException;
 import com.example.backend.system.account.model.entity.User;
 import com.example.backend.system.account.repository.UserRepository;
 import com.example.backend.system.account.service.CurrentUserService;
+import com.example.backend.system.physics.service.FreeModel;
 import com.example.backend.system.reviewer.dto.LawGapContracts;
 import com.example.backend.system.reviewer.model.entity.LawGap;
 import com.example.backend.system.reviewer.model.entity.LawGapAudit;
@@ -395,6 +396,8 @@ public class LawGapService implements LawGapSink {
 
     private static String formula(JsonNode quantity) {
         String id = quantity.path("id").asText();
-        return quantity.has("rate") ? "d" + id + "/dt = " + quantity.path("rate") + "; " + id + "(0) = " + quantity.path("initial") : id + " = " + quantity.path("value");
+        return quantity.has("rate")
+                ? "d" + id + "/dt = " + FreeModel.text(quantity.path("rate")) + "; " + id + "(0) = " + FreeModel.text(quantity.path("initial"))
+                : id + " = " + FreeModel.text(quantity.path("value"));
     }
 }

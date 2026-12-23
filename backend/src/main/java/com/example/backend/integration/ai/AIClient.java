@@ -32,6 +32,8 @@ public class AIClient {
     private static final String MESSAGE = "message";
     private static final String MESSAGES = "messages";
     private static final String MODEL = "model";
+    private static final String MODEL_OPERATION = "MODEL";
+    private static final String OCR_OPERATION = "OCR";
     private static final String RESPONSE_FORMAT = "response_format";
     private static final String SCENE_OPERATION = "SCENE";
     private static final String SYSTEM = "system";
@@ -65,14 +67,19 @@ public class AIClient {
         return post("ROUTE", endpoint(jev.baseUrl(), "systemone"), jev.apiKey(), body, jev.timeout()).path("answers");
     }
 
+    /**
+     * What comes before the description in the input is the same for every description of the topic; a provider that
+     * caches is told where it ends.
+     */
     public JsonNode text(JsonNode input, Supplier<String> prompt) {
         if (ai.provider().apiKey() == null || ai.provider().apiKey().isBlank())
             throw ApiException.unavailable("Dịch vụ phân tích AI chưa được cấu hình");
         if (AnthropicMessages.isAnthropic(ai.provider().baseUrl())) {
             try {
                 String user = json.writeValueAsString(input);
-                return parseJsonObject(viaAnthropic("MODEL", () -> anthropic.text(ai.provider().apiKey(), ai.provider().readTimeout(),
-                        ai.provider().textModel(), prompt.get(), user, "", 0)));
+                int own = sharedLength(input);
+                return parseJsonObject(viaAnthropic(MODEL_OPERATION, () -> anthropic.text(textAccess(MODEL_OPERATION, ai.provider().textModel()),
+                        prompt.get(), user.substring(0, own), user.substring(own), "", 0)));
             } catch (IOException ex) {
                 throw ApiException.upstream("Kết quả phân tích của AI không hợp lệ");
             }
@@ -86,12 +93,27 @@ public class AIClient {
             messages.addObject().put("role", SYSTEM).put(CONTENT, prompt.get());
             messages.addObject().put("role", "user").put(CONTENT, json.writeValueAsString(input));
             body.set(RESPONSE_FORMAT, json.createObjectNode().put("type", JSON_OBJECT));
-            JsonNode completion = post("MODEL", endpoint(ai.provider().baseUrl(), CHAT_COMPLETIONS), ai.provider().apiKey(),
+            JsonNode completion = post(MODEL_OPERATION, endpoint(ai.provider().baseUrl(), CHAT_COMPLETIONS), ai.provider().apiKey(),
                     body, ai.provider().readTimeout());
             return parseJsonObject(wholeAnswer(completion));
         } catch (IOException ex) {
             throw ApiException.upstream("Kết quả phân tích của AI không hợp lệ");
         }
+    }
+
+    /** How much of the written input stands before the description: 0 where the description comes first or is absent. */
+    private int sharedLength(JsonNode input) throws IOException {
+        ObjectNode shared = json.createObjectNode();
+        for (java.util.Map.Entry<String, JsonNode> field : input.properties()) {
+            // written alone, the shared fields end with the brace that closes the object
+            if ("description".equals(field.getKey())) return shared.isEmpty() ? 0 : json.writeValueAsString(shared).length() - 1;
+            shared.set(field.getKey(), field.getValue());
+        }
+        return 0;
+    }
+
+    private AnthropicMessages.Access textAccess(String operation, String model) {
+        return new AnthropicMessages.Access(operation, ai.provider().apiKey(), ai.provider().readTimeout(), model);
     }
 
     public JsonNode transcribe(byte[] bytes, String mediaType, String context, Supplier<String> prompt) {
@@ -102,8 +124,8 @@ public class AIClient {
                 : "Transcribe the image. User context, only to help read unclear symbols: " + context;
         if (AnthropicMessages.isAnthropic(ai.provider().baseUrl())) {
             try {
-                return parseJsonObject(viaAnthropic("OCR", () -> anthropic.image(ai.provider().apiKey(), ai.provider().readTimeout(),
-                        ai.provider().visionModel(), prompt.get(), instruction, bytes, mediaType)));
+                return parseJsonObject(viaAnthropic(OCR_OPERATION, () -> anthropic.image(textAccess(OCR_OPERATION, ai.provider().visionModel()),
+                        prompt.get(), instruction, bytes, mediaType)));
             } catch (IOException ex) {
                 throw ApiException.upstream("Kết quả nhận dạng ảnh không hợp lệ");
             }
@@ -122,7 +144,7 @@ public class AIClient {
             content.addObject().put("type", "text").put("text", instruction);
             content.addObject().put("type", "image_url").putObject("image_url").put("url", dataUrl);
             body.set(RESPONSE_FORMAT, json.createObjectNode().put("type", JSON_OBJECT));
-            JsonNode completion = post("OCR", endpoint(ai.provider().baseUrl(), CHAT_COMPLETIONS), ai.provider().apiKey(),
+            JsonNode completion = post(OCR_OPERATION, endpoint(ai.provider().baseUrl(), CHAT_COMPLETIONS), ai.provider().apiKey(),
                     body, ai.provider().readTimeout());
             return parseJsonObject(wholeAnswer(completion));
         } catch (IOException ex) {
@@ -153,9 +175,9 @@ public class AIClient {
                 String withContract = system + "\n\nRESPONSE CONTRACT (JSON Schema):\n" + contract
                         + "\n\nAnswer with the JSON object only.";
                 String user = json.writeValueAsString(input);
-                return parseJsonObject(viaAnthropic(SCENE_OPERATION, () -> anthropic.text(ai.visual().apiKey(), ai.visual().readTimeout(),
-                        ai.visual().model(), withContract, user, ai.visual().reasoningEffort(),
-                        ai.visual().maxCompletionTokens())));
+                return parseJsonObject(viaAnthropic(SCENE_OPERATION, () -> anthropic.text(
+                        new AnthropicMessages.Access(SCENE_OPERATION, ai.visual().apiKey(), ai.visual().readTimeout(), ai.visual().model()),
+                        withContract, "", user, ai.visual().reasoningEffort(), ai.visual().maxCompletionTokens())));
             } catch (IOException ex) {
                 throw ApiException.upstream("Dữ liệu cảnh minh họa của AI không hợp lệ");
             }

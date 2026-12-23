@@ -212,23 +212,29 @@ public class SchemaEquationRuntime {
         require(steps > 0 && (long) (steps * 2 + 1) * Math.max(1, bindings.size()) <= maxSamples,
                 "Dữ liệu diễn tiến vượt quá giới hạn số mẫu. Vui lòng giảm thời lượng mô phỏng");
         boolean coverage = spec.path("physicsCoverage").asText().equals("COMPLETE");
-        ObjectNode result = run(coverage, bindings, duration, steps);
-        while (FLAGGED.equals(result.path(VALIDATION).path(STATUS).asText()) && steps * 2L <= budgetSteps) {
+        ObjectNode result = null;
+        ApiException refused = null;
+        while (true) {
+            // a step too long for a fast change can run away beyond any number: a shorter one may still follow it
+            try { result = run(coverage, bindings, duration, steps); }
+            catch (ApiException undefined) { refused = refused == null ? undefined : refused; }
+            boolean unsettled = result == null || FLAGGED.equals(result.path(VALIDATION).path(STATUS).asText());
+            if (!unsettled || steps * 2L > budgetSteps) break;
             steps *= 2;
-            result = run(coverage, bindings, duration, steps);
         }
+        if (result == null) throw refused;
         // A result that swings faster than the samples can follow would be drawn as a false, jagged curve
         // whatever the law is; sample it finer while the budget allows.
         // (not for a large group whose members each switch at their own instant: its totals are staircases at any step)
         boolean staircase = bindings.stream().anyMatch(SchemaEquationRuntime::staircase);
-        while (!staircase && underSampled(result.path("solverTimeline").path("frames")) && steps * 2L <= Math.min(budgetSteps, MAX_DETAIL_STEPS)) {
+        while (!staircase && (underSampled(result.path("solverTimeline").path("frames")) || missedSwings(bindings, duration, steps, result.path("solverTimeline").path("frames"))) && steps * 2L <= Math.min(budgetSteps, MAX_DETAIL_STEPS)) {
             steps *= 2;
             result = run(coverage, bindings, duration, steps);
         }
         return result;
     }
 
-    private static final int MAX_DETAIL_STEPS = 2048;
+    private static final int MAX_DETAIL_STEPS = 4096;
 
     /** A slider's value (or the teacher's override) within its range, under a name used once. */
     private static void readParameter(JsonNode parameter, JsonNode overrides, Map<String, Double> parameters, Map<String, String> parameterUnits) {
@@ -263,11 +269,53 @@ public class SchemaEquationRuntime {
     }
 
     /**
+     * True when the samples keep step with an oscillation (one sample each whole period of a carrier wave) and so show
+     * it as something slow or still: samples taken at another spacing do not lie on the curve through these.
+     */
+    private boolean missedSwings(List<Bound> bindings, double duration, int steps, JsonNode frames) {
+        if (frames.size() < 5 || bindings.stream().noneMatch(bound -> swings(bound.math()))) return false;
+        Trajectory other = integrate(bindings, duration, steps + (int) (0.382 * steps) + 1);
+        for (Bound bound : bindings) {
+            List<Map<String, Double>> samples = other.outputs.get(bound.id);
+            for (String key : samples.get(0).keySet()) if (offTheCurve(frames, bound.id + "." + key, key, samples, other.times)) return true;
+        }
+        return false;
+    }
+
+    private static boolean swings(JsonNode ast) {
+        if (ast.isTextual()) return ast.asText().equals("sin") || ast.asText().equals("cos");
+        for (JsonNode part : ast) if (swings(part)) return true;
+        return false;
+    }
+
+    private static boolean offTheCurve(JsonNode frames, String name, String key, List<Map<String, Double>> samples, List<Double> times) {
+        double min = Double.POSITIVE_INFINITY;
+        double max = Double.NEGATIVE_INFINITY;
+        for (Map<String, Double> sample : samples) { min = Math.min(min, sample.get(key)); max = Math.max(max, sample.get(key)); }
+        double range = max - min;
+        boolean moves = range > 1e-9 * Math.max(Math.abs(min), Math.abs(max));
+        if (!moves) return false;
+        int off = 0;
+        int at = 1;
+        for (int i = 0; i < samples.size(); i++) {
+            double t = times.get(i);
+            while (at < frames.size() - 1 && frames.get(at).path("t").asDouble() < t) at++;
+            double from = frames.get(at - 1).path("t").asDouble();
+            double to = frames.get(at).path("t").asDouble();
+            double before = frames.get(at - 1).path(VALUES).path(name).asDouble();
+            double after = frames.get(at).path(VALUES).path(name).asDouble();
+            double line = to > from ? before + (after - before) * (t - from) / (to - from) : after;
+            if (Math.abs(samples.get(i).get(key) - line) > 0.25 * range) off++;
+        }
+        return off > 0.08 * samples.size();
+    }
+
+    /**
      * True when straight lines between the samples misrepresent some result: at more than a few of its samples
      * the value is far (against that result's whole range) from the line joining its two neighbours. A single
      * jump or kink touches only a few samples and does not count.
      */
-    private static boolean underSampled(JsonNode frames) {
+    static boolean underSampled(JsonNode frames) {
         int count = frames.size();
         if (count < 5) return false;
         var keys = frames.get(0).path(VALUES).fieldNames();
@@ -568,6 +616,15 @@ public class SchemaEquationRuntime {
             next.put(bound.id, state);
             started.put(bound.id, time);
             at(next, time);
+            for (JsonNode node : conditions.computeIfAbsent(bound.id, id -> located(bound)))
+                if (node.get(0).asText().equals(OP_LATCHED) && holds(bound, node.get(1)))
+                    notYetLeft.computeIfAbsent(bound.id, id -> new java.util.IdentityHashMap<>()).put(node.get(1), 1);
+            memo.clear();
+        }
+
+        private boolean holds(Bound bound, JsonNode condition) {
+            try { return evaluate(condition, scope(bound, OUTPUTS), 0, new int[]{0}) > 0; }
+            catch (ApiException undefined) { return false; }
         }
 
         void finish(Bound bound) {
@@ -593,6 +650,11 @@ public class SchemaEquationRuntime {
         Map<String, java.util.IdentityHashMap<JsonNode, Integer>> lock;
         final Map<String, java.util.IdentityHashMap<JsonNode, Integer>> latched = new LinkedHashMap<>();
         private static final java.util.IdentityHashMap<JsonNode, Integer> NONE = new java.util.IdentityHashMap<>();
+        /**
+         * Ends that already hold when their participant begins (a speed that is to fall to almost nothing, of a body let
+         * go from rest). An end is a crossing: such a condition counts only after it has once ceased to hold.
+         */
+        final Map<String, java.util.IdentityHashMap<JsonNode, Integer>> notYetLeft = new LinkedHashMap<>();
 
         /** Names and locked conditions of one participant, for evaluating its equations. */
         Scope scope(Bound bound, String phase) {
@@ -600,6 +662,7 @@ public class SchemaEquationRuntime {
                 public double applyAsDouble(String name) { return symbol(bound, phase, name); }
                 public Integer side(JsonNode condition) {
                     if (latched.getOrDefault(bound.id, NONE).containsKey(condition)) return 1;
+                    if (notYetLeft.getOrDefault(bound.id, NONE).containsKey(condition)) return 0;
                     return lock == null || !lock.containsKey(bound.id) ? null : lock.get(bound.id).get(condition);
                 }
             };
@@ -615,7 +678,8 @@ public class SchemaEquationRuntime {
                     double value;
                     try { value = evaluate(node.get(1), scope(bound, OUTPUTS), 0, new int[]{0}); }
                     catch (ApiException undefined) { value = Double.NaN; }
-                    boolean on = value > 0 || latched.getOrDefault(bound.id, NONE).containsKey(node.get(1));
+                    boolean ahead = notYetLeft.getOrDefault(bound.id, NONE).containsKey(node.get(1));
+                    boolean on = value > 0 && !ahead || latched.getOrDefault(bound.id, NONE).containsKey(node.get(1));
                     own.put(node.get(1), sideOf(node.get(0).asText(), value, on));
                 }
                 all.put(bound.id, own);
@@ -726,6 +790,9 @@ public class SchemaEquationRuntime {
             lock = null;
             memo.clear();
             if (on) {
+                for (Bound bound : bounds)
+                    if (running(bound.id) && notYetLeft.containsKey(bound.id)) notYetLeft.get(bound.id).keySet().removeIf(condition -> !holds(bound, condition));
+                memo.clear();
                 lock = sides();
                 // "latched" remembers: once its condition has held at an instant the run has reached, it holds for good
                 for (Bound bound : bounds) {
@@ -1025,7 +1092,7 @@ public class SchemaEquationRuntime {
         // A law with no reference solution may ask to be judged by step refinement alone, each result against
         // its own size over the run (a result that passes through zero has no size of its own there).
         boolean byRefinement = bound.capability.path(VALIDATION).path("strategy").asText().equals("step_refinement");
-        Map<String, Double> size = byRefinement ? refinementSizes(bound, samples) : new LinkedHashMap<>();
+        Map<String, Double> size = byRefinement ? refinementSizes(bound, runs.fine().outputs.get(bound.id)) : new LinkedHashMap<>();
         Map<String, Double> startInputs = coarse.startInputs.get(bound.id);
         double start = coarse.start.getOrDefault(bound.id, Double.NaN);
         int[] span = liveSpan(liveInputs, samples.size());
@@ -1034,6 +1101,8 @@ public class SchemaEquationRuntime {
         boolean driven = driven(bound, runs.bindings(), liveInputs, startInputs, first, last);
         boolean hasReference = math.path(CLOSED_FORM).isObject() && !math.path(CLOSED_FORM).isEmpty() && !driven;
         verdict.allReference &= hasReference;
+        // a run that goes on where the finer one has ended has not settled, however well the common part agrees
+        verdict.passed &= Math.abs(coarse.endTime - runs.fine().endTime) <= 2 * runs.duration() / runs.steps();
         Checked checked = new Checked(bound, absTolerance, relTolerance, startInputs, start, size, byRefinement, hasReference, driven, first, last);
         Map<String, Double> initialInvariants = new LinkedHashMap<>();
         for (int i = first; first >= 0 && i <= last; i++) {
@@ -1085,7 +1154,10 @@ public class SchemaEquationRuntime {
                 + (checked.hasReference() ? "independent approved closed-form AST" : "step refinement h -> h/2 and declared invariants"));
     }
 
-    /** Results of the same unit share one yardstick, so a sum that cancels to zero is still judged fairly. */
+    /**
+     * Results of the same unit share one yardstick, so a sum that cancels to zero is still judged fairly. It is read from
+     * the finer run: a coarse one that runs away would excuse its own errors.
+     */
     private Map<String, Double> refinementSizes(Bound bound, List<Map<String, Double>> samples) {
         Map<String, Double> size = new LinkedHashMap<>();
         Map<String, Double> worth = new LinkedHashMap<>();
@@ -1200,17 +1272,32 @@ public class SchemaEquationRuntime {
 
     /** The grid samples in time order, with each event instant between them (an event at a grid time is that sample). */
     private void writeFrames(com.fasterxml.jackson.databind.node.ArrayNode frames, Trajectory coarse, List<Bound> bindings) {
+        Map<String, Map<String, Double>> noise = roundingNoise(coarse, bindings);
         int event = 0;
         for (int i = 0; i < coarse.times.size(); i++) {
             double t = coarse.times.get(i);
             for (; event < coarse.events.size() && coarse.events.get(event).getKey() < t; event++)
-                frame(frames, coarse.events.get(event).getKey(), bindings, coarse.events.get(event).getValue());
+                frame(frames, coarse.events.get(event).getKey(), bindings, coarse.events.get(event).getValue(), noise);
             if (event < coarse.events.size() && coarse.events.get(event).getKey() == t) event++;
             Map<String, Map<String, Double>> values = new LinkedHashMap<>();
             for (Bound bound : bindings) values.put(bound.id, coarse.outputs.get(bound.id).get(i));
-            frame(frames, t, bindings, values);
+            frame(frames, t, bindings, values, noise);
         }
-        for (; event < coarse.events.size(); event++) frame(frames, coarse.events.get(event).getKey(), bindings, coarse.events.get(event).getValue());
+        for (; event < coarse.events.size(); event++) frame(frames, coarse.events.get(event).getKey(), bindings, coarse.events.get(event).getValue(), noise);
+    }
+
+    /**
+     * What double arithmetic leaves where a result is zero: ice melting at 0 °C comes out as 8.6e-16 °C. Anything that
+     * small beside the result's own size over the run is written as zero.
+     */
+    private static Map<String, Map<String, Double>> roundingNoise(Trajectory coarse, List<Bound> bindings) {
+        Map<String, Map<String, Double>> noise = new LinkedHashMap<>();
+        for (Bound bound : bindings) {
+            Map<String, Double> own = noise.computeIfAbsent(bound.id, id -> new LinkedHashMap<>());
+            for (Map<String, Double> sample : coarse.outputs.get(bound.id))
+                if (sample != null) sample.forEach((key, value) -> { if (value != null) own.merge(key, 1e-13 * Math.abs(value), Math::max); });
+        }
+        return noise;
     }
 
     private static void writePhases(ObjectNode phases, Trajectory coarse, List<Bound> bindings) {
@@ -1237,14 +1324,14 @@ public class SchemaEquationRuntime {
     }
 
     private void frame(com.fasterxml.jackson.databind.node.ArrayNode frames, double t, List<Bound> bindings,
-            Map<String, Map<String, Double>> values) {
+            Map<String, Map<String, Double>> values, Map<String, Map<String, Double>> noise) {
         ObjectNode frame = frames.addObject();
         frame.put("t", t);
         ObjectNode fields = frame.putObject(VALUES);
         fields.put("t", t);
         for (Bound bound : bindings) {
             String prefix = bound.id + ".";
-            values.get(bound.id).forEach((key, value) -> { if (!key.equals("t")) fields.put(prefix + key, value); });
+            values.get(bound.id).forEach((key, value) -> { if (!key.equals("t")) fields.put(prefix + key, value != null && Math.abs(value) <= noise.get(bound.id).getOrDefault(key, 0.0) ? 0.0 : value); });
         }
     }
 
