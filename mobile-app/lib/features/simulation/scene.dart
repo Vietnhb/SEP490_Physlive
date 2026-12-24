@@ -61,9 +61,16 @@ class SimulationScene {
 
   String get code => asString(asJson(spec['visualProgram'])['code']) ?? '';
   String get description => asString(result['description']) ?? '';
+  /// The time a run may take on screen, as on the web: beyond it a slider has made the run far longer or shorter than the one drawn.
+  static const _longestOnScreen = 21, _shortestOnScreen = 1.5;
+
+  /// How many seconds of the run pass in one second on screen.
   double get playbackRate {
-    final rate = asDouble(asJson(spec['visualProgram'])['playbackRate']);
-    return rate != null && rate > 0 ? rate : 1;
+    final authored = asDouble(asJson(spec['visualProgram'])['playbackRate']);
+    final rate = authored != null && authored > 0 ? authored : 1.0;
+    if (duration / rate > _longestOnScreen) return duration / 12;
+    if (duration > 0 && duration / rate < _shortestOnScreen) return duration / 5;
+    return rate;
   }
 
   double get duration => asDouble(timeline['durationSeconds']) ?? 0;

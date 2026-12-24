@@ -139,14 +139,6 @@
   color: var(--gray-11);
 }
 
-.spark {
-  width: 100%;
-  height: 26px;
-  margin-top: 6px;
-  display: block;
-  overflow: visible;
-}
-
 /* Main 2-column split */
 .split {
   display: grid;

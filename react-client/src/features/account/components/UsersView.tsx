@@ -277,10 +277,6 @@ export function UsersView({ schoolId }: Readonly<{ schoolId?: string }> = {}) {
         <span className={styles.statLabel}>{schoolScoped ? "Giáo viên & Học sinh" : "Tổng tài khoản"}</span>
         <strong className={styles.statValue}>{known ? (pickSchoolScoped()).toLocaleString("vi-VN") : "—"}</strong>
         <span className={styles.statHint}>{renderSchoolScoped()}</span>
-        <svg className={styles.spark} viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true">
-          <path className={styles.sparkArea} d="M0 26 C18 26 32 25 48 22 C64 18 76 6 92 14 C104 20 112 24 120 24 L120 32 L0 32 Z" />
-          <path className={styles.sparkLine} d="M0 26 C18 26 32 25 48 22 C64 18 76 6 92 14 C104 20 112 24 120 24" />
-        </svg>
       </button>
 
       <button type="button" className={`${styles.stat} ${styles.mint}`} aria-pressed={selectedRole === "STAFF"} onClick={() => selectRole("STAFF")}>

@@ -1,6 +1,6 @@
 import pixiBundle from "../../../../node_modules/pixi.js/dist/webworker.min.js?raw"; // NOSONAR: pixi.js does not export its prebuilt worker bundle, which the export must inline as text
 import { PIXI_BRIDGE, PIXI_WORKER } from "./pixiRuntime";
-import { sampleTimeline, type SolverTimeline } from "../model/svgScene";
+import { playRate, sampleTimeline, type SolverTimeline } from "../model/svgScene";
 import { exportFields, scriptJson } from "./exportData";
 import { namedFields, prettyUnit, sentenceCase, type FieldNames, type SceneObservable } from "../model/sceneModel";
 import { readVerification } from "../model/verification";
@@ -37,7 +37,7 @@ document.getElementById('verification').textContent=${scriptJson(readVerificatio
 const number=value=>!Number.isFinite(value)?'—':(value!==0&&(Math.abs(value)>=1e7||Math.abs(value)<1e-4)?value.toExponential(3):String(Number(value.toPrecision(6)))).replace('.',',').replace('-','−');
 const fill=(id,rows)=>document.getElementById(id).replaceChildren(...rows.map(row=>{const line=document.createElement('tr');[row.name,number(row.value)+(row.unit?' '+row.unit:'')].forEach(text=>{const cell=document.createElement('td');cell.textContent=text;line.append(cell);});return line;}));
 const fields=${scriptJson(fields)};fill('params',${scriptJson(inputs)});
-frame.onload=()=>{frame.contentWindow.postMessage(captured,'*');send('speed',{speed:${program.playbackRate ?? 1}});send('play',{playing:true});};frame.srcdoc=${scriptJson(child)};
+frame.onload=()=>{frame.contentWindow.postMessage(captured,'*');send('speed',{speed:${playRate(program.playbackRate, timeline.durationSeconds)}});send('play',{playing:true});};frame.srcdoc=${scriptJson(child)};
 addEventListener('message',event=>{if(event.source!==frame.contentWindow||event.data?.channel!=='pixi-runtime')return;const data=event.data;if(data.type==='error')document.getElementById('error').textContent=data.message;if(Number.isFinite(data.t)){document.getElementById('seek').value=data.t;document.getElementById('time').textContent=data.t.toFixed(2).replace('.',',')+' s';const now=data.sample?.fields||replaySample(captured.timeline,data.t);fill('values',fields.map(field=>({...field,value:now[field.key]})));}});
 document.getElementById('play').onclick=()=>{playing=!playing;send('play',{playing});};document.getElementById('reset').onclick=()=>send('seek',{t:0});document.getElementById('seek').oninput=event=>send('seek',{t:Number(event.target.value)});document.getElementById('print').onclick=()=>print();
 </script></html>`;

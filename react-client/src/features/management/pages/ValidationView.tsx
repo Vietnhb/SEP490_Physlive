@@ -190,10 +190,6 @@ export function ValidationView() {
         <span className={styles.statLabel}>Lượt chạy</span>
         <strong className={styles.statValue}>{knownMetrics ? totalRuns.toLocaleString("vi-VN") : "—"}</strong>
         <span className={styles.statHint}>Tổng lượt kiểm định đã ghi nhận</span>
-        <svg className={styles.spark} viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true">
-          <path className={styles.sparkArea} d="M0 29 C24 24 48 19 72 15 C96 10 112 6 120 5 L120 32 L0 32 Z" />
-          <path className={styles.sparkLine} d="M0 29 C24 24 48 19 72 15 C96 10 112 6 120 5" />
-        </svg>
       </article>
 
       <article className={`${styles.stat} ${styles.green}`}>

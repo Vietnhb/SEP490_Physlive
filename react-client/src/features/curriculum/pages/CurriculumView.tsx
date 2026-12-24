@@ -294,10 +294,6 @@ export function CurriculumView() {
           <span className={s.statLabel}>Đang áp dụng</span>
           <strong className={s.statValue}>{known ? activeLessons.toLocaleString("vi-VN") : "—"}</strong>
           <span className={s.statHint}>{known ? `${activePct}% bài học` : "Đang tải…"}</span>
-          <svg className={s.spark} viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true">
-            <path className={s.sparkArea} d="M0 29 C24 25 48 19 72 13 C92 9 108 6 120 5 L120 32 L0 32 Z" />
-            <path className={s.sparkLine} d="M0 29 C24 25 48 19 72 13 C92 9 108 6 120 5" />
-          </svg>
         </article>
       </section>
 

@@ -12,6 +12,7 @@ import {
   type SimulationComplaint,
   type SupportStatus,
 } from "../../support/api/supportApi";
+import { countByReason } from "../../support/model/complaintReasons";
 import { COMPLAINT_STATUS } from "../../support/model/complaintStatus";
 import { hasSavedScene, type GeneratedSimulationResult } from "../../simulation/api/simulationUnderstandingApi";
 import SavedScene from "../../simulation/components/SavedScene";
@@ -72,14 +73,6 @@ function topicUrlOf(meta: { schemaId?: string; topic?: string }) {
   if (meta.schemaId) return `/reviewer/topics?schemaId=${encodeURIComponent(meta.schemaId)}`;
   if (meta.topic) return `/reviewer/topics?topic=${encodeURIComponent(meta.topic)}`;
   return "";
-}
-
-function classifyComplaint(subject: string, content: string): "calc" | "mismatch" | "visual" | "other" {
-  const text = `${subject} ${content}`.toLowerCase();
-  if (text.includes("tính") || text.includes("công thức") || text.includes("sai số") || text.includes("kết quả") || text.includes("âm") || text.includes("giá trị")) return "calc";
-  if (text.includes("lệch") || text.includes("đề bài") || text.includes("thông số") || text.includes("dữ kiện") || text.includes("thiếu")) return "mismatch";
-  if (text.includes("hình") || text.includes("hiển thị") || text.includes("nhãn") || text.includes("vẽ") || text.includes("che") || text.includes("mũi tên")) return "visual";
-  return "other";
 }
 
 function StatusBadge({ status }: Readonly<{ status: SupportStatus }>) {
@@ -249,17 +242,17 @@ function DateRangeAlert({ badFormat, invalid }: Readonly<{ badFormat: boolean; i
   return null;
 }
 
-type ComplaintCategory = { key: string; label: string; count: number; pct: number };
 
 /** KPI cards plus the backlog-age and error-type breakdowns above the complaint table. */
-function ComplaintOverview({ counts, allCount, avgHours, simBugCount, categories }: Readonly<{
-  counts?: ComplaintCounts; allCount: number; avgHours: number | null; simBugCount: number; categories: ComplaintCategory[];
+function ComplaintOverview({ counts, allCount, avgHours, simBugCount, reasons }: Readonly<{
+  counts?: ComplaintCounts; allCount: number; avgHours: number | null; simBugCount: number; reasons: ReturnType<typeof countByReason>;
 }>) {
   const todoCount = counts ? counts.open + counts.read : undefined;
   const doneCount = counts?.resolved;
   const under24h = counts?.under24h ?? 0;
   const from24To48h = counts?.from24To48h ?? 0;
   const over48h = counts?.over48h ?? 0;
+  const counted = reasons.reduce((sum, { count }) => sum + count, 0);
   return (
     <>
       {/* 4 Tinted KPI Cards */}
@@ -299,16 +292,6 @@ function ComplaintOverview({ counts, allCount, avgHours, simBugCount, categories
             {avgHours === null ? "—" : formatAvgDuration(avgHours)}
           </strong>
           <span className={styles.statHint}>{avgHours === null ? "Chưa có dữ liệu phản hồi" : "Từ lúc gửi đến khi phản hồi"}</span>
-          <svg className={styles.spark} viewBox="0 0 120 28" preserveAspectRatio="none" aria-hidden="true">
-            <defs>
-              <linearGradient id="compSparkGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#23919A" stopOpacity="0.28" />
-                <stop offset="100%" stopColor="#23919A" stopOpacity="0" />
-              </linearGradient>
-            </defs>
-            <path d="M0 6 C20 10, 40 14, 60 17 C80 20, 100 22, 120 24 L120 28 L0 28 Z" fill="url(#compSparkGrad)" />
-            <path d="M0 6 C20 10, 40 14, 60 17 C80 20, 100 22, 120 24" fill="none" stroke="#23919A" strokeWidth="2" strokeLinecap="round" />
-          </svg>
         </article>
 
         <article className={`${styles.stat} ${styles.statLav}`}>
@@ -317,9 +300,9 @@ function ComplaintOverview({ counts, allCount, avgHours, simBugCount, categories
               <circle cx="12" cy="12" r="9" /><path d="M12 8v4M12 16h.01" />
             </svg>
           </span>
-          <span className={styles.statLabel}>Mô phỏng bị báo lỗi</span>
+          <span className={styles.statLabel}>Kèm mô phỏng</span>
           <strong className={styles.statVal}>{number(simBugCount)}</strong>
-          <span className={styles.statHint}>{number(doneCount ?? 0)} đã xử lý xong</span>
+          <span className={styles.statHint}>Trong {number(counted)} khiếu nại gần nhất</span>
         </article>
       </section>
 
@@ -357,20 +340,20 @@ function ComplaintOverview({ counts, allCount, avgHours, simBugCount, categories
         <section className={styles.card}>
           <div className={styles.cardHead}>
             <h2 className={styles.cardTitle}>Theo loại lỗi</h2>
-            <span className={styles.cardMuted}>{number(allCount)} khiếu nại</span>
+            <span className={styles.cardMuted}>{number(counted)} khiếu nại gần nhất</span>
           </div>
           <div className={styles.cardBody}>
             <div className={styles.hbars}>
-              {categories.map((cat, idx) => (
-                <div key={cat.key} className={styles.hrow}>
+              {reasons.map(({ reason, count }, idx) => (
+                <div key={reason} className={styles.hrow}>
                   <div className={styles.hrowTop}>
-                    <span>{cat.label}</span>
-                    <b>{number(cat.count)}</b>
+                    <span>{reason}</span>
+                    <b>{number(count)}</b>
                   </div>
                   <div className={styles.barTrack}>
                     <i
                       className={`${styles.barFill} ${idx === 0 ? styles.barFillFirst : ""}`}
-                      style={{ width: `${cat.count > 0 ? Math.max(4, cat.pct) : 0}%` }}
+                      style={{ width: `${count > 0 ? Math.max(4, Math.round((count / reasons[0].count) * 100)) : 0}%` }}
                     />
                   </div>
                 </div>
@@ -482,25 +465,9 @@ export function ComplaintsDesk({ canEdit = false }: Readonly<{ canEdit?: boolean
     return durations.reduce((sum, h) => sum + h, 0) / durations.length;
   }, [sampleItems]);
 
-  const simBugCount = useMemo(() => {
-    const withSim = sampleItems.filter(item => item.simulationId || item.hasSimulationSnapshot).length;
-    return withSim || allCount;
-  }, [sampleItems, allCount]);
+  const simBugCount = useMemo(() => sampleItems.filter(item => item.simulationId || item.hasSimulationSnapshot).length, [sampleItems]);
 
-  const categories = useMemo(() => {
-    const map = { calc: 0, mismatch: 0, visual: 0, other: 0 };
-    sampleItems.forEach(item => {
-      map[classifyComplaint(item.subject, item.content)] += 1;
-    });
-    const list = [
-      { key: "calc", label: "Kết quả tính toán sai", count: map.calc },
-      { key: "mismatch", label: "Mô phỏng lệch đề bài", count: map.mismatch },
-      { key: "visual", label: "Hình minh họa / hiển thị", count: map.visual },
-      ...(map.other > 0 ? [{ key: "other", label: "Báo lỗi khác", count: map.other }] : []),
-    ].sort((a, b) => b.count - a.count);
-    const max = Math.max(1, ...list.map(i => i.count));
-    return list.map(item => ({ ...item, pct: Math.round((item.count / max) * 100) }));
-  }, [sampleItems]);
+  const reasons = useMemo(() => countByReason(sampleItems.map(item => item.subject)), [sampleItems]);
 
   const hasFilters = Boolean(query || status !== "ALL" || from || to || quickFilter !== "ALL");
   const clear = () => { setQuery(""); setStatus("ALL"); setFrom(""); setTo(""); setQuickFilter("ALL"); setPage(1); };
@@ -820,7 +787,7 @@ export function ComplaintsDesk({ canEdit = false }: Readonly<{ canEdit?: boolean
       {resource.error && !invalidDates && <p role="alert" className={styles.error}>{resource.error}</p>}
       {!selected && <NoticeToast message={notice} onDismiss={() => setNotice("")} />}
 
-      <ComplaintOverview counts={counts} allCount={allCount} avgHours={avgHours} simBugCount={simBugCount} categories={categories} />
+      <ComplaintOverview counts={counts} allCount={allCount} avgHours={avgHours} simBugCount={simBugCount} reasons={reasons} />
 
       {/* Main Complaints Table Card */}
       <section className={styles.card} aria-label="Danh sách khiếu nại">

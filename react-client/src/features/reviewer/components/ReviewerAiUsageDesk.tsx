@@ -16,32 +16,44 @@ type AiSettingsResponse = {
   visualModel: string;
 };
 
-const PROVIDER_PRESETS: Record<string, { label: string; baseUrl: string; keyHint: string; suggestedModels: string[] }> = {
+type ProviderPreset = { label: string; baseUrl: string; keyHint: string; /** The models proposed for analysing a problem and for drawing it. */ reads: string; draws: string; suggestedModels: string[] };
+
+const PROVIDER_PRESETS: Record<string, ProviderPreset> = {
   gemini: {
     label: "Google AI Studio (Gemini)",
-    baseUrl: "https://generativelanguage.googleapis.com/v1beta/models",
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
     keyHint: "Lấy API Key tại aistudio.google.com/api-keys",
+    reads: "gemini-3.5-flash-lite",
+    draws: "gemini-4-hydrogen",
     suggestedModels: ["gemini-4-hydrogen", "gemini-helium", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"],
   },
   anthropic: {
     label: "Anthropic (Claude)",
     baseUrl: "https://api.anthropic.com",
     keyHint: "Lấy API Key tại console.anthropic.com",
+    reads: "claude-opus-5-5",
+    draws: "claude-sonnet-5-5",
     suggestedModels: ["claude-opus-5-5", "claude-sonnet-5-5"],
   },
   openai_compatible: {
     label: "OpenAI / Groq / Tùy chỉnh",
     baseUrl: "https://api.openai.com/v1",
     keyHint: "Nhập API Key và địa chỉ máy chủ tương thích OpenAI",
+    reads: "gpt-4.1",
+    draws: "gpt-4.1-mini",
     suggestedModels: ["gpt-4.1", "gpt-4.1-mini"],
   },
   openrouter: {
     label: "OpenRouter",
     baseUrl: "https://openrouter.ai/api/v1",
     keyHint: "Lấy API Key tại openrouter.ai/keys",
+    reads: "anthropic/claude-sonnet-4",
+    draws: "google/gemini-2.5-pro",
     suggestedModels: ["anthropic/claude-sonnet-4", "google/gemini-2.5-pro"],
   },
 };
+
+const DEFAULT_PROVIDER = "gemini";
 
 type MonthlyPoint = { month: string; tokens: number; calls: number };
 type BucketStat = { key: string; label?: string; tokens: number; calls: number };
@@ -76,8 +88,6 @@ type UsageReport = {
   availableProviders?: string[];
   availableModels?: string[];
   monthlyHistory: MonthlyPoint[];
-  allTimeByProvider?: BucketStat[];
-  allTimeByModel?: BucketStat[];
   byProvider?: BucketStat[];
   byModel?: BucketStat[];
   byOperation: BucketStat[];
@@ -86,15 +96,11 @@ type UsageReport = {
   recent: RecentEntry[];
 };
 
+/** What the use was counted under: a provider of the list, one reached through a compatible address, or the system's own. */
 function providerDisplay(key?: string | null): string {
   if (!key || key === "system") return "Mặc định hệ thống";
-  const lower = key.toLowerCase();
-  if (lower === "gemini") return "Google AI Studio (Gemini)";
-  if (lower === "anthropic") return "Anthropic (Claude)";
-  if (lower === "openrouter") return "OpenRouter";
-  if (lower === "groq") return "Groq";
-  if (lower === "openai_compatible") return "OpenAI-compatible";
-  return key;
+  if (key === "groq") return "Groq";
+  return PROVIDER_PRESETS[key]?.label ?? key;
 }
 
 const num = (v: number) => v.toLocaleString("vi-VN");
@@ -196,10 +202,11 @@ export function ReviewerAiUsageDesk() {
   const [apiKeyInput, setApiKeyInput] = useState("");
 
   const savedCfg = settingsResource.data;
-  const provider = draft.provider ?? savedCfg?.provider ?? "gemini";
-  const baseUrl = draft.baseUrl ?? savedCfg?.baseUrl ?? PROVIDER_PRESETS[provider]?.baseUrl ?? PROVIDER_PRESETS.gemini.baseUrl;
-  const textModel = draft.textModel ?? (savedCfg?.textModel || "gemini-3.5-flash-lite");
-  const visualModel = draft.visualModel ?? (savedCfg?.visualModel || "gemini-4-hydrogen");
+  const provider = draft.provider ?? (savedCfg?.provider || DEFAULT_PROVIDER);
+  const currentPreset = PROVIDER_PRESETS[provider] ?? PROVIDER_PRESETS[DEFAULT_PROVIDER];
+  const baseUrl = draft.baseUrl ?? (savedCfg?.baseUrl || currentPreset.baseUrl);
+  const textModel = draft.textModel ?? (savedCfg?.textModel || currentPreset.reads);
+  const visualModel = draft.visualModel ?? (savedCfg?.visualModel || currentPreset.draws);
 
   const setBaseUrl = (val: string) => setDraft(prev => ({ ...prev, baseUrl: val }));
   const setTextModel = (val: string) => setDraft(prev => ({ ...prev, textModel: val }));
@@ -211,8 +218,8 @@ export function ReviewerAiUsageDesk() {
       ...prev,
       provider: nextProvider,
       baseUrl: preset ? preset.baseUrl : prev.baseUrl,
-      textModel: preset?.suggestedModels[0] ?? prev.textModel,
-      visualModel: preset?.suggestedModels[1] ?? preset?.suggestedModels[0] ?? prev.visualModel,
+      textModel: preset?.reads ?? prev.textModel,
+      visualModel: preset?.draws ?? prev.visualModel,
     }));
   };
 
@@ -237,8 +244,8 @@ export function ReviewerAiUsageDesk() {
       await api.delete("/reviewer/ai-settings");
       settingsResource.setData({
         configured: false,
-        provider: "gemini",
-        baseUrl: PROVIDER_PRESETS.gemini.baseUrl,
+        provider: "",
+        baseUrl: "",
         maskedApiKey: "",
         textModel: "",
         visualModel: "",
@@ -249,7 +256,6 @@ export function ReviewerAiUsageDesk() {
     if (ok) void settingsResource.refresh();
   };
 
-  const currentPreset = PROVIDER_PRESETS[provider] ?? PROVIDER_PRESETS.gemini;
 
   const monthChoices = useMemo(() => {
     const set = new Set<string>();
@@ -800,14 +806,14 @@ export function ReviewerAiUsageDesk() {
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 12, marginBottom: 10 }}>
             <label className="reviewer-field">
               <span>Model phân tích đề</span>
-              <TextField.Root size="2" value={textModel} onChange={e => setTextModel(e.target.value)} placeholder="gemini-3.5-flash-lite, gemini-3.1-flash-lite" />
+              <TextField.Root size="2" value={textModel} onChange={e => setTextModel(e.target.value)} placeholder={currentPreset.reads} />
               <Text size="1" color="gray">
                 Nhập nhiều model cách nhau bằng dấu phẩy (<strong>,</strong>) theo thứ tự ưu tiên — nếu model trước bận, hệ thống tự chuyển sang model kế tiếp.
               </Text>
             </label>
             <label className="reviewer-field">
               <span>Model dựng mô phỏng</span>
-              <TextField.Root size="2" value={visualModel} onChange={e => setVisualModel(e.target.value)} placeholder="gemini-4-hydrogen, gemini-helium, gemini-3.5-flash-lite" />
+              <TextField.Root size="2" value={visualModel} onChange={e => setVisualModel(e.target.value)} placeholder={currentPreset.suggestedModels.join(", ")} />
               <Text size="1" color="gray">
                 Đặt model mạnh hơn ở đầu, thêm model dự phòng sau dấu phẩy (<strong>,</strong>).
               </Text>
