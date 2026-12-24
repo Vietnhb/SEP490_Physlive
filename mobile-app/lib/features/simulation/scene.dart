@@ -196,6 +196,14 @@ class SimulationScene {
       final y = asDouble(bv[key]);
       if (key != 't' && x != null && y != null) out[key] = x + (y - x) * ratio;
     });
+    // a count or a switch stays what it is until the next instant
+    final held = timeline['held'];
+    if (ratio < 1 && held is List) {
+      for (final key in held) {
+        final x = asDouble(av[key]);
+        if (x != null) out['$key'] = x;
+      }
+    }
     return out;
   }
 

@@ -2,7 +2,9 @@
 export type PixiVisualProgram = { code: string; description?: string; playbackRate?: number; scene?: Record<string, unknown> | null };
 export type SolverTimeline = { durationSeconds: number; frames: Array<{ t: number; values: Record<string, number> }>;
   /** For a plan made of stages: when each participant ran, in seconds (null when it did not start or did not end). */
-  phases?: Record<string, { start: number | null; end: number | null }> };
+  phases?: Record<string, { start: number | null; end: number | null }>;
+  /** Values that change by steps only (a count, a switch): each stays what it is until the next instant. */
+  held?: string[] };
 
 export function sampleTimeline(timeline: SolverTimeline, time: number): Record<string, number> {
   const frames = timeline.frames;
@@ -20,5 +22,6 @@ export function sampleTimeline(timeline: SolverTimeline, time: number): Record<s
     if (!Number.isFinite(value) || !Number.isFinite(b.values[key])) throw new Error("Dữ liệu mẫu của bộ giải không hợp lệ.");
     if (key !== "t") result[key] = value + (b.values[key] - value) * ratio;
   }
+  if (ratio < 1) for (const key of timeline.held ?? []) result[key] = a.values[key];
   return result;
 }

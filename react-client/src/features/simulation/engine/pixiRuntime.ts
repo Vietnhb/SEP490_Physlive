@@ -158,7 +158,7 @@ onmessage = async ({data: message}) => {
       case 'replace': await replace(message); break;
       case 'theme': data.theme = message.theme; await lifecycle?.setData?.(); if (lifecycle) render(); break;
       case 'play': if (message.playing && t >= data.timeline.durationSeconds) t = 0; playing = message.playing; break;
-      case 'speed': speed = Math.max(1e-15, Math.min(1e15, Number(message.speed) || 1)); break;
+      case 'speed': speed = Math.max(1e-30, Math.min(1e30, Number(message.speed) || 1)); break;
       case 'loop': loop = Boolean(message.loop); break;
       case 'seek': t = Math.max(0, Math.min(data.timeline.durationSeconds, message.t)); break;
       case 'resize': app.renderer.resize(message.width, message.height); await lifecycle?.resize?.(message.width, message.height); break;
