@@ -1714,10 +1714,10 @@ class _ReviewerAiUsageScreenState extends State<ReviewerAiUsageScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Token AI cá nhân')),
-      body: AsyncView<Json>(
+      body: Loader<Json>(
         key: ValueKey('ai_usage_${_selectedMonth}_$_reloadTick'),
         load: () => _load(context),
-        builder: (data, reload) {
+        builder: (context, data, reload) {
           final currentMonth = asString(data['currentMonth']) ?? '';
           final selectedMonth = asString(data['selectedMonth']) ?? currentMonth;
           final tokens = asInt(data['selectedMonthTokens']) ?? 0;

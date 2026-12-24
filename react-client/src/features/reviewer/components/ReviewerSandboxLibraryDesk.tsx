@@ -270,9 +270,9 @@ export function ReviewerSandboxLibraryDesk() {
                   <td>{formatDate(item.createdAt)}</td>
                   <td className={s.actionsCell}>
                     <div className={s.actionsWrap}>
-                      <button type="button" className={s.surfaceBtn} onClick={() => void openPreview(item)}>
-                        Xem & Chạy
-                      </button>
+                      <Button type="button" variant="soft" color="teal" size="1" onClick={() => void openPreview(item)}>
+                        Xem
+                      </Button>
                       <Button type="button" variant="soft" color="red" size="1" onClick={() => setConfirmDelete(item)}>
                         Xóa
                       </Button>
