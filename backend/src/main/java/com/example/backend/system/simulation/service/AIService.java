@@ -1379,33 +1379,30 @@ public class AIService {
         });
     }
 
-    /** Catches static distance formulas caused by multiplying SI velocity by an unconverted non-SI number. */
+    /**
+     * Catches a distance worked out as a speed times a plain number (10 for "10 hours"): it stands still while its
+     * object moves. A distance that is not made from a speed may well be constant (an orbit's radius), and one that is
+     * back where it began (an oscillation) has changed on the way.
+     */
     private static void reportStaticDistanceWhileMoving(ObjectNode spec, ObjectNode computed, java.util.List<String> problems) {
         JsonNode frames = computed.path(SOLVER_TIMELINE).path(FRAMES);
         if (frames.size() < 2) return;
+        java.util.Set<String> speeds = new java.util.HashSet<>();
         java.util.Set<String> movingObjects = new java.util.HashSet<>();
-        for (JsonNode q : spec.path(MODEL).path(QUANTITIES)) {
-            String role = q.path("role").asText("");
-            if (!"velocity".equals(role) && !"speed".equals(role)) continue;
-            String key = FreeModel.key(q);
-            double v0 = frames.get(0).path(VALUES).path(key).asDouble(0);
-            double vEnd = frames.get(frames.size() - 1).path(VALUES).path(key).asDouble(0);
-            if (Math.abs(v0) > 1e-9 || Math.abs(vEnd) > 1e-9) {
-                movingObjects.add(q.path("of").asText(""));
+        for (JsonNode list : java.util.List.of(spec.path(PARAMETERS), spec.path(MODEL).path(KEY_CONSTANTS), spec.path(MODEL).path(QUANTITIES))) {
+            for (JsonNode item : list) {
+                if (!java.util.Set.of("velocity", "speed").contains(item.path("role").asText())) continue;
+                speeds.add(item.path("id").asText(item.path("name").asText()));
+                if (list == spec.path(MODEL).path(QUANTITIES) && !stands(frames, FreeModel.key(item), 0.0)) movingObjects.add(item.path("of").asText());
             }
         }
-        if (movingObjects.isEmpty()) return;
         java.util.List<String> staticDist = new java.util.ArrayList<>();
         for (JsonNode q : spec.path(MODEL).path(QUANTITIES)) {
-            if (!movingObjects.contains(q.path("of").asText(""))) continue;
-            String role = q.path("role").asText("").toLowerCase(java.util.Locale.ROOT);
-            if (!"distance".equals(role) && !"displacement".equals(role)) continue;
-            String label = q.path(LABEL).asText(q.path("id").asText(""));
+            if (!java.util.Set.of("distance", "displacement").contains(q.path("role").asText()) || !movingObjects.contains(q.path("of").asText())) continue;
             String key = FreeModel.key(q);
-            double first = frames.get(0).path(VALUES).path(key).asDouble(Double.NaN);
-            double last = frames.get(frames.size() - 1).path(VALUES).path(key).asDouble(Double.NaN);
-            if (Double.isFinite(first) && Double.isFinite(last) && Math.abs(last - first) <= 1e-9) {
-                staticDist.add("«" + label + "»");
+            JsonNode first = frames.get(0).path(VALUES).path(key);
+            if (first.isNumber() && stands(frames, key, first.asDouble()) && !java.util.Collections.disjoint(FreeModel.readsOf(q), speeds)) {
+                staticDist.add("«" + q.path(LABEL).asText(q.path("id").asText()) + "»");
             }
         }
         if (!staticDist.isEmpty()) {
@@ -1413,6 +1410,12 @@ public class AIService {
                     + " đang là hằng số không đổi theo thời gian dù vật đang chuyển động (thường do nhân nhầm vận tốc SI với con số chưa đổi đơn vị như 10 giờ thay vì 36000 s). "
                     + "Hãy viết đại lượng này thay đổi theo thời gian t (hệ SI, tính bằng giây), ví dụ initial=0 và rate=abs(vận tốc) hoặc tích phân tốc độ theo t.");
         }
+    }
+
+    /** Whether a result has this value in every frame. */
+    private static boolean stands(JsonNode frames, String key, double value) {
+        for (JsonNode frame : frames) if (Math.abs(frame.path(VALUES).path(key).asDouble(value) - value) > 1e-9 * Math.abs(value)) return false;
+        return true;
     }
 
     /**
