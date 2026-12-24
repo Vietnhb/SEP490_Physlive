@@ -99,6 +99,7 @@ public class AIService {
     private com.example.backend.system.school.service.AiQuotaService quotaService;
     private com.example.backend.system.reviewer.repository.ReviewerAiSettingRepository reviewerAiSettings;
     private com.example.backend.system.account.service.CurrentUserService currentUserService;
+    private com.example.backend.system.reviewer.service.ReviewerApiKeyCipher reviewerApiKeyCipher;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setQuotaService(com.example.backend.system.school.service.AiQuotaService quotaService) {
@@ -108,9 +109,11 @@ public class AIService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setReviewerAiSettings(
             com.example.backend.system.reviewer.repository.ReviewerAiSettingRepository reviewerAiSettings,
-            com.example.backend.system.account.service.CurrentUserService currentUserService) {
+            com.example.backend.system.account.service.CurrentUserService currentUserService,
+            com.example.backend.system.reviewer.service.ReviewerApiKeyCipher reviewerApiKeyCipher) {
         this.reviewerAiSettings = reviewerAiSettings;
         this.currentUserService = currentUserService;
+        this.reviewerApiKeyCipher = reviewerApiKeyCipher;
     }
 
     private AIClient activeClient() {
@@ -120,6 +123,14 @@ public class AIService {
 
     private record ByokResolution(AIClient client, AIProperties props) { }
 
+    private ByokResolution requireReviewerByok() {
+        ByokResolution byok = resolveReviewerByok();
+        if (byok == null) {
+            throw ApiException.badRequest("Bạn chưa cấu hình API Key cá nhân cho Sandbox. Vui lòng vào mục “Token AI nội bộ” để nhập API Key và Model trước khi thử tạo mô phỏng.");
+        }
+        return byok;
+    }
+
     private ByokResolution resolveReviewerByok() {
         if (reviewerAiSettings == null || currentUserService == null) return null;
         var user = currentUserService.currentUserOrNull();
@@ -127,11 +138,12 @@ public class AIService {
         var settingOpt = reviewerAiSettings.findByUserId(user.getId());
         if (settingOpt.isEmpty()) return null;
         var s = settingOpt.get();
-        if (s.getApiKey() == null || s.getApiKey().isBlank()) return null;
+        String rawKey = reviewerApiKeyCipher != null ? reviewerApiKeyCipher.decrypt(s.getApiKey()) : s.getApiKey();
+        if (rawKey == null || rawKey.isBlank()) return null;
         try {
             java.net.URI base = java.net.URI.create(s.getBaseUrl().trim());
             AIProperties.Provider p = new AIProperties.Provider(
-                    s.getApiKey().trim(),
+                    rawKey.trim(),
                     base,
                     s.getTextModel().trim(),
                     s.getTextModel().trim(),
@@ -140,7 +152,7 @@ public class AIService {
                     ai.provider().readTimeout(),
                     ai.provider().understandingTemperature());
             AIProperties.Visual v = new AIProperties.Visual(
-                    s.getApiKey().trim(),
+                    rawKey.trim(),
                     s.getProvider(),
                     base,
                     s.getVisualModel().trim(),
@@ -251,6 +263,60 @@ public class AIService {
         return generateForSchema(request, schema);
     }
 
+    private static java.util.List<String> parseModelChain(String spec) {
+        java.util.List<String> models = new java.util.ArrayList<>();
+        if (spec != null) {
+            for (String part : spec.split(",")) {
+                String trimmed = part.trim();
+                if (!trimmed.isEmpty()) models.add(trimmed);
+            }
+        }
+        return models;
+    }
+
+    private ByokResolution buildSingleModelByok(ByokResolution base, String textModel, String visualModel) {
+        AIProperties bp = base.props();
+        AIProperties.Provider p = new AIProperties.Provider(
+                bp.provider().apiKey(),
+                bp.provider().baseUrl(),
+                textModel,
+                textModel,
+                bp.provider().ocrPromptResource(),
+                bp.provider().connectTimeout(),
+                bp.provider().readTimeout(),
+                bp.provider().understandingTemperature());
+        int visualMaxTokens = "gemini".equalsIgnoreCase(bp.visual().provider())
+                ? Math.max(bp.visual().maxCompletionTokens(), 65536)
+                : bp.visual().maxCompletionTokens();
+        AIProperties.Visual v = new AIProperties.Visual(
+                bp.visual().apiKey(),
+                bp.visual().provider(),
+                bp.visual().baseUrl(),
+                visualModel,
+                bp.visual().temperature(),
+                bp.visual().readTimeout(),
+                bp.visual().strictStructuredOutput(),
+                bp.visual().supportsResponseFormat(),
+                visualMaxTokens,
+                bp.visual().reasoningEffort());
+        AIProperties singleProps = new AIProperties(p, v);
+        AIClient singleClient = new AIClient(singleProps, jev, json);
+        if (quotaService != null) singleClient.setUsageMeter(quotaService);
+        return new ByokResolution(singleClient, singleProps);
+    }
+
+    private static boolean shouldFallbackSandboxModel(ApiException ex) {
+        String msg = String.valueOf(ex.getMessage());
+        if (msg.contains("HTTP 401") || msg.contains("HTTP 403")) return false;
+        return msg.contains("HTTP 404") || msg.contains("HTTP 400") || msg.contains("HTTP 429")
+                || msg.contains("HTTP 500") || msg.contains("HTTP 502")
+                || msg.contains("HTTP 503") || msg.contains("HTTP 504")
+                || msg.contains("Không thể hoàn tất yêu cầu AI")
+                || msg.contains("Dữ liệu cảnh minh họa của AI không hợp lệ")
+                || msg.contains("Cảnh minh họa AI chưa được tạo đầy đủ")
+                || (msg.contains("Kết quả phân tích") && msg.contains("không hợp lệ"));
+    }
+
     /** Reviewer sandbox: analyze a description strictly within a single pinned topic (draft or approved), without routing or recording production law gaps. */
     public ObjectNode sandboxUnderstand(SchemaVersion pinned, String description) {
         if (description == null || description.isBlank()) {
@@ -260,78 +326,185 @@ public class AIService {
             throw ApiException.badRequest("Mô tả mô phỏng vượt quá giới hạn độ dài");
         }
         String sessionId = UUID.randomUUID().toString();
-        pinnedCatalogue.set(singleTopicCatalogue(pinned));
-        ByokResolution byok = resolveReviewerByok();
-        AIProperties activeProps = byok != null ? byok.props() : this.ai;
-        if (byok != null) pinnedClient.set(byok.client());
-        if (quotaService != null) {
-            String providerName = inferProviderName(activeProps.provider().baseUrl(), activeProps.visual().provider());
-            quotaService.beginInternalScope(pinned.getSchemaId(), pinned.getVersion(), "SANDBOX_", providerName, activeProps.provider().textModel());
-        }
-        try {
-            JsonNode answer0 = askModel(description, pinned, null);
-            ObjectNode response = answer0.deepCopy();
-            if (!response.hasNonNull(STAGE))
-                response.set(STAGE, response.path(STATUS).deepCopy());
-            response.put(SESSION_ID, sessionId);
-            response.put(SCHEMA_ID, pinned.getSchemaId());
-            response.put(TOPIC, pinned.getTopic());
-            response.put(SCHEMA_VERSION, pinned.getVersion());
-            response.put(DESCRIPTION, description);
-            response.put("sandbox", true);
-            if (!EXPLAIN_STAGE.equals(stageOf(response))) {
-                return attachSandboxUsage(response);
-            }
-            if (!response.path(SIMULATION_SPEC).isObject())
-                throw ApiException.upstream("Kết quả phân tích mô phỏng của AI không hợp lệ");
-            ObjectNode computed = settleModel(description, pinned, response);
-            ObjectNode spec = (ObjectNode) response.path(SIMULATION_SPEC);
-            spec.put(SCHEMA_ID, pinned.getSchemaId());
-            spec.put(TOPIC, pinned.getTopic());
-            spec.put(TOPIC_VERSION, pinned.getVersion());
-            String status = computed.path(VALIDATION).path(STATUS).asText();
-            String coverage = switch (status) {
-                case FreeModel.VERIFIED -> "COMPLETE";
-                case FreeModel.ILLUSTRATIVE -> "NONE";
-                default -> "PARTIAL";
-            };
-            spec.put("physicsCoverage", coverage);
-            ((ObjectNode) computed.path(VALIDATION)).put(TOPIC_VERSION, pinned.getVersion());
-            response.set(VALIDATION, computed.path(VALIDATION));
-            response.put(PLAN_SIGNATURE, signPlan(response, true));
-            response.set("formulas", models.formulas(spec));
-            return attachSandboxUsage(response);
-        } finally {
-            pinnedCatalogue.remove();
-            pinnedClient.remove();
+        ByokResolution baseByok = requireReviewerByok();
+        java.util.List<String> models = parseModelChain(baseByok.props().provider().textModel());
+        String visualPrimary = parseModelChain(baseByok.props().visual().model()).stream().findFirst().orElse(baseByok.props().visual().model());
+        String providerName = inferProviderName(baseByok.props().provider().baseUrl(), baseByok.props().visual().provider());
+
+        ApiException lastError = null;
+        java.util.List<String> attemptReasons = new java.util.ArrayList<>();
+        for (int i = 0; i < models.size(); i++) {
+            String candidateModel = models.get(i);
+            ByokResolution single = buildSingleModelByok(baseByok, candidateModel, visualPrimary);
+            pinnedCatalogue.set(singleTopicCatalogue(pinned));
+            pinnedClient.set(single.client());
             if (quotaService != null) {
-                quotaService.endInternalScope();
+                quotaService.beginInternalScope(pinned.getSchemaId(), pinned.getVersion(), "SANDBOX_", providerName, candidateModel);
+            }
+            try {
+                JsonNode answer0 = askModel(description, pinned, null);
+                ObjectNode response = answer0.deepCopy();
+                if (!response.hasNonNull(STAGE))
+                    response.set(STAGE, response.path(STATUS).deepCopy());
+                response.put(SESSION_ID, sessionId);
+                response.put(SCHEMA_ID, pinned.getSchemaId());
+                response.put(TOPIC, pinned.getTopic());
+                response.put(SCHEMA_VERSION, pinned.getVersion());
+                response.put(DESCRIPTION, description);
+                response.put("sandbox", true);
+                response.put("usedModel", candidateModel);
+                if (!EXPLAIN_STAGE.equals(stageOf(response))) {
+                    return attachSandboxUsage(response);
+                }
+                if (!response.path(SIMULATION_SPEC).isObject())
+                    throw ApiException.upstream("Kết quả phân tích mô phỏng của AI không hợp lệ");
+                ObjectNode computed = settleModel(description, pinned, response);
+                ObjectNode spec = (ObjectNode) response.path(SIMULATION_SPEC);
+                spec.put(SCHEMA_ID, pinned.getSchemaId());
+                spec.put(TOPIC, pinned.getTopic());
+                spec.put(TOPIC_VERSION, pinned.getVersion());
+                String status = computed.path(VALIDATION).path(STATUS).asText();
+                String coverage = switch (status) {
+                    case FreeModel.VERIFIED -> "COMPLETE";
+                    case FreeModel.ILLUSTRATIVE -> "NONE";
+                    default -> "PARTIAL";
+                };
+                spec.put("physicsCoverage", coverage);
+                ((ObjectNode) computed.path(VALIDATION)).put(TOPIC_VERSION, pinned.getVersion());
+                response.set(VALIDATION, computed.path(VALIDATION));
+                response.put(PLAN_SIGNATURE, signPlan(response, true));
+                response.set("formulas", this.models.formulas(spec));
+                return attachSandboxUsage(response);
+            } catch (ApiException ex) {
+                attemptReasons.add(candidateModel + ": " + shortSandboxReason(ex));
+                lastError = translateSandboxAiError(ex, candidateModel, "phân tích đề");
+                if (i + 1 < models.size() && shouldFallbackSandboxModel(ex)) {
+                    log.warn("Sandbox understand model {} failed ({}); falling back to {}", candidateModel, ex.getMessage(), models.get(i + 1));
+                    continue;
+                }
+                if (attemptReasons.size() > 1) {
+                    throw ApiException.upstream("Đã thử lần lượt từ trái sang phải nhưng tất cả model đọc đề đều lỗi: "
+                            + String.join(" → ", attemptReasons) + ". Hãy thử lại hoặc kiểm tra lại danh sách model trong mục “Token AI nội bộ”.");
+                }
+                throw lastError;
+            } catch (RuntimeException ex) {
+                log.warn("Sandbox understand unexpected failure on model {}: {}", candidateModel, ex.toString());
+                attemptReasons.add(candidateModel + ": lỗi xử lý nội bộ");
+                lastError = ApiException.upstream("Model “" + candidateModel + "” gặp lỗi khi phân tích đề. Hãy thử lại hoặc đổi model khác trong mục “Token AI nội bộ”.");
+                if (i + 1 < models.size()) continue;
+                if (attemptReasons.size() > 1) {
+                    throw ApiException.upstream("Đã thử lần lượt từ trái sang phải nhưng tất cả model đọc đề đều lỗi: "
+                            + String.join(" → ", attemptReasons) + ".");
+                }
+                throw lastError;
+            } finally {
+                pinnedCatalogue.remove();
+                pinnedClient.remove();
+                if (quotaService != null) {
+                    quotaService.endInternalScope();
+                }
             }
         }
+        throw lastError != null ? lastError : ApiException.badRequest("Chưa cấu hình model đọc đề");
     }
 
     /** Reviewer sandbox: generate a preview simulation strictly within a single pinned topic (draft or approved). */
     public ObjectNode sandboxGenerate(SchemaVersion pinned, JsonNode request) {
         requireSignedPlan(request);
-        pinnedCatalogue.set(singleTopicCatalogue(pinned));
-        ByokResolution byok = resolveReviewerByok();
-        AIProperties activeProps = byok != null ? byok.props() : this.ai;
-        if (byok != null) pinnedClient.set(byok.client());
-        if (quotaService != null) {
-            String providerName = inferProviderName(activeProps.visual().baseUrl(), activeProps.visual().provider());
-            quotaService.beginInternalScope(pinned.getSchemaId(), pinned.getVersion(), "SANDBOX_", providerName, activeProps.visual().model());
-        }
-        try {
-            ObjectNode response = generateForSchema(request, pinned);
-            response.put("sandbox", true);
-            return attachSandboxUsage(response);
-        } finally {
-            pinnedCatalogue.remove();
-            pinnedClient.remove();
+        ByokResolution baseByok = requireReviewerByok();
+        java.util.List<String> models = parseModelChain(baseByok.props().visual().model());
+        String textPrimary = parseModelChain(baseByok.props().provider().textModel()).stream().findFirst().orElse(baseByok.props().provider().textModel());
+        String providerName = inferProviderName(baseByok.props().visual().baseUrl(), baseByok.props().visual().provider());
+
+        ApiException lastError = null;
+        java.util.List<String> attemptReasons = new java.util.ArrayList<>();
+        for (int i = 0; i < models.size(); i++) {
+            String candidateModel = models.get(i);
+            ByokResolution single = buildSingleModelByok(baseByok, textPrimary, candidateModel);
+            pinnedCatalogue.set(singleTopicCatalogue(pinned));
+            pinnedClient.set(single.client());
             if (quotaService != null) {
-                quotaService.endInternalScope();
+                quotaService.beginInternalScope(pinned.getSchemaId(), pinned.getVersion(), "SANDBOX_", providerName, candidateModel);
+            }
+            try {
+                ObjectNode response = generateForSchema(request, pinned);
+                response.put("sandbox", true);
+                response.put("usedModel", candidateModel);
+                return attachSandboxUsage(response);
+            } catch (ApiException ex) {
+                attemptReasons.add(candidateModel + ": " + shortSandboxReason(ex));
+                lastError = translateSandboxAiError(ex, candidateModel, "dựng mô phỏng");
+                if (i + 1 < models.size() && shouldFallbackSandboxModel(ex)) {
+                    log.warn("Sandbox generate model {} failed ({}); falling back to {}", candidateModel, ex.getMessage(), models.get(i + 1));
+                    continue;
+                }
+                if (attemptReasons.size() > 1) {
+                    throw ApiException.upstream("Đã thử lần lượt từ trái sang phải nhưng tất cả model dựng mô phỏng đều lỗi: "
+                            + String.join(" → ", attemptReasons) + ". Hãy thử lại hoặc kiểm tra lại danh sách model trong mục “Token AI nội bộ”.");
+                }
+                throw lastError;
+            } catch (RuntimeException ex) {
+                log.warn("Sandbox generate unexpected failure on model {}: {}", candidateModel, ex.toString());
+                attemptReasons.add(candidateModel + ": lỗi xử lý nội bộ");
+                lastError = ApiException.upstream("Model “" + candidateModel + "” gặp lỗi khi dựng mô phỏng. Hãy thử lại hoặc đổi model khác trong mục “Token AI nội bộ”.");
+                if (i + 1 < models.size()) continue;
+                if (attemptReasons.size() > 1) {
+                    throw ApiException.upstream("Đã thử lần lượt từ trái sang phải nhưng tất cả model dựng mô phỏng đều lỗi: "
+                            + String.join(" → ", attemptReasons) + ".");
+                }
+                throw lastError;
+            } finally {
+                pinnedCatalogue.remove();
+                pinnedClient.remove();
+                if (quotaService != null) {
+                    quotaService.endInternalScope();
+                }
             }
         }
+        throw lastError != null ? lastError : ApiException.badRequest("Chưa cấu hình model dựng mô phỏng");
+    }
+
+    private static String shortSandboxReason(ApiException ex) {
+        String msg = String.valueOf(ex.getMessage());
+        if (msg.contains("HTTP 503")) return "quá tải (503)";
+        if (msg.contains("HTTP 429")) return "hết lượt gọi (429)";
+        if (msg.contains("HTTP 404")) return "không tồn tại (404)";
+        if (msg.contains("HTTP 401") || msg.contains("HTTP 403")) return "sai API key/quyền (401/403)";
+        if (msg.contains("HTTP 400")) return "không hỗ trợ (400)";
+        if (msg.contains("Dữ liệu cảnh minh họa của AI không hợp lệ")) return "JSON mô phỏng không hợp lệ";
+        if (msg.contains("Cảnh minh họa AI chưa được tạo đầy đủ")) return "bị cắt giữa chừng (MAX_TOKENS)";
+        if (msg.contains("Không thể hoàn tất yêu cầu AI")) return "timeout/lỗi mạng";
+        return msg;
+    }
+
+    private static ApiException translateSandboxAiError(ApiException ex, String model, String stepLabel) {
+        String msg = String.valueOf(ex.getMessage());
+        String primaryModel = model == null ? "" : model.split(",")[0].trim();
+        if (msg.contains("HTTP 404")) {
+            return ApiException.badRequest("Model “" + primaryModel + "” không tồn tại hoặc không hỗ trợ " + stepLabel + " trên nhà cung cấp đã chọn. Vui lòng vào mục “Token AI nội bộ” để đổi sang model phù hợp.");
+        }
+        if (msg.contains("HTTP 401") || msg.contains("HTTP 403")) {
+            return ApiException.badRequest("API Key cá nhân không hợp lệ, đã hết hạn hoặc không có quyền dùng model “" + primaryModel + "”. Vui lòng kiểm tra lại API Key trong mục “Token AI nội bộ”.");
+        }
+        if (msg.contains("HTTP 400")) {
+            return ApiException.badRequest("Model “" + primaryModel + "” không phù hợp với yêu cầu " + stepLabel + " (HTTP 400). Vui lòng đổi sang model văn bản/đa phương thức khác trong mục “Token AI nội bộ”.");
+        }
+        if (msg.contains("HTTP 429")) {
+            return ApiException.unavailable("API Key cá nhân đã vượt giới hạn lượt gọi (HTTP 429) với model “" + primaryModel + "”. Hãy đợi ít phút hoặc cấu hình thêm model dự phòng cách nhau bằng dấu phẩy.");
+        }
+        if (msg.contains("HTTP 503")) {
+            return ApiException.unavailable("Model “" + primaryModel + "” đang tạm quá tải trên máy chủ nhà cung cấp (HTTP 503). Hãy thử lại sau hoặc thêm model dự phòng trong mục “Token AI nội bộ”.");
+        }
+        if (msg.contains("Dữ liệu cảnh minh họa của AI không hợp lệ")) {
+            return ApiException.upstream("AI đã đọc được đề nhưng ở bước dựng đồ họa, model “" + primaryModel + "” trả về JSON không đúng cấu trúc mô phỏng (hoặc bị cắt giữa chừng). Hãy bấm “Dựng mô phỏng” thử lại, hoặc đổi sang model khác trong mục “Token AI nội bộ”.");
+        }
+        if (msg.contains("Kết quả phân tích") && msg.contains("không hợp lệ")) {
+            return ApiException.upstream("Model “" + primaryModel + "” trả về kết quả phân tích đề không đúng định dạng JSON yêu cầu. Hãy bấm “Tiếp tục” thử lại hoặc đổi Model đọc đề trong mục “Token AI nội bộ”.");
+        }
+        if (msg.contains("Cảnh minh họa AI chưa được tạo đầy đủ")) {
+            return ApiException.upstream("Model “" + primaryModel + "” dựng mô phỏng bị cắt giữa chừng do hết giới hạn token đầu ra. Hãy rút gọn đề bài hoặc thử lại.");
+        }
+        return ex;
     }
 
     /** Reviewer sandbox: recompute physics timeline & validation for adjusted slider values within a single pinned topic (zero AI calls). */

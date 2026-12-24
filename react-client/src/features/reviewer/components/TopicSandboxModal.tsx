@@ -1,14 +1,25 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { useNavigate } from "react-router-dom";
 import { Badge, Button, Card, Heading, Spinner, Text, TextArea } from "@radix-ui/themes";
 import api from "../../../shared/api/client";
+import { useResource } from "../../../shared/hooks/operationsData";
 import type { GeneratedSimulationResult } from "../../simulation/api/simulationUnderstandingApi";
 import SvgPixiScene from "../../simulation/components/SvgPixiScene";
-import type { BackendFieldMeta, SolverTimeline, TeacherPresentation } from "../../simulation/model/sceneModel";
-import "../../simulation/styles/simulation.css";
+import type { BackendFieldMeta } from "../../simulation/model/sceneModel";
 import { ReviewerDialog } from "./ReviewerDialog";
 
+type SandboxTimeline = ComponentProps<typeof SvgPixiScene>["timeline"];
+type SandboxPresentation = ComponentProps<typeof SvgPixiScene>["presentation"];
+
 type SandboxUsage = { tokens: number; calls: number };
+
+type ReviewerAiSettingsStatus = {
+  configured: boolean;
+  provider: string;
+  maskedApiKey: string;
+  textModel: string;
+  visualModel: string;
+};
 
 type SandboxPlanResponse = {
   stage?: string;
@@ -28,16 +39,18 @@ type SandboxPlanResponse = {
   validation?: {
     status?: string;
     verificationScope?: string;
-    checkedLaws?: { title?: string; id?: string; status?: string }[];
-    uncheckedQuantities?: { id?: string; label?: string; role?: string }[];
+    checkedLaws?: (string | { title?: string; id?: string; law?: string; status?: string })[];
+    uncheckedQuantities?: (string | { id?: string; key?: string; quantity?: string; label?: string; role?: string })[];
     flags?: string[];
   };
+  usedModel?: string;
   sandboxUsage?: SandboxUsage;
   [key: string]: unknown;
 };
 
 type SandboxSimResponse = GeneratedSimulationResult & {
   sandbox?: boolean;
+  usedModel?: string;
   sandboxUsage?: SandboxUsage;
 };
 
@@ -50,17 +63,35 @@ export type SandboxTarget = {
   definition: Record<string, unknown>;
 };
 
+const RECENT_PROMPTS_KEY = "physlive:reviewer:sandbox:recent-prompts";
+const MAX_RECENT_PROMPTS = 5;
+
+function loadRecentPrompts(): string[] {
+  try {
+    const raw = globalThis.localStorage?.getItem(RECENT_PROMPTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string" && x.trim().length > 0).slice(0, MAX_RECENT_PROMPTS) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentPrompt(prompt: string): string[] {
+  const cleaned = prompt.trim();
+  if (!cleaned) return loadRecentPrompts();
+  const next = [cleaned, ...loadRecentPrompts().filter(p => p !== cleaned)].slice(0, MAX_RECENT_PROMPTS);
+  try {
+    globalThis.localStorage?.setItem(RECENT_PROMPTS_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota errors
+  }
+  return next;
+}
+
 function apiErrorMessage(error: unknown, fallback: string): string {
   const err = error as { response?: { data?: { message?: string; error?: string } }; message?: string };
   return err?.response?.data?.message || err?.response?.data?.error || err?.message || fallback;
-}
-
-function statusBadgeMeta(status?: string): { color: "green" | "amber" | "red" | "gray"; label: string } {
-  if (status === "VERIFIED") return { color: "green", label: "Đã xác minh định luật" };
-  if (status === "PARTIAL") return { color: "amber", label: "Xác minh một phần" };
-  if (status === "FLAGGED") return { color: "red", label: "Phát hiện mâu thuẫn định luật" };
-  if (status === "ILLUSTRATIVE") return { color: "gray", label: "Chỉ mang tính minh họa" };
-  return { color: "gray", label: status || "Chưa xác định" };
 }
 
 export function TopicSandboxModal({
@@ -71,7 +102,12 @@ export function TopicSandboxModal({
   onClose: () => void;
 }>) {
   const navigate = useNavigate();
+  const aiSettings = useResource<ReviewerAiSettingsStatus>("/reviewer/ai-settings");
+  const hasPersonalKey = aiSettings.data?.configured === true;
+  const checkingKey = aiSettings.loading && !aiSettings.data;
   const [description, setDescription] = useState("");
+  const [recentPrompts, setRecentPrompts] = useState<string[]>(() => loadRecentPrompts());
+  const [clarifyReply, setClarifyReply] = useState("");
   const [step, setStep] = useState<"idle" | "understanding" | "planned" | "generating" | "done">("idle");
   const [error, setError] = useState<string | null>(null);
   const [plan, setPlan] = useState<SandboxPlanResponse | null>(null);
@@ -81,11 +117,13 @@ export function TopicSandboxModal({
   const [savedId, setSavedId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [paramValues, setParamValues] = useState<Record<string, number>>({});
-  const [liveTimeline, setLiveTimeline] = useState<SolverTimeline | null>(null);
-  const [livePresentation, setLivePresentation] = useState<TeacherPresentation | undefined>(undefined);
+  const [liveTimeline, setLiveTimeline] = useState<SandboxTimeline | null>(null);
+  const [livePresentation, setLivePresentation] = useState<SandboxPresentation>(undefined);
   const [liveValidationStatus, setLiveValidationStatus] = useState<string | undefined>(undefined);
   const [recomputing, setRecomputing] = useState(false);
   const computeTimerRef = useRef<number | null>(null);
+  const inFlightRef = useRef(false);
+  const lastCallAtRef = useRef(0);
 
   useEffect(() => {
     return () => {
@@ -113,9 +151,9 @@ export function TopicSandboxModal({
       setRecomputing(true);
       try {
         const res = await api.post<{
-          solverTimeline?: SolverTimeline;
+          solverTimeline?: SandboxTimeline;
           validation?: { status?: string };
-          presentation?: TeacherPresentation;
+          presentation?: SandboxPresentation;
         }>("/reviewer/schema-versions/sandbox/compute", {
           schemaId: target.schemaId,
           version: target.version,
@@ -166,15 +204,28 @@ export function TopicSandboxModal({
     }));
   };
 
-  const runUnderstand = async () => {
-    if (!description.trim()) {
+  const runUnderstand = async (overrideDescription?: string) => {
+    if (inFlightRef.current) return;
+    const now = Date.now();
+    if (now - lastCallAtRef.current < 1500) {
+      setError("Vui lòng đợi 1–2 giây trước khi gửi yêu cầu tiếp theo.");
+      return;
+    }
+    const promptText = (overrideDescription ?? description).trim();
+    if (!promptText) {
       setError("Vui lòng nhập mô tả bài toán vật lý để chạy thử.");
       return;
+    }
+    inFlightRef.current = true;
+    lastCallAtRef.current = now;
+    if (!overrideDescription) {
+      setRecentPrompts(saveRecentPrompt(promptText));
     }
     setError(null);
     setSimulation(null);
     setPlan(null);
     setSavedId(null);
+    setClarifyReply("");
     setStep("understanding");
     try {
       const response = await api.post<SandboxPlanResponse>("/reviewer/schema-versions/sandbox/understand", {
@@ -183,7 +234,7 @@ export function TopicSandboxModal({
         name: target.name || target.schemaId,
         topic: target.topic || target.schemaId.toUpperCase(),
         definition: target.definition,
-        description: description.trim(),
+        description: promptText,
       });
       setPlan(response.data);
       addUsage(response.data.sandboxUsage);
@@ -191,11 +242,31 @@ export function TopicSandboxModal({
     } catch (err) {
       setError(apiErrorMessage(err, "Không thể phân tích đề bài trong sandbox."));
       setStep("idle");
+    } finally {
+      inFlightRef.current = false;
     }
   };
 
+  const submitClarifyReply = async () => {
+    const reply = clarifyReply.trim();
+    if (!reply || !plan) return;
+    const baseDesc = (plan.description || description).trim();
+    const combined = plan.question
+      ? `${baseDesc}\n\nCâu hỏi AI đã hỏi: ${plan.question}\nTrả lời bổ sung: ${reply}`
+      : `${baseDesc}\n\nBổ sung: ${reply}`;
+    setDescription(combined);
+    await runUnderstand(combined);
+  };
+
   const runGenerate = async () => {
-    if (!plan) return;
+    if (!plan || inFlightRef.current) return;
+    const now = Date.now();
+    if (now - lastCallAtRef.current < 1500) {
+      setError("Vui lòng đợi 1–2 giây trước khi gửi yêu cầu tiếp theo.");
+      return;
+    }
+    inFlightRef.current = true;
+    lastCallAtRef.current = now;
     setError(null);
     setStep("generating");
     try {
@@ -239,6 +310,8 @@ export function TopicSandboxModal({
     } catch (err) {
       setError(apiErrorMessage(err, "Không thể dựng mô phỏng thử trong sandbox."));
       setStep("planned");
+    } finally {
+      inFlightRef.current = false;
     }
   };
 
@@ -280,7 +353,9 @@ export function TopicSandboxModal({
 
   const stage = plan?.stage || plan?.status;
   const canGenerate = stage === "EXPLAIN" && Boolean(plan?.simulationSpec);
-  const validationMeta = statusBadgeMeta(plan?.validation?.status);
+  const currentPhase = simulation ? 3 : canGenerate ? 2 : 1;
+  const displayTopicName = target.name || target.schemaId;
+  const activeUsedModel = simulation?.usedModel || plan?.usedModel;
   const objects = plan?.simulationSpec?.objects ?? [];
   const quantities = plan?.simulationSpec?.model?.quantities ?? [];
   const checkedLaws = plan?.validation?.checkedLaws ?? [];
@@ -289,26 +364,82 @@ export function TopicSandboxModal({
 
   return (
     <ReviewerDialog
-      title={`Thử tạo mô phỏng · ${target.name || target.schemaId} (v${target.version})`}
+      title={`Thử tạo mô phỏng · ${displayTopicName} v${target.version}`}
       wide
       showClose
       onClose={onClose}
     >
-      <div className="reviewer-note" style={{ marginBottom: 12 }}>
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, justifyContent: "space-between" }}>
-          <span>
-            <strong>Chế độ thử nghiệm riêng chủ đề</strong> · Phạm vi khóa cứng vào{" "}
-            <code>{target.schemaId}</code> (v{target.version} · {lifecycleLabel}). Không dùng chủ đề khác, không lưu vào thư viện giáo viên.
-          </span>
-          {sessionUsage.tokens > 0 && (
-            <Badge color="teal" variant="soft" size="2">
-              Phiên test này: {sessionUsage.tokens.toLocaleString("vi-VN")} token ({sessionUsage.calls} lượt gọi)
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          gap: 8,
+          padding: "10px 14px",
+          marginBottom: 12,
+          borderRadius: 10,
+          border: "1px solid var(--gray-4)",
+          background: "var(--gray-2)",
+        }}
+      >
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, fontSize: 13 }}>
+            <strong>{displayTopicName} v{target.version}</strong>
+            <Badge color={target.lifecycleStatus === "APPROVED" ? "green" : "amber"} variant="soft" size="1">
+              {lifecycleLabel}
             </Badge>
-          )}
+            <Text size="1" color="gray">· Chỉ áp dụng phạm vi chủ đề này</Text>
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+            {activeUsedModel && (
+              <Badge color="indigo" variant="soft" size="1">
+                Model đã dùng: {activeUsedModel}
+              </Badge>
+            )}
+            {sessionUsage.tokens > 0 && (
+              <Badge color="teal" variant="soft" size="1">
+                {sessionUsage.tokens.toLocaleString("vi-VN")} token ({sessionUsage.calls} lượt)
+              </Badge>
+            )}
+          </div>
+        </div>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 12, fontSize: 12, color: "var(--gray-10)" }}>
+          <span style={{ fontWeight: currentPhase === 1 ? 700 : 500, color: currentPhase === 1 ? "var(--accent-11)" : undefined }}>
+            ① Mô tả tình huống
+          </span>
+          <span>→</span>
+          <span style={{ fontWeight: currentPhase === 2 ? 700 : 500, color: currentPhase === 2 ? "var(--accent-11)" : undefined }}>
+            ② Xác nhận & đối chiếu định luật
+          </span>
+          <span>→</span>
+          <span style={{ fontWeight: currentPhase === 3 ? 700 : 500, color: currentPhase === 3 ? "var(--accent-11)" : undefined }}>
+            ③ Dựng mô phỏng
+          </span>
         </div>
       </div>
 
-      <label className="reviewer-field" style={{ marginBottom: 10 }}>
+      {!checkingKey && !hasPersonalKey && (
+        <div
+          className="reviewer-note reviewer-note-danger"
+          role="alert"
+          style={{ marginBottom: 12, display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10 }}
+        >
+          <span>
+            <strong>Chưa có API Key cá nhân.</strong> Sandbox không dùng key mặc định của hệ thống — bạn cần nhập API Key và Model cá nhân trước khi thử tạo mô phỏng.
+          </span>
+          <Button
+            type="button"
+            size="2"
+            onClick={() => {
+              onClose();
+              navigate("/reviewer/ai-usage");
+            }}
+          >
+            Nhập API Key ngay →
+          </Button>
+        </div>
+      )}
+
+      <label className="reviewer-field" style={{ marginBottom: 8 }}>
         <span>Đề bài / tình huống vật lý cần kiểm thử</span>
         <TextArea
           rows={3}
@@ -318,24 +449,44 @@ export function TopicSandboxModal({
         />
       </label>
 
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginBottom: 12 }}>
+      {recentPrompts.length > 0 && (
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, marginBottom: 10 }}>
+          <Text size="1" color="gray">Đề gần đây:</Text>
+          {recentPrompts.map((item, idx) => (
+            <Button
+              key={idx}
+              type="button"
+              size="1"
+              variant="soft"
+              color="gray"
+              title={item}
+              onClick={() => setDescription(item)}
+            >
+              {item.length > 42 ? `${item.slice(0, 42)}…` : item}
+            </Button>
+          ))}
+        </div>
+      )}
+
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", justifyContent: "flex-end", marginBottom: 12 }}>
         <Button
           type="button"
           size="2"
-          disabled={step === "understanding" || step === "generating" || !description.trim()}
+          variant={canGenerate ? "soft" : "solid"}
+          disabled={checkingKey || !hasPersonalKey || step === "understanding" || step === "generating" || !description.trim()}
           onClick={() => void runUnderstand()}
         >
-          {step === "understanding" ? <><Spinner size="1" /> Đang phân tích đề…</> : "1. Phân tích & đối chiếu định luật"}
+          {step === "understanding" ? <><Spinner size="1" /> Đang phân tích đề…</> : canGenerate ? "Phân tích lại" : "Tiếp tục"}
         </Button>
         {canGenerate && (
           <Button
             type="button"
             size="2"
             color="teal"
-            disabled={step === "understanding" || step === "generating"}
+            disabled={!hasPersonalKey || step === "understanding" || step === "generating"}
             onClick={() => void runGenerate()}
           >
-            {step === "generating" ? <><Spinner size="1" /> Đang dựng mô phỏng…</> : "2. Dựng mô phỏng thử"}
+            {step === "generating" ? <><Spinner size="1" /> Đang dựng mô phỏng…</> : "Dựng mô phỏng"}
           </Button>
         )}
       </div>
@@ -349,16 +500,34 @@ export function TopicSandboxModal({
       {plan && (
         <Card size="2" style={{ marginBottom: 12 }}>
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginBottom: 8 }}>
-            <Heading as="h4" size="3">Chẩn đoán phạm vi chủ đề</Heading>
-            {stage === "CLARIFY" ? (
-              <Badge color="amber" variant="soft">AI cần làm rõ thêm dữ kiện</Badge>
-            ) : (
-              <Badge color={validationMeta.color} variant="soft">{validationMeta.label}</Badge>
+            <Heading as="h4" size="3">
+              {stage === "CLARIFY" ? "AI cần bạn làm rõ thêm" : "Kết quả phân tích & đối chiếu"}
+            </Heading>
+            {stage === "CLARIFY" && (
+              <Badge color="amber" variant="soft">Chờ bổ sung dữ kiện</Badge>
             )}
           </div>
 
-          {stage === "CLARIFY" && plan.question && (
-            <Text as="p" size="2" style={{ marginBottom: 8 }}>{plan.question}</Text>
+          {stage === "CLARIFY" && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              {plan.question && <Text as="p" size="2">{plan.question}</Text>}
+              <TextArea
+                rows={2}
+                value={clarifyReply}
+                onChange={e => setClarifyReply(e.target.value)}
+                placeholder="Nhập câu trả lời hoặc bổ sung dữ kiện cụ thể (ví dụ: Một ô tô đang chạy 15 m/s hãm phanh với gia tốc 2 m/s²)…"
+              />
+              <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                <Button
+                  type="button"
+                  size="2"
+                  disabled={!hasPersonalKey || step === "understanding" || !clarifyReply.trim()}
+                  onClick={() => void submitClarifyReply()}
+                >
+                  {step === "understanding" ? <><Spinner size="1" /> Đang gửi…</> : "Gửi trả lời"}
+                </Button>
+              </div>
+            </div>
           )}
 
           {plan.explanation && (
@@ -383,11 +552,14 @@ export function TopicSandboxModal({
                 <div>
                   <Text size="1" weight="bold" color="gray">Định luật đã đối chiếu ({checkedLaws.length}): </Text>
                   <div className="reviewer-chips" style={{ marginTop: 4 }}>
-                    {checkedLaws.map((law, i) => (
-                      <Badge key={law.id || i} color="green" variant="soft">
-                        ✓ {law.title || law.id}
-                      </Badge>
-                    ))}
+                    {checkedLaws.map((law, i) => {
+                      const text = typeof law === "string" ? law : (law.title || law.law || law.id || "Định luật");
+                      return (
+                        <Badge key={`${text}-${i}`} color="green" variant="soft">
+                          ✓ {text}
+                        </Badge>
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -395,11 +567,20 @@ export function TopicSandboxModal({
                 <div>
                   <Text size="1" weight="bold" color="amber">Đại lượng chưa có định luật đối chiếu ({unchecked.length}): </Text>
                   <div className="reviewer-chips" style={{ marginTop: 4 }}>
-                    {unchecked.map((u, i) => (
-                      <Badge key={u.id || i} color="amber" variant="soft">
-                        ○ {u.label || u.id}{u.role ? ` (${u.role})` : ""}
-                      </Badge>
-                    ))}
+                    {unchecked.map((u, i) => {
+                      const rawKey = typeof u === "string" ? u : (u.label || u.quantity || u.key || u.id || "");
+                      const matched = quantities.find(q => q.id === rawKey || rawKey.endsWith(`.${q.id ?? ""}`));
+                      const displayLabel = matched
+                        ? `${matched.label || matched.id}${matched.role ? ` [${matched.role}]` : ""}`
+                        : (typeof u === "string"
+                          ? u
+                          : `${u.label || u.quantity || u.key || u.id || "Đại lượng chưa rõ"}${u.role ? ` [${u.role}]` : ""}`);
+                      return (
+                        <Badge key={`${rawKey}-${i}`} color="amber" variant="soft">
+                          ○ {displayLabel}
+                        </Badge>
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -529,10 +710,6 @@ export function TopicSandboxModal({
           )}
         </div>
       )}
-
-      <div className="reviewer-form-footer">
-        <Button type="button" variant="soft" color="gray" size="2" onClick={onClose}>Đóng</Button>
-      </div>
     </ReviewerDialog>
   );
 }

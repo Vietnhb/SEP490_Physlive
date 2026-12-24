@@ -218,14 +218,11 @@ export function ReviewerSandboxLibraryDesk() {
           {preview.detail && (
             <>
               <Text as="p" size="2" color="gray" style={{ marginBottom: 10 }}>{preview.detail.description}</Text>
-              <div className="reviewer-preview" style={{ marginBottom: 12 }}>
+              <div className="reviewer-preview">
                 <SavedScene scene={preview.detail.payload} />
               </div>
             </>
           )}
-          <div className="reviewer-form-footer">
-            <Button type="button" variant="soft" color="gray" size="2" onClick={() => setPreview(null)}>Đóng</Button>
-          </div>
         </ReviewerDialog>
       )}
 

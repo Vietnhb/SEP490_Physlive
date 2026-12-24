@@ -5,6 +5,7 @@ import com.example.backend.system.account.model.entity.User;
 import com.example.backend.system.account.service.CurrentUserService;
 import com.example.backend.system.reviewer.model.entity.ReviewerAiSetting;
 import com.example.backend.system.reviewer.repository.ReviewerAiSettingRepository;
+import com.example.backend.system.reviewer.service.ReviewerApiKeyCipher;
 import java.net.URI;
 import java.util.Locale;
 import java.util.Set;
@@ -19,7 +20,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Personal BYOK API key and model settings for a reviewer's sandbox simulations. */
+/** Personal BYOK API key and model settings for a reviewer's sandbox simulations (API keys encrypted at rest with AES-256-GCM). */
 @RestController
 @RequestMapping("/api/reviewer/ai-settings")
 @RequiredArgsConstructor
@@ -27,6 +28,7 @@ public class ReviewerAiSettingsController {
     private static final Set<String> ALLOWED_PROVIDERS = Set.of("gemini", "anthropic", "openai_compatible", "openrouter");
     private final ReviewerAiSettingRepository repository;
     private final CurrentUserService currentUser;
+    private final ReviewerApiKeyCipher cipher;
 
     public record SettingsResponse(
             boolean configured,
@@ -54,7 +56,7 @@ public class ReviewerAiSettingsController {
                         true,
                         s.getProvider(),
                         s.getBaseUrl(),
-                        maskKey(s.getApiKey()),
+                        maskKey(cipher.decrypt(s.getApiKey())),
                         s.getTextModel(),
                         s.getVisualModel()))
                 .orElse(new SettingsResponse(false, "gemini", "https://generativelanguage.googleapis.com/v1beta/models", "", "", ""));
@@ -76,6 +78,8 @@ public class ReviewerAiSettingsController {
         if (textModel.isEmpty() || visualModel.isEmpty()) {
             throw ApiException.badRequest("Vui lòng nhập đầy đủ tên model đọc đề và model dựng mô phỏng");
         }
+        validateModelsSuitable(textModel, "Model đọc đề / OCR");
+        validateModelsSuitable(visualModel, "Model dựng mô phỏng");
 
         ReviewerAiSetting entity = repository.findByUserId(user.getId()).orElseGet(() -> {
             ReviewerAiSetting created = new ReviewerAiSetting();
@@ -85,9 +89,12 @@ public class ReviewerAiSettingsController {
 
         String rawKey = request.apiKey() == null ? "" : request.apiKey().trim();
         if (!rawKey.isEmpty()) {
-            entity.setApiKey(rawKey);
+            entity.setApiKey(cipher.encrypt(rawKey));
         } else if (entity.getApiKey() == null || entity.getApiKey().isBlank()) {
             throw ApiException.badRequest("Vui lòng nhập API key cá nhân");
+        } else {
+            // Re-encrypt legacy plaintext key on next save
+            entity.setApiKey(cipher.encrypt(cipher.decrypt(entity.getApiKey())));
         }
 
         entity.setProvider(provider);
@@ -95,7 +102,7 @@ public class ReviewerAiSettingsController {
         entity.setTextModel(textModel);
         entity.setVisualModel(visualModel);
         ReviewerAiSetting saved = repository.save(entity);
-        return new SettingsResponse(true, saved.getProvider(), saved.getBaseUrl(), maskKey(saved.getApiKey()), saved.getTextModel(), saved.getVisualModel());
+        return new SettingsResponse(true, saved.getProvider(), saved.getBaseUrl(), maskKey(cipher.decrypt(saved.getApiKey())), saved.getTextModel(), saved.getVisualModel());
     }
 
     @DeleteMapping
@@ -110,6 +117,23 @@ public class ReviewerAiSettingsController {
         User user = currentUser.currentUserOrNull();
         if (user == null) throw ApiException.unauthorized("Vui lòng đăng nhập lại");
         return user;
+    }
+
+    private static void validateModelsSuitable(String modelSpec, String fieldLabel) {
+        for (String part : modelSpec.split(",")) {
+            String m = part.trim();
+            if (m.isEmpty()) continue;
+            String lower = m.toLowerCase(Locale.ROOT);
+            if (lower.contains("-tts") || lower.contains("lyria") || lower.contains("transcribe") || lower.contains("whisper")) {
+                throw ApiException.badRequest(fieldLabel + " (“" + m + "”) là model chuyên âm thanh/giọng nói, không phù hợp để phân tích đề hoặc dựng mô phỏng vật lý.");
+            }
+            if (lower.contains("-image") || lower.contains("nano-banana") || lower.contains("imagen") || lower.contains("dall-e")) {
+                throw ApiException.badRequest(fieldLabel + " (“" + m + "”) là model chuyên sinh ảnh, không phù hợp để phân tích đề hoặc dựng code mô phỏng vật lý.");
+            }
+            if (lower.contains("embedding") || lower.contains("veo") || lower.contains("moderation")) {
+                throw ApiException.badRequest(fieldLabel + " (“" + m + "”) không hỗ trợ sinh JSON/mã mô phỏng vật lý. Vui lòng chọn model văn bản/đa phương thức phù hợp.");
+            }
+        }
     }
 
     private static void validateUrl(String url) {

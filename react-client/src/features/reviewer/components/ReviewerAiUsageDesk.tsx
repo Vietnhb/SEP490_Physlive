@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Badge, Button, Card, Heading, Text, TextField } from "@radix-ui/themes";
 import api from "../../../shared/api/client";
 import { useAction, useResource } from "../../../shared/hooks/operationsData";
@@ -14,25 +14,29 @@ type AiSettingsResponse = {
   visualModel: string;
 };
 
-const PROVIDER_PRESETS: Record<string, { label: string; baseUrl: string; suggestedModels: string[] }> = {
+const PROVIDER_PRESETS: Record<string, { label: string; baseUrl: string; keyHint: string; suggestedModels: string[] }> = {
   gemini: {
     label: "Google AI Studio (Gemini)",
     baseUrl: "https://generativelanguage.googleapis.com/v1beta/models",
-    suggestedModels: ["gemini-3.8-flash", "gemini-4-neon", "gemini-4-hydrogen", "gemini-3.5-flash-lite"],
+    keyHint: "Lấy API Key tại aistudio.google.com/api-keys",
+    suggestedModels: ["gemini-4-hydrogen", "gemini-helium", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"],
   },
   anthropic: {
     label: "Anthropic (Claude)",
     baseUrl: "https://api.anthropic.com",
+    keyHint: "Lấy API Key tại console.anthropic.com",
     suggestedModels: ["claude-opus-5-5", "claude-sonnet-5-5"],
   },
   openai_compatible: {
-    label: "OpenAI-compatible (OpenAI / Groq / Custom)",
+    label: "OpenAI / Groq / Tùy chỉnh",
     baseUrl: "https://api.openai.com/v1",
+    keyHint: "Nhập API Key và địa chỉ máy chủ tương thích OpenAI",
     suggestedModels: ["gpt-4.1", "gpt-4.1-mini"],
   },
   openrouter: {
     label: "OpenRouter",
     baseUrl: "https://openrouter.ai/api/v1",
+    keyHint: "Lấy API Key tại openrouter.ai/keys",
     suggestedModels: ["anthropic/claude-sonnet-4", "google/gemini-2.5-pro"],
   },
 };
@@ -112,6 +116,10 @@ export function ReviewerAiUsageDesk() {
   const [selectedMonth, setSelectedMonth] = useState<string>("");
   const [selectedProvider, setSelectedProvider] = useState<string>("ALL");
   const [selectedModel, setSelectedModel] = useState<string>("ALL");
+  const [selectedOp, setSelectedOp] = useState<string>("ALL");
+  const [historyQuery, setHistoryQuery] = useState<string>("");
+  const [page, setPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(10);
   const queryParams = new URLSearchParams();
   if (selectedMonth) queryParams.set("month", selectedMonth);
   if (selectedProvider && selectedProvider !== "ALL") queryParams.set("provider", selectedProvider);
@@ -123,33 +131,33 @@ export function ReviewerAiUsageDesk() {
   const settingsAction = useAction();
   const data = resource.data;
 
-  const [provider, setProvider] = useState("gemini");
-  const [baseUrl, setBaseUrl] = useState(PROVIDER_PRESETS.gemini.baseUrl);
+  const [draft, setDraft] = useState<{
+    provider?: string;
+    baseUrl?: string;
+    textModel?: string;
+    visualModel?: string;
+  }>({});
   const [apiKeyInput, setApiKeyInput] = useState("");
-  const [textModel, setTextModel] = useState("gemini-3.8-flash");
-  const [visualModel, setVisualModel] = useState("gemini-4-neon");
-  const [settingsLoaded, setSettingsLoaded] = useState(false);
 
-  useEffect(() => {
-    const cfg = settingsResource.data;
-    if (!cfg || settingsLoaded) return;
-    setProvider(cfg.provider || "gemini");
-    setBaseUrl(cfg.baseUrl || PROVIDER_PRESETS[cfg.provider]?.baseUrl || PROVIDER_PRESETS.gemini.baseUrl);
-    if (cfg.textModel) setTextModel(cfg.textModel);
-    if (cfg.visualModel) setVisualModel(cfg.visualModel);
-    setSettingsLoaded(true);
-  }, [settingsResource.data, settingsLoaded]);
+  const savedCfg = settingsResource.data;
+  const provider = draft.provider ?? savedCfg?.provider ?? "gemini";
+  const baseUrl = draft.baseUrl ?? savedCfg?.baseUrl ?? PROVIDER_PRESETS[provider]?.baseUrl ?? PROVIDER_PRESETS.gemini.baseUrl;
+  const textModel = draft.textModel ?? (savedCfg?.textModel || "gemini-3.5-flash-lite");
+  const visualModel = draft.visualModel ?? (savedCfg?.visualModel || "gemini-4-hydrogen");
+
+  const setBaseUrl = (val: string) => setDraft(prev => ({ ...prev, baseUrl: val }));
+  const setTextModel = (val: string) => setDraft(prev => ({ ...prev, textModel: val }));
+  const setVisualModel = (val: string) => setDraft(prev => ({ ...prev, visualModel: val }));
 
   const handleProviderChange = (nextProvider: string) => {
-    setProvider(nextProvider);
     const preset = PROVIDER_PRESETS[nextProvider];
-    if (preset) {
-      setBaseUrl(preset.baseUrl);
-      if (preset.suggestedModels.length > 0) {
-        setTextModel(preset.suggestedModels[0]);
-        setVisualModel(preset.suggestedModels[1] || preset.suggestedModels[0]);
-      }
-    }
+    setDraft(prev => ({
+      ...prev,
+      provider: nextProvider,
+      baseUrl: preset ? preset.baseUrl : prev.baseUrl,
+      textModel: preset?.suggestedModels[0] ?? prev.textModel,
+      visualModel: preset?.suggestedModels[1] ?? preset?.suggestedModels[0] ?? prev.visualModel,
+    }));
   };
 
   const saveSettings = async () => {
@@ -162,6 +170,7 @@ export function ReviewerAiUsageDesk() {
         visualModel: visualModel.trim(),
       });
       settingsResource.setData(response.data);
+      setDraft({});
       setApiKeyInput("");
     }, "Đã lưu cấu hình API Key & Model cá nhân cho Sandbox.");
     if (ok) void settingsResource.refresh();
@@ -178,8 +187,9 @@ export function ReviewerAiUsageDesk() {
         textModel: "",
         visualModel: "",
       });
+      setDraft({});
       setApiKeyInput("");
-    }, "Đã xóa key cá nhân. Sandbox sẽ dùng lại cấu hình AI mặc định của hệ thống.");
+    }, "Đã xóa API Key cá nhân. Bạn cần nhập lại API Key để tiếp tục chạy thử mô phỏng trong Sandbox.");
     if (ok) void settingsResource.refresh();
   };
 
@@ -198,6 +208,32 @@ export function ReviewerAiUsageDesk() {
     ? Math.min(100, Math.round((data.currentMonthTokens / data.monthlyBudget) * 100))
     : null;
 
+  const filteredRecent = useMemo(() => {
+    const q = historyQuery.trim().toLowerCase();
+    return (data?.recent ?? []).filter(row => {
+      if (selectedOp !== "ALL" && row.operation !== selectedOp) return false;
+      if (!q) return true;
+      const hay = [row.topicName, row.schemaId, row.schemaVersion, row.userName, row.modelName, providerDisplay(row.provider)]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [data?.recent, selectedOp, historyQuery]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredRecent.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const visibleRecent = filteredRecent.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const hasActiveFilter = selectedProvider !== "ALL" || selectedModel !== "ALL" || selectedOp !== "ALL" || Boolean(historyQuery.trim());
+
+  const resetFilters = () => {
+    setSelectedProvider("ALL");
+    setSelectedModel("ALL");
+    setSelectedOp("ALL");
+    setHistoryQuery("");
+    setPage(1);
+  };
+
   return (
     <div className={s.page}>
       <header className={s.heading}>
@@ -207,38 +243,17 @@ export function ReviewerAiUsageDesk() {
             Chi phí token dùng cho kiểm duyệt & thử nghiệm chủ đề của hệ thống — tách biệt hoàn toàn với hạn mức gói bản quyền của các trường học.
           </p>
         </div>
-        <div className={s.headingRight} style={{ flexWrap: "wrap", gap: 8 }}>
+        <div className={s.headingRight} style={{ gap: 8 }}>
           <select
             className={s.gradeSelect}
+            style={{ maxWidth: 180 }}
             aria-label="Chọn tháng thống kê token"
             value={activeMonth}
-            onChange={e => setSelectedMonth(e.target.value)}
+            onChange={e => { setSelectedMonth(e.target.value); setPage(1); }}
           >
             <option value="ALL">Tất cả thời gian</option>
             {monthChoices.map(ym => (
               <option key={ym} value={ym}>{monthLabel(ym)}</option>
-            ))}
-          </select>
-          <select
-            className={s.gradeSelect}
-            aria-label="Lọc theo nhà cung cấp AI"
-            value={selectedProvider}
-            onChange={e => { setSelectedProvider(e.target.value); setSelectedModel("ALL"); }}
-          >
-            <option value="ALL">Tất cả nhà cung cấp</option>
-            {(data?.availableProviders ?? []).map(p => (
-              <option key={p} value={p}>{providerDisplay(p)}</option>
-            ))}
-          </select>
-          <select
-            className={s.gradeSelect}
-            aria-label="Lọc theo model AI"
-            value={selectedModel}
-            onChange={e => setSelectedModel(e.target.value)}
-          >
-            <option value="ALL">Tất cả model</option>
-            {(data?.availableModels ?? []).map(m => (
-              <option key={m} value={m}>{m}</option>
             ))}
           </select>
           <Button
@@ -299,20 +314,20 @@ export function ReviewerAiUsageDesk() {
         <div className={s.mainCol}>
           <section className={s.card}>
             <div className={s.cardHead}>
-              <h2 className={s.cardTitle}>Cấu hình API Key & Model cá nhân (Sandbox)</h2>
+              <h2 className={s.cardTitle}>Kết nối AI cá nhân cho kiểm thử mô phỏng</h2>
               {settingsResource.data?.configured ? (
-                <Badge color="green" variant="soft">Đang dùng key cá nhân ({settingsResource.data.maskedApiKey})</Badge>
+                <Badge color="green" variant="soft">Đã kết nối ({settingsResource.data.maskedApiKey})</Badge>
               ) : (
-                <Badge color="gray" variant="soft">Đang dùng cấu hình mặc định hệ thống</Badge>
+                <Badge color="amber" variant="soft">Chưa kết nối API Key</Badge>
               )}
             </div>
             <div className={s.cardBody}>
-              <Text as="p" size="2" color="gray" style={{ marginBottom: 12 }}>
-                Dán API key riêng của bạn để chạy thử mô phỏng trong Sandbox mà không dùng chung hạn mức hệ thống. Có thể chọn nhanh model gợi ý hoặc nhập tay nhiều model cách nhau bằng dấu phẩy để tự fallback.
+              <Text as="p" size="2" color="gray" style={{ marginBottom: 14 }}>
+                Nhập API Key riêng của bạn để chạy thử mô phỏng cho từng chủ đề. Khóa của bạn được mã hóa bảo mật và chỉ áp dụng cho tài khoản này.
               </Text>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12, marginBottom: 12 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 12, marginBottom: 12 }}>
                 <label className="reviewer-field">
-                  <span>Nhà cung cấp</span>
+                  <span>Nhà cung cấp AI</span>
                   <select
                     className={s.gradeSelect}
                     style={{ width: "100%" }}
@@ -325,47 +340,73 @@ export function ReviewerAiUsageDesk() {
                   </select>
                 </label>
                 <label className="reviewer-field">
-                  <span>Base URL</span>
-                  <TextField.Root size="2" value={baseUrl} onChange={e => setBaseUrl(e.target.value)} placeholder="https://..." />
-                </label>
-                <label className="reviewer-field">
                   <span>API Key cá nhân</span>
                   <TextField.Root
                     size="2"
                     type="password"
                     value={apiKeyInput}
                     onChange={e => setApiKeyInput(e.target.value)}
-                    placeholder={settingsResource.data?.configured ? `Đã lưu (${settingsResource.data.maskedApiKey}) — để trống nếu giữ nguyên` : "Dán API key vào đây…"}
+                    placeholder={settingsResource.data?.configured ? `Đã lưu (${settingsResource.data.maskedApiKey}) — để trống nếu giữ nguyên` : "Dán API Key của bạn vào đây…"}
                   />
+                  <Text size="1" color="gray">{currentPreset.keyHint}</Text>
                 </label>
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 12, marginBottom: 10 }}>
                 <label className="reviewer-field">
-                  <span>Model đọc đề / OCR</span>
-                  <TextField.Root size="2" value={textModel} onChange={e => setTextModel(e.target.value)} placeholder="gemini-3.8-flash" />
+                  <span>Model phân tích đề</span>
+                  <TextField.Root size="2" value={textModel} onChange={e => setTextModel(e.target.value)} placeholder="gemini-3.5-flash-lite, gemini-3.1-flash-lite" />
+                  <Text size="1" color="gray">
+                    Nhập nhiều model cách nhau bằng dấu phẩy (<strong>,</strong>) theo thứ tự ưu tiên — nếu model trước bận, hệ thống tự chuyển sang model kế tiếp.
+                  </Text>
                 </label>
                 <label className="reviewer-field">
                   <span>Model dựng mô phỏng</span>
-                  <TextField.Root size="2" value={visualModel} onChange={e => setVisualModel(e.target.value)} placeholder="gemini-4-neon,gemini-3.8-flash" />
+                  <TextField.Root size="2" value={visualModel} onChange={e => setVisualModel(e.target.value)} placeholder="gemini-4-hydrogen, gemini-helium, gemini-3.5-flash-lite" />
+                  <Text size="1" color="gray">
+                    Đặt model mạnh hơn ở đầu, thêm model dự phòng sau dấu phẩy (<strong>,</strong>).
+                  </Text>
                 </label>
               </div>
               <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, marginBottom: 12 }}>
-                <Text size="1" color="gray">Gợi ý nhanh (bấm để chọn model dựng):</Text>
+                <Text size="1" color="gray">Thêm nhanh vào Model dựng mô phỏng:</Text>
                 {currentPreset.suggestedModels.map(m => (
-                  <Button key={m} type="button" size="1" variant="soft" color="gray" onClick={() => setVisualModel(m)}>
-                    {m}
+                  <Button
+                    key={m}
+                    type="button"
+                    size="1"
+                    variant="soft"
+                    color="gray"
+                    onClick={() => {
+                      const existing = visualModel.split(",").map(x => x.trim()).filter(Boolean);
+                      if (existing.includes(m)) return;
+                      setVisualModel(existing.length > 0 ? `${existing.join(", ")}, ${m}` : m);
+                    }}
+                  >
+                    + {m}
                   </Button>
                 ))}
               </div>
+              <details style={{ marginBottom: 10 }} open={provider === "openai_compatible"}>
+                <summary style={{ cursor: "pointer", fontSize: 12.5, color: "var(--gray-10)", fontWeight: 500 }}>
+                  Tùy chọn nâng cao (Địa chỉ API / Base URL)
+                </summary>
+                <div style={{ marginTop: 8 }}>
+                  <label className="reviewer-field">
+                    <span>Base URL</span>
+                    <TextField.Root size="2" value={baseUrl} onChange={e => setBaseUrl(e.target.value)} placeholder="https://..." />
+                    <Text size="1" color="gray">Tự động điền sẵn theo nhà cung cấp; chỉ cần sửa nếu bạn dùng máy chủ proxy riêng.</Text>
+                  </label>
+                </div>
+              </details>
               {settingsAction.feedback}
               <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "flex-end", marginTop: 8 }}>
                 {settingsResource.data?.configured && (
                   <Button type="button" variant="soft" color="red" size="2" disabled={settingsAction.busy} onClick={() => void clearSettings()}>
-                    Xóa key cá nhân
+                    Ngắt kết nối key
                   </Button>
                 )}
                 <Button type="button" size="2" disabled={settingsAction.busy} onClick={() => void saveSettings()}>
-                  {settingsAction.busy ? "Đang lưu…" : "Lưu cấu hình AI cá nhân"}
+                  {settingsAction.busy ? "Đang lưu…" : "Lưu cấu hình"}
                 </Button>
               </div>
             </div>
@@ -374,7 +415,63 @@ export function ReviewerAiUsageDesk() {
           <section className={s.card}>
             <div className={s.cardHead}>
               <h2 className={s.cardTitle}>Lịch sử chạy thử gần đây</h2>
-              <span className={s.cardMuted}>{monthLabel(activeMonth || "ALL")}</span>
+              <span className={s.cardMuted}>{monthLabel(activeMonth || "ALL")} · {num(filteredRecent.length)} lượt</span>
+            </div>
+            <div className={s.toolbar}>
+              <div className={s.searchWrap}>
+                <svg className={s.searchIcon} width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" />
+                </svg>
+                <input
+                  type="search"
+                  className={s.searchInput}
+                  aria-label="Tìm trong lịch sử token"
+                  placeholder="Tìm chủ đề, người kiểm duyệt, model…"
+                  value={historyQuery}
+                  onChange={e => { setHistoryQuery(e.target.value); setPage(1); }}
+                />
+              </div>
+              <select
+                className={s.gradeSelect}
+                style={{ maxWidth: 190, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                aria-label="Lọc theo nhà cung cấp AI"
+                value={selectedProvider}
+                onChange={e => { setSelectedProvider(e.target.value); setSelectedModel("ALL"); setPage(1); }}
+              >
+                <option value="ALL">Tất cả nhà cung cấp</option>
+                {(data?.availableProviders ?? []).map(p => (
+                  <option key={p} value={p}>{providerDisplay(p)}</option>
+                ))}
+              </select>
+              <select
+                className={s.gradeSelect}
+                style={{ maxWidth: 190, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                aria-label="Lọc theo model AI"
+                value={selectedModel}
+                onChange={e => { setSelectedModel(e.target.value); setPage(1); }}
+              >
+                <option value="ALL">Tất cả model</option>
+                {(data?.availableModels ?? []).map(m => (
+                  <option key={m} value={m} title={m}>{m.length > 28 ? `${m.slice(0, 28)}…` : m}</option>
+                ))}
+              </select>
+              <select
+                className={s.gradeSelect}
+                style={{ maxWidth: 175 }}
+                aria-label="Lọc theo công đoạn"
+                value={selectedOp}
+                onChange={e => { setSelectedOp(e.target.value); setPage(1); }}
+              >
+                <option value="ALL">Tất cả công đoạn</option>
+                <option value="SANDBOX_MODEL">Phân tích đề</option>
+                <option value="SANDBOX_SCENE">Dựng mô phỏng</option>
+                <option value="SANDBOX_OCR">Đọc ảnh đề</option>
+              </select>
+              {hasActiveFilter && (
+                <Button type="button" variant="ghost" color="gray" size="2" onClick={resetFilters}>
+                  Xóa lọc
+                </Button>
+              )}
             </div>
             <div className={s.scroll}>
               <table className={s.table}>
@@ -389,7 +486,7 @@ export function ReviewerAiUsageDesk() {
                   </tr>
                 </thead>
                 <tbody>
-                  {(data?.recent ?? []).map(row => (
+                  {visibleRecent.map(row => (
                     <tr key={row.id}>
                       <td>{formatDate(row.recordedAt)}</td>
                       <td><strong>{row.userName}</strong></td>
@@ -408,7 +505,15 @@ export function ReviewerAiUsageDesk() {
                       </td>
                       <td>
                         <div style={{ fontSize: 13, fontWeight: 500 }}>{providerDisplay(row.provider)}</div>
-                        {row.modelName && <span className={s.codeMono}>{row.modelName}</span>}
+                        {row.modelName && (
+                          <span
+                            className={s.codeMono}
+                            title={row.modelName}
+                            style={{ display: "inline-block", maxWidth: 190, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                          >
+                            {row.modelName}
+                          </span>
+                        )}
                       </td>
                       <td><Badge color="gray" variant="soft">{operationLabel(row.operation)}</Badge></td>
                       <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: 600 }}>
@@ -418,10 +523,35 @@ export function ReviewerAiUsageDesk() {
                   ))}
                 </tbody>
               </table>
-              {!resource.loading && (data?.recent?.length ?? 0) === 0 && (
-                <p className={s.empty}>Chưa có lượt gọi AI nội bộ nào trong kỳ này.</p>
+              {!resource.loading && filteredRecent.length === 0 && (
+                <p className={s.empty}>
+                  {hasActiveFilter ? "Không có lượt gọi AI nào khớp với bộ lọc hiện tại." : "Chưa có lượt gọi AI nội bộ nào trong kỳ này."}
+                </p>
               )}
             </div>
+            {filteredRecent.length > 0 && (
+              <footer className={s.pager}>
+                <span>
+                  Hiển thị {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filteredRecent.length)} / {filteredRecent.length} lượt
+                </span>
+                <div className={s.pagerActions}>
+                  <select
+                    className={s.selectSm}
+                    aria-label="Số dòng mỗi trang"
+                    value={String(pageSize)}
+                    onChange={e => { setPageSize(Number(e.target.value)); setPage(1); }}
+                  >
+                    {[5, 10, 20].map(val => <option key={val} value={val}>Hiển thị {val} dòng</option>)}
+                  </select>
+                  <button type="button" className={s.surfaceBtn} disabled={currentPage <= 1} onClick={() => setPage(p => Math.max(1, p - 1))}>
+                    ← Trước
+                  </button>
+                  <button type="button" className={s.surfaceBtn} disabled={currentPage >= totalPages} onClick={() => setPage(p => Math.min(totalPages, p + 1))}>
+                    Sau →
+                  </button>
+                </div>
+              </footer>
+            )}
           </section>
         </div>
 

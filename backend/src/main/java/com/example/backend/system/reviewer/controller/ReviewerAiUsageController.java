@@ -104,15 +104,27 @@ public class ReviewerAiUsageController {
                 : systemAudits.findAllWithUserByMonth(filterMonth);
 
         TreeSet<String> availableProviders = new TreeSet<>();
-        TreeSet<String> availableModels = new TreeSet<>();
         for (SystemAiUsageAudit row : periodRows) {
-            if (row.getProvider() != null && !row.getProvider().isBlank()) availableProviders.add(row.getProvider());
-            if (row.getModelName() != null && !row.getModelName().isBlank()) availableModels.add(row.getModelName());
+            String prov = safe(row.getProvider()).isEmpty() ? "system" : safe(row.getProvider());
+            availableProviders.add(prov);
         }
 
-        List<SystemAiUsageAudit> filtered = periodRows.stream()
-                .filter(row -> providerFilter == null || providerFilter.equalsIgnoreCase(safe(row.getProvider())))
-                .filter(row -> modelFilter == null || safe(row.getModelName()).toLowerCase(Locale.ROOT).contains(modelFilter.toLowerCase(Locale.ROOT)))
+        List<SystemAiUsageAudit> providerScoped = periodRows.stream()
+                .filter(row -> {
+                    if (providerFilter == null) return true;
+                    String prov = safe(row.getProvider()).isEmpty() ? "system" : safe(row.getProvider());
+                    return providerFilter.equalsIgnoreCase(prov);
+                })
+                .toList();
+
+        TreeSet<String> availableModels = new TreeSet<>();
+        for (SystemAiUsageAudit row : providerScoped) {
+            String m = safe(row.getModelName());
+            if (!m.isEmpty()) availableModels.add(m);
+        }
+
+        List<SystemAiUsageAudit> filtered = providerScoped.stream()
+                .filter(row -> modelFilter == null || safe(row.getModelName()).equalsIgnoreCase(modelFilter))
                 .toList();
 
         long selectedTokens = filtered.stream().mapToLong(SystemAiUsageAudit::getTokens).sum();
