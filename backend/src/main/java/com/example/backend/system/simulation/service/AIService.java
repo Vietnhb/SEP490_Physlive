@@ -25,6 +25,7 @@ import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.DefaultResourceLoader;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import static com.example.backend.system.physics.model.SpecKeys.CAPABILITIES;
 import static com.example.backend.system.physics.model.SpecKeys.CAPABILITY_ID;
@@ -35,6 +36,7 @@ import static com.example.backend.system.physics.model.SpecKeys.DURATION_PARAMET
 import static com.example.backend.system.physics.model.SpecKeys.DURATION_SECONDS;
 import static com.example.backend.system.physics.model.SpecKeys.EXPLANATION;
 import static com.example.backend.system.physics.model.SpecKeys.FRAMES;
+import static com.example.backend.system.physics.model.SpecKeys.HELD;
 import static com.example.backend.system.physics.model.SpecKeys.GRADE;
 import static com.example.backend.system.physics.model.SpecKeys.LABEL;
 import static com.example.backend.system.physics.model.SpecKeys.LAW_CATALOGUE;
@@ -69,6 +71,7 @@ import static com.example.backend.system.physics.model.SpecKeys.VISUAL_PROGRAM;
 @Service
 public class AIService {
     private static final String KEY_CONSTANTS = "constants";
+    private static final String INITIAL = "initial";
     private static final String KEY_OTHER = "other";
     private static final String EXPLAIN_STAGE = "EXPLAIN";
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(AIService.class);
@@ -293,7 +296,7 @@ public class AIService {
 
     /**
      * The author says how long the run lasts on screen; the rate of play follows from how long it really lasts. A rate
-     * asked for directly is a ratio of two times that may be fifteen orders of magnitude apart, and comes back as 1.
+     * asked for directly is a ratio of two times that may be twenty orders of magnitude apart (an α particle passing a nucleus), and comes back as 1.
      */
     static void setPlaybackRate(JsonNode program, double duration) {
         if (!(program instanceof ObjectNode holder)) return;
@@ -308,7 +311,7 @@ public class AIService {
         if (program.path("code").asText().length() > maxCharacters)
             throw ApiException.upstream("Mã hình minh họa được tạo vượt quá giới hạn tài nguyên");
         double rate = program.path("playbackRate").asDouble(Double.NaN);
-        if (!program.path("playbackRate").isNumber() || !Double.isFinite(rate) || rate <= 0 || rate < 1e-15 || rate > 1e15)
+        if (!program.path("playbackRate").isNumber() || !Double.isFinite(rate) || rate < 1e-30 || rate > 1e30)
             throw ApiException.upstream("Tỉ lệ thời gian hiển thị không hợp lệ");
     }
 
@@ -335,8 +338,15 @@ public class AIService {
         if (kept != null) {
             try { return (ObjectNode) json.readTree(kept); } catch (java.io.IOException ignored) { /* solved again below */ }
         }
-        ObjectNode result = solve(request, schema, request.path(PARAMETERS), rules);
         JsonNode spec = request.path(SIMULATION_SPEC);
+        ObjectNode result;
+        try { result = solve(request, schema, request.path(PARAMETERS), rules); }
+        catch (ApiException refused) {
+            // the plan was solved at its own values before it was signed; what the solver says is for whoever writes equations
+            if (!written(spec) || refused.getStatus() != HttpStatus.UNPROCESSABLE_ENTITY) throw refused;
+            log.info("No run at these slider values: {}", refused.getMessage());
+            throw ApiException.unprocessable("Với các giá trị đang chọn, mô phỏng này không tính được. Hãy chọn giá trị khác.");
+        }
         JsonNode fieldMeta = written(spec) ? models.fieldMeta(spec) : solverFieldMeta(definition(request, schema, true), spec);
         result.set(PRESENTATION, TeacherSimulationPresentation.create((ObjectNode) result.path(SOLVER_TIMELINE), spec, perMember(fieldMeta), request.path(PARAMETERS)));
         if (key != null) {
@@ -728,6 +738,10 @@ public class AIService {
             requireStarted(computed);
             if (computed.path(VALIDATION).path(STATUS).asText().equals(FreeModel.FLAGGED))
                 computed.path(VALIDATION).path("flags").forEach(flag -> problems.add(flag.asText()));
+            if (computed.path(VALIDATION).path(FreeModel.END_NOT_REACHED).asBoolean())
+                problems.add("Điều kiện dừng (until) hoặc duration của mô hình không xảy ra với các giá trị đã cho, nên lần chạy bị cắt khi hết durationSeconds. "
+                        + "Xem lại: chuyển động có thật sự tới đó không (lực cản phải mất đi khi vật dừng, không kéo vật chạy ngược lại), đại lượng có vượt qua giá trị đó không "
+                        + "(một độ lớn chỉ chạm 0 rồi tăng lại thì không vượt qua 0, hãy dùng một giá trị nhỏ hoặc thành phần có dấu); tình huống không có điểm dừng thì bỏ điều kiện này.");
             reportIdleObjects(spec, problems);
             reportStillMotion(spec, computed, problems);
             reportUnevenKinds(spec, problems);
@@ -809,7 +823,8 @@ public class AIService {
     /**
      * Things of one kind (their names differ only by a number) are modelled alike: the same sliders for each, and for
      * each what the learner watches or sees move on any of them. One written in full and the others in part is a model
-     * left unfinished; a side result worked out for one alone (the charge through the first resistor) is not.
+     * left unfinished; a side result worked out for one alone (the charge through the first resistor), or what the
+     * others do to one of them (the force on the third charge), is not.
      */
     private static void reportUnevenKinds(ObjectNode spec, java.util.List<String> problems) {
         java.util.Set<String> watched = new java.util.HashSet<>();
@@ -817,16 +832,18 @@ public class AIService {
         java.util.Map<String, java.util.List<JsonNode>> kinds = new java.util.LinkedHashMap<>();
         for (JsonNode object : spec.path(OBJECTS))
             kinds.computeIfAbsent(object.path(LABEL).asText(object.path("id").asText()).replaceAll("\\d", "").trim().toLowerCase(), kind -> new java.util.ArrayList<>()).add(object);
-        for (java.util.List<JsonNode> alike : kinds.values()) {
+        for (java.util.List<JsonNode> sameName : kinds.values()) {
+            java.util.List<JsonNode> alike = sameName.stream().filter(object -> !isRemainder(spec, object.path("id").asText(), sameName)).toList();
             if (alike.size() < 2) continue;
             int sliders = 0;
             java.util.Map<String, String> wanted = new java.util.LinkedHashMap<>();
+            java.util.Set<String> mutual = betweenThem(spec, alike);
             for (JsonNode object : alike) {
                 String id = object.path("id").asText();
-                sliders = Math.max(sliders, ownSliders(spec, id));
+                sliders = Math.max(sliders, ownSliders(spec, id, false));
                 for (JsonNode quantity : spec.path(MODEL).path(QUANTITIES)) {
                     boolean shown = watched.contains(quantity.path("id").asText()) || PLACES.contains(quantity.path("role").asText());
-                    if (shown && quantity.path("of").asText("").equals(id)) wanted.putIfAbsent(sort(quantity), quantity.path(LABEL).asText(quantity.path("id").asText()));
+                    if (shown && !chart(quantity) && quantity.path("of").asText("").equals(id) && !mutual.contains(sort(quantity))) wanted.putIfAbsent(sort(quantity), quantity.path(LABEL).asText(quantity.path("id").asText()));
                 }
             }
             java.util.List<String> less = new java.util.ArrayList<>();
@@ -835,7 +852,8 @@ public class AIService {
                 java.util.Map<String, String> missing = new java.util.LinkedHashMap<>(wanted);
                 for (JsonNode quantity : spec.path(MODEL).path(QUANTITIES)) if (quantity.path("of").asText("").equals(id)) missing.remove(sort(quantity));
                 java.util.List<String> lacks = new java.util.ArrayList<>();
-                if (ownSliders(spec, id) < sliders) lacks.add(ownSliders(spec, id) + "/" + sliders + " thanh trượt");
+                int own = ownSliders(spec, id, true);
+                if (own + atRest(spec, id, alike) < sliders) lacks.add(own + "/" + sliders + " thanh trượt");
                 if (!missing.isEmpty()) lacks.add("đại lượng như «" + String.join("», «", missing.values()) + "»");
                 if (!lacks.isEmpty()) less.add(object.path(LABEL).asText(id) + " (" + String.join(", ", lacks) + ")");
             }
@@ -844,6 +862,62 @@ public class AIService {
         }
     }
 
+    /**
+     * Whether a thing is what the others of its name leave over: the second piece of a grenade has the mass M - m_1,
+     * worked out from the first one's own slider, and so has nothing of its own to set. A mere copy (l_2 = l_1) is not.
+     */
+    private static boolean isRemainder(ObjectNode spec, String id, java.util.List<JsonNode> alike) {
+        for (JsonNode quantity : spec.path(MODEL).path(QUANTITIES)) {
+            if (!quantity.path("of").asText("").equals(id) || !quantity.hasNonNull(VALUE) || quantity.path("role").asText(KEY_OTHER).equals(KEY_OTHER)) continue;
+            for (JsonNode parameter : spec.path(PARAMETERS)) {
+                String owner = parameter.path("of").asText("");
+                boolean others = !owner.equals(id) && alike.stream().anyMatch(object -> object.path("id").asText().equals(owner));
+                String name = parameter.path("name").asText();
+                if (others && sort(parameter).equals(sort(quantity)) && !quantity.path(VALUE).asText().trim().equals(name) && FreeModel.readsOf(quantity).contains(name)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** A curve over something that is no place, direction or time (the loss against the voltage) is a chart made once, not a part of the thing. */
+    private static boolean chart(JsonNode quantity) {
+        for (JsonNode axis : quantity.path("along")) if (!EXTENTS.contains(axis.path("unit").asText())) return true;
+        return false;
+    }
+
+    /** How many quantities of this thing start at zero where one of the things alike starts at a slider of its own: a cart said to stand still has no speed to set. */
+    private static int atRest(ObjectNode spec, String id, java.util.List<JsonNode> alike) {
+        int resting = 0;
+        for (JsonNode quantity : spec.path(MODEL).path(QUANTITIES)) {
+            JsonNode start = quantity.path(INITIAL);
+            if (!quantity.path("of").asText("").equals(id) || start.isMissingNode() || !start.asText().matches("-?0+(\\.0*)?")) continue;
+            if (alike.stream().anyMatch(other -> startsAtOwnSlider(spec, other.path("id").asText(), sort(quantity)))) resting++;
+        }
+        return resting;
+    }
+
+    private static boolean startsAtOwnSlider(ObjectNode spec, String id, String sort) {
+        java.util.Set<String> own = new java.util.HashSet<>();
+        for (JsonNode parameter : spec.path(PARAMETERS)) if (parameter.path("of").asText("").equals(id)) own.add(parameter.path("name").asText());
+        for (JsonNode quantity : spec.path(MODEL).path(QUANTITIES)) {
+            if (quantity.path("of").asText("").equals(id) && sort(quantity).equals(sort)
+                    && !java.util.Collections.disjoint(namesIn(quantity.path(INITIAL)), own)) return true;
+        }
+        return false;
+    }
+
+    /** What some of the alike things have from others of them ("by" names one): asked about one alone, it is not missing on the rest. */
+    private static java.util.Set<String> betweenThem(ObjectNode spec, java.util.List<JsonNode> alike) {
+        java.util.Set<String> ids = new java.util.HashSet<>();
+        alike.forEach(object -> ids.add(object.path("id").asText()));
+        java.util.Set<String> mutual = new java.util.HashSet<>();
+        for (JsonNode quantity : spec.path(MODEL).path(QUANTITIES))
+            if (ids.contains(quantity.path("by").asText()) && ids.contains(quantity.path("of").asText())) mutual.add(sort(quantity));
+        return mutual;
+    }
+
+    /** The units of a place, a direction and a time. */
+    private static final java.util.Set<String> EXTENTS = java.util.Set.of("m", "rad", "s");
     /** Roles that say where a thing is: the drawing needs them of every thing it moves. */
     private static final java.util.Set<String> PLACES = java.util.Set.of("position", "displacement", "swing_angle", "angular_position");
 
@@ -863,23 +937,33 @@ public class AIService {
      */
     private static void reportUncheckedChange(ObjectNode spec, ObjectNode computed, JsonNode catalogue, java.util.List<String> problems) {
         JsonNode model = spec.path(MODEL);
-        reportIdleLaws(model, computed, problems);
+        reportIdleLaws(spec, model, computed, LawChecks.evolvingRoles(catalogue), problems);
         reportMissingPartners(spec, model, computed, catalogue, problems);
     }
 
-    private static void reportIdleLaws(JsonNode model, ObjectNode computed, java.util.List<String> problems) {
+    private static void reportIdleLaws(ObjectNode spec, JsonNode model, ObjectNode computed, java.util.Set<String> evolving, java.util.List<String> problems) {
         // a law bound only to settings tested numbers that never change: it holds trivially and says nothing of the run
         java.util.Set<String> computedIds = new java.util.HashSet<>();
         model.path(QUANTITIES).forEach(quantity -> computedIds.add(quantity.path("id").asText()));
+        // settings of what changes in a run (a velocity, a charge): only these can have been meant as starting values
+        java.util.Set<String> starting = new java.util.HashSet<>();
+        for (JsonNode list : java.util.List.of(spec.path(PARAMETERS), model.path(KEY_CONSTANTS)))
+            for (JsonNode setting : list) if (evolving.contains(setting.path("role").asText())) starting.add(setting.path("id").asText(setting.path("name").asText()));
         java.util.Set<String> idle = new java.util.LinkedHashSet<>();
         java.util.Set<String> repeated = new java.util.LinkedHashSet<>();
         for (JsonNode check : computed.path(VALIDATION).path(LAW_CHECKS)) {
             boolean touchesRun = false;
             java.util.List<String> used = new java.util.ArrayList<>();
-            for (JsonNode id : check.path(QUANTITIES)) { used.add(id.asText()); touchesRun |= computedIds.contains(id.asText()); }
+            for (JsonNode id : check.path(QUANTITIES)) {
+                used.add(id.asText());
+                // a quantity of a group is checked per member, under its id and the member's number (x__3)
+                touchesRun |= computedIds.contains(id.asText().replaceFirst("__\\d+$", ""));
+            }
             // a bound on one setting (a resistance is not negative) is all that law has to say: nothing is missing
             if (touchesRun || used.size() < 2) continue;
             boolean unclear = check.path(STATUS).asText().equals("AMBIGUOUS");
+            // numbers fixed by nature (the protons and nucleons of a nucleus) are compared once and for all
+            if (!unclear && used.stream().noneMatch(starting::contains)) continue;
             (unclear ? repeated : idle).add("«" + check.path("title").asText(check.path("law").asText()) + "»" + (unclear ? ": " : " chỉ gắn với ") + String.join(", ", used));
         }
         if (!repeated.isEmpty()) problems.add("Có định luật không áp được vì không biết dùng giá trị nào trong nhiều thanh trượt, hằng số cùng role: "
@@ -896,21 +980,107 @@ public class AIService {
         model.path(QUANTITIES).forEach(everything::add);
         java.util.Set<String> unchecked = new java.util.LinkedHashSet<>();
         computed.path(VALIDATION).path("uncheckedQuantities").forEach(id -> unchecked.add(id.asText()));
-        java.util.List<String> hints = new java.util.ArrayList<>();
+        // an object some law already reaches is checked physics with a detail left open: the teacher is told which, and
+        // a whole new answer from the author is not worth that detail
+        java.util.Set<String> reached = new java.util.HashSet<>();
+        for (JsonNode check : computed.path(VALIDATION).path(LAW_CHECKS))
+            if (check.path(STATUS).asText().equals("PASSED")) check.path(QUANTITIES).forEach(id -> reached.add(id.asText().replaceFirst("__\\d+$", "")));
+        // what a checked quantity is equal to was checked with it (the speed of the blood its cells are carried at)
+        for (JsonNode quantity : model.path(QUANTITIES))
+            if (reached.contains(quantity.path("id").asText()) && quantity.path(VALUE).isTextual()) reached.add(quantity.path(VALUE).asText().trim());
+        java.util.Set<String> reachedObjects = new java.util.HashSet<>();
+        for (JsonNode quantity : model.path(QUANTITIES))
+            if (reached.contains(quantity.path("id").asText())) reachedObjects.add(quantity.path("of").asText(""));
+        java.util.Set<String> timed = writtenFromTime(model, unchecked);
+        java.util.Set<String> settings = new java.util.HashSet<>();
+        for (JsonNode list : java.util.List.of(spec.path(PARAMETERS), model.path(KEY_CONSTANTS))) list.forEach(setting -> settings.add(setting.path("id").asText(setting.path("name").asText())));
+        reached.removeAll(settings);
+        // what is wanted, and the quantities it is wanted for: forty nucleons lacking the same are told of once
+        java.util.Map<String, java.util.List<String>> hints = new java.util.LinkedHashMap<>();
         for (JsonNode quantity : model.path(QUANTITIES)) {
             String id = quantity.path("id").asText();
             String role = quantity.path("role").asText(KEY_OTHER);
-            if (!unchecked.contains(id) || role.equals(KEY_OTHER)) continue;
+            if (!unchecked.contains(id) || role.equals(KEY_OTHER) || workedOutPlace(quantity, timed) || scattered(quantity) || chosen(quantity, settings) || takenFrom(quantity, reached, timed)) continue;
             String of = quantity.path("of").asText("");
+            if (reachedObjects.contains(of) && !drivenPlace(quantity, timed)) continue;
             // what belongs to the object, and what belongs to none and so is shared by all
             java.util.List<JsonNode> present = everything.stream().filter(node -> !node.hasNonNull("of") || node.path("of").asText().equals(of)).toList();
             java.util.List<String> wanted = lawsWanting(quantity, present, unclearLaws(computed, of), catalogue);
             if (!wanted.isEmpty())
-                hints.add(id + " (" + quantity.path(LABEL).asText(id) + ", role " + role + (of.isEmpty() ? "" : ", of " + of) + "): " + String.join("; ", wanted));
+                hints.computeIfAbsent(String.join("; ", wanted), key -> new java.util.ArrayList<>())
+                        .add(id + " (" + quantity.path(LABEL).asText(id) + ", role " + role + (of.isEmpty() ? "" : ", of " + of) + ")");
         }
-        if (!hints.isEmpty()) problems.add("Không định luật nào kiểm được các đại lượng sau — " + String.join(" | ", hints)
+        if (!hints.isEmpty()) problems.add("Không định luật nào kiểm được các đại lượng sau — " + hints.entrySet().stream().map(hint -> told(hint.getValue()) + ": " + hint.getKey()).collect(java.util.stream.Collectors.joining(" | "))
                 + ". Trong ngoặc là thuộc tính đại lượng đó phải ghi (with), không được ghi (no) hoặc phải ghi đúng giá trị. Đại lượng còn thiếu thì khai báo cho cùng vật (cùng of, cùng axis), tính từ mô tả, để định luật có đủ hai vế; "
                 + "với vật chuyển động, viết vị trí bằng initial + rate = vận tốc trên từng trục mà nó chuyển động, và vận tốc bằng initial + rate = gia tốc từ các lực.");
+    }
+
+    /** The first few of a list of quantities, and how many more there are. */
+    private static String told(java.util.List<String> names) {
+        int shown = Math.min(names.size(), 6);
+        return String.join(", ", names.subList(0, shown)) + (names.size() > shown ? " và " + (names.size() - shown) + " đại lượng tương tự" : "");
+    }
+
+    /** Roles that only say where things are; a law needs more than a place. */
+    private static final java.util.Set<String> GEOMETRY = java.util.Set.of("position", "distance");
+
+    /** A place worked out from other quantities (a fixed wall, a bob from its angle, the gap between two balls): geometry of what is already modelled. */
+    private static boolean workedOutPlace(JsonNode quantity, java.util.Set<String> timed) {
+        return GEOMETRY.contains(quantity.path("role").asText()) && quantity.hasNonNull(VALUE) && !timed.contains(quantity.path("id").asText());
+    }
+
+    /** Where one of a crowd is drawn at random (a neutron flying off anywhere): a picture of chance, with no motion to check. */
+    private static boolean scattered(JsonNode quantity) {
+        return GEOMETRY.contains(quantity.path("role").asText()) && quantity.path(VALUE).toString().contains("random");
+    }
+
+    /** A value picked among what the teacher set (20 mV at first, then 0.1 V): given, like the sliders themselves. A velocity still has to carry something along. */
+    private static boolean chosen(JsonNode quantity, java.util.Set<String> settings) {
+        return !quantity.path("role").asText().equals("velocity") && quantity.path(VALUE).isArray() && picked(quantity.path(VALUE), settings);
+    }
+
+    private static boolean picked(JsonNode formula, java.util.Set<String> settings) {
+        if (!formula.isArray()) return formula.isNumber() || settings.contains(formula.asText());
+        String op = formula.path(0).asText();
+        int first = op.equals("if") ? 2 : 1;
+        boolean all = op.equals("if") || op.equals("min") || op.equals("max");
+        for (int i = first; all && i < formula.size(); i++) all = picked(formula.get(i), settings);
+        return all;
+    }
+
+    /**
+     * A share or another reading of something a law has checked (the current of each cell from that of the battery), or
+     * a place carried along by it (a train across the ground from its speed on the track): the physics behind it was tested.
+     */
+    private static boolean takenFrom(JsonNode quantity, java.util.Set<String> reached, java.util.Set<String> timed) {
+        JsonNode formula = GEOMETRY.contains(quantity.path("role").asText()) && !quantity.hasNonNull(VALUE) ? quantity.path("rate") : quantity.path(VALUE);
+        return !timed.contains(quantity.path("id").asText())
+                && !java.util.Collections.disjoint(namesIn(formula), reached);
+    }
+
+    /** A motion written straight as a function of time, or grown at a rate that is no velocity: the laws of motion were skipped. */
+    private static boolean drivenPlace(JsonNode quantity, java.util.Set<String> timed) {
+        return "position".equals(quantity.path("role").asText()) && !workedOutPlace(quantity, timed);
+    }
+
+    /** The quantities whose formula uses the time, itself or through others no law has checked (phi = omega*t, x = A*cos(phi)); a formula is a text or a tree. */
+    private static java.util.Set<String> writtenFromTime(JsonNode model, java.util.Set<String> unchecked) {
+        java.util.Set<String> timed = new java.util.HashSet<>();
+        boolean grown = true;
+        while (grown) {
+            grown = false;
+            for (JsonNode quantity : model.path(QUANTITIES)) {
+                java.util.Set<String> names = namesIn(quantity.path(VALUE));
+                boolean through = names.contains("t") || names.stream().anyMatch(name -> timed.contains(name) && unchecked.contains(name));
+                if (through) grown |= timed.add(quantity.path("id").asText());
+            }
+        }
+        return timed;
+    }
+
+    /** Every name a formula reads, be it a text or a tree. */
+    private static java.util.Set<String> namesIn(JsonNode formula) {
+        return new java.util.HashSet<>(java.util.Arrays.asList(formula.toString().split("[^\\p{L}\\d_]+")));
     }
 
     /** The laws that found more than one quantity of a role on the object, each with those quantities. */
@@ -932,9 +1102,15 @@ public class AIService {
     private static java.util.List<String> lawsWanting(JsonNode quantity, java.util.List<JsonNode> present, java.util.Map<String, String> unclear, JsonNode catalogue) {
         java.util.Map<String, Integer> wanted = new java.util.LinkedHashMap<>();
         for (JsonNode law : catalogue.path("laws")) {
+            // a definition a model rarely needs (I = Δq/Δt) is checked where it is met, never asked for; nor is a law of
+            // one situation asked for in another (that of an oscillating body for a point of a wave)
+            if (!law.path("asked").asBoolean(true)) continue;
+            String other = law.path("asked").path("unless").asText("");
+            if (!other.isEmpty() && present.stream().anyMatch(node -> other.equals(node.path("role").asText()))) continue;
             java.util.List<JsonNode> variables = needed(law);
             if (variables.stream().noneMatch(variable -> standsFor(quantity, variable, true))) continue;
             java.util.Set<String> needs = new java.util.LinkedHashSet<>();
+            long others = variables.stream().filter(variable -> !standsFor(quantity, variable, true)).count();
             int absent = 0;
             for (JsonNode variable : variables) {
                 // a velocity along the slope is no partner of a position along x: what the law shares has to agree
@@ -944,6 +1120,8 @@ public class AIService {
                 needs.add(asked(variable) + elsewhere);
                 if (partners.stream().noneMatch(node -> standsFor(node, variable, true))) absent++;
             }
+            // a law most of whose other quantities are missing speaks of something else (the current through a wire that is only stretched)
+            if (absent > 1 && 2 * absent >= others || absent >= others && onlyIngredient(quantity, law)) continue;
             for (JsonNode shared : law.path("scope")) {
                 boolean written = present.stream().anyMatch(node -> node.hasNonNull(shared.asText()) && variables.stream().anyMatch(variable -> standsFor(node, variable, true)));
                 if (!written) needs.add("cùng ghi " + shared.asText());
@@ -968,11 +1146,29 @@ public class AIService {
         return differing.toString();
     }
 
-    /** How many sliders are written as an object's own. */
-    private static int ownSliders(ObjectNode spec, String id) {
+    /** How many sliders belong to one thing: those that name it and, if asked for, those that name nothing but are read by its quantities alone. */
+    private static int ownSliders(ObjectNode spec, String id, boolean unnamed) {
         int own = 0;
-        for (JsonNode parameter : spec.path(PARAMETERS)) if (parameter.path("of").asText("").equals(id)) own++;
+        for (JsonNode parameter : spec.path(PARAMETERS))
+            if (parameter.path("of").asText("").equals(id) || unnamed && !parameter.hasNonNull("of") && readBy(spec, parameter.path("name").asText()).equals(java.util.Set.of(id))) own++;
         return own;
+    }
+
+    /** The things whose quantities read this name; "" stands for a quantity of none. */
+    private static java.util.Set<String> readBy(ObjectNode spec, String name) {
+        java.util.Set<String> readers = new java.util.HashSet<>();
+        for (JsonNode quantity : spec.path(MODEL).path(QUANTITIES)) if (FreeModel.readsOf(quantity).contains(name)) readers.add(quantity.path("of").asText(""));
+        return readers;
+    }
+
+    /**
+     * Whether the law works something else out of this quantity (the rest energy of a mass) instead of saying what the
+     * quantity is or how it changes: with that something not in the model, nothing is missing from it.
+     */
+    private static boolean onlyIngredient(JsonNode quantity, JsonNode law) {
+        JsonNode defined = law.path("equal").path(0);
+        boolean says = defined.isTextual() && standsFor(quantity, law.path("bind").path(defined.asText()), true);
+        return !says && !law.path("equal").toString().contains("\"ddt\"");
     }
 
     /**
@@ -1353,6 +1549,7 @@ public class AIService {
      */
     static ObjectNode timelinePreview(ObjectMapper json, JsonNode timeline) {
         ObjectNode preview = (ObjectNode) timeline.deepCopy();
+        preview.remove(HELD);
         JsonNode frames = timeline.path(FRAMES);
         ObjectNode ranges = fieldRanges(json, frames);
         // a group is studied through its first members and the extremes over all of them; a quantity over space
