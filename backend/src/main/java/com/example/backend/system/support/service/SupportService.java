@@ -15,7 +15,6 @@ import com.example.backend.system.support.repository.SupportItemRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

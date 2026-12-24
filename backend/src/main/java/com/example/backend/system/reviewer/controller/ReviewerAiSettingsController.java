@@ -59,7 +59,7 @@ public class ReviewerAiSettingsController {
                         maskKey(cipher.decrypt(s.getApiKey())),
                         s.getTextModel(),
                         s.getVisualModel()))
-                .orElse(new SettingsResponse(false, "gemini", "https://generativelanguage.googleapis.com/v1beta/models", "", "", ""));
+                .orElse(new SettingsResponse(false, "", "", "", "", ""));
     }
 
     @PutMapping
@@ -67,7 +67,7 @@ public class ReviewerAiSettingsController {
     public SettingsResponse save(@RequestBody SaveSettingsRequest request) {
         User user = requireUser();
         if (request == null) throw ApiException.badRequest("Thiếu thông tin cấu hình AI");
-        String provider = request.provider() == null ? "gemini" : request.provider().trim().toLowerCase(Locale.ROOT);
+        String provider = request.provider() == null ? "" : request.provider().trim().toLowerCase(Locale.ROOT);
         if (!ALLOWED_PROVIDERS.contains(provider)) {
             throw ApiException.badRequest("Nhà cung cấp AI không hợp lệ (chỉ hỗ trợ: gemini, anthropic, openai_compatible, openrouter)");
         }
@@ -78,8 +78,6 @@ public class ReviewerAiSettingsController {
         if (textModel.isEmpty() || visualModel.isEmpty()) {
             throw ApiException.badRequest("Vui lòng nhập đầy đủ tên model đọc đề và model dựng mô phỏng");
         }
-        validateModelsSuitable(textModel, "Model đọc đề / OCR");
-        validateModelsSuitable(visualModel, "Model dựng mô phỏng");
 
         ReviewerAiSetting entity = repository.findByUserId(user.getId()).orElseGet(() -> {
             ReviewerAiSetting created = new ReviewerAiSetting();
@@ -117,23 +115,6 @@ public class ReviewerAiSettingsController {
         User user = currentUser.currentUserOrNull();
         if (user == null) throw ApiException.unauthorized("Vui lòng đăng nhập lại");
         return user;
-    }
-
-    private static void validateModelsSuitable(String modelSpec, String fieldLabel) {
-        for (String part : modelSpec.split(",")) {
-            String m = part.trim();
-            if (m.isEmpty()) continue;
-            String lower = m.toLowerCase(Locale.ROOT);
-            if (lower.contains("-tts") || lower.contains("lyria") || lower.contains("transcribe") || lower.contains("whisper")) {
-                throw ApiException.badRequest(fieldLabel + " (“" + m + "”) là model chuyên âm thanh/giọng nói, không phù hợp để phân tích đề hoặc dựng mô phỏng vật lý.");
-            }
-            if (lower.contains("-image") || lower.contains("nano-banana") || lower.contains("imagen") || lower.contains("dall-e")) {
-                throw ApiException.badRequest(fieldLabel + " (“" + m + "”) là model chuyên sinh ảnh, không phù hợp để phân tích đề hoặc dựng code mô phỏng vật lý.");
-            }
-            if (lower.contains("embedding") || lower.contains("veo") || lower.contains("moderation")) {
-                throw ApiException.badRequest(fieldLabel + " (“" + m + "”) không hỗ trợ sinh JSON/mã mô phỏng vật lý. Vui lòng chọn model văn bản/đa phương thức phù hợp.");
-            }
-        }
     }
 
     private static void validateUrl(String url) {

@@ -115,13 +115,13 @@ final class AnthropicMessages {
         try (StreamResponse<RawMessageStreamEvent> stream = client.messages().createStreaming(params)) {
             stream.stream().forEach(accumulator::accumulate);
         } catch (RateLimitException ex) {
-            throw ApiException.unavailable("Dịch vụ AI đang quá tải. Vui lòng thử lại sau ít phút");
+            throw AiFailure.outOfQuota("Dịch vụ AI đang quá tải. Vui lòng thử lại sau ít phút");
         } catch (AnthropicServiceException ex) {
-            throw ApiException.upstream("Yêu cầu đến dịch vụ AI thất bại với mã HTTP " + ex.statusCode() + ". Vui lòng thử lại.");
+            throw AiFailure.answered(ex.statusCode());
         } catch (AnthropicException ex) {
             // broken off while answering: what was read and written so far is billed, but never reported
             log.warn("ANTHROPIC_INTERRUPTED operation={} model={} cause={}", access.operation(), access.model(), ex.getClass().getSimpleName());
-            throw ApiException.upstream("Không thể hoàn tất yêu cầu AI. Vui lòng thử lại");
+            throw new AiFailure(AiFailure.Kind.UNREACHABLE, "Không thể hoàn tất yêu cầu AI. Vui lòng thử lại");
         }
         Message message = accumulator.message();
         StopReason stop = message.stopReason().orElse(null);
@@ -130,7 +130,7 @@ final class AnthropicMessages {
         if (StopReason.REFUSAL.equals(stop))
             throw ApiException.unprocessable("Dịch vụ AI từ chối xử lý nội dung này. Vui lòng diễn đạt lại đề bài");
         if (StopReason.MAX_TOKENS.equals(stop))
-            throw ApiException.upstream("Câu trả lời của AI chưa được tạo đầy đủ. Vui lòng thử lại hoặc rút gọn mô tả");
+            throw new AiFailure(AiFailure.Kind.CUT_SHORT, "Câu trả lời của AI chưa được tạo đầy đủ. Vui lòng thử lại hoặc rút gọn mô tả");
         StringBuilder text = new StringBuilder();
         message.content().forEach(block -> block.text().ifPresent(part -> text.append(part.text())));
         // input_tokens leaves out what was written to or read from the cache; the school's allowance counts all of it

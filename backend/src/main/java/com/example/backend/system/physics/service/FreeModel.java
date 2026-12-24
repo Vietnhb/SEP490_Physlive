@@ -1429,7 +1429,15 @@ public final class FreeModel {
         quantity.put("unit", canonical == null ? unit : canonical);
         if (!catalogue.path("roles").has(quantity.path("role").asText())) quantity.put("role", OTHER_ROLE);
         if (quantity.path("role").asText().equals("force") && !catalogue.path("forceKinds").has(quantity.path("kind").asText())) quantity.put("kind", "applied");
-        if (!quantity.hasNonNull(LABEL)) quantity.put(LABEL, quantity.path("id").asText());
+        quantity.put(LABEL, withoutUnit(quantity.path(LABEL).asText(quantity.path("id").asText()), quantity.path("unit").asText()));
+    }
+
+    private static final java.util.regex.Pattern NOTE = java.util.regex.Pattern.compile("(.+?)\\s*\\(([^()]{1,12})\\)");
+
+    /** "Quãng đường (km)" over a value shown in metres would name the wrong unit; a note that is no unit of the quantity stays. */
+    private String withoutUnit(String label, String unit) {
+        java.util.regex.Matcher parts = NOTE.matcher(label.trim());
+        return parts.matches() && !unit.equals("1") && equations.sameQuantity(spelled(parts.group(2)), unit) ? parts.group(1) : label;
     }
 
     /**

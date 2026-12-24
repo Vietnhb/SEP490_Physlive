@@ -8,6 +8,7 @@ import com.example.backend.system.physics.model.entity.SchemaVersion;
 import com.example.backend.system.physics.repository.SchemaVersionRepository;
 import com.example.backend.system.reviewer.model.entity.ReviewerSandboxSimulation;
 import com.example.backend.system.reviewer.repository.ReviewerSandboxSimulationRepository;
+import com.example.backend.system.reviewer.service.TopicVersions;
 import com.example.backend.system.simulation.service.AIService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -112,18 +113,18 @@ public class ReviewerSandboxSimulationController {
     @Transactional(readOnly = true)
     public List<SummaryResponse> list(@RequestParam(required = false) String schemaId) {
         User user = requireUser();
-        List<ReviewerSandboxSimulation> rows = schemaId == null || schemaId.isBlank()
-                ? repository.findAllByUserId(user.getId())
-                : repository.findAllByUserIdAndSchemaId(user.getId(), schemaId.trim());
-        java.util.Map<String, String> statusMap = loadSchemaStatusMap();
-        return rows.stream().map(r -> SummaryResponse.from(r, resolveStatus(r, statusMap))).toList();
+        TopicVersions topics = topics();
+        return repository.list(user.getId(), schemaId == null ? "" : schemaId.trim()).stream()
+                .map(s -> new SummaryResponse(s.getId(), s.getSchemaId(), s.getSchemaVersion(), topics.statusOf(s.getSchemaId(), s.getSchemaVersion()),
+                        s.getTopicName(), s.getTitle(), s.getDescription(), s.getValidationStatus(), s.getTokensUsed(), s.getCreatedAt()))
+                .toList();
     }
 
     @GetMapping("/{id}")
     @Transactional(readOnly = true)
     public DetailResponse get(@PathVariable UUID id) {
         ReviewerSandboxSimulation entity = requireOwned(id);
-        return DetailResponse.from(entity, resolveStatus(entity, loadSchemaStatusMap()));
+        return DetailResponse.from(entity, topics().statusOf(entity.getSchemaId(), entity.getSchemaVersion()));
     }
 
     @PostMapping
@@ -154,26 +155,10 @@ public class ReviewerSandboxSimulationController {
         entity.setTokensUsed(request.tokensUsed() == null ? 0L : Math.max(0L, request.tokensUsed()));
         entity.setPayload(request.payload());
         ReviewerSandboxSimulation saved = repository.save(entity);
-        return SummaryResponse.from(saved, resolveStatus(saved, loadSchemaStatusMap()));
+        return SummaryResponse.from(saved, topics().statusOf(saved.getSchemaId(), saved.getSchemaVersion()));
     }
 
-    private java.util.Map<String, String> loadSchemaStatusMap() {
-        java.util.Map<String, String> map = new java.util.HashMap<>();
-        for (SchemaVersion sv : schemaVersions.findAll()) {
-            if (sv.getSchemaId() == null || sv.getVersion() == null || sv.getLifecycleStatus() == null) continue;
-            String key = sv.getSchemaId().toLowerCase(java.util.Locale.ROOT) + "@" + sv.getVersion().trim().toLowerCase(java.util.Locale.ROOT);
-            map.put(key, sv.getLifecycleStatus().name());
-        }
-        return map;
-    }
-
-    private static String resolveStatus(ReviewerSandboxSimulation sim, java.util.Map<String, String> statusMap) {
-        String sid = sim.getSchemaId();
-        String ver = sim.getSchemaVersion();
-        if (sid == null || sid.isBlank() || ver == null || ver.isBlank()) return null;
-        String key = sid.toLowerCase(java.util.Locale.ROOT) + "@" + ver.trim().toLowerCase(java.util.Locale.ROOT);
-        return statusMap.getOrDefault(key, "draft".equalsIgnoreCase(ver.trim()) ? "UNSAVED_DRAFT" : "DELETED");
-    }
+    private TopicVersions topics() { return new TopicVersions(schemaVersions.findSummaries()); }
 
     @PostMapping("/{id}/compute")
     @Transactional(readOnly = true)
@@ -191,7 +176,7 @@ public class ReviewerSandboxSimulationController {
                     fallback.setLifecycleStatus(LifecycleStatus.DRAFT);
                     return fallback;
                 });
-        return aiService.sandboxCompute(schema, entity.getPayload(), parameters);
+        return aiService.computeWithin(schema, entity.getPayload(), parameters);
     }
 
     @DeleteMapping("/{id}")

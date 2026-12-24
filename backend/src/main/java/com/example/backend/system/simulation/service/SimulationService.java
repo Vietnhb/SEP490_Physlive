@@ -2,7 +2,6 @@ package com.example.backend.system.simulation.service;
 
 import com.example.backend.exception.ApiException;
 import com.example.backend.system.account.model.entity.User;
-import com.example.backend.system.account.model.enums.RoleName;
 import com.example.backend.system.account.service.AccountAccessService;
 import com.example.backend.system.account.service.CurrentUserService;
 import com.example.backend.system.library.model.entity.LibraryItem;

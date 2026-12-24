@@ -5,6 +5,8 @@ import com.example.backend.exception.ApiException;
 import com.example.backend.system.physics.dto.SchemaContracts;
 import com.example.backend.system.physics.model.entity.SchemaVersion;
 import com.example.backend.system.reviewer.service.ReviewerVersionService;
+import com.example.backend.system.reviewer.service.SandboxAi;
+import com.example.backend.system.reviewer.service.TopicExtraction;
 import com.example.backend.system.simulation.service.AIService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -40,6 +42,8 @@ import org.springframework.web.multipart.MultipartFile;
 public class ReviewerVersionsController {
     private final ReviewerVersionService service;
     private final AIService aiService;
+    private final SandboxAi sandbox;
+    private final TopicExtraction extraction;
     private final ObjectMapper json;
 
     public record SandboxUnderstandRequest(
@@ -120,7 +124,7 @@ public class ReviewerVersionsController {
     public ObjectNode sandboxUnderstand(@RequestBody SandboxUnderstandRequest request) {
         if (request == null) throw ApiException.badRequest("Thiếu dữ liệu thử nghiệm chủ đề");
         SchemaVersion pinned = buildTransientSchema(request.schemaId(), request.version(), request.name(), request.topic(), request.definition());
-        return aiService.sandboxUnderstand(pinned, request.description());
+        return sandbox.ask(SandboxAi.Step.ANALYSE, pinned.getSchemaId(), pinned.getVersion(), client -> aiService.understandWithin(pinned, request.description(), client));
     }
 
     @PostMapping("/schema-versions/sandbox/generate")
@@ -128,7 +132,7 @@ public class ReviewerVersionsController {
         if (request == null || request.plan() == null || !request.plan().isObject())
             throw ApiException.badRequest("Thiếu kế hoạch mô phỏng đã phân tích để dựng thử");
         SchemaVersion pinned = buildTransientSchema(request.schemaId(), request.version(), request.name(), request.topic(), request.definition());
-        return aiService.sandboxGenerate(pinned, request.plan());
+        return sandbox.ask(SandboxAi.Step.DRAW, pinned.getSchemaId(), pinned.getVersion(), client -> aiService.generateWithin(pinned, request.plan(), client));
     }
 
     @PostMapping("/schema-versions/sandbox/compute")
@@ -136,7 +140,7 @@ public class ReviewerVersionsController {
         if (request == null || request.simulation() == null || !request.simulation().isObject())
             throw ApiException.badRequest("Thiếu dữ liệu mô phỏng để tính lại thông số");
         SchemaVersion pinned = buildTransientSchema(request.schemaId(), request.version(), request.name(), request.topic(), request.definition());
-        return aiService.sandboxCompute(pinned, request.simulation(), request.parameters());
+        return aiService.computeWithin(pinned, request.simulation(), request.parameters());
     }
 
     private static final Set<String> IMAGE_TYPES = Set.of("image/png", "image/jpeg", "image/webp", "image/gif");
@@ -204,7 +208,8 @@ public class ReviewerVersionsController {
             }
         }
         boolean multi = "multi".equalsIgnoreCase(mode);
-        return aiService.sandboxExtractTopic(schemaId, version, docText.toString(), imageBytes, imageMediaType, currentState, multi);
+        TopicExtraction.Picture picture = imageBytes == null || imageBytes.length == 0 ? null : new TopicExtraction.Picture(imageBytes, imageMediaType);
+        return extraction.extract(schemaId, version, docText.toString(), picture, currentState, multi);
     }
 
     private static String extractPdfText(MultipartFile file, Integer pageFrom, Integer pageTo) throws IOException {
