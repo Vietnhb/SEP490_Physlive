@@ -62,6 +62,17 @@ class ReviewerMoreScreen extends StatelessWidget {
                   ),
                   Divider(height: 1, indent: 68, color: p.line),
                   _MoreTile(
+                    icon: Icons.bar_chart_rounded,
+                    title: 'Token AI cá nhân',
+                    subtitle: 'Thống kê token theo tháng, model & lịch sử của bạn',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const ReviewerAiUsageScreen(),
+                      ),
+                    ),
+                  ),
+                  Divider(height: 1, indent: 68, color: p.line),
+                  _MoreTile(
                     icon: Icons.history_rounded,
                     title: 'Lịch sử thay đổi chủ đề',
                     subtitle:
@@ -195,53 +206,70 @@ class _ReviewerTopicsScreenState extends State<ReviewerTopicsScreen> {
               ],
               if (laws.isNotEmpty) ...[
                 const SizedBox(height: 12),
-                ExpansionTile(
-                  tilePadding: EdgeInsets.zero,
-                  title: Text(
-                    'Sổ tay định luật (${laws.length})',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 13.5,
-                    ),
+                Text(
+                  'Sổ tay định luật (${laws.length})',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13.5,
                   ),
-                  children: [
-                    for (final law in laws.take(20))
-                      ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(
-                          asString(law['title']) ??
-                              asString(law['id']) ??
-                              'Định luật',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                          ),
-                        ),
-                        subtitle:
-                            (asString(law['equation']) ??
-                                    asString(law['formula']) ??
-                                    '')
-                                .isNotEmpty
-                            ? Text(
-                                asString(law['equation']) ??
-                                    asString(law['formula'])!,
-                                style: const TextStyle(
-                                  fontFamily: 'monospace',
-                                  fontSize: 12,
+                ),
+                const SizedBox(height: 4),
+                Builder(
+                  builder: (_) {
+                    final grouped = <String, List<Json>>{};
+                    for (final law in laws) {
+                      final rawCur = asString(law['curriculum']) ?? '';
+                      final part = rawCur.split(' – ').first.trim();
+                      final key = part.isEmpty ? 'Chưa xếp vào phần nào' : part;
+                      grouped.putIfAbsent(key, () => <Json>[]).add(law);
+                    }
+                    return Column(
+                      children: [
+                        for (final entry in grouped.entries)
+                          ExpansionTile(
+                            tilePadding: EdgeInsets.zero,
+                            initiallyExpanded: grouped.length == 1,
+                            title: Text(
+                              '${entry.key} (${entry.value.length})',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 13,
+                              ),
+                            ),
+                            children: [
+                              for (final law in entry.value)
+                                ListTile(
+                                  dense: true,
+                                  contentPadding: const EdgeInsets.only(left: 8),
+                                  title: Text(
+                                    asString(law['title']) ??
+                                        asString(law['id']) ??
+                                        'Định luật',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                  subtitle:
+                                      (asString(law['equation']) ??
+                                              asString(law['formula']) ??
+                                              '')
+                                          .isNotEmpty
+                                      ? Text(
+                                          asString(law['equation']) ??
+                                              asString(law['formula'])!,
+                                          style: const TextStyle(
+                                            fontFamily: 'monospace',
+                                            fontSize: 12,
+                                          ),
+                                        )
+                                      : null,
                                 ),
-                              )
-                            : null,
-                      ),
-                    if (laws.length > 20)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Text(
-                          '... và ${laws.length - 20} định luật khác (xem chi tiết trên Web).',
-                          style: TextStyle(color: p.muted, fontSize: 12),
-                        ),
-                      ),
-                  ],
+                            ],
+                          ),
+                      ],
+                    );
+                  },
                 ),
               ],
               const SizedBox(height: 8),
@@ -1410,6 +1438,592 @@ class _MoreTile extends StatelessWidget {
             Icon(Icons.chevron_right_rounded, color: p.muted, size: 20),
           ],
         ),
+      ),
+    );
+  }
+}
+
+String _formatTokenCount(int value) {
+  final str = value.toString();
+  final buf = StringBuffer();
+  for (var i = 0; i < str.length; i++) {
+    final fromRight = str.length - i;
+    if (i > 0 && fromRight % 3 == 0) buf.write('.');
+    buf.write(str[i]);
+  }
+  return buf.toString();
+}
+
+String _formatMonthYm(String? ym) {
+  if (ym == null || ym.isEmpty || ym == 'ALL') return 'Tất cả thời gian';
+  final parts = ym.split('-');
+  if (parts.length == 2) {
+    return 'Tháng ${int.tryParse(parts[1]) ?? parts[1]}/${parts[0]}';
+  }
+  return ym;
+}
+
+String _operationTitle(String op) {
+  switch (op) {
+    case 'SANDBOX_MODEL':
+    case 'MODEL':
+      return 'Phân tích đề';
+    case 'SANDBOX_SCENE':
+    case 'SCENE':
+      return 'Dựng mô phỏng';
+    case 'SANDBOX_OCR':
+    case 'OCR':
+      return 'Đọc ảnh đề';
+    case 'SANDBOX_EXTRACT_MODEL':
+      return 'Trích xuất chủ đề';
+    case 'SANDBOX_EXTRACT_OCR':
+      return 'Đọc ảnh tài liệu';
+    default:
+      return op;
+  }
+}
+
+String _schemaStatusText(String? status) {
+  switch (status) {
+    case 'APPROVED':
+      return 'Đang dùng';
+    case 'DRAFT':
+      return 'Bản nháp';
+    case 'RETIRED':
+      return 'Ngừng dùng';
+    case 'UNSAVED_DRAFT':
+      return 'Nháp chưa lưu';
+    case 'DELETED':
+      return 'Bản nháp đã xóa';
+    default:
+      return '';
+  }
+}
+
+Tone _schemaStatusTone(String? status) {
+  switch (status) {
+    case 'APPROVED':
+      return Tone.success;
+    case 'DRAFT':
+    case 'UNSAVED_DRAFT':
+      return Tone.warning;
+    case 'DELETED':
+      return Tone.danger;
+    default:
+      return Tone.neutral;
+  }
+}
+
+/// Thẻ tóm tắt Token AI cá nhân trên trang Tổng quan (chỉ đọc, không nhập key trên Mobile).
+class ReviewerPersonalAiTokenCard extends StatelessWidget {
+  const ReviewerPersonalAiTokenCard({
+    super.key,
+    required this.usage,
+    required this.onOpenDetail,
+  });
+
+  final Json usage;
+  final VoidCallback onOpenDetail;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final currentMonth = asString(usage['currentMonth']);
+    final currentTokens = asInt(usage['currentMonthTokens']) ?? 0;
+    final currentCalls = asInt(usage['currentMonthCalls']) ?? 0;
+    final totalTokens = asInt(usage['totalTokens']) ?? 0;
+    final totalCalls = asInt(usage['totalCalls']) ?? 0;
+    final history = usage['monthlyHistory'] is List
+        ? (usage['monthlyHistory'] as List).map(asJson).take(4).toList()
+        : const <Json>[];
+    final maxTokens = history.fold<int>(
+      1,
+      (prev, item) => (asInt(item['tokens']) ?? 0) > prev
+          ? (asInt(item['tokens']) ?? 0)
+          : prev,
+    );
+
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onOpenDetail,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Token AI cá nhân theo tháng',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    'Chi tiết →',
+                    style: TextStyle(
+                      color: p.brand,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: p.teal.bg,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _formatMonthYm(currentMonth),
+                            style: TextStyle(color: p.muted, fontSize: 11.5),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _formatTokenCount(currentTokens),
+                            style: TextStyle(
+                              color: p.teal.fg,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 18,
+                            ),
+                          ),
+                          Text(
+                            '$currentCalls lượt gọi',
+                            style: TextStyle(color: p.muted, fontSize: 11),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: p.blue.bg,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Tổng tích luỹ',
+                            style: TextStyle(color: p.muted, fontSize: 11.5),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _formatTokenCount(totalTokens),
+                            style: TextStyle(
+                              color: p.blue.fg,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 18,
+                            ),
+                          ),
+                          Text(
+                            '$totalCalls lượt từ trước đến nay',
+                            style: TextStyle(color: p.muted, fontSize: 11),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (history.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                for (final item in history) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              '${_formatMonthYm(asString(item['month']))} (${asInt(item['calls']) ?? 0} lượt)',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            Text(
+                              _formatTokenCount(asInt(item['tokens']) ?? 0),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: LinearProgressIndicator(
+                            minHeight: 5,
+                            value: ((asInt(item['tokens']) ?? 0) / maxTokens)
+                                .clamp(0.06, 1.0),
+                            color: asString(item['month']) == currentMonth
+                                ? p.teal.fg
+                                : p.blue.fg,
+                            backgroundColor: p.line,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// MReviewerAiUsage — Xem thống kê & lịch sử Token AI cá nhân (chỉ đọc, không cấu hình API Key trên Mobile).
+class ReviewerAiUsageScreen extends StatefulWidget {
+  const ReviewerAiUsageScreen({super.key});
+
+  @override
+  State<ReviewerAiUsageScreen> createState() => _ReviewerAiUsageScreenState();
+}
+
+class _ReviewerAiUsageScreenState extends State<ReviewerAiUsageScreen> {
+  String _selectedMonth = '';
+  int _reloadTick = 0;
+
+  Future<Json> _load(BuildContext context) async {
+    final q = _selectedMonth.isNotEmpty ? '?month=$_selectedMonth' : '';
+    final raw = await SessionScope.api(context).get('/reviewer/ai-usage$q');
+    return asJson(raw);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Token AI cá nhân')),
+      body: AsyncView<Json>(
+        key: ValueKey('ai_usage_${_selectedMonth}_$_reloadTick'),
+        load: () => _load(context),
+        builder: (data, reload) {
+          final currentMonth = asString(data['currentMonth']) ?? '';
+          final selectedMonth = asString(data['selectedMonth']) ?? currentMonth;
+          final tokens = asInt(data['selectedMonthTokens']) ?? 0;
+          final calls = asInt(data['selectedMonthCalls']) ?? 0;
+          final avg = calls > 0 ? (tokens / calls).round() : 0;
+
+          final history = data['monthlyHistory'] is List
+              ? (data['monthlyHistory'] as List).map(asJson).toList()
+              : const <Json>[];
+          final months = <String>{
+            if (currentMonth.isNotEmpty) currentMonth,
+            for (final h in history)
+              if ((asString(h['month']) ?? '').isNotEmpty)
+                asString(h['month'])!,
+          }.toList()..sort((a, b) => b.compareTo(a));
+
+          final bestPerOp = data['bestModelByOperation'] is List
+              ? (data['bestModelByOperation'] as List).map(asJson).toList()
+              : const <Json>[];
+          final byModel = data['byModel'] is List
+              ? (data['byModel'] as List).map(asJson).toList()
+              : const <Json>[];
+          final recent = data['recent'] is List
+              ? (data['recent'] as List).map(asJson).toList()
+              : const <Json>[];
+          final maxModelTokens = byModel.fold<int>(
+            1,
+            (prev, item) => (asInt(item['tokens']) ?? 0) > prev
+                ? (asInt(item['tokens']) ?? 0)
+                : prev,
+          );
+
+          return RefreshIndicator(
+            onRefresh: reload,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        initialValue: _selectedMonth.isEmpty
+                            ? selectedMonth
+                            : _selectedMonth,
+                        decoration: const InputDecoration(
+                          labelText: 'Kỳ thống kê',
+                          isDense: true,
+                        ),
+                        items: [
+                          const DropdownMenuItem(
+                            value: 'ALL',
+                            child: Text('Tất cả thời gian'),
+                          ),
+                          for (final m in months)
+                            DropdownMenuItem(
+                              value: m,
+                              child: Text(_formatMonthYm(m)),
+                            ),
+                        ],
+                        onChanged: (val) {
+                          if (val == null) return;
+                          setState(() {
+                            _selectedMonth = val;
+                            _reloadTick += 1;
+                          });
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Pair(
+                  StatTile(
+                    label: 'Tổng token',
+                    value: _formatTokenCount(tokens),
+                    detail: '$calls lượt gọi của bạn',
+                    icon: Icons.bolt_rounded,
+                    tint: p.teal,
+                  ),
+                  StatTile(
+                    label: 'Trung bình / lượt',
+                    value: calls > 0 ? _formatTokenCount(avg) : '—',
+                    detail: 'token mỗi lần gọi AI',
+                    icon: Icons.analytics_outlined,
+                    tint: p.blue,
+                  ),
+                ),
+                const SizedBox(height: 14),
+
+                if (bestPerOp.isNotEmpty) ...[
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Text(
+                            'Model ít token nhất theo công đoạn',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          for (final item in bestPerOp)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          _operationTitle(
+                                            asString(item['operation']) ?? '',
+                                          ),
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                        Text(
+                                          asString(item['modelName']) ?? '—',
+                                          style: TextStyle(
+                                            color: p.muted,
+                                            fontFamily: 'monospace',
+                                            fontSize: 11.5,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Pill(
+                                    '~${_formatTokenCount(asInt(item['avgTokens']) ?? 0)}/lượt',
+                                    tone: Tone.success,
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                ],
+
+                if (byModel.isNotEmpty) ...[
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Text(
+                            'Theo Model AI',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          for (final item in byModel) ...[
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    '${asString(item['key']) ?? '—'} (${asInt(item['calls']) ?? 0})',
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 12.5),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  _formatTokenCount(asInt(item['tokens']) ?? 0),
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(999),
+                              child: LinearProgressIndicator(
+                                minHeight: 5,
+                                value: ((asInt(item['tokens']) ?? 0) /
+                                        maxModelTokens)
+                                    .clamp(0.06, 1.0),
+                                color: p.teal.fg,
+                                backgroundColor: p.line,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                ],
+
+                Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
+                        child: Text(
+                          'Lịch sử chạy thử (${recent.length})',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                      if (recent.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(14, 4, 14, 16),
+                          child: Text(
+                            'Chưa có lượt gọi AI nào trong kỳ này.',
+                            style: TextStyle(color: p.muted, fontSize: 13),
+                          ),
+                        )
+                      else
+                        for (final row in recent.take(30)) ...[
+                          Divider(height: 1, color: p.line),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        '${asString(row['topicName']) ?? asString(row['schemaId']) ?? 'Chủ đề'}${(asString(row['schemaVersion']) ?? '').isNotEmpty ? ' · v${asString(row['schemaVersion'])}' : ''}',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 13.5,
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      _formatTokenCount(
+                                        asInt(row['tokens']) ?? 0,
+                                      ),
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  children: [
+                                    if (_schemaStatusText(
+                                      asString(row['schemaStatus']),
+                                    ).isNotEmpty)
+                                      Pill(
+                                        _schemaStatusText(
+                                          asString(row['schemaStatus']),
+                                        ),
+                                        tone: _schemaStatusTone(
+                                          asString(row['schemaStatus']),
+                                        ),
+                                      ),
+                                    Pill(
+                                      _operationTitle(
+                                        asString(row['operation']) ?? '',
+                                      ),
+                                      tone: Tone.neutral,
+                                    ),
+                                    if ((asString(row['modelName']) ?? '')
+                                        .isNotEmpty)
+                                      Text(
+                                        asString(row['modelName'])!,
+                                        style: TextStyle(
+                                          color: p.muted,
+                                          fontFamily: 'monospace',
+                                          fontSize: 11.5,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }

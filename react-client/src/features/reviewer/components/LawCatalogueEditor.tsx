@@ -125,10 +125,28 @@ function rolesUsedByOthers(laws: Law[], index: number) {
  * The laws a topic checks simulations against, laid out like a formula sheet: grouped by part of the programme,
  * each law with its formula, what every letter stands for and when it applies. With onChange it is editable.
  */
-export function LawBook({ value, shared, onChange }: Readonly<{ value: Catalogue; shared?: Catalogue; onChange?: (next: Catalogue) => void }>) {
+export function LawBook({ value, shared, onChange, autoOpenParts, changedLawKeys, changedRoleKeys }: Readonly<{
+  value: Catalogue;
+  shared?: Catalogue;
+  onChange?: (next: Catalogue) => void;
+  autoOpenParts?: readonly string[];
+  changedLawKeys?: ReadonlySet<string>;
+  changedRoleKeys?: ReadonlySet<string>;
+}>) {
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<number | null>(null);
   const [editingPart, setEditingPart] = useState<string>(UNSORTED);
+  const [openParts, setOpenParts] = useState<Record<string, boolean>>({});
+  const [lastAutoOpenKey, setLastAutoOpenKey] = useState("");
+  const autoOpenKey = autoOpenParts?.length ? autoOpenParts.join("|") : "";
+  if (autoOpenKey && autoOpenKey !== lastAutoOpenKey) {
+    setLastAutoOpenKey(autoOpenKey);
+    setOpenParts(prev => {
+      const next = { ...prev };
+      autoOpenParts?.forEach(p => { next[p] = true; });
+      return next;
+    });
+  }
   const laws = useMemo(() => (Array.isArray(value.laws) ? value.laws as Law[] : []), [value.laws]);
   const ownRoles = record(value.roles);
   const roles = useMemo(() => ({ ...FALLBACK_ROLES, ...record(shared?.roles), ...ownRoles }), [shared, ownRoles]);
@@ -161,6 +179,7 @@ export function LawBook({ value, shared, onChange }: Readonly<{ value: Catalogue
     setQuery("");
     setLaws([{ id: "", title: "", curriculum: sampleCurriculum, scope: ["of"], bind: {} }, ...laws]);
     setEditingPart(targetPart);
+    setOpenParts(prev => ({ ...prev, [targetPart]: true }));
     setEditing(0);
   };
 
@@ -177,21 +196,67 @@ export function LawBook({ value, shared, onChange }: Readonly<{ value: Catalogue
     return items;
   }, [laws, editing]);
 
+  const partKeys = [...groups.keys()];
+  const isSearching = Boolean(query.trim());
+  const isPartOpen = (part: string) =>
+    isSearching || partKeys.length === 1 || (editing !== null && editingPart === part) || Boolean(openParts[part]);
+  const allOpen = partKeys.length > 0 && partKeys.every(part => isPartOpen(part));
+  const toggleAllParts = () => {
+    const nextOpen = !allOpen;
+    setOpenParts(Object.fromEntries(partKeys.map(part => [part, nextOpen])));
+  };
+
   // The book sits inside the topic form: Enter in one of its boxes must not save the whole topic.
   return <fieldset className="lawbook" data-ui="group" aria-label="Bộ định luật" onKeyDown= /* NOSONAR: stops Enter in the book's inputs from submitting the surrounding topic form */{event => { if (event.key === "Enter" && (event.target as HTMLElement).tagName === "INPUT") event.preventDefault(); }}>
     <div className="lawbook-bar">
       <input className="lawbook-input lawbook-search" type="search" placeholder="Tìm định luật, công thức hoặc đại lượng…" value={query} onChange={event => setQuery(event.target.value)} aria-label="Tìm định luật" />
       <span className="lawbook-count">{laws.length} định luật · {new Set(laws.map(partOf)).size} phần{unfinished > 0 && <b> · {unfinished} cần bổ sung</b>}</span>
+      {partKeys.length > 1 && !isSearching && (
+        <button type="button" className="lawbook-button" onClick={toggleAllParts}>
+          {allOpen ? "Thu gọn tất cả" : "Mở tất cả"}
+        </button>
+      )}
       {onChange && <button type="button" className="lawbook-button is-primary" onClick={() => addInPart(UNSORTED)}>+ Thêm định luật</button>}
     </div>
 
     {laws.length === 0 && <p className="lawbook-empty">Chủ đề này chưa có định luật nào, nên mô phỏng thuộc chủ đề chỉ được gắn nhãn “minh hoạ”.{onChange ? " Bấm “Thêm định luật” để bắt đầu." : ""}</p>}
     {laws.length > 0 && groups.size === 0 && <p className="lawbook-empty">Không có định luật nào khớp với “{query}”.</p>}
 
-    {[...groups].map(([part, indexes]) => <details key={part} className="lawbook-part" open>
+    {[...groups].map(([part, indexes]) => <details
+      key={part}
+      className="lawbook-part"
+      open={isPartOpen(part)}
+      onToggle={event => {
+        const nextOpen = event.currentTarget.open;
+        if (!isSearching) {
+          setOpenParts(prev => (prev[part] === nextOpen ? prev : { ...prev, [part]: nextOpen }));
+        }
+      }}
+    >
       <summary>
         <span>{part}</span>
         <small>{indexes.length} định luật</small>
+        {changedLawKeys && (() => {
+          const unsavedInPart = indexes.filter(idx => {
+            const k = textOf(laws[idx]?.id || laws[idx]?.title).trim();
+            return Boolean(k) && changedLawKeys.has(k);
+          }).length;
+          return unsavedInPart > 0 ? (
+            <span
+              style={{
+                padding: "1px 7px",
+                borderRadius: 999,
+                fontSize: 11,
+                fontWeight: 600,
+                background: "var(--amber-4)",
+                color: "var(--amber-12)",
+                border: "1px solid var(--amber-7)",
+              }}
+            >
+              {unsavedInPart} chưa lưu
+            </span>
+          ) : null;
+        })()}
         {onChange && part !== UNSORTED && (
           <button
             type="button"
@@ -212,9 +277,37 @@ export function LawBook({ value, shared, onChange }: Readonly<{ value: Catalogue
             onDelete={() => deleteLaw(index)}
             takenIds={laws.filter((_, i) => i !== index).map(item => textOf(item.id))} />;
         }
-        return <article key={index} className={`law${missing.length ? " has-gap" : ""}`}>
+        const lawKey = textOf(law.id || law.title).trim();
+        const isUnsavedLaw = Boolean(changedLawKeys && lawKey && changedLawKeys.has(lawKey));
+        return <article
+          key={index}
+          className={`law${missing.length ? " has-gap" : ""}`}
+          style={isUnsavedLaw ? {
+            background: "var(--amber-2)",
+            borderLeft: "4px solid var(--amber-9)",
+            borderRadius: 8,
+            paddingLeft: 12,
+          } : undefined}
+        >
           <div className="law-text">
-            <h4>{textOf(law.title || "Định luật chưa đặt tên")}</h4>
+            <h4 style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+              <span>{textOf(law.title || "Định luật chưa đặt tên")}</span>
+              {isUnsavedLaw && (
+                <span
+                  style={{
+                    padding: "1px 6px",
+                    borderRadius: 999,
+                    fontSize: 11,
+                    fontWeight: 600,
+                    background: "var(--amber-4)",
+                    color: "var(--amber-12)",
+                    border: "1px solid var(--amber-7)",
+                  }}
+                >
+                  Chưa lưu
+                </span>
+              )}
+            </h4>
             {textOf(law.curriculum).includes(" – ") && <p className="law-lesson">{String(law.curriculum).split(" – ").slice(1).join(" – ")}</p>}
             {notes.map(note => <p key={note} className="law-note">{note}</p>)}
             {missing.length > 0 && <p className="law-gap">Cần bổ sung: {missing.join("; ")}.</p>}
@@ -228,7 +321,7 @@ export function LawBook({ value, shared, onChange }: Readonly<{ value: Catalogue
       })}
     </details>)}
 
-    <RoleDictionary value={value} allRoles={roles} laws={laws} onChange={onChange} />
+    <RoleDictionary value={value} allRoles={roles} laws={laws} changedRoleKeys={changedRoleKeys} onChange={onChange} />
   </fieldset>;
 }
 
@@ -531,7 +624,13 @@ function LawForm({ law, ownRoles, roles, kinds, constants, curricula, takenIds, 
 }
 
 /** The quantities laws can talk about. The AI tags each quantity of a model with one of these names. */
-function RoleDictionary({ value, allRoles, laws, onChange }: Readonly<{ value: Catalogue; allRoles: Names; laws: Law[]; onChange?: (next: Catalogue) => void }>) {
+function RoleDictionary({ value, allRoles, laws, changedRoleKeys, onChange }: Readonly<{
+  value: Catalogue;
+  allRoles: Names;
+  laws: Law[];
+  changedRoleKeys?: ReadonlySet<string>;
+  onChange?: (next: Catalogue) => void;
+}>) {
   const [name, setName] = useState("");
   const [filterQuery, setFilterQuery] = useState("");
   const ownRoles = record(value.roles);
@@ -575,8 +674,28 @@ function RoleDictionary({ value, allRoles, laws, onChange }: Readonly<{ value: C
     matches(filterQuery, id, textOf(description), plainName(description, id), ...symbolsFor(id)),
   );
 
-  return <details className="lawbook-part lawbook-roles">
-    <summary><span>Danh mục đại lượng của chủ đề</span><small>{mergedEntries.length} đại lượng</small></summary>
+  const unsavedRolesCount = changedRoleKeys ? mergedEntries.filter(([id]) => changedRoleKeys.has(id)).length : 0;
+
+  return <details id="topic-section-roles" className="lawbook-part lawbook-roles">
+    <summary>
+      <span>Danh mục đại lượng của chủ đề</span>
+      <small>{mergedEntries.length} đại lượng</small>
+      {unsavedRolesCount > 0 && (
+        <span
+          style={{
+            padding: "1px 7px",
+            borderRadius: 999,
+            fontSize: 11,
+            fontWeight: 600,
+            background: "var(--amber-4)",
+            color: "var(--amber-12)",
+            border: "1px solid var(--amber-7)",
+          }}
+        >
+          {unsavedRolesCount} chưa lưu
+        </span>
+      )}
+    </summary>
     <p className="lawbook-hint">Mỗi đại lượng bạn nhập ở các công thức trên đều được lưu tại đây. Khi AI dựng mô hình vật lý, nó đối chiếu các đại lượng trong danh mục này để tự động kiểm chứng định luật. Bạn có thể đổi tên hiển thị tại đây để cập nhật đồng loạt cho mọi định luật đang dùng.</p>
     {mergedEntries.length > 6 && (
       <div className="lawbook-bar">
@@ -602,18 +721,37 @@ function RoleDictionary({ value, allRoles, laws, onChange }: Readonly<{ value: C
           const { label } = splitRoleDescription(description, id);
           const syms = symbolsFor(id);
           const count = uses(id);
-          return <tr key={id}>
+          const isUnsavedRole = Boolean(changedRoleKeys?.has(id));
+          return <tr key={id} style={isUnsavedRole ? { background: "var(--amber-2)" } : undefined}>
             <td>
-              {onChange ? (
-                <input
-                  className="lawbook-input"
-                  value={label}
-                  aria-label={`Tên đại lượng ${id}`}
-                  onChange={event => updateRoleLabel(id, description, event.target.value)}
-                />
-              ) : (
-                <span>{label}</span>
-              )}
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                {onChange ? (
+                  <input
+                    className="lawbook-input"
+                    value={label}
+                    aria-label={`Tên đại lượng ${id}`}
+                    style={isUnsavedRole ? { borderColor: "var(--amber-8)" } : undefined}
+                    onChange={event => updateRoleLabel(id, description, event.target.value)}
+                  />
+                ) : (
+                  <span>{label}</span>
+                )}
+                {isUnsavedRole && (
+                  <span
+                    style={{
+                      padding: "1px 6px",
+                      borderRadius: 999,
+                      fontSize: 10,
+                      fontWeight: 600,
+                      background: "var(--amber-4)",
+                      color: "var(--amber-12)",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    Chưa lưu
+                  </span>
+                )}
+              </div>
             </td>
             <td className="lawbook-uses">{syms.length > 0 ? <code>{syms.join(", ")}</code> : "—"}</td>
             <td className="lawbook-uses">{count ? `${count} định luật` : "chưa dùng"}</td>

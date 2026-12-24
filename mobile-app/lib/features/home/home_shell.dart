@@ -153,7 +153,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       if (!user.canReviewContent && !user.canEditContent) {
         return [
           (
-            label: 'Việc cần làm',
+            label: 'Tổng quan',
             icon: Icons.grid_view_outlined,
             selected: Icons.grid_view_rounded,
             page: const ReviewerHomeScreen(),
@@ -175,7 +175,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           : null;
       return [
         (
-          label: 'Việc cần làm',
+          label: 'Tổng quan',
           icon: Icons.grid_view_outlined,
           selected: Icons.grid_view_rounded,
           page: ReviewerHomeScreen(

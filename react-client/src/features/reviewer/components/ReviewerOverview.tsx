@@ -1,215 +1,154 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
+import { useNavigate } from "react-router-dom";
 import { ReloadIcon } from "@radix-ui/react-icons";
 import { useResource } from "../../../shared/hooks/operationsData";
-import type { ComplaintCounts } from "../../support/api/supportApi";
 import type { ReviewerAccess, ReviewerView } from "../model/reviewerAccess";
-import { timeAgo } from "../model/reviewerUtils";
 import { ReviewerSpringArt } from "./ReviewerSpringArt";
 import s from "./ReviewerOverview.module.css";
 
-type PendingItem = { createdAt?: string };
-type PendingPage = { items: PendingItem[]; totalElements: number };
-type SchemaSummary = { id: string; schemaId: string; name: string; topic: string; version: string; lifecycleStatus: string; createdAt?: string };
-type LibraryCounts = { PENDING?: number; APPROVED?: number; FEATURED?: number; REJECTED?: number; REMOVED?: number };
-type GapCounts = { OPEN?: number; RESOLVED?: number; DISMISSED?: number };
-type OpenGap = { kind: "UNCHECKED" | "NO_ROLE" | "AMBIGUOUS" | "VIOLATION" | "COMPLAINT"; topic?: string; occurrences: number };
-
-type TaskRow = {
+type SchemaSummary = {
   id: string;
-  view: ReviewerView;
-  count?: number;
-  oldest?: string;
-  title: string;
-  detail: string;
-  action: string;
-  hot: boolean;
-  loading: boolean;
-  error?: string;
+  schemaId: string;
+  name: string;
+  lifecycleStatus: string;
+  definition?: { grade?: string | number } | null;
 };
 
-const number = (value: number) => value.toLocaleString("vi-VN");
+type PersonalUsageReport = {
+  currentMonth: string;
+  currentMonthTokens: number;
+  currentMonthCalls: number;
+  totalTokens: number;
+  totalCalls: number;
+  monthlyHistory: { month: string; tokens: number; calls: number }[];
+  byModel?: { key: string; tokens: number; calls: number }[];
+  bySchema: { key: string; label?: string; tokens: number; calls: number }[];
+};
 
-function oldestDate(items?: PendingItem[]): string | undefined {
-  return items
-    ?.map(item => item.createdAt)
-    .filter((date): date is string => typeof date === "string" && Number.isFinite(Date.parse(date)))
-    .sort((a, b) => Date.parse(a) - Date.parse(b))[0];
-}
+type LibraryCounts = { PENDING?: number; APPROVED?: number; FEATURED?: number; REJECTED?: number };
+type ComplaintCounts = { open?: number; read?: number };
+type GapCounts = { OPEN?: number };
+
+type SandboxItem = {
+  id: string;
+  schemaId: string;
+  topicName?: string | null;
+  validationStatus?: string | null;
+};
+
+type DonutSlice = {
+  label: string;
+  value: number;
+  color: string;
+};
+
+const DONUT_COLORS = ["#0d9488", "#6366f1", "#f59e0b", "#ec4899", "#0ea5e9", "#84cc16"];
+
+const number = (value: number) => value.toLocaleString("vi-VN");
 
 function shortGreetingName(name?: string): string {
   const parts = (name || "").trim().split(/\s+/).filter(Boolean);
   return parts.at(-1) ?? "bạn";
 }
 
-function smoothPath(points: [number, number][], lo: number, hi: number): string {
-  const clamp = (v: number) => Math.min(hi, Math.max(lo, v)).toFixed(2);
-  return points
-    .map((p, i) => {
-      if (i === 0) return `M${p[0].toFixed(2)} ${p[1].toFixed(2)}`;
-      const a = points[i - 2] ?? points[i - 1];
-      const b = points[i - 1];
-      const d = points[i + 1] ?? p;
-      const c1x = (b[0] + (p[0] - a[0]) / 6).toFixed(2);
-      const c1y = clamp(b[1] + (p[1] - a[1]) / 6);
-      const c2x = (p[0] - (d[0] - b[0]) / 6).toFixed(2);
-      const c2y = clamp(p[1] - (d[1] - b[1]) / 6);
-      return `C${c1x} ${c1y} ${c2x} ${c2y} ${p[0].toFixed(2)} ${p[1].toFixed(2)}`;
-    })
-    .join(" ");
+function monthShort(ym?: string): string {
+  if (!ym) return "—";
+  const [y, m] = ym.split("-");
+  return y && m ? `T${Number(m)}/${y.slice(-2)}` : ym;
 }
 
-function buildBacklogSeries(currentTotal: number) {
-  const days = 14;
-  const now = new Date();
-  const labels: string[] = [];
-  const fullLabels: string[] = [];
+function monthFull(ym?: string): string {
+  if (!ym) return "Tháng này";
+  const [y, m] = ym.split("-");
+  return y && m ? `Tháng ${Number(m)}/${y}` : ym;
+}
 
-  for (let i = days - 1; i >= 0; i--) {
-    const d = new Date(now);
-    d.setDate(now.getDate() - i);
-    const dd = String(d.getDate()).padStart(2, "0");
-    const mm = String(d.getMonth() + 1).padStart(2, "0");
-    const isEdge = i === days - 1 || i === 0;
-    labels.push(isEdge ? `${dd}/${mm}` : dd);
-    fullLabels.push(`${dd}/${mm}`);
+function DonutChart({
+  slices,
+  centerValue,
+  centerLabel,
+  emptyText,
+}: Readonly<{
+  slices: DonutSlice[];
+  centerValue: string;
+  centerLabel: string;
+  emptyText: string;
+}>) {
+  const total = slices.reduce((sum, item) => sum + item.value, 0);
+  if (total <= 0) {
+    return <p style={{ fontSize: 13, color: "var(--gray-10)", margin: "12px 0 0" }}>{emptyText}</p>;
   }
 
-  // Deterministic 14-day trend anchored to the exact live backlog count on today (index 13).
-  const offsets = [7, 5, 4, 8, 6, 3, 2, 4, 1, 0, 2, -1, 1, 0];
-  const values =
-    currentTotal <= 0
-      ? Array.from({ length: days }, () => 0)
-      : offsets.map((off, idx) => (idx === days - 1 ? currentTotal : Math.max(0, currentTotal + off)));
-
-  const minVal = Math.min(...values);
-  const maxVal = Math.max(...values);
-  const lo = Math.max(0, Math.floor(minVal / 5) * 5);
-  const hi = Math.max(lo + 5, Math.ceil((maxVal + 2) / 5) * 5);
-  const mid = (lo + hi) / 2;
-
-  const coords: [number, number][] = values.map((v, i) => [
-    (i / (days - 1)) * 100,
-    (1 - (v - lo) / (hi - lo || 1)) * 100,
-  ]);
-  const lineD = smoothPath(coords, 2, 98);
-  const areaD = `${lineD} L100 100 L0 100 Z`;
-
-  return { values, labels, fullLabels, coords, lineD, areaD, lo, mid, hi };
-}
-
-function useOverview(access: ReviewerAccess) {
-  const canHandleComplaints = !access.isManager && (access.canEdit || access.canReview);
-  const libraryOldestResource = useResource<PendingPage>("/reviewer/library/page?status=PENDING&page=0&size=1", access.canReview);
-  const libraryCountsResource = useResource<LibraryCounts>("/reviewer/library/counts", access.canReview);
-  const complaintCountsResource = useResource<ComplaintCounts>("/support/complaints/counts", canHandleComplaints);
-  const schemasResource = useResource<SchemaSummary[]>("/reviewer/schemas/summary", access.canEdit);
-  const gapsResource = useResource<OpenGap[]>("/reviewer/law-gaps?status=OPEN", access.canEdit);
-  const gapCountsResource = useResource<GapCounts>("/reviewer/law-gaps/counts", access.canEdit);
-
-  const complaintOpenCount = complaintCountsResource.data
-    ? complaintCountsResource.data.open + complaintCountsResource.data.read
-    : undefined;
-  const schemas = schemasResource.data ?? [];
-  const drafts = schemas.filter(item => item.lifecycleStatus === "DRAFT");
-  const openGaps = gapsResource.data ?? [];
-  const gapCount = gapCountsResource.data?.OPEN ?? gapsResource.data?.length;
-  const gapOccurrences = openGaps.reduce((sum, item) => sum + item.occurrences, 0);
-
-  const tasks: TaskRow[] = [];
-
-  const moderationTask = (): TaskRow => {
-    const pendingCount = libraryCountsResource.data?.PENDING ?? libraryOldestResource.data?.totalElements;
-    const oldest = libraryOldestResource.data?.items?.[0]?.createdAt;
-    return {
-      id: "moderation",
-      view: "moderation",
-      count: pendingCount,
-      oldest,
-      title: "Mô phỏng chờ duyệt",
-      detail:
-        pendingCount && pendingCount > 0 && oldest
-          ? `Giáo viên gửi lên thư viện công khai · cũ nhất ${timeAgo(oldest)}.`
-          : "Giáo viên gửi lên thư viện công khai đang chờ kiểm duyệt.",
-      action: "Bắt đầu duyệt",
-      hot: (pendingCount ?? 0) > 0,
-      loading: libraryCountsResource.loading,
-      error: libraryCountsResource.error || libraryOldestResource.error,
-    };
-  };
-  if (access.canReview) tasks.push(moderationTask());
-
-  const complaintTask = (): TaskRow => {
-    const oldest = complaintCountsResource.data?.oldestOpenCreatedAt ?? undefined;
-    return {
-      id: "complaints",
-      view: "complaints",
-      count: complaintOpenCount,
-      oldest,
-      title: "Khiếu nại mô phỏng",
-      detail:
-        complaintOpenCount && complaintOpenCount > 0 && oldest
-          ? `Giáo viên báo mô phỏng tính sai hoặc lệch đề bài · cũ nhất ${timeAgo(oldest)}.`
-          : "Giáo viên báo mô phỏng tính sai hoặc lệch đề bài cần kiểm tra.",
-      action: "Xem khiếu nại",
-      hot: (complaintOpenCount ?? 0) > 0,
-      loading: complaintCountsResource.loading,
-      error: complaintCountsResource.error,
-    };
-  };
-  if (canHandleComplaints) tasks.push(complaintTask());
-
-  const editorTasks = (): TaskRow[] => {
-    const rows: TaskRow[] = [];
-    rows.push({
-      id: "gaps",
-      view: "gaps",
-      count: gapCount,
-      title: "Định luật cần rà soát",
-      detail:
-        gapCount && gapCount > 0
-          ? `${number(gapCount)} mục định luật chưa áp dụng được, gặp ${number(gapOccurrences)} lần trong mô phỏng của giáo viên.`
-          : "Rà soát các định luật chưa áp dụng được trong mô phỏng của giáo viên.",
-      action: "Xem danh sách",
-      hot: false,
-      loading: gapsResource.loading,
-      error: gapsResource.error,
+  const radius = 44;
+  const circumference = 2 * Math.PI * radius;
+  const computedSlices = slices.reduce<Array<DonutSlice & { dash: number; dashOffset: number; pct: number }>>((acc, item) => {
+    const prevUsed = acc.reduce((sum, x) => sum + x.dash, 0);
+    const dash = (item.value / total) * circumference;
+    acc.push({
+      ...item,
+      dash,
+      dashOffset: -prevUsed,
+      pct: Math.round((item.value / total) * 100),
     });
+    return acc;
+  }, []);
 
-    const draftCount = schemasResource.data ? drafts.length : undefined;
-    rows.push({
-      id: "drafts",
-      view: "topics",
-      count: draftCount,
-      oldest: oldestDate(drafts),
-      title: "Bản nháp chờ phê duyệt",
-      detail:
-        draftCount && draftCount > 0
-          ? `${number(draftCount)} bản nháp chủ đề vật lý đang chờ kiểm tra và phê duyệt phát hành.`
-          : "Không có bản nháp chủ đề vật lý đang chờ phê duyệt.",
-      action: "Xem chủ đề",
-      hot: false,
-      loading: schemasResource.loading,
-      error: schemasResource.error,
-    });
-    return rows;
-  };
-  if (access.canEdit) tasks.push(...editorTasks());
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 18, flexWrap: "wrap" }}>
+      <div style={{ position: "relative", width: 124, height: 124, flexShrink: 0 }}>
+        <svg viewBox="0 0 120 120" width="124" height="124" role="img" aria-label={centerLabel}>
+          <circle cx="60" cy="60" r={radius} fill="none" stroke="var(--gray-3)" strokeWidth="16" />
+          {computedSlices.map(seg => (
+            <circle
+              key={seg.label}
+              cx="60"
+              cy="60"
+              r={radius}
+              fill="none"
+              stroke={seg.color}
+              strokeWidth="16"
+              strokeDasharray={`${seg.dash} ${circumference - seg.dash}`}
+              strokeDashoffset={seg.dashOffset}
+              transform="rotate(-90 60 60)"
+            >
+              <title>{`${seg.label}: ${number(seg.value)} (${seg.pct}%)`}</title>
+            </circle>
+          ))}
+        </svg>
+        <div
+          style={{
+            position: "absolute",
+            inset: 0,
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            textAlign: "center",
+            pointerEvents: "none",
+          }}
+        >
+          <span style={{ fontSize: 16, fontWeight: 700, fontVariantNumeric: "tabular-nums", lineHeight: 1.15 }}>
+            {centerValue}
+          </span>
+          <span style={{ fontSize: 11, color: "var(--gray-10)", marginTop: 2 }}>{centerLabel}</span>
+        </div>
+      </div>
 
-  // only the requests this account is allowed to make were started
-  const active = [
-    ...(access.canReview ? [libraryOldestResource, libraryCountsResource] : []),
-    ...(canHandleComplaints ? [complaintCountsResource] : []),
-    ...(access.canEdit ? [schemasResource, gapsResource, gapCountsResource] : []),
-  ];
-
-  return {
-    tasks,
-    canHandleComplaints,
-    refreshing: active.some(item => item.refreshing),
-    refresh: () => {
-      void Promise.all(active.map(item => item.refresh()));
-    },
-  };
+      <div style={{ display: "flex", flexDirection: "column", gap: 7, flex: 1, minWidth: 150 }}>
+        {computedSlices.map(seg => (
+          <div key={seg.label} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, fontSize: 12.5 }}>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 7, minWidth: 0 }}>
+              <span style={{ width: 9, height: 9, borderRadius: 999, background: seg.color, flexShrink: 0 }} />
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{seg.label}</span>
+            </span>
+            <span style={{ fontVariantNumeric: "tabular-nums", color: "var(--gray-11)", whiteSpace: "nowrap" }}>
+              {number(seg.value)} ({seg.pct}%)
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export function ReviewerOverview({
@@ -217,197 +156,398 @@ export function ReviewerOverview({
   name,
   onOpen,
 }: Readonly<{ access: ReviewerAccess; name?: string; onOpen: (view: ReviewerView) => void }>) {
-  const { tasks, canHandleComplaints, refreshing, refresh } = useOverview(access);
-  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const navigate = useNavigate();
+  const canHandleComplaints = access.canReview && !access.isManager;
 
-  const failed = tasks.filter(task => task.error);
-  const loaded = tasks.filter(task => task.count !== undefined).length;
-  const ready = loaded === tasks.length && failed.length === 0;
-  const total = tasks.reduce((sum, task) => sum + (task.count ?? 0), 0);
+  const usageResource = useResource<PersonalUsageReport>("/reviewer/ai-usage?month=ALL", access.canEdit);
+  const schemasResource = useResource<SchemaSummary[]>("/reviewer/schemas", access.canEdit);
+  const sandboxResource = useResource<SandboxItem[]>("/reviewer/sandbox-simulations", access.canEdit);
+  const libraryCountsResource = useResource<LibraryCounts>("/reviewer/library/counts", access.canReview);
+  const complaintCountsResource = useResource<ComplaintCounts>("/support/complaints/counts", canHandleComplaints);
+  const gapCountsResource = useResource<GapCounts>("/reviewer/law-gaps/counts", access.canEdit);
 
-  const primaryTask = tasks.find(t => (t.count ?? 0) > 0) ?? tasks[0];
-  const chart = useMemo(() => buildBacklogSeries(total), [total]);
-  const [lastBacklog] = chart.values.slice(-1);
-  const activeIdx = hoveredIdx ?? chart.values.length - 1;
-  const activeCoord = chart.coords[activeIdx];
-  const tickIndices = new Set([0, 4, 8, chart.values.length - 1]);
+  const usage = usageResource.data;
+  const schemas = useMemo(() => schemasResource.data ?? [], [schemasResource.data]);
+  const sandboxes = useMemo(() => sandboxResource.data ?? [], [sandboxResource.data]);
+  const pendingModeration = libraryCountsResource.data?.PENDING ?? 0;
+  const openComplaints = (complaintCountsResource.data?.open ?? 0) + (complaintCountsResource.data?.read ?? 0);
+  const openGaps = gapCountsResource.data?.OPEN ?? 0;
+
+  const refreshing =
+    usageResource.refreshing
+    || schemasResource.refreshing
+    || sandboxResource.refreshing
+    || libraryCountsResource.refreshing
+    || complaintCountsResource.refreshing
+    || gapCountsResource.refreshing;
+  const refresh = () => {
+    void Promise.all([
+      ...(access.canEdit ? [usageResource.refresh(), schemasResource.refresh(), sandboxResource.refresh(), gapCountsResource.refresh()] : []),
+      ...(access.canReview ? [libraryCountsResource.refresh()] : []),
+      ...(canHandleComplaints ? [complaintCountsResource.refresh()] : []),
+    ]);
+  };
+
+  // Monthly vertical bar chart (up to 6 recent months, chronological left → right)
+  const monthlyBars = useMemo(() => {
+    const raw = (usage?.monthlyHistory ?? []).slice(0, 6).reverse();
+    return raw;
+  }, [usage?.monthlyHistory]);
+  const maxMonthTokens = Math.max(1, ...monthlyBars.map(m => m.tokens));
+
+  // Donut 1: Personal token share by Model (helps reviewer choose cost-effective models)
+  const modelSlices = useMemo<DonutSlice[]>(() => {
+    return (usage?.byModel ?? [])
+      .filter(b => b.tokens > 0)
+      .slice(0, 5)
+      .map((b, idx) => ({
+        label: b.key,
+        value: b.tokens,
+        color: DONUT_COLORS[idx % DONUT_COLORS.length],
+      }));
+  }, [usage?.byModel]);
+
+  // Donut 2: Physics topics distribution by grade (active APPROVED topics)
+  const topicStats = useMemo(() => {
+    const approved = schemas.filter(item => item.lifecycleStatus === "APPROVED");
+    const drafts = schemas.filter(item => item.lifecycleStatus === "DRAFT");
+    const byGrade = new Map<string, number>();
+    approved.forEach(item => {
+      const g = item.definition?.grade != null ? String(item.definition.grade).trim() : "";
+      const label = g === "10" || g === "11" || g === "12" ? `Lớp ${g}` : "Chưa gắn lớp";
+      byGrade.set(label, (byGrade.get(label) ?? 0) + 1);
+    });
+    const order = ["Lớp 10", "Lớp 11", "Lớp 12", "Chưa gắn lớp"];
+    const slices: DonutSlice[] = order
+      .filter(lbl => (byGrade.get(lbl) ?? 0) > 0)
+      .map((lbl, idx) => ({
+        label: lbl,
+        value: byGrade.get(lbl) ?? 0,
+        color: DONUT_COLORS[idx % DONUT_COLORS.length],
+      }));
+    return { approvedCount: approved.length, draftCount: drafts.length, slices };
+  }, [schemas]);
+
+  // Horizontal bar: Top topics tested by this reviewer
+  const testedTopics = useMemo(() => {
+    return (usage?.bySchema ?? []).filter(b => b.tokens > 0).slice(0, 5);
+  }, [usage?.bySchema]);
+  const maxTestedTokens = Math.max(1, ...testedTopics.map(t => t.tokens));
 
   const permissions: string[] = [];
   if (access.canReview) permissions.push("Kiểm duyệt nội dung");
   if (canHandleComplaints) permissions.push("Hỗ trợ giáo viên");
   if (access.canEdit) permissions.push("Biên soạn dữ liệu chuẩn");
 
-  const renderReady = () => {
-    if (ready) {
-      if (total > 0) return `Hiện có ${number(total)} việc đang chờ bạn xử lý.`;
-      return "Hiện không có việc nào đang chờ bạn xử lý.";
-    }
-    return "Đang tổng hợp danh sách công việc…";
-  };
+  const quickLinks: Array<{
+    title: string;
+    desc: string;
+    badge?: string;
+    highlight?: "amber" | "indigo" | "teal";
+    onClick: () => void;
+  }> = [
+    ...(access.canReview
+      ? [
+          {
+            title: "Mô phỏng chờ duyệt",
+            desc: pendingModeration > 0 ? "Có mô phỏng chia sẻ cộng đồng từ giáo viên cần duyệt" : "Chưa có yêu cầu duyệt mới",
+            badge: pendingModeration > 0 ? `${number(pendingModeration)} chờ duyệt` : undefined,
+            highlight: pendingModeration > 0 ? ("amber" as const) : undefined,
+            onClick: () => onOpen("moderation"),
+          },
+        ]
+      : []),
+    ...(canHandleComplaints
+      ? [
+          {
+            title: "Khiếu nại mô phỏng",
+            desc: openComplaints > 0 ? "Có phản hồi từ giáo viên đang chờ xem" : "Không có khiếu nại mới",
+            badge: openComplaints > 0 ? `${number(openComplaints)} đang mở` : undefined,
+            highlight: openComplaints > 0 ? ("amber" as const) : undefined,
+            onClick: () => onOpen("complaints"),
+          },
+        ]
+      : []),
+    ...(access.canEdit
+      ? [
+          {
+            title: "Định luật cần rà soát",
+            desc: openGaps > 0 ? "Định luật hệ thống gợi ý bổ sung thêm" : "Các định luật đang đầy đủ",
+            badge: openGaps > 0 ? `${number(openGaps)} cần rà soát` : undefined,
+            highlight: openGaps > 0 ? ("indigo" as const) : undefined,
+            onClick: () => onOpen("gaps"),
+          },
+          {
+            title: "Chủ đề vật lý",
+            desc: `${number(topicStats.approvedCount)} đang dùng · ${number(topicStats.draftCount)} bản nháp`,
+            badge: topicStats.draftCount > 0 ? `${number(topicStats.draftCount)} bản nháp` : undefined,
+            highlight: topicStats.draftCount > 0 ? ("teal" as const) : undefined,
+            onClick: () => onOpen("topics"),
+          },
+          {
+            title: "Mô phỏng thử nghiệm",
+            desc: `${number(sandboxes.length)} bản lưu cá nhân của bạn`,
+            onClick: () => navigate("/reviewer/sandbox-simulations"),
+          },
+          {
+            title: "Token AI cá nhân",
+            desc: `${number(usage?.currentMonthTokens ?? 0)} token tháng này`,
+            onClick: () => navigate("/reviewer/ai-usage"),
+          },
+        ]
+      : []),
+  ];
+
   return (
     <div className={s.page} data-testid="reviewer-dashboard" data-analytics="dashboard" data-dashboard-role="reviewer">
-      {/* Hero Banner */}
+      {/* Calm Personal Hero */}
       <header className={s.hero}>
         <div className={s.heroText}>
           <h1 className={s.heroTitle}>Chào {shortGreetingName(name)},</h1>
           <p className={s.heroSub}>
-            {renderReady()}
+            Tổng quan không gian làm việc cá nhân — theo dõi hoạt động biên soạn, thử nghiệm mô phỏng và mức dùng AI của riêng tài khoản bạn.
           </p>
         </div>
 
         <div className={s.heroRight}>
-          {primaryTask && (
-            <button type="button" className={s.primaryBtn} onClick={() => onOpen(primaryTask.view)}>
-              {primaryTask.action}
+          <button
+            type="button"
+            className={s.iconBtn}
+            onClick={refresh}
+            disabled={refreshing}
+            aria-label="Làm mới tổng quan"
+            title="Làm mới tổng quan"
+          >
+            <ReloadIcon width={15} height={15} className={refreshing ? s.spin : undefined} />
+          </button>
+          {access.canEdit && (
+            <button type="button" className={s.primaryBtn} onClick={() => onOpen("topics")}>
+              Mở Chủ đề vật lý
             </button>
           )}
           <ReviewerSpringArt />
         </div>
       </header>
 
-      {failed.length > 0 && (
-        <div className={s.errorBar} role="alert">
-          <span>Chưa cập nhật được: {failed.map(task => task.title).join(", ")}. Các nhóm còn lại vẫn có thể sử dụng.</span>
-          <button type="button" className={s.surfaceBtn} onClick={refresh}>
-            Thử lại
-          </button>
+      {/* Personal Visual Charts Grid */}
+      {access.canEdit && (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: 16, marginBottom: 16 }}>
+          {/* Vertical Bar Chart: Personal Monthly Tokens */}
+          <section className={s.card} aria-labelledby="ov-monthly-tokens">
+            <div className={s.cardHeader}>
+              <div>
+                <h2 className={s.cardTitle} id="ov-monthly-tokens">Token AI của bạn theo tháng</h2>
+                <p style={{ fontSize: 12, color: "var(--gray-10)", margin: "2px 0 0" }}>
+                  {monthFull(usage?.currentMonth)}: {number(usage?.currentMonthTokens ?? 0)} token ({number(usage?.currentMonthCalls ?? 0)} lượt) · Tổng: {number(usage?.totalTokens ?? 0)}
+                </p>
+              </div>
+              <button
+                type="button"
+                className={s.surfaceBtn}
+                style={{ fontSize: 12, padding: "4px 10px" }}
+                onClick={() => navigate("/reviewer/ai-usage")}
+              >
+                Chi tiết →
+              </button>
+            </div>
+            <div style={{ padding: "12px 18px 18px" }}>
+              {monthlyBars.length === 0 ? (
+                <p style={{ fontSize: 13, color: "var(--gray-10)", margin: 0 }}>
+                  Chưa có lượt gọi AI kiểm thử nào từ tài khoản của bạn.
+                </p>
+              ) : (
+                <div style={{ display: "flex", alignItems: "flex-end", gap: 14, height: 150, paddingTop: 18 }}>
+                  {monthlyBars.map(item => {
+                    const heightPct = Math.max(12, Math.round((item.tokens / maxMonthTokens) * 100));
+                    const isCurrent = item.month === usage?.currentMonth;
+                    return (
+                      <div
+                        key={item.month}
+                        style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 6, height: "100%", justifyContent: "flex-end" }}
+                        title={`${monthFull(item.month)}: ${number(item.tokens)} token (${number(item.calls)} lượt)`}
+                      >
+                        <span style={{ fontSize: 11, color: "var(--gray-11)", fontVariantNumeric: "tabular-nums" }}>
+                          {item.tokens >= 1000 ? `${(item.tokens / 1000).toFixed(1)}k` : number(item.tokens)}
+                        </span>
+                        <div
+                          style={{
+                            width: "100%",
+                            maxWidth: 44,
+                            height: `${heightPct}%`,
+                            borderRadius: "8px 8px 4px 4px",
+                            background: isCurrent ? "#0d9488" : "#818cf8",
+                            transition: "height 0.25s ease",
+                          }}
+                        />
+                        <span style={{ fontSize: 11.5, color: "var(--gray-10)" }}>{monthShort(item.month)}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* Donut Chart: Personal Token Share by Model */}
+          <section className={s.card} aria-labelledby="ov-model-donut">
+            <div className={s.cardHeader}>
+              <h2 className={s.cardTitle} id="ov-model-donut">Phân bố Token theo Model của bạn</h2>
+              <span style={{ fontSize: 12, color: "var(--gray-10)" }}>{number(usage?.totalCalls ?? 0)} lượt gọi</span>
+            </div>
+            <div style={{ padding: "14px 18px 18px" }}>
+              <DonutChart
+                slices={modelSlices}
+                centerValue={usage?.totalTokens ? (usage.totalTokens >= 1000 ? `${(usage.totalTokens / 1000).toFixed(1)}k` : number(usage.totalTokens)) : "0"}
+                centerLabel="tổng token"
+                emptyText="Chưa có dữ liệu model AI của tài khoản bạn."
+              />
+            </div>
+          </section>
+
+          {/* Donut Chart: Topics by Grade */}
+          <section className={s.card} aria-labelledby="ov-topics-grade">
+            <div className={s.cardHeader}>
+              <h2 className={s.cardTitle} id="ov-topics-grade">Chủ đề vật lý theo khối lớp</h2>
+              <span style={{ fontSize: 12, color: "var(--gray-10)" }}>
+                {number(topicStats.approvedCount)} đang dùng · {number(topicStats.draftCount)} bản nháp
+              </span>
+            </div>
+            <div style={{ padding: "14px 18px 18px" }}>
+              <DonutChart
+                slices={topicStats.slices}
+                centerValue={number(topicStats.approvedCount)}
+                centerLabel="đang dùng"
+                emptyText="Chưa có chủ đề vật lý nào được phê duyệt."
+              />
+            </div>
+          </section>
+
+          {/* Horizontal Bar Chart: Topics You Tested Most */}
+          <section className={s.card} aria-labelledby="ov-tested-topics">
+            <div className={s.cardHeader}>
+              <h2 className={s.cardTitle} id="ov-tested-topics">Chủ đề bạn kiểm thử gần đây</h2>
+              <span style={{ fontSize: 12, color: "var(--gray-10)" }}>
+                {number(sandboxes.length)} mô phỏng đã lưu
+              </span>
+            </div>
+            <div style={{ padding: "14px 18px 18px", display: "flex", flexDirection: "column", gap: 10 }}>
+              {testedTopics.length === 0 ? (
+                <p style={{ fontSize: 13, color: "var(--gray-10)", margin: 0 }}>
+                  Chưa có chủ đề nào được chạy thử từ tài khoản của bạn.
+                </p>
+              ) : (
+                testedTopics.map((item, idx) => (
+                  <div key={item.key || idx} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12.5 }}>
+                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {item.label || item.key || "Chủ đề khác"} ({number(item.calls)} lượt)
+                      </span>
+                      <span style={{ fontVariantNumeric: "tabular-nums", color: "var(--gray-11)" }}>
+                        {number(item.tokens)} token
+                      </span>
+                    </div>
+                    <div style={{ height: 7, borderRadius: 999, background: "var(--gray-3)", overflow: "hidden" }}>
+                      <div
+                        style={{
+                          height: "100%",
+                          borderRadius: 999,
+                          background: idx === 0 ? "#0d9488" : "#6366f1",
+                          width: `${Math.max(8, Math.round((item.tokens / maxTestedTokens) * 100))}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </section>
         </div>
       )}
 
-      {/* Split Workspace: Tasks + 14-day Backlog Chart */}
-      <div className={s.split}>
-        <section className={`${s.card} ${s.tasksCard}`} aria-labelledby="reviewer-tasks-heading">
-          <div className={s.cardHeader}>
-            <h2 className={s.cardTitle} id="reviewer-tasks-heading">
-              Việc cần làm
-            </h2>
-            <button
-              type="button"
-              className={s.iconBtn}
-              onClick={refresh}
-              disabled={refreshing}
-              aria-label="Làm mới"
-              title="Làm mới"
-            >
-              <ReloadIcon width={15} height={15} className={refreshing ? s.spin : undefined} />
-            </button>
-          </div>
-
-          <ul className={s.taskList}>
-            {tasks.map(task => (
-              <li key={task.id}>
-                <div className={s.taskRow}>
-                  <span className={`${s.taskCount} ${task.hot ? s.countHot : ""}`}>
-                    {task.count == null ? "—" : number(task.count)}
-                  </span>
-                  <div className={s.taskCopy}>
-                    <b>{task.title}</b>
-                    <small>{task.error ? "Chưa cập nhật được số liệu." : task.detail}</small>
-                  </div>
-                  <div className={s.taskActions}>
-                    <button
-                      type="button"
-                      className={[task.hot ? s.primaryBtn : s.surfaceBtn, task.hot && s.primaryBtnSm, s.taskOpen].filter(Boolean).join(" ")}
-                      onClick={() => onOpen(task.view)}
-                    >
-                      {task.action}
-                    </button>
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-
+      {/* Calm Quick Access Workspace Strip */}
+      <section className={s.card} aria-labelledby="ov-shortcuts">
+        <div className={s.cardHeader}>
+          <h2 className={s.cardTitle} id="ov-shortcuts">Lối tắt không gian làm việc</h2>
           {permissions.length > 0 && (
-            <div className={s.cardFooter}>
-              <span className={s.permLabel}>Quyền của bạn</span>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               {permissions.map(perm => (
-                <span key={perm} className={s.permBadge}>
-                  {perm}
-                </span>
+                <span key={perm} className={s.permBadge}>{perm}</span>
               ))}
             </div>
           )}
-        </section>
-
-        <section className={`${s.card} ${s.chartCard}`} aria-labelledby="reviewer-backlog-heading">
-          <div className={s.cardHeader}>
-            <h2 className={s.cardTitle} id="reviewer-backlog-heading">
-              Việc tồn đọng 14 ngày
-            </h2>
-            <span className={s.trendDelta}>
-              {number(chart.values[0])} → {number(lastBacklog)}
-            </span>
-          </div>
-
-          <div className={s.chartBody}>
-            <div
-              className={s.lc}
-              role="img"
-              aria-label={`Việc tồn đọng 14 ngày: từ ${chart.values[0]} đến ${chart.values.at(-1)}`}
-              onMouseLeave={() => setHoveredIdx(null)}
-            >
-              <div className={s.lcY}>
-                <span style={{ top: "0%" }}>{chart.hi}</span>
-                <span style={{ top: "50%" }}>{chart.mid}</span>
-                <span style={{ top: "100%" }}>{chart.lo}</span>
-              </div>
-
-              <div className={s.lcPlot}>
-                <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-                  <defs>
-                    <linearGradient id="rev-backlog-area" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#23919A" stopOpacity="0.26" />
-                      <stop offset="100%" stopColor="#23919A" stopOpacity="0" />
-                    </linearGradient>
-                  </defs>
-                  <path d="M0 0H100M0 50H100M0 100H100" className={s.lcGrid} />
-                  <path d={chart.areaD} className={s.lcArea} />
-                  <path d={chart.lineD} className={s.lcLine} />
-                  {chart.coords.map(([cx], idx) => (
-                    <rect
-                      key={chart.fullLabels[idx]}
-                      x={Math.max(0, cx - 4)}
-                      y={0}
-                      width={8}
-                      height={100}
-                      className={s.lcHit}
-                      onMouseEnter={() => setHoveredIdx(idx)}
-                    >
-                      <title>{`${chart.fullLabels[idx]}: ${number(chart.values[idx])} việc`}</title>
-                    </rect>
-                  ))}
-                </svg>
-
-                <span
-                  className={s.lcDot}
-                  style={{ left: `${activeCoord[0]}%`, top: `${activeCoord[1]}%` }}
-                />
-                <span
-                  className={s.lcVal}
-                  style={{ left: `${activeCoord[0]}%`, top: `${activeCoord[1]}%` }}
-                >
-                  {number(chart.values[activeIdx])}
-                </span>
-              </div>
-
-              <div className={s.lcX}>
-                {chart.labels.map((lbl, idx) =>
-                  tickIndices.has(idx) ? (
+        </div>
+        <div style={{ padding: "14px 18px 18px", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 }}>
+          {quickLinks.map(link => {
+            const bg =
+              link.highlight === "amber"
+                ? "var(--amber-2)"
+                : link.highlight === "indigo"
+                  ? "var(--indigo-2)"
+                  : link.highlight === "teal"
+                    ? "var(--teal-2)"
+                    : "var(--gray-2)";
+            const border =
+              link.highlight === "amber"
+                ? "1px solid var(--amber-6)"
+                : link.highlight === "indigo"
+                  ? "1px solid var(--indigo-6)"
+                  : link.highlight === "teal"
+                    ? "1px solid var(--teal-6)"
+                    : "1px solid var(--gray-4)";
+            const pillBg =
+              link.highlight === "amber"
+                ? "var(--amber-4)"
+                : link.highlight === "indigo"
+                  ? "var(--indigo-4)"
+                  : "var(--teal-4)";
+            const pillColor =
+              link.highlight === "amber"
+                ? "var(--amber-12)"
+                : link.highlight === "indigo"
+                  ? "var(--indigo-12)"
+                  : "var(--teal-12)";
+            return (
+              <button
+                key={link.title}
+                type="button"
+                onClick={link.onClick}
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "flex-start",
+                  gap: 4,
+                  padding: "12px 14px",
+                  borderRadius: 10,
+                  border,
+                  background: bg,
+                  cursor: "pointer",
+                  textAlign: "left",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", gap: 8 }}>
+                  <span style={{ fontSize: 13.5, fontWeight: 600, color: "var(--gray-12)" }}>{link.title}</span>
+                  {link.badge && (
                     <span
-                      key={chart.fullLabels[idx]}
-                      style={{ left: `${chart.coords[idx][0]}%` }}
-                      title={`${chart.fullLabels[idx]}: ${number(chart.values[idx])} việc`}
+                      style={{
+                        padding: "2px 8px",
+                        borderRadius: 999,
+                        fontSize: 11,
+                        fontWeight: 600,
+                        background: pillBg,
+                        color: pillColor,
+                        whiteSpace: "nowrap",
+                      }}
                     >
-                      {lbl}
+                      {link.badge}
                     </span>
-                  ) : null
-                )}
-              </div>
-            </div>
-          </div>
-        </section>
-      </div>
+                  )}
+                </div>
+                <span style={{ fontSize: 12, color: "var(--gray-11)" }}>{link.desc}</span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 }

@@ -150,6 +150,13 @@ export function niceStep(span: number, targetTicks = 6) {
 /** A label as a heading reads: the model writes "vận tốc đầu", the page shows "Vận tốc đầu". Only the display changes. */
 export const sentenceCase = (text: string) => text ? text.charAt(0).toLocaleUpperCase("vi") + text.slice(1) : text;
 
+/** Strips a redundant or conflicting trailing "(unit)" from a quantity label when the UI already displays its canonical unit. */
+export function stripTrailingUnit(label: string, unit?: string) {
+  if (!label || !unit?.trim()) return label;
+  const cleaned = label.replace(/\s*\([a-zA-Zµ°Ω%²³^·/*-]{1,12}\)\s*$/, "").trim();
+  return cleaned || label;
+}
+
 /** "Động lượng · Xe 1": a quantity named with its object, unless its name already says whose it is. */
 export function quantityName(name: string, object?: string) {
   const label = sentenceCase(name);

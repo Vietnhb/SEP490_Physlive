@@ -1,17 +1,24 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import { useNavigate } from "react-router-dom";
 import { Badge, Button, Spinner, Text } from "@radix-ui/themes";
 import api from "../../../shared/api/client";
 import { useAction, useResource } from "../../../shared/hooks/operationsData";
 import type { GeneratedSimulationResult } from "../../simulation/api/simulationUnderstandingApi";
-import SavedScene from "../../simulation/components/SavedScene";
+import SvgPixiScene from "../../simulation/components/SvgPixiScene";
+import type { BackendFieldMeta } from "../../simulation/model/sceneModel";
 import { formatDate, matches } from "../model/reviewerUtils";
 import { ReviewerDialog } from "./ReviewerDialog";
+import { SandboxParameterControls } from "./SandboxParameterControls";
 import s from "./TopicsWorkspace.module.css";
+
+type SandboxTimeline = ComponentProps<typeof SvgPixiScene>["timeline"];
+type SandboxPresentation = ComponentProps<typeof SvgPixiScene>["presentation"];
 
 type SandboxSummary = {
   id: string;
   schemaId: string;
   schemaVersion: string;
+  schemaStatus?: string | null;
   topicName?: string | null;
   title: string;
   description: string;
@@ -26,21 +33,36 @@ type SandboxDetail = SandboxSummary & {
 
 const num = (v: number) => v.toLocaleString("vi-VN");
 
-function validationBadge(status?: string | null) {
-  if (status === "VERIFIED") return <Badge color="green" variant="soft">Đã xác minh</Badge>;
-  if (status === "PARTIAL") return <Badge color="amber" variant="soft">Một phần</Badge>;
-  if (status === "FLAGGED") return <Badge color="red" variant="soft">Có cảnh báo</Badge>;
-  if (status === "ILLUSTRATIVE") return <Badge color="gray" variant="soft">Minh họa</Badge>;
-  return <Badge color="gray" variant="soft">—</Badge>;
+function schemaStatusBadge(status?: string | null) {
+  if (status === "APPROVED") return <Badge color="green" variant="soft" size="1">Đang dùng</Badge>;
+  if (status === "DRAFT") return <Badge color="amber" variant="soft" size="1">Bản nháp</Badge>;
+  if (status === "RETIRED") return <Badge color="gray" variant="soft" size="1">Ngừng dùng</Badge>;
+  if (status === "UNSAVED_DRAFT") return <Badge color="amber" variant="outline" size="1">Nháp chưa lưu</Badge>;
+  if (status === "DELETED") return <Badge color="red" variant="soft" size="1">Bản nháp đã xóa</Badge>;
+  return null;
 }
 
 export function ReviewerSandboxLibraryDesk() {
+  const navigate = useNavigate();
   const resource = useResource<SandboxSummary[]>("/reviewer/sandbox-simulations");
   const action = useAction();
   const [query, setQuery] = useState("");
   const [schemaFilter, setSchemaFilter] = useState("ALL");
   const [preview, setPreview] = useState<{ loading: boolean; detail?: SandboxDetail; error?: string } | null>(null);
+  const [paramValues, setParamValues] = useState<Record<string, number>>({});
+  const [liveTimeline, setLiveTimeline] = useState<SandboxTimeline | null>(null);
+  const [livePresentation, setLivePresentation] = useState<SandboxPresentation>(undefined);
+  const [liveValidationStatus, setLiveValidationStatus] = useState<string | undefined>(undefined);
+  const [recomputing, setRecomputing] = useState(false);
+  const [computeError, setComputeError] = useState<string | null>(null);
+  const computeTimerRef = useRef<number | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<SandboxSummary | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (computeTimerRef.current !== null) window.clearTimeout(computeTimerRef.current);
+    };
+  }, []);
 
   const items = useMemo(() => resource.data ?? [], [resource.data]);
 
@@ -63,12 +85,65 @@ export function ReviewerSandboxLibraryDesk() {
 
   const openPreview = async (summary: SandboxSummary) => {
     setPreview({ loading: true });
+    setLiveTimeline(null);
+    setLivePresentation(undefined);
+    setLiveValidationStatus(undefined);
+    setComputeError(null);
     try {
       const response = await api.get<SandboxDetail>(`/reviewer/sandbox-simulations/${summary.id}`);
-      setPreview({ loading: false, detail: response.data });
+      const detail = response.data;
+      const initialParams = Object.fromEntries(
+        (detail.payload?.parameters ?? []).map(p => [p.name, Number(p.value)]),
+      );
+      setParamValues(initialParams);
+      setLiveTimeline(detail.payload?.simulationSpec?.solverTimeline ?? null);
+      setLivePresentation(detail.payload?.presentation);
+      setLiveValidationStatus(detail.payload?.validation?.status);
+      setPreview({ loading: false, detail });
     } catch {
       setPreview({ loading: false, error: "Không thể mở mô phỏng thử nghiệm này." });
     }
+  };
+
+  const triggerRecompute = (detailId: string, nextParams: Record<string, number>) => {
+    if (computeTimerRef.current !== null) window.clearTimeout(computeTimerRef.current);
+    computeTimerRef.current = window.setTimeout(async () => {
+      setRecomputing(true);
+      setComputeError(null);
+      try {
+        const res = await api.post<{
+          solverTimeline?: SandboxTimeline;
+          validation?: { status?: string };
+          presentation?: SandboxPresentation;
+        }>(`/reviewer/sandbox-simulations/${detailId}/compute`, nextParams);
+        if (res.data.solverTimeline) setLiveTimeline(res.data.solverTimeline);
+        if (res.data.presentation) setLivePresentation(res.data.presentation);
+        if (res.data.validation?.status) setLiveValidationStatus(res.data.validation.status);
+      } catch (err: unknown) {
+        const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+        setComputeError(msg || "Không thể tính lại mô phỏng với bộ thông số này.");
+      } finally {
+        setRecomputing(false);
+      }
+    }, 180);
+  };
+
+  const handleParamChange = (name: string, nextValue: number) => {
+    const detail = preview?.detail;
+    if (!detail || !Number.isFinite(nextValue)) return;
+    const next = { ...paramValues, [name]: nextValue };
+    setParamValues(next);
+    triggerRecompute(detail.id, next);
+  };
+
+  const resetParams = () => {
+    const detail = preview?.detail;
+    if (!detail) return;
+    const defaults = Object.fromEntries(
+      (detail.payload?.parameters ?? []).map(p => [p.name, Number(p.value)]),
+    );
+    setParamValues(defaults);
+    triggerRecompute(detail.id, defaults);
   };
 
   const handleDelete = async () => {
@@ -148,8 +223,7 @@ export function ReviewerSandboxLibraryDesk() {
             <thead>
               <tr>
                 <th>Mô phỏng thử nghiệm</th>
-                <th>Chủ đề & Phiên bản</th>
-                <th>Xác minh</th>
+                <th>Chủ đề & Trạng thái</th>
                 <th style={{ textAlign: "right" }}>Token</th>
                 <th>Ngày lưu</th>
                 <th />
@@ -158,19 +232,38 @@ export function ReviewerSandboxLibraryDesk() {
             <tbody>
               {filtered.map(item => (
                 <tr key={item.id}>
-                  <td>
-                    <button type="button" className={s.topicLink} onClick={() => void openPreview(item)}>
+                  <td style={{ maxWidth: 420 }}>
+                    <button
+                      type="button"
+                      className={s.topicLink}
+                      title={item.title}
+                      style={{ display: "block", maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "left" }}
+                      onClick={() => void openPreview(item)}
+                    >
                       {item.title}
                     </button>
-                    <span className={s.codeMono} style={{ display: "block", maxWidth: 380, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    <span
+                      className={s.codeMono}
+                      title={item.description}
+                      style={{ display: "block", maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                    >
                       {item.description}
                     </span>
                   </td>
                   <td>
-                    <div>{item.topicName || item.schemaId}</div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                      <button
+                        type="button"
+                        className={s.topicLink}
+                        title={item.schemaStatus === "DELETED" ? "Phiên bản này đã bị xóa" : "Mở chủ đề này"}
+                        onClick={() => navigate(`/reviewer/topics?schemaId=${encodeURIComponent(item.schemaId)}&version=${encodeURIComponent(item.schemaVersion)}`)}
+                      >
+                        {item.topicName || item.schemaId}
+                      </button>
+                      {schemaStatusBadge(item.schemaStatus)}
+                    </div>
                     <span className={s.codeMono}>{item.schemaId} · v{item.schemaVersion}</span>
                   </td>
-                  <td>{validationBadge(item.validationStatus)}</td>
                   <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
                     {item.tokensUsed > 0 ? num(item.tokensUsed) : "—"}
                   </td>
@@ -201,7 +294,7 @@ export function ReviewerSandboxLibraryDesk() {
 
       {preview && (
         <ReviewerDialog
-          title={preview.detail ? `${preview.detail.title} (${preview.detail.schemaId} · v${preview.detail.schemaVersion})` : "Xem mô phỏng thử nghiệm"}
+          title={preview.detail ? `${preview.detail.title} (${preview.detail.topicName || preview.detail.schemaId} · v${preview.detail.schemaVersion})` : "Xem mô phỏng thử nghiệm"}
           wide
           showClose
           onClose={() => setPreview(null)}
@@ -215,12 +308,30 @@ export function ReviewerSandboxLibraryDesk() {
           {preview.error && (
             <div className="reviewer-note reviewer-note-danger">{preview.error}</div>
           )}
-          {preview.detail && (
+          {preview.detail?.payload?.simulationSpec?.solverTimeline && (
             <>
               <Text as="p" size="2" color="gray" style={{ marginBottom: 10 }}>{preview.detail.description}</Text>
-              <div className="reviewer-preview">
-                <SavedScene scene={preview.detail.payload} />
+              <div className="reviewer-preview" style={{ marginBottom: 10 }}>
+                <SvgPixiScene
+                  program={preview.detail.payload.simulationSpec.visualProgram ?? { code: "" }}
+                  timeline={liveTimeline ?? preview.detail.payload.simulationSpec.solverTimeline}
+                  presentation={livePresentation ?? preview.detail.payload.presentation}
+                  parameters={paramValues}
+                  parameterInfo={preview.detail.payload.parameters}
+                  models={preview.detail.payload.simulationSpec.physicsModels}
+                  fieldMeta={preview.detail.payload.simulationSpec.solverFieldMeta as BackendFieldMeta | undefined}
+                  observables={preview.detail.payload.simulationSpec.observables}
+                  verificationStatus={liveValidationStatus ?? preview.detail.payload.validation?.status ?? "UNKNOWN"}
+                />
               </div>
+              <SandboxParameterControls
+                parameters={preview.detail.payload.parameters ?? []}
+                values={paramValues}
+                recomputing={recomputing}
+                error={computeError}
+                onChange={handleParamChange}
+                onReset={resetParams}
+              />
             </>
           )}
         </ReviewerDialog>

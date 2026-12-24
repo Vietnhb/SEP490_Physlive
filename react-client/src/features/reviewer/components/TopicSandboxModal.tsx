@@ -7,6 +7,7 @@ import type { GeneratedSimulationResult } from "../../simulation/api/simulationU
 import SvgPixiScene from "../../simulation/components/SvgPixiScene";
 import type { BackendFieldMeta } from "../../simulation/model/sceneModel";
 import { ReviewerDialog } from "./ReviewerDialog";
+import { SandboxParameterControls } from "./SandboxParameterControls";
 
 type SandboxTimeline = ComponentProps<typeof SvgPixiScene>["timeline"];
 type SandboxPresentation = ComponentProps<typeof SvgPixiScene>["presentation"];
@@ -96,9 +97,11 @@ function apiErrorMessage(error: unknown, fallback: string): string {
 
 export function TopicSandboxModal({
   target,
+  hasUnsavedChanges = false,
   onClose,
 }: Readonly<{
   target: SandboxTarget;
+  hasUnsavedChanges?: boolean;
   onClose: () => void;
 }>) {
   const navigate = useNavigate();
@@ -355,7 +358,8 @@ export function TopicSandboxModal({
   const canGenerate = stage === "EXPLAIN" && Boolean(plan?.simulationSpec);
   const currentPhase = simulation ? 3 : canGenerate ? 2 : 1;
   const displayTopicName = target.name || target.schemaId;
-  const activeUsedModel = simulation?.usedModel || plan?.usedModel;
+  const understandModel = plan?.usedModel;
+  const generateModel = simulation?.usedModel;
   const objects = plan?.simulationSpec?.objects ?? [];
   const quantities = plan?.simulationSpec?.model?.quantities ?? [];
   const checkedLaws = plan?.validation?.checkedLaws ?? [];
@@ -390,9 +394,14 @@ export function TopicSandboxModal({
             <Text size="1" color="gray">· Chỉ áp dụng phạm vi chủ đề này</Text>
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
-            {activeUsedModel && (
+            {understandModel && (
               <Badge color="indigo" variant="soft" size="1">
-                Model đã dùng: {activeUsedModel}
+                Đọc đề: {understandModel}
+              </Badge>
+            )}
+            {generateModel && (
+              <Badge color="violet" variant="soft" size="1">
+                Dựng mô phỏng: {generateModel}
               </Badge>
             )}
             {sessionUsage.tokens > 0 && (
@@ -417,6 +426,20 @@ export function TopicSandboxModal({
         </div>
       </div>
 
+      {hasUnsavedChanges && (
+        <div
+          className="reviewer-note"
+          style={{
+            marginBottom: 12,
+            borderColor: "var(--amber-6)",
+            background: "var(--amber-2)",
+            color: "var(--amber-12)",
+          }}
+        >
+          <strong>Đang thử trên thay đổi chưa lưu.</strong> Kết quả kiểm thử dùng dữ liệu hiện tại trên màn hình — sau khi đóng hộp thoại, hãy bấm <strong>Lưu bản nháp</strong> để không bị mất các công thức/đại lượng vừa sửa.
+        </div>
+      )}
+
       {!checkingKey && !hasPersonalKey && (
         <div
           className="reviewer-note reviewer-note-danger"
@@ -431,7 +454,7 @@ export function TopicSandboxModal({
             size="2"
             onClick={() => {
               onClose();
-              navigate("/reviewer/ai-usage");
+              navigate("/reviewer/ai-usage?setup=1");
             }}
           >
             Nhập API Key ngay →
@@ -669,45 +692,14 @@ export function TopicSandboxModal({
             />
           </div>
 
-          {(simulation.parameters?.length ?? 0) > 0 && (
-            <Card size="2">
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 10 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <Heading as="h4" size="3">Điều chỉnh thông số thử nghiệm (giống Giáo viên)</Heading>
-                  {recomputing && <Spinner size="1" />}
-                </div>
-                <Button type="button" variant="soft" color="gray" size="1" disabled={recomputing} onClick={resetParams}>
-                  Đặt lại mặc định
-                </Button>
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
-                {simulation.parameters.map(param => {
-                  const val = paramValues[param.name] ?? Number(param.value);
-                  const min = typeof param.min === "number" ? param.min : 0;
-                  const max = typeof param.max === "number" ? param.max : Math.max(10, val * 2);
-                  const stepVal = typeof param.step === "number" && param.step > 0 ? param.step : (max - min) / 100 || 0.1;
-                  return (
-                    <label key={param.name} style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 13 }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                        <span style={{ fontWeight: 600 }}>{param.label || param.name}</span>
-                        <span style={{ fontVariantNumeric: "tabular-nums", color: "var(--gray-11)" }}>
-                          {Number.isFinite(val) ? val : param.value} {param.unit || ""}
-                        </span>
-                      </div>
-                      <input
-                        type="range"
-                        min={min}
-                        max={max}
-                        step={stepVal}
-                        value={Number.isFinite(val) ? val : 0}
-                        onChange={e => handleParamChange(param.name, Number(e.target.value))}
-                      />
-                    </label>
-                  );
-                })}
-              </div>
-            </Card>
-          )}
+          <SandboxParameterControls
+            title="Điều chỉnh thông số thử nghiệm"
+            parameters={simulation.parameters ?? []}
+            values={paramValues}
+            recomputing={recomputing}
+            onChange={handleParamChange}
+            onReset={resetParams}
+          />
         </div>
       )}
     </ReviewerDialog>

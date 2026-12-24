@@ -464,6 +464,188 @@ public class AIService {
         throw lastError != null ? lastError : ApiException.badRequest("Chưa cấu hình model dựng mô phỏng");
     }
 
+    private static final String TOPIC_EXTRACT_PROMPT = """
+            You are a Vietnamese high-school physics curriculum expert assisting a reviewer in authoring a PhysLive topic pack.
+            Given source material (notes, textbook excerpt, syllabus, or OCR text) and optionally the current topic state,
+            extract ONLY NEW or complementary physics topic metadata, objects, quantities, roles, laws, and limitations.
+            Do NOT repeat items that already exist in currentState.
+            Return ONLY a valid JSON object matching this exact structure (omit or leave arrays empty if not mentioned):
+            {
+              "name": "Vietnamese topic name (only if currentState.name is empty)",
+              "topic": "UPPER_SNAKE_CASE group (only if currentState.topic is empty)",
+              "grade": "10 or 11 or 12 (only if clear from source and currentState.grade is empty)",
+              "description": "Concise Vietnamese summary of phenomena in this topic (only if currentState.description is empty)",
+              "objectTypes": [
+                { "label": "Vietnamese display name", "description": "Short examples", "type": "snake_case_code" }
+              ],
+              "quantityDefinitions": [
+                { "label": "Vietnamese name", "symbol": "v0", "allowedUnits": ["m/s", "km/h"], "description": "Short Vietnamese meaning", "key": "snake_case_key" }
+              ],
+              "roles": {
+                "snake_case_role": "Vietnamese description (of, axis)"
+              },
+              "laws": [
+                {
+                  "id": "snake_case_law_id",
+                  "title": "Vietnamese law title",
+                  "curriculum": "Lesson or section name in Vietnamese",
+                  "scope": ["of"],
+                  "formula": "Plain ASCII algebraic equation using =, +, -, *, /, ^, sqrt(), sin(), cos(), abs() e.g. F = m * a",
+                  "bind": {
+                    "F": { "role": "force" },
+                    "m": { "role": "mass" },
+                    "a": { "role": "acceleration" }
+                  }
+                }
+              ],
+              "limitations": ["Vietnamese limitation line"]
+            }
+            Rules:
+            - "roles" is the topic's "Danh mục đại lượng của chủ đề" (the canonical quantity catalogue used for law verification and shown in the topic's quantity list).
+            - Whenever the source material or user request mentions/adds a physics quantity (e.g. "quãng đường đi được", "tốc độ trung bình", "chu kì", ...) that does NOT already exist with that exact physical meaning in currentState.roles, ALWAYS add a new entry in "roles" with a clear snake_case key and Vietnamese description (e.g. "path_length": "quãng đường đi được của vật, luôn không âm (of)"), AND bind the law symbol to that new role instead of reusing an unrelated existing role (for example, do NOT reuse "distance" — distance between two interacting bodies — for "quãng đường đi được").
+            - Every symbol used in a law's "formula" MUST be declared in its "bind" map (except pure numeric constants).
+            - Every role referenced in "bind" MUST either already exist in currentState.roles with the same meaning OR be declared in "roles".
+            - Use plain ASCII identifiers for "type", "key", "id", "role", and "formula" symbols.
+            - Keep descriptions concise and accurate to Vietnamese THPT Physics curriculum.
+            """;
+
+    private static final String TOPIC_BATCH_EXTRACT_PROMPT = """
+            You are a Vietnamese high-school physics curriculum expert assisting a reviewer in creating PhysLive topic packs from a book, textbook chapter, or document.
+            Analyze the source material and extract ALL distinct physics topics/chapters found in it (1 topic if the material covers 1 topic, or multiple topics if it covers multiple chapters/lessons).
+            Return ONLY a valid JSON object matching this exact structure:
+            {
+              "topics": [
+                {
+                  "name": "Vietnamese topic name (e.g. Động học, Dao động điều hòa)",
+                  "topic": "UPPER_SNAKE_CASE group (e.g. KINEMATICS, OSCILLATIONS)",
+                  "grade": "10 or 11 or 12 (if clear from source, else empty string)",
+                  "description": "Concise Vietnamese summary of phenomena in this topic",
+                  "objectTypes": [
+                    { "label": "Vietnamese display name", "description": "Short examples", "type": "snake_case_code" }
+                  ],
+                  "quantityDefinitions": [
+                    { "label": "Vietnamese name", "symbol": "v0", "allowedUnits": ["m/s", "km/h"], "description": "Short Vietnamese meaning", "key": "snake_case_key" }
+                  ],
+                  "roles": {
+                    "snake_case_role": "Vietnamese description (of, axis)"
+                  },
+                  "laws": [
+                    {
+                      "id": "snake_case_law_id",
+                      "title": "Vietnamese law title",
+                      "curriculum": "Lesson or section name in Vietnamese",
+                      "scope": ["of"],
+                      "formula": "Plain ASCII algebraic equation using =, +, -, *, /, ^, sqrt(), sin(), cos(), abs() e.g. F = m * a",
+                      "bind": {
+                        "F": { "role": "force" },
+                        "m": { "role": "mass" },
+                        "a": { "role": "acceleration" }
+                      }
+                    }
+                  ],
+                  "limitations": ["Vietnamese limitation line"]
+                }
+              ]
+            }
+            Rules:
+            - "roles" is each topic's "Danh mục đại lượng của chủ đề". Declare every physics quantity used in the topic's laws in "roles" with clear Vietnamese descriptions.
+            - Every symbol used in a law's "formula" MUST be declared in its "bind" map (except pure numeric constants).
+            - Use plain ASCII identifiers for "type", "key", "id", "role", and "formula" symbols.
+            - Keep descriptions concise and accurate to Vietnamese THPT Physics curriculum.
+            """;
+
+    /** Reviewer AI assistant: extract topic metadata, objects, quantities, roles, and laws from uploaded file/text using personal BYOK key. */
+    public ObjectNode sandboxExtractTopic(
+            String schemaId, String schemaVersion, String documentText,
+            byte[] imageBytes, String imageMediaType, JsonNode currentState) {
+        return sandboxExtractTopic(schemaId, schemaVersion, documentText, imageBytes, imageMediaType, currentState, false);
+    }
+
+    public ObjectNode sandboxExtractTopic(
+            String schemaId, String schemaVersion, String documentText,
+            byte[] imageBytes, String imageMediaType, JsonNode currentState, boolean multiTopic) {
+        boolean hasText = documentText != null && !documentText.isBlank();
+        boolean hasImage = imageBytes != null && imageBytes.length > 0;
+        if (!hasText && !hasImage) {
+            throw ApiException.badRequest("Vui lòng tải lên tệp tài liệu/ảnh hoặc nhập nội dung vật lý để AI trích xuất.");
+        }
+        ByokResolution baseByok = requireReviewerByok();
+        java.util.List<String> models = parseModelChain(baseByok.props().provider().textModel());
+        String visualPrimary = parseModelChain(baseByok.props().visual().model()).stream().findFirst().orElse(baseByok.props().visual().model());
+        String providerName = inferProviderName(baseByok.props().provider().baseUrl(), baseByok.props().visual().provider());
+        String sid = schemaId == null || schemaId.isBlank() ? "draft_topic" : schemaId.trim();
+        String ver = schemaVersion == null || schemaVersion.isBlank() ? "draft" : schemaVersion.trim();
+
+        ApiException lastError = null;
+        java.util.List<String> attemptReasons = new java.util.ArrayList<>();
+        for (int i = 0; i < models.size(); i++) {
+            String candidateModel = models.get(i);
+            ByokResolution single = buildSingleModelByok(baseByok, candidateModel, visualPrimary);
+            pinnedClient.set(single.client());
+            if (quotaService != null) {
+                quotaService.beginInternalScope(sid, ver, "SANDBOX_EXTRACT_", providerName, candidateModel);
+            }
+            try {
+                StringBuilder combined = new StringBuilder();
+                if (hasText) combined.append(documentText.trim());
+                if (hasImage) {
+                    JsonNode ocr = activeClient().transcribe(imageBytes, imageMediaType,
+                            "Trích xuất toàn bộ nội dung kiến thức vật lý, đại lượng, đơn vị, đối tượng và công thức định luật từ ảnh này.",
+                            () -> "Transcribe all Vietnamese physics text, quantities, units, and formulas from the image accurately. Return JSON: {\"text\": \"...\"}");
+                    String ocrText = ocr.path("text").asText("").trim();
+                    if (!ocrText.isEmpty()) {
+                        if (!combined.isEmpty()) combined.append("\n\n--- Nội dung đọc từ ảnh ---\n");
+                        combined.append(ocrText);
+                    }
+                }
+                String source = combined.toString().trim();
+                if (source.isEmpty()) {
+                    throw ApiException.badRequest("Không đọc được nội dung văn bản từ tệp/ảnh đã tải lên.");
+                }
+                if (source.length() > 30000) {
+                    source = source.substring(0, 30000);
+                }
+                ObjectNode input = json.createObjectNode();
+                input.put("sourceContent", source);
+                if (currentState != null && currentState.isObject()) {
+                    input.set("currentState", currentState);
+                }
+                JsonNode extracted = activeClient().text(input, () -> multiTopic ? TOPIC_BATCH_EXTRACT_PROMPT : TOPIC_EXTRACT_PROMPT);
+                if (extracted == null || !extracted.isObject()) {
+                    throw ApiException.upstream("Kết quả phân tích tài liệu của AI không hợp lệ");
+                }
+                ObjectNode response = json.createObjectNode();
+                response.set("extracted", extracted);
+                response.put("usedModel", candidateModel);
+                return attachSandboxUsage(response);
+            } catch (ApiException ex) {
+                attemptReasons.add(candidateModel + ": " + shortSandboxReason(ex));
+                lastError = translateSandboxAiError(ex, candidateModel, "trích xuất tài liệu");
+                if (i + 1 < models.size() && shouldFallbackSandboxModel(ex)) {
+                    log.warn("Sandbox extract model {} failed ({}); falling back to {}", candidateModel, ex.getMessage(), models.get(i + 1));
+                    continue;
+                }
+                if (attemptReasons.size() > 1) {
+                    throw ApiException.upstream("Đã thử lần lượt từ trái sang phải nhưng tất cả model trích xuất đều lỗi: "
+                            + String.join(" → ", attemptReasons) + ".");
+                }
+                throw lastError;
+            } catch (RuntimeException ex) {
+                log.warn("Sandbox extract unexpected failure on model {}: {}", candidateModel, ex.toString());
+                attemptReasons.add(candidateModel + ": lỗi xử lý nội bộ");
+                lastError = ApiException.upstream("Model “" + candidateModel + "” gặp lỗi khi trích xuất tài liệu. Hãy thử lại hoặc đổi model khác.");
+                if (i + 1 < models.size()) continue;
+                throw lastError;
+            } finally {
+                pinnedClient.remove();
+                if (quotaService != null) {
+                    quotaService.endInternalScope();
+                }
+            }
+        }
+        throw lastError != null ? lastError : ApiException.badRequest("Chưa cấu hình model đọc đề");
+    }
+
     private static String shortSandboxReason(ApiException ex) {
         String msg = String.valueOf(ex.getMessage());
         if (msg.contains("HTTP 503")) return "quá tải (503)";
@@ -512,13 +694,65 @@ public class AIService {
         pinnedCatalogue.set(singleTopicCatalogue(pinned));
         try {
             JsonNode sliders = sliderParameters != null && sliderParameters.isObject() ? sliderParameters : json.createObjectNode();
-            ObjectNode computed = solve(simulationRequest, pinned, sliders);
-            JsonNode spec = simulationRequest.path(SIMULATION_SPEC);
-            ObjectNode fieldMeta = written(spec) ? models.fieldMeta(spec) : solverFieldMeta(definition(simulationRequest, pinned), spec);
+            ObjectNode reqCopy = simulationRequest.deepCopy();
+            ObjectNode spec = reqCopy.path(SIMULATION_SPEC).isObject() ? (ObjectNode) reqCopy.path(SIMULATION_SPEC) : null;
+            if (spec != null) {
+                if (!spec.hasNonNull(DURATION_PARAMETER)) {
+                    double baseDuration = spec.path(DURATION_SECONDS).asDouble(0);
+                    if (baseDuration <= 0) {
+                        baseDuration = spec.path(SOLVER_TIMELINE).path(DURATION_SECONDS).asDouble(0);
+                    }
+                    if (baseDuration > 0) {
+                        for (JsonNode p : spec.path(PARAMETERS)) {
+                            String pName = p.path("name").asText("");
+                            String unit = p.path("unit").asText("");
+                            if (pName.isEmpty() || !equations.sameQuantity(unit, "s")) continue;
+                            double defaultSec = equations.convert(p.path(VALUE).asDouble(0), unit, "s");
+                            if (Math.abs(defaultSec - baseDuration) <= Math.max(1.0, baseDuration * 0.01)) {
+                                spec.put(DURATION_PARAMETER, pName);
+                                break;
+                            }
+                        }
+                    }
+                }
+                String durParam = spec.path(DURATION_PARAMETER).asText("");
+                // Validate and selectively widen parameter bounds for reviewer manual inputs:
+                // - Duration parameter must be strictly > 0.
+                // - Non-negative physical parameters (min >= 0) cannot be widened below 0.
+                // - Upper bound (max) is widened freely for stress-testing, within physical limits.
+                for (JsonNode p : spec.path(PARAMETERS)) {
+                    if (!(p instanceof ObjectNode pNode)) continue;
+                    String pName = pNode.path("name").asText("");
+                    if (pName.isEmpty() || !sliders.has(pName)) continue;
+                    double sliderVal = sliders.path(pName).asDouble(Double.NaN);
+                    String pLabel = pNode.path(LABEL).asText(pName);
+                    String pUnit = pNode.path("unit").asText("");
+                    String unitSuffix = pUnit.isBlank() ? "" : " " + pUnit;
+                    if (!Double.isFinite(sliderVal)) {
+                        throw ApiException.unprocessable("Giá trị của “" + pLabel + "” không hợp lệ.");
+                    }
+                    if (!durParam.isEmpty() && durParam.equals(pName) && sliderVal <= 0) {
+                        throw ApiException.unprocessable("“" + pLabel + "” phải lớn hơn 0" + unitSuffix + ".");
+                    }
+                    double origMin = pNode.has("min") ? pNode.path("min").asDouble(-Double.MAX_VALUE) : -Double.MAX_VALUE;
+                    if (origMin >= 0 && sliderVal < 0) {
+                        throw ApiException.unprocessable("“" + pLabel + "” không được âm (tối thiểu " + origMin + unitSuffix + ").");
+                    }
+                    if (pNode.has("min") && sliderVal < origMin) {
+                        pNode.put("min", sliderVal);
+                    }
+                    if (pNode.has("max") && sliderVal > pNode.path("max").asDouble()) {
+                        pNode.put("max", sliderVal);
+                    }
+                }
+            }
+            ObjectNode computed = solve(reqCopy, pinned, sliders);
+            JsonNode effectiveSpec = reqCopy.path(SIMULATION_SPEC);
+            ObjectNode fieldMeta = written(effectiveSpec) ? models.fieldMeta(effectiveSpec) : solverFieldMeta(definition(reqCopy, pinned), effectiveSpec);
             ObjectNode result = json.createObjectNode();
             result.set(SOLVER_TIMELINE, computed.path(SOLVER_TIMELINE));
             result.set(VALIDATION, computed.path(VALIDATION));
-            result.set(PRESENTATION, TeacherSimulationPresentation.create((ObjectNode) computed.path(SOLVER_TIMELINE), spec, perMember(fieldMeta), null));
+            result.set(PRESENTATION, TeacherSimulationPresentation.create((ObjectNode) computed.path(SOLVER_TIMELINE), effectiveSpec, perMember(fieldMeta), sliders));
             return result;
         } finally {
             pinnedCatalogue.remove();
@@ -1110,6 +1344,7 @@ public class AIService {
             reportStillMotion(spec, computed, problems);
             reportUnevenKinds(spec, problems);
             reportUncheckedChange(spec, computed, catalogue(), problems);
+            reportStaticDistanceWhileMoving(spec, computed, problems);
             return new Attempt(spec, computed, problems);
         } catch (ApiException error) {
             problems.add(String.valueOf(error.getMessage()));
@@ -1128,6 +1363,42 @@ public class AIService {
                 throw ApiException.unprocessable("Điều kiện dừng (until) của " + phase.getKey() + " đã thoả ngay lúc bắt đầu nên nó đứng yên suốt lần chạy. "
                         + "Điều kiện dừng phải là điều chỉ xảy ra sau khi vật đã chuyển động; chuyển động không có điểm dừng thì bỏ điều kiện này");
         });
+    }
+
+    /** Catches static distance formulas caused by multiplying SI velocity by an unconverted non-SI number. */
+    private static void reportStaticDistanceWhileMoving(ObjectNode spec, ObjectNode computed, java.util.List<String> problems) {
+        JsonNode frames = computed.path(SOLVER_TIMELINE).path(FRAMES);
+        if (frames.size() < 2) return;
+        java.util.Set<String> movingObjects = new java.util.HashSet<>();
+        for (JsonNode q : spec.path(MODEL).path(QUANTITIES)) {
+            String role = q.path("role").asText("");
+            if (!"velocity".equals(role) && !"speed".equals(role)) continue;
+            String key = FreeModel.key(q);
+            double v0 = frames.get(0).path(VALUES).path(key).asDouble(0);
+            double vEnd = frames.get(frames.size() - 1).path(VALUES).path(key).asDouble(0);
+            if (Math.abs(v0) > 1e-9 || Math.abs(vEnd) > 1e-9) {
+                movingObjects.add(q.path("of").asText(""));
+            }
+        }
+        if (movingObjects.isEmpty()) return;
+        java.util.List<String> staticDist = new java.util.ArrayList<>();
+        for (JsonNode q : spec.path(MODEL).path(QUANTITIES)) {
+            if (!movingObjects.contains(q.path("of").asText(""))) continue;
+            String role = q.path("role").asText("").toLowerCase(java.util.Locale.ROOT);
+            if (!"distance".equals(role) && !"displacement".equals(role)) continue;
+            String label = q.path(LABEL).asText(q.path("id").asText(""));
+            String key = FreeModel.key(q);
+            double first = frames.get(0).path(VALUES).path(key).asDouble(Double.NaN);
+            double last = frames.get(frames.size() - 1).path(VALUES).path(key).asDouble(Double.NaN);
+            if (Double.isFinite(first) && Double.isFinite(last) && Math.abs(last - first) <= 1e-9) {
+                staticDist.add("«" + label + "»");
+            }
+        }
+        if (!staticDist.isEmpty()) {
+            problems.add("Đại lượng quãng đường/độ dịch chuyển " + String.join(", ", staticDist)
+                    + " đang là hằng số không đổi theo thời gian dù vật đang chuyển động (thường do nhân nhầm vận tốc SI với con số chưa đổi đơn vị như 10 giờ thay vì 36000 s). "
+                    + "Hãy viết đại lượng này thay đổi theo thời gian t (hệ SI, tính bằng giây), ví dụ initial=0 và rate=abs(vận tốc) hoặc tích phân tốc độ theo t.");
+        }
     }
 
     /**
@@ -1527,6 +1798,11 @@ public class AIService {
             example.set("assumptions", capability.path("assumptions"));
         }
         input.put(DESCRIPTION, description);
+        input.put("siUnitRule",
+                "All parameters and formulas in model.quantities are evaluated strictly in SI units (m, s, m/s, kg, N). "
+                        + "Always reference parameter names or time t (in seconds); never hardcode unconverted numbers from non-SI units (e.g. 10 h is 36000 s, not 10). "
+                        + "Use canonical roles from VOCABULARY instead of 'other' whenever one matches. "
+                        + "Never create a duplicate quantity with role 'other' just to convert an already-computed SI quantity into another unit (e.g., do not add a separate km copy alongside the m quantity); compute each physical quantity once in SI units.");
         if (planFeedback != null)
             input.set("planFeedback", planFeedback);
         JsonNode result = activeClient().text(input, () -> resource("prompts/simulation-model-system.txt")

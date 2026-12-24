@@ -5,8 +5,10 @@ import api from "../../../shared/api/client";
 import { useAction } from "../../../shared/hooks/operationsData";
 import type { Version } from "../model/reviewerTypes";
 import { ReviewerDialog } from "./ReviewerDialog";
-import { TopicDefinitionForm } from "./TopicDefinitionForm";
+import { TopicDefinitionForm, type UnsavedTopicDiff } from "./TopicDefinitionForm";
 import { TopicSandboxModal } from "./TopicSandboxModal";
+import { TopicAiExtractDialog, type ExtractedTopicPayload } from "./TopicAiExtractDialog";
+import { parseRelation } from "../model/lawText";
 import { textOf } from "../../../shared/lib/textOf";
 
 type Definition = Record<string, unknown>;
@@ -57,6 +59,7 @@ export type VersionSaveOutcome = { saved?: Version; deletedId?: string };
 export function VersionEditorModal({
   initial,
   clone,
+  autoOpenExtract = false,
   sharedCatalogue,
   existingSchemas = [],
   onClose,
@@ -64,6 +67,7 @@ export function VersionEditorModal({
 }: Readonly<{
   initial?: Version;
   clone: boolean;
+  autoOpenExtract?: boolean;
   sharedCatalogue?: Definition;
   existingSchemas?: ExistingSchemaRef[];
   onClose: () => void;
@@ -102,14 +106,70 @@ export function VersionEditorModal({
   const [dryRunResult, setDryRunResult] = useState<DryRunResult | null>(null);
   const [dryRunBusy, setDryRunBusy] = useState(false);
   const [sandboxOpen, setSandboxOpen] = useState(false);
+  const [extractOpen, setExtractOpen] = useState(Boolean(autoOpenExtract));
+  const [autoOpenParts, setAutoOpenParts] = useState<string[]>([]);
+  const [extractNotice, setExtractNotice] = useState<{
+    summary: string;
+    skipped?: string;
+    targets: Array<{ label: string; anchorId: string; openDetails?: boolean }>;
+  } | null>(null);
+
+  const jumpToSection = (anchorId: string, openDetails = false) => {
+    const el = document.getElementById(anchorId);
+    if (!el) return;
+    if (openDetails && el instanceof HTMLDetailsElement) {
+      el.open = true;
+    }
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
   const dryRunRef = useRef<HTMLDivElement | null>(null);
   const action = useAction();
+  const [initialDef] = useState<Definition>(() => plainObject(initial?.definition));
   const [original] = useState(() => JSON.stringify(plainObject(initial?.definition)));
   const dirty = JSON.stringify(definition) !== original
     || schemaId !== initialMeta.schemaId
     || version !== initialMeta.version
     || name !== initialMeta.name
     || topic !== initialMeta.topic;
+
+  const unsavedDiff = useMemo<UnsavedTopicDiff>(() => {
+    const prevCat = plainObject(initialDef.lawCatalogue);
+    const nextCat = plainObject(definition.lawCatalogue);
+    const prevLaws = new Map<string, string>();
+    if (Array.isArray(prevCat.laws)) {
+      prevCat.laws.forEach(item => {
+        const rec = plainObject(item);
+        const k = textOf(rec.id || rec.title).trim();
+        if (k) prevLaws.set(k, JSON.stringify(rec));
+      });
+    }
+    const changedLawKeys = new Set<string>();
+    if (Array.isArray(nextCat.laws)) {
+      nextCat.laws.forEach(item => {
+        const rec = plainObject(item);
+        const k = textOf(rec.id || rec.title).trim();
+        if (k && prevLaws.get(k) !== JSON.stringify(rec)) changedLawKeys.add(k);
+      });
+    }
+    const prevRoles = plainObject(prevCat.roles);
+    const nextRoles = plainObject(nextCat.roles);
+    const changedRoleKeys = new Set<string>();
+    Object.entries(nextRoles).forEach(([k, v]) => {
+      if (JSON.stringify(prevRoles[k]) !== JSON.stringify(v)) changedRoleKeys.add(k);
+    });
+    return {
+      description: textOf(initialDef.description) !== textOf(definition.description),
+      hints: JSON.stringify(initialDef.objectTypes ?? []) !== JSON.stringify(definition.objectTypes ?? [])
+        || JSON.stringify(initialDef.quantityDefinitions ?? []) !== JSON.stringify(definition.quantityDefinitions ?? []),
+      limitations: JSON.stringify(initialDef.limitations ?? []) !== JSON.stringify(definition.limitations ?? []),
+      changedLawKeys,
+      changedRoleKeys,
+    };
+  }, [definition, initialDef]);
+
+  const unsavedFieldStyle = (changed: boolean) => changed
+    ? { padding: 8, borderRadius: 8, background: "var(--amber-2)", border: "1px solid var(--amber-7)" }
+    : undefined;
 
   const gradeValue = textOf(definition.grade).trim();
   const duplicateSchemaId = !lockSchemaId && Boolean(schemaId.trim())
@@ -162,6 +222,229 @@ export function VersionEditorModal({
       else delete next.grade;
       return next;
     });
+  };
+
+  const applyExtractedTopic = (payload: ExtractedTopicPayload, meta: { usedModel?: string; tokens?: number }) => {
+    const addedSummary: string[] = [];
+    const skippedDuplicates: string[] = [];
+    const newlyOpenedParts: string[] = [];
+    const jumpTargets: Array<{ label: string; anchorId: string; openDetails?: boolean }> = [];
+    if (!name.trim() && payload.name?.trim()) {
+      const nextName = payload.name.trim();
+      setName(nextName);
+      if (!lockSchemaId && !schemaIdTouched) {
+        setSchemaId(slugifySchemaId(nextName));
+      }
+      addedSummary.push("tên chủ đề");
+    }
+    if (!topic.trim() && payload.topic?.trim()) {
+      const normalized = normalizeTopicGroup(payload.topic.trim());
+      if (normalized) {
+        setTopic(normalized);
+        if (!topicOptions.includes(normalized)) setCustomTopicMode(true);
+        addedSummary.push("nhóm chủ đề");
+      }
+    }
+
+    const next: Definition = structuredClone(definition);
+
+      if (!textOf(next.grade).trim() && payload.grade && ["10", "11", "12"].includes(payload.grade.trim())) {
+        next.grade = payload.grade.trim();
+        addedSummary.push(`Lớp ${payload.grade.trim()}`);
+      }
+      if (!textOf(next.description).trim() && payload.description?.trim()) {
+        next.description = payload.description.trim();
+        addedSummary.push("mô tả chủ đề");
+      }
+
+      // Append objectTypes without removing or overwriting existing ones
+      if (Array.isArray(payload.objectTypes) && payload.objectTypes.length > 0) {
+        const existing = Array.isArray(next.objectTypes) ? [...(next.objectTypes as Record<string, unknown>[])] : [];
+        const seen = new Set(existing.map(o => textOf(o.type || o.label).trim().toLowerCase()).filter(Boolean));
+        let added = 0;
+        payload.objectTypes.forEach(item => {
+          const label = (item.label ?? "").trim();
+          const type = (item.type ?? "").trim();
+          const key = (type || label).toLowerCase();
+          if (!key) return;
+          if (seen.has(key)) {
+            skippedDuplicates.push(label || type);
+            return;
+          }
+          seen.add(key);
+          existing.push({ label: label || type, description: (item.description ?? "").trim(), type: type || slugifySchemaId(label).replace(/^thpt_/, "") });
+          added += 1;
+        });
+        if (added > 0) {
+          next.objectTypes = existing;
+          addedSummary.push(`+${added} đối tượng`);
+          if (!jumpTargets.some(t => t.anchorId === "topic-section-hints")) {
+            jumpTargets.push({ label: "Vật & đại lượng gợi ý cho AI ↓", anchorId: "topic-section-hints", openDetails: true });
+          }
+        }
+      }
+
+      // Append quantityDefinitions without removing existing ones
+      if (Array.isArray(payload.quantityDefinitions) && payload.quantityDefinitions.length > 0) {
+        const existing = Array.isArray(next.quantityDefinitions) ? [...(next.quantityDefinitions as Record<string, unknown>[])] : [];
+        const seen = new Set(existing.map(q => textOf(q.key || q.label).trim().toLowerCase()).filter(Boolean));
+        let added = 0;
+        payload.quantityDefinitions.forEach(item => {
+          const label = (item.label ?? "").trim();
+          const key = (item.key ?? "").trim();
+          const dedup = (key || label).toLowerCase();
+          if (!dedup) return;
+          if (seen.has(dedup)) {
+            skippedDuplicates.push(label || key);
+            return;
+          }
+          seen.add(dedup);
+          existing.push({
+            label: label || key,
+            symbol: (item.symbol ?? "").trim(),
+            allowedUnits: Array.isArray(item.allowedUnits) ? item.allowedUnits.map(u => String(u).trim()).filter(Boolean) : [],
+            description: (item.description ?? "").trim(),
+            key: key || slugifySchemaId(label).replace(/^thpt_/, ""),
+          });
+          added += 1;
+        });
+        if (added > 0) {
+          next.quantityDefinitions = existing;
+          addedSummary.push(`+${added} đại lượng (Gợi ý cho AI)`);
+          if (!jumpTargets.some(t => t.anchorId === "topic-section-hints")) {
+            jumpTargets.push({ label: "Vật & đại lượng gợi ý cho AI ↓", anchorId: "topic-section-hints", openDetails: true });
+          }
+        }
+      }
+
+      // Merge lawCatalogue.roles & lawCatalogue.laws safely
+      const cat: Record<string, unknown> = next.lawCatalogue && typeof next.lawCatalogue === "object" && !Array.isArray(next.lawCatalogue)
+        ? { ...(next.lawCatalogue as Record<string, unknown>) }
+        : {};
+      const existingRoles: Record<string, unknown> = cat.roles && typeof cat.roles === "object" && !Array.isArray(cat.roles)
+        ? { ...(cat.roles as Record<string, unknown>) }
+        : {};
+      let addedRoles = 0;
+      if (payload.roles && typeof payload.roles === "object") {
+        Object.entries(payload.roles).forEach(([k, v]) => {
+          const key = k.trim();
+          if (!key || !v?.trim()) return;
+          if (key in existingRoles) {
+            skippedDuplicates.push(v.trim().split("(")[0].trim() || key);
+            return;
+          }
+          existingRoles[key] = v.trim();
+          addedRoles += 1;
+        });
+      }
+
+      if (Array.isArray(payload.laws) && payload.laws.length > 0) {
+        const existingLaws = Array.isArray(cat.laws) ? [...(cat.laws as Record<string, unknown>[])] : [];
+        const seenIds = new Set(existingLaws.map(l => textOf(l.id).trim().toLowerCase()).filter(Boolean));
+        const seenTitles = new Set(existingLaws.map(l => textOf(l.title).trim().toLowerCase()).filter(Boolean));
+        const newlyAddedLaws: Record<string, unknown>[] = [];
+        payload.laws.forEach((law, idx) => {
+          const title = (law.title ?? "").trim();
+          const rawId = (law.id ?? "").trim() || `ai_law_${Date.now()}_${idx}`;
+          if (!title && !law.formula) return;
+          if (seenIds.has(rawId.toLowerCase()) || (title && seenTitles.has(title.toLowerCase()))) {
+            skippedDuplicates.push(title || rawId);
+            return;
+          }
+          seenIds.add(rawId.toLowerCase());
+          if (title) seenTitles.add(title.toLowerCase());
+          const partName = (law.curriculum ?? "").split(" – ")[0].trim() || "Chưa xếp vào phần nào";
+          if (!newlyOpenedParts.includes(partName)) newlyOpenedParts.push(partName);
+          const bindMap = law.bind && typeof law.bind === "object" ? law.bind : {};
+          // Ensure any newly referenced role in bind also appears in Danh mục đại lượng của chủ đề
+          Object.values(bindMap).forEach(binding => {
+            const roleKey = typeof binding?.role === "string" ? binding.role.trim() : "";
+            if (!roleKey || roleKey in existingRoles) return;
+            const matchedQ = Array.isArray(payload.quantityDefinitions)
+              ? payload.quantityDefinitions.find(q => (q.key ?? "").trim().toLowerCase() === roleKey.toLowerCase())
+              : undefined;
+            existingRoles[roleKey] = matchedQ?.label?.trim()
+              ? `${matchedQ.label.trim()} (of)`
+              : roleKey.replaceAll("_", " ");
+            addedRoles += 1;
+          });
+          const entry: Record<string, unknown> = {
+            id: rawId,
+            title: title || rawId,
+            curriculum: (law.curriculum ?? "").trim(),
+            scope: Array.isArray(law.scope) && law.scope.length > 0 ? law.scope : ["of"],
+            bind: bindMap,
+          };
+          if (law.formula?.trim()) {
+            const parsed = parseRelation(law.formula.trim());
+            if (typeof parsed !== "string") {
+              entry[parsed.sign === "=" ? "equal" : "atMost"] = [parsed.left, parsed.right];
+            }
+          }
+          newlyAddedLaws.push(entry);
+        });
+        if (newlyAddedLaws.length > 0) {
+          // Prepend newly extracted laws so they appear right at the top instead of buried at the bottom
+          cat.laws = [...newlyAddedLaws, ...existingLaws];
+          addedSummary.push(`+${newlyAddedLaws.length} định luật (đã đưa lên đầu danh sách)`);
+          jumpTargets.unshift({ label: `Định luật mới (+${newlyAddedLaws.length}) ↓`, anchorId: "topic-section-laws" });
+        }
+      }
+
+      if (addedRoles > 0) {
+        cat.roles = existingRoles;
+        addedSummary.push(`+${addedRoles} đại lượng (Danh mục đại lượng)`);
+        jumpTargets.push({ label: `Danh mục đại lượng (+${addedRoles}) ↓`, anchorId: "topic-section-roles", openDetails: true });
+      }
+
+      if (Object.keys(cat).length > 0) {
+        next.lawCatalogue = cat;
+      }
+
+      // Append limitations without removing existing ones
+      if (Array.isArray(payload.limitations) && payload.limitations.length > 0) {
+        const existingLim = Array.isArray(next.limitations) ? (next.limitations as unknown[]).map(String) : [];
+        const seenLim = new Set(existingLim.map(l => l.trim().toLowerCase()));
+        let addedLim = 0;
+        payload.limitations.forEach(line => {
+          const trimmed = String(line ?? "").trim();
+          if (!trimmed || seenLim.has(trimmed.toLowerCase())) return;
+          seenLim.add(trimmed.toLowerCase());
+          existingLim.push(trimmed);
+          addedLim += 1;
+        });
+        if (addedLim > 0) {
+          next.limitations = existingLim;
+          addedSummary.push(`+${addedLim} giới hạn`);
+          jumpTargets.push({ label: `Giới hạn (+${addedLim}) ↓`, anchorId: "topic-section-limitations" });
+        }
+      }
+
+      setDefinition(next);
+      if (newlyOpenedParts.length > 0) {
+        setAutoOpenParts(newlyOpenedParts);
+      }
+
+    const modelNote = meta.usedModel ? ` (${meta.usedModel})` : "";
+    const tokenNote = meta.tokens ? ` · ${meta.tokens.toLocaleString("vi-VN")} token` : "";
+    const uniqueSkipped = [...new Set(skippedDuplicates.map(s => s.trim()).filter(Boolean))];
+    const skippedText = uniqueSkipped.length > 0
+      ? `Đã bỏ qua ${uniqueSkipped.length} mục vì đã tồn tại: ${uniqueSkipped.slice(0, 5).join(", ")}${uniqueSkipped.length > 5 ? ` (+${uniqueSkipped.length - 5} mục khác)` : ""}.`
+      : undefined;
+    setExtractNotice({
+      summary:
+        addedSummary.length > 0
+          ? `AI${modelNote} đã thêm mới: ${addedSummary.join(", ")}${tokenNote}. Toàn bộ dữ liệu cũ vẫn được giữ nguyên.`
+          : `AI${modelNote} đã đọc xong nhưng không có mục mới nào ngoài những gì bạn đã có sẵn${tokenNote}.`,
+      skipped: skippedText,
+      targets: jumpTargets,
+    });
+    if (jumpTargets.length > 0) {
+      const first = jumpTargets[0];
+      globalThis.requestAnimationFrame(() => {
+        jumpToSection(first.anchorId, first.openDetails);
+      });
+    }
   };
 
   const saveDraftAndOptionallyApprove = async (approveAfterSave: boolean) => {
@@ -240,16 +523,49 @@ export function VersionEditorModal({
       <Button type="button" variant="soft" color="gray" size="2" onClick={leave}>← Danh sách chủ đề</Button>
       <Heading as="h2" size="5" style={{ flex: 1, minWidth: 0 }}>{title}{initial?.name ? ` · ${initial.name}` : ""}</Heading>
       {dirty && <Badge color="amber" variant="soft" size="2">Có thay đổi chưa lưu</Badge>}
+      <Button type="button" variant="soft" color="teal" size="2" onClick={() => setExtractOpen(true)}>
+        + Nhập nhanh bằng AI
+      </Button>
     </div>
+    {extractNotice && (
+      <div className="reviewer-diff" style={{ marginBottom: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            <Text size="2">{extractNotice.summary}</Text>
+            {extractNotice.skipped && (
+              <Text size="1" color="gray">{extractNotice.skipped}</Text>
+            )}
+          </div>
+          <Button type="button" variant="ghost" color="gray" size="1" onClick={() => setExtractNotice(null)}>Ẩn</Button>
+        </div>
+        {extractNotice.targets.length > 0 && (
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+            <Text size="1" color="gray">Đi nhanh tới mục vừa thêm:</Text>
+            {extractNotice.targets.map(target => (
+              <Button
+                key={target.anchorId}
+                type="button"
+                size="1"
+                variant="soft"
+                color="teal"
+                onClick={() => jumpToSection(target.anchorId, target.openDetails)}
+              >
+                {target.label}
+              </Button>
+            ))}
+          </div>
+        )}
+      </div>
+    )}
     {clone && initial && <div className="reviewer-note"><strong>Phiên bản đang dùng không sửa trực tiếp được.</strong> Bạn đang tạo bản nháp mới dựa trên v{initial.version}; bản cũ vẫn hoạt động cho tới khi bản mới được phê duyệt.</div>}
     <div className="reviewer-form-row">
-      <label className="reviewer-field">
-        <span>Tên chủ đề *</span>
+      <label className="reviewer-field" style={unsavedFieldStyle(name !== initialMeta.name)}>
+        <span>Tên chủ đề *{name !== initialMeta.name && <Badge color="amber" variant="soft" size="1" style={{ marginLeft: 6 }}>Chưa lưu</Badge>}</span>
         <TextField.Root size="3" name="name" required value={name} onChange={event => handleNameChange(event.target.value)} placeholder="Động học" />
         {duplicateName && <Text size="1" color="amber">Tên chủ đề này đã tồn tại trong danh sách.</Text>}
       </label>
-      <label className="reviewer-field">
-        <span>Mã chủ đề *</span>
+      <label className="reviewer-field" style={unsavedFieldStyle(schemaId !== initialMeta.schemaId)}>
+        <span>Mã chủ đề *{schemaId !== initialMeta.schemaId && <Badge color="amber" variant="soft" size="1" style={{ marginLeft: 6 }}>Chưa lưu</Badge>}</span>
         <TextField.Root
           size="3"
           name="schemaId"
@@ -334,7 +650,7 @@ export function VersionEditorModal({
         </label>
       </div>
     </div>
-    <TopicDefinitionForm value={definition} sharedCatalogue={sharedCatalogue} onChange={setDefinition} />
+    <TopicDefinitionForm value={definition} sharedCatalogue={sharedCatalogue} autoOpenParts={autoOpenParts} unsavedDiff={unsavedDiff} onChange={setDefinition} />
     {dryRunResult && <div ref={dryRunRef} className={dryRunResult.valid ? "reviewer-diff" : "reviewer-note reviewer-note-danger"} aria-live="polite" aria-atomic="true">
       <Text as="div" size="2" weight="bold">
         {dryRunResult.valid ? "Kiểm thử bản nháp hợp lệ" : "Bản nháp có lỗi định nghĩa"}
@@ -354,19 +670,23 @@ export function VersionEditorModal({
     >
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
         {isEdit && initial?.id && (
-          <Button type="button" variant="soft" color="red" size="2" disabled={action.busy} onClick={() => setConfirmAction("delete")}>
-            Xoá bản nháp
-          </Button>
+          <>
+            <Button type="button" variant="ghost" color="red" size="2" disabled={action.busy} onClick={() => setConfirmAction("delete")}>
+              Xoá bản nháp
+            </Button>
+            <span aria-hidden="true" style={{ width: 1, height: 18, background: "var(--gray-5)" }} />
+          </>
         )}
         <Button
           type="button"
-          variant="soft"
+          variant="ghost"
           color="gray"
           size="2"
+          title="Kiểm tra cú pháp toán học, ký hiệu đại lượng và mức độ phủ định luật (miễn phí, không tốn token AI)"
           disabled={action.busy || dryRunBusy || !schemaId.trim() || !topic.trim() || invalidSchemaId}
           onClick={() => void runDryCheck()}
         >
-          {dryRunBusy ? "Đang kiểm thử…" : "Kiểm thử định luật"}
+          {dryRunBusy ? "Đang kiểm tra…" : "Kiểm tra lỗi định luật"}
         </Button>
         <Button
           type="button"
@@ -386,7 +706,7 @@ export function VersionEditorModal({
         </Button>
         <Button
           type="submit"
-          variant="soft"
+          variant="outline"
           size="2"
           disabled={action.busy || invalidSchemaId || duplicateSchemaId}
         >
@@ -422,6 +742,25 @@ export function VersionEditorModal({
         </div>
       </ReviewerDialog>
     )}
+    {extractOpen && (
+      <TopicAiExtractDialog
+        schemaId={schemaId}
+        version={version}
+        currentState={{
+          name: name.trim(),
+          topic: topic.trim(),
+          grade: gradeValue,
+          description: textOf(definition.description),
+          existingObjects: Array.isArray(definition.objectTypes) ? (definition.objectTypes as Record<string, unknown>[]).map(o => textOf(o.type || o.label)) : [],
+          existingQuantities: Array.isArray(definition.quantityDefinitions) ? (definition.quantityDefinitions as Record<string, unknown>[]).map(q => textOf(q.key || q.label)) : [],
+          existingLaws: Array.isArray((definition.lawCatalogue as Record<string, unknown> | undefined)?.laws)
+            ? ((definition.lawCatalogue as Record<string, unknown>).laws as Record<string, unknown>[]).map(l => textOf(l.title || l.id))
+            : [],
+        }}
+        onApply={applyExtractedTopic}
+        onClose={() => setExtractOpen(false)}
+      />
+    )}
     {sandboxOpen && (
       <TopicSandboxModal
         target={{
@@ -432,6 +771,7 @@ export function VersionEditorModal({
           lifecycleStatus: "DRAFT",
           definition,
         }}
+        hasUnsavedChanges={dirty}
         onClose={() => setSandboxOpen(false)}
       />
     )}

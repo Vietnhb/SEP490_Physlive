@@ -2,6 +2,8 @@ package com.example.backend.system.reviewer.controller;
 
 import com.example.backend.base.crud.model.enums.LifecycleStatus;
 import com.example.backend.exception.ApiException;
+import com.example.backend.system.account.model.entity.User;
+import com.example.backend.system.account.service.CurrentUserService;
 import com.example.backend.system.physics.model.entity.SchemaVersion;
 import com.example.backend.system.physics.repository.SchemaVersionRepository;
 import com.example.backend.system.reviewer.model.entity.SystemAiUsageAudit;
@@ -19,13 +21,12 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.TreeSet;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Internal platform AI token reporting for reviewers (separate from school quotas), filterable by month, provider, and model. */
+/** Internal platform AI token reporting for reviewers (separate from school quotas), filterable by scope, month, provider, and model. */
 @RestController
 @RequestMapping("/api/reviewer/ai-usage")
 @RequiredArgsConstructor
@@ -33,6 +34,7 @@ public class ReviewerAiUsageController {
     private final SystemAiUsageAuditRepository systemAudits;
     private final SchemaVersionRepository schemaVersions;
     private final AiQuotaService quotaService;
+    private final CurrentUserService currentUser;
 
     public record MonthlyPoint(String month, long tokens, long calls) { }
 
@@ -47,11 +49,20 @@ public class ReviewerAiUsageController {
             String schemaId,
             String topicName,
             String schemaVersion,
+            String schemaStatus,
             String provider,
             String modelName,
             long tokens,
             String usageMonth,
             Instant recordedAt
+    ) { }
+
+    public record OperationModelStat(
+            String operation,
+            String modelName,
+            long avgTokens,
+            long totalTokens,
+            long calls
     ) { }
 
     public record UsageReport(
@@ -69,10 +80,13 @@ public class ReviewerAiUsageController {
             List<String> availableProviders,
             List<String> availableModels,
             List<MonthlyPoint> monthlyHistory,
+            List<BucketStat> allTimeByProvider,
+            List<BucketStat> allTimeByModel,
             List<BucketStat> byProvider,
+            List<BucketStat> byModel,
             List<BucketStat> byOperation,
+            List<OperationModelStat> bestModelByOperation,
             List<BucketStat> bySchema,
-            List<UserStat> byUser,
             List<RecentEntry> recent
     ) { }
 
@@ -81,27 +95,58 @@ public class ReviewerAiUsageController {
             @RequestParam(required = false) String month,
             @RequestParam(required = false) String provider,
             @RequestParam(required = false) String model) {
+        User me = currentUser.currentUserOrNull();
+        if (me == null) throw ApiException.unauthorized("Vui lòng đăng nhập lại");
+
         LocalDate current = quotaService.currentMonth();
         LocalDate filterMonth = parseMonth(month, current);
         String selectedLabel = filterMonth == null ? "ALL" : YearMonth.from(filterMonth).toString();
         String providerFilter = cleanFilter(provider);
         String modelFilter = cleanFilter(model);
 
-        long totalTokens = systemAudits.sumAllTokens();
-        long totalCalls = systemAudits.countAllCalls();
-        long currentMonthTokens = systemAudits.sumTokensByMonth(current);
-        long currentMonthCalls = systemAudits.countCallsByMonth(current);
-
-        List<MonthlyPoint> history = systemAudits.aggregateByMonth(PageRequest.of(0, 12)).stream()
-                .map(row -> new MonthlyPoint(
-                        YearMonth.from((LocalDate) row[0]).toString(),
-                        ((Number) row[1]).longValue(),
-                        ((Number) row[2]).longValue()))
+        // Strictly private per reviewer account (each reviewer uses their own BYOK key)
+        List<SystemAiUsageAudit> scopedAll = systemAudits.findAllWithUser().stream()
+                .filter(r -> r.getUser() != null && me.getId().equals(r.getUser().getId()))
                 .toList();
 
+        long totalTokens = scopedAll.stream().mapToLong(SystemAiUsageAudit::getTokens).sum();
+        long totalCalls = scopedAll.size();
+
+        Map<LocalDate, long[]> monthAcc = new LinkedHashMap<>();
+        Map<String, long[]> allProviderAcc = new LinkedHashMap<>();
+        Map<String, long[]> allModelAcc = new LinkedHashMap<>();
+        long currentMonthTokens = 0;
+        long currentMonthCalls = 0;
+
+        for (SystemAiUsageAudit row : scopedAll) {
+            LocalDate ym = row.getUsageMonth();
+            if (ym != null) {
+                long[] mp = monthAcc.computeIfAbsent(ym, ignored -> new long[2]);
+                mp[0] += row.getTokens();
+                mp[1] += 1;
+                if (ym.equals(current)) {
+                    currentMonthTokens += row.getTokens();
+                    currentMonthCalls += 1;
+                }
+            }
+            String prov = safe(row.getProvider()).isEmpty() ? "system" : safe(row.getProvider());
+            accumulate(allProviderAcc, prov, row.getTokens());
+            String mName = safe(row.getModelName()).isEmpty() ? "(không rõ model)" : safe(row.getModelName());
+            accumulate(allModelAcc, mName, row.getTokens());
+        }
+
+        List<MonthlyPoint> history = monthAcc.entrySet().stream()
+                .sorted(Map.Entry.<LocalDate, long[]>comparingByKey().reversed())
+                .limit(12)
+                .map(e -> new MonthlyPoint(YearMonth.from(e.getKey()).toString(), e.getValue()[0], e.getValue()[1]))
+                .toList();
+
+        List<BucketStat> allTimeByProvider = toBuckets(allProviderAcc, k -> k);
+        List<BucketStat> allTimeByModel = toBuckets(allModelAcc, k -> k);
+
         List<SystemAiUsageAudit> periodRows = filterMonth == null
-                ? systemAudits.findAllWithUser()
-                : systemAudits.findAllWithUserByMonth(filterMonth);
+                ? scopedAll
+                : scopedAll.stream().filter(r -> filterMonth.equals(r.getUsageMonth())).toList();
 
         TreeSet<String> availableProviders = new TreeSet<>();
         for (SystemAiUsageAudit row : periodRows) {
@@ -129,49 +174,74 @@ public class ReviewerAiUsageController {
 
         long selectedTokens = filtered.stream().mapToLong(SystemAiUsageAudit::getTokens).sum();
         long selectedCalls = filtered.size();
-        Map<String, String> nameBySchemaId = resolveSchemaNames();
+        Map<String, String> nameBySchemaId = new HashMap<>();
+        Map<String, String> statusBySchemaAndVersion = new HashMap<>();
+        resolveSchemaMeta(nameBySchemaId, statusBySchemaAndVersion);
 
         Map<String, long[]> providerAcc = new LinkedHashMap<>();
+        Map<String, long[]> modelAcc = new LinkedHashMap<>();
         Map<String, long[]> opAcc = new LinkedHashMap<>();
         Map<String, long[]> schemaAcc = new LinkedHashMap<>();
-        Map<Integer, String> userNames = new HashMap<>();
-        Map<Integer, long[]> userAcc = new LinkedHashMap<>();
+        Map<String, Map<String, long[]>> opModelAcc = new LinkedHashMap<>();
 
         for (SystemAiUsageAudit row : filtered) {
             String prov = safe(row.getProvider()).isEmpty() ? "system" : row.getProvider();
             accumulate(providerAcc, prov, row.getTokens());
-            accumulate(opAcc, safe(row.getOperation()), row.getTokens());
+            String rawModel = safe(row.getModelName());
+            String mName = rawModel.isEmpty() ? "(không rõ model)" : rawModel;
+            accumulate(modelAcc, mName, row.getTokens());
+            String op = safe(row.getOperation());
+            accumulate(opAcc, op, row.getTokens());
             accumulate(schemaAcc, safe(row.getSchemaId()), row.getTokens());
-            Integer uid = row.getUser().getId();
-            userNames.putIfAbsent(uid, displayName(row));
-            long[] ua = userAcc.computeIfAbsent(uid, ignored -> new long[2]);
-            ua[0] += row.getTokens();
-            ua[1] += 1;
+            if (!op.isEmpty() && !rawModel.isEmpty()) {
+                Map<String, long[]> byM = opModelAcc.computeIfAbsent(op, ignored -> new LinkedHashMap<>());
+                accumulate(byM, rawModel, row.getTokens());
+            }
         }
 
         List<BucketStat> byProvider = toBuckets(providerAcc, k -> k);
+        List<BucketStat> byModel = toBuckets(modelAcc, k -> k);
         List<BucketStat> byOperation = toBuckets(opAcc, k -> k);
+        List<OperationModelStat> bestModelByOperation = opModelAcc.entrySet().stream()
+                .map(entry -> entry.getValue().entrySet().stream()
+                        .map(meEntry -> {
+                            long tok = meEntry.getValue()[0];
+                            long calls = meEntry.getValue()[1];
+                            long avg = calls > 0 ? Math.round((double) tok / calls) : tok;
+                            return new OperationModelStat(entry.getKey(), meEntry.getKey(), avg, tok, calls);
+                        })
+                        .min(Comparator.comparingLong(OperationModelStat::avgTokens))
+                        .orElse(null))
+                .filter(java.util.Objects::nonNull)
+                .sorted(Comparator.comparingLong(OperationModelStat::avgTokens))
+                .toList();
         List<BucketStat> bySchema = toBuckets(schemaAcc, k -> k.isBlank() ? "" : nameBySchemaId.getOrDefault(k.toLowerCase(Locale.ROOT), k))
                 .stream().limit(20).toList();
-        List<UserStat> byUser = userAcc.entrySet().stream()
-                .map(e -> new UserStat(e.getKey(), userNames.get(e.getKey()), e.getValue()[0], e.getValue()[1]))
-                .sorted(Comparator.comparingLong(UserStat::tokens).reversed())
-                .toList();
 
         List<RecentEntry> recent = filtered.stream()
-                .limit(50)
-                .map(a -> new RecentEntry(
-                        a.getId().toString(),
-                        displayName(a),
-                        a.getOperation(),
-                        a.getSchemaId(),
-                        a.getSchemaId() == null ? null : nameBySchemaId.getOrDefault(a.getSchemaId().toLowerCase(Locale.ROOT), a.getSchemaId()),
-                        a.getSchemaVersion(),
-                        a.getProvider(),
-                        a.getModelName(),
-                        a.getTokens(),
-                        YearMonth.from(a.getUsageMonth()).toString(),
-                        a.getRecordedAt()))
+                .limit(100)
+                .map(a -> {
+                    String sid = a.getSchemaId();
+                    String ver = a.getSchemaVersion();
+                    String status = null;
+                    if (sid != null && !sid.isBlank() && ver != null && !ver.isBlank()) {
+                        String key = sid.toLowerCase(Locale.ROOT) + "@" + ver.trim().toLowerCase(Locale.ROOT);
+                        status = statusBySchemaAndVersion.getOrDefault(key, "draft".equalsIgnoreCase(ver.trim()) ? "UNSAVED_DRAFT" : "DELETED");
+                    }
+                    return new RecentEntry(
+                            a.getId().toString(),
+                            displayName(a),
+                            a.getOperation(),
+                            sid,
+                            sid == null ? null : nameBySchemaId.getOrDefault(sid.toLowerCase(Locale.ROOT), sid),
+                            ver,
+                            status,
+                            a.getProvider(),
+                            a.getModelName(),
+                            a.getTokens(),
+                            YearMonth.from(a.getUsageMonth()).toString(),
+                            a.getRecordedAt());
+                })
                 .toList();
 
         return new UsageReport(
@@ -189,10 +259,13 @@ public class ReviewerAiUsageController {
                 List.copyOf(availableProviders),
                 List.copyOf(availableModels),
                 history,
+                allTimeByProvider,
+                allTimeByModel,
                 byProvider,
+                byModel,
                 byOperation,
+                bestModelByOperation,
                 bySchema,
-                byUser,
                 recent
         );
     }
@@ -225,17 +298,19 @@ public class ReviewerAiUsageController {
         return raw.trim();
     }
 
-    private Map<String, String> resolveSchemaNames() {
-        Map<String, String> names = new HashMap<>();
+    private void resolveSchemaMeta(Map<String, String> names, Map<String, String> statusByKey) {
         List<SchemaVersion> all = schemaVersions.findAll();
         for (SchemaVersion sv : all) {
-            if (sv.getSchemaId() == null || sv.getName() == null || sv.getName().isBlank()) continue;
+            if (sv.getSchemaId() == null) continue;
             String key = sv.getSchemaId().toLowerCase(Locale.ROOT);
-            if (sv.getLifecycleStatus() == LifecycleStatus.APPROVED || !names.containsKey(key)) {
+            if (sv.getName() != null && !sv.getName().isBlank()
+                    && (sv.getLifecycleStatus() == LifecycleStatus.APPROVED || !names.containsKey(key))) {
                 names.put(key, sv.getName());
             }
+            if (sv.getVersion() != null && !sv.getVersion().isBlank() && sv.getLifecycleStatus() != null) {
+                statusByKey.put(key + "@" + sv.getVersion().trim().toLowerCase(Locale.ROOT), sv.getLifecycleStatus().name());
+            }
         }
-        return names;
     }
 
     private static LocalDate parseMonth(String raw, LocalDate fallback) {
