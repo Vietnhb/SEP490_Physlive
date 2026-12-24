@@ -11,6 +11,8 @@ const ContentModeration = lazy(() => import("../components/ContentModeration").t
 const TopicsWorkspace = lazy(() => import("../components/TopicsWorkspace").then(module => ({ default: module.TopicsWorkspace })));
 const LawGapsDesk = lazy(() => import("../components/LawGapsDesk").then(module => ({ default: module.LawGapsDesk })));
 const ComplaintsDesk = lazy(() => import("../components/ComplaintsDesk").then(module => ({ default: module.ComplaintsDesk })));
+const ReviewerAiUsageDesk = lazy(() => import("../components/ReviewerAiUsageDesk").then(module => ({ default: module.ReviewerAiUsageDesk })));
+const ReviewerSandboxLibraryDesk = lazy(() => import("../components/ReviewerSandboxLibraryDesk").then(module => ({ default: module.ReviewerSandboxLibraryDesk })));
 import "../styles/reviewer.css";
 import "../../support/styles/complaints.css";
 
@@ -38,12 +40,14 @@ export default function ReviewerLayout() {
   const legacy = params.get("view") ?? params.get("tab");
   if (legacy !== null && legacy in LEGACY) return <Navigate to={LEGACY[legacy] ? `/reviewer/${LEGACY[legacy]}` : "/reviewer"} replace />;
 
-  const groups: SidebarGroup[] = [{ items: [{ to: "/reviewer", label: "Việc cần làm", icon: "grid", end: true }] }];
+  const groups: SidebarGroup[] = [{ items: [{ to: "/reviewer", label: "Tổng quan", icon: "grid", end: true }] }];
   if (access.canReview) groups.push({ label: "Kiểm duyệt nội dung", items: [{ to: "/reviewer/moderation", label: "Mô phỏng chờ duyệt", icon: "shield", badge: pending }] });
   if (canHandleComplaints) groups.push({ label: "Hỗ trợ giáo viên", items: [{ to: "/reviewer/complaints", label: "Khiếu nại mô phỏng", icon: "message", badge: openComplaints }] });
   if (access.canEdit) groups.push({ label: "Biên soạn dữ liệu chuẩn", items: [
     { to: "/reviewer/topics", label: "Chủ đề vật lý", icon: "atom" },
     { to: "/reviewer/gaps", label: "Định luật cần rà soát", icon: "chart", badge: openGaps },
+    { to: "/reviewer/sandbox-simulations", label: "Mô phỏng thử nghiệm", icon: "shield" },
+    { to: "/reviewer/ai-usage", label: "Token AI cá nhân", icon: "chart" },
   ] });
   if (access.isManager) groups.push({ label: "Vận hành", items: [{ to: "/manager", label: "Về trang vận hành", icon: "back" }] });
 
@@ -86,4 +90,14 @@ export function ReviewerComplaintsPage() {
 export function ReviewerGapsPage() {
   const { access } = useReviewer();
   return access.canEdit ? <Suspense fallback={<p aria-live="polite" aria-atomic="true">Đang tải…</p>}><LawGapsDesk /></Suspense> : <Navigate to="/reviewer" replace />;
+}
+
+export function ReviewerAiUsagePage() {
+  const { access } = useReviewer();
+  return access.canEdit || access.isManager ? <Suspense fallback={<p aria-live="polite" aria-atomic="true">Đang tải…</p>}><ReviewerAiUsageDesk /></Suspense> : <Navigate to="/reviewer" replace />;
+}
+
+export function ReviewerSandboxLibraryPage() {
+  const { access } = useReviewer();
+  return access.canEdit ? <Suspense fallback={<p aria-live="polite" aria-atomic="true">Đang tải…</p>}><ReviewerSandboxLibraryDesk /></Suspense> : <Navigate to="/reviewer" replace />;
 }

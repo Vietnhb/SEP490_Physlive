@@ -465,8 +465,8 @@ button.surfaceBtn {
   height: 30px;
   padding: 0 11px;
   border-radius: 8px;
-  border: 1px solid var(--gray-5);
-  background: var(--color-panel-solid);
+  border: 1px solid var(--gray-7);
+  background: var(--gray-3);
   color: var(--gray-12);
   font-family: inherit;
   font-size: 12.5px;
@@ -477,8 +477,8 @@ button.surfaceBtn {
 }
 
 button.surfaceBtn:hover:not(:disabled) {
-  background: var(--gray-2);
-  border-color: var(--gray-7);
+  background: var(--gray-4);
+  border-color: var(--gray-8);
   color: var(--gray-12);
   transform: none;
 }

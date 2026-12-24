@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { sampleTimeline, type SolverTimeline } from "../model/svgScene";
 import { DecimalInput } from "../../../shared/ui/DecimalInput";
 import { withComma } from "../../../shared/lib/decimal";
-import { formatNumber, formatReading, niceStep, prettyUnit, sentenceCase, seriesColor, type FieldMeta, type SceneDescriptor, type ThemeName } from "../model/sceneModel";
+import { formatNumber, formatReading, niceStep, prettyUnit, sentenceCase, seriesColor, stripTrailingUnit, type FieldMeta, type SceneDescriptor, type ThemeName } from "../model/sceneModel";
 
 type Series = { key: string; name: string; color: string; dashed: boolean; meta: FieldMeta; points: Array<[number, number]> };
 type Group = { id: string; title: string; axis: string; unit: string; series: Series[] };
@@ -36,11 +36,11 @@ function buildGroups(scene: SceneDescriptor, timeline: SolverTimeline, theme: Th
       /* a participant's second line on the same chart is dashed; watched values each take their own colour */
       dashed: !watched && group.series.some(item => item.meta.participantId === meta.participantId),
       color: seriesColor(theme, watched ? index : colorOf.get(meta.participantId) ?? 0),
-      name: meta.caption ?? (several ? meta.label + " · " + who : meta.label),
+      name: stripTrailingUnit(meta.caption ?? (several ? meta.label + " · " + who : meta.label), meta.unit),
     });
   });
   for (const group of groups.values()) {
-    const labels = [...new Set(group.series.map(series => series.meta.caption ?? series.meta.label))];
+    const labels = [...new Set(group.series.map(series => stripTrailingUnit(series.meta.caption ?? series.meta.label, series.meta.unit)))];
     const symbols = [...new Set(group.series.map(series => series.meta.symbol))];
     group.title = (labels.length > 2 ? labels.slice(0, 2).join(", ") + " +" + (labels.length - 2) : labels.join(", ")) + " – thời gian";
     group.axis = symbols.length === 1 && symbols[0] !== labels[0] ? symbols[0] : "";
@@ -184,7 +184,7 @@ export default function SimulationCharts({ scene, timeline, time, theme, onSeek,
           const scale = Math.max(Math.abs(meta.min), Math.abs(meta.max));
           return <tr key={meta.key}>
             <td>{sentenceCase(meta.object ?? labelOf.get(meta.participantId) ?? meta.participantId)}</td>
-            <td>{sentenceCase(meta.caption ?? meta.label)}{!meta.caption && meta.symbol.toLowerCase() !== meta.label.toLowerCase() && <> <span className="sim-muted">({meta.symbol})</span></>}</td>
+            <td>{sentenceCase(stripTrailingUnit(meta.caption ?? meta.label, meta.unit))}{!meta.caption && meta.symbol.toLowerCase() !== meta.label.toLowerCase() && <> <span className="sim-muted">({meta.symbol})</span></>}</td>
             <td className="sim-table__unit">{prettyUnit(meta.unit) || "—"}</td>
             <td className="sim-num">{labelNumber(values[meta.key], scale)}</td>
             <td className="sim-num">{labelNumber(meta.min, scale)}</td>

@@ -7,7 +7,9 @@ import { LoadState } from "../../../shared/ui/OperationsKit";
 import RowActions from "../../../shared/ui/RowActions";
 import { useAction, useResource } from "../../../shared/hooks/operationsData";
 import { VersionEditorModal, type VersionSaveOutcome } from "./VersionEditorModal";
+import { AiTopicBatchCreatorModal } from "./AiTopicBatchCreatorModal";
 import { ReviewerDialog } from "./ReviewerDialog";
+import { TopicSandboxModal } from "./TopicSandboxModal";
 import type { Version } from "../model/reviewerTypes";
 import { formatDate, matches, reviewerStatusLabel, timeAgo } from "../model/reviewerUtils";
 import { ReviewStatus } from "./ReviewerKit";
@@ -78,13 +80,16 @@ export function VersionsTab() {
   const [openedAt] = useState(() => Date.now());
   const [pageSize, setPageSize] = useState(10);
   const [selected, setSelected] = useState<Version | null>(null);
-  const [editor, setEditor] = useState<{ version?: Version; clone: boolean } | null>(null);
+  const [editor, setEditor] = useState<{ version?: Version; clone: boolean; autoExtract?: boolean } | null>(null);
+  const [batchAiOpen, setBatchAiOpen] = useState(false);
+  const [batchAiNotice, setBatchAiNotice] = useState<string | null>(null);
   const [decision, setDecision] = useState<{ version: Version; status: "APPROVED" | "RETIRED" | "DELETE" } | null>(null);
 
   const all = useMemo(() => resource.data ?? [], [resource.data]);
 
   const deepVersionId = searchParams.get("versionId");
   const deepSchemaId = searchParams.get("schemaId");
+  const deepVersionNum = searchParams.get("version");
   const deepTarget = useMemo(() => {
     if (all.length === 0) return null;
     if (deepVersionId) {
@@ -93,20 +98,25 @@ export function VersionsTab() {
     }
     if (!deepSchemaId) return null;
     const candidates = all.filter(item => item.schemaId.toLowerCase() === deepSchemaId.toLowerCase());
+    if (deepVersionNum) {
+      const matchedVer = candidates.find(item => item.version.toLowerCase() === deepVersionNum.toLowerCase());
+      if (matchedVer) return matchedVer;
+    }
     return candidates.find(item => item.lifecycleStatus === "APPROVED")
       ?? candidates.find(item => item.lifecycleStatus === "DRAFT")
       ?? candidates[0]
       ?? null;
-  }, [deepVersionId, deepSchemaId, all]);
+  }, [deepVersionId, deepSchemaId, deepVersionNum, all]);
   const activeSelected = selected ?? deepTarget;
 
   const clearSelection = () => {
     setSelected(null);
-    if (searchParams.has("schemaId") || searchParams.has("topic") || searchParams.has("versionId")) {
+    if (searchParams.has("schemaId") || searchParams.has("topic") || searchParams.has("versionId") || searchParams.has("version")) {
       const next = new URLSearchParams(searchParams);
       next.delete("schemaId");
       next.delete("topic");
       next.delete("versionId");
+      next.delete("version");
       setSearchParams(next, { replace: true });
     }
   };
@@ -279,9 +289,17 @@ export function VersionsTab() {
       const saved = outcome.saved;
       resource.setData(prev => {
         const list = prev ?? [];
-        return list.some(item => item.id === saved.id)
+        const updated = list.some(item => item.id === saved.id)
           ? list.map(item => item.id === saved.id ? saved : item)
           : [saved, ...list];
+        if (saved.lifecycleStatus !== "APPROVED") return updated;
+        return updated.map(item => (
+          item.id !== saved.id
+          && item.schemaId.toLowerCase() === saved.schemaId.toLowerCase()
+          && item.lifecycleStatus === "APPROVED"
+            ? { ...item, lifecycleStatus: "RETIRED" }
+            : item
+        ));
       });
     }
     setEditor(null);
@@ -294,7 +312,17 @@ export function VersionsTab() {
   };
 
   if (editor) {
-    return <VersionEditorModal initial={editor.version} clone={editor.clone} sharedCatalogue={sharedCatalogue} onClose={() => setEditor(null)} onSaved={handleEditorSaved} />;
+    return (
+      <VersionEditorModal
+        initial={editor.version}
+        clone={editor.clone}
+        autoOpenExtract={editor.autoExtract}
+        sharedCatalogue={sharedCatalogue}
+        existingSchemas={all}
+        onClose={() => setEditor(null)}
+        onSaved={handleEditorSaved}
+      />
+    );
   }
 
   if (activeSelected) {
@@ -565,6 +593,9 @@ export function VersionsTab() {
               Lịch sử thay đổi
             </button>
           </fieldset>
+          <Button type="button" variant="soft" color="teal" size="2" onClick={() => setBatchAiOpen(true)}>
+            Tạo chủ đề mới với AI
+          </Button>
           <button type="button" className={s.primaryBtn} onClick={() => setEditor({ clone: false })}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M12 5v14M5 12h14" />
@@ -575,6 +606,12 @@ export function VersionsTab() {
         </div>
       </header>
 
+      {batchAiNotice && (
+        <div className="reviewer-diff" style={{ marginBottom: 14, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+          <Text size="2">{batchAiNotice}</Text>
+          <Button type="button" variant="ghost" color="gray" size="1" onClick={() => setBatchAiNotice(null)}>Ẩn</Button>
+        </div>
+      )}
       {viewMode === "history" ? (
         <VersionHistoryDesk
           embedded
@@ -672,20 +709,45 @@ export function VersionsTab() {
           onConfirm={() => void changeLifecycle()}
         />
       )}
+      {batchAiOpen && (
+        <AiTopicBatchCreatorModal
+          existingSchemas={all}
+          onClose={() => setBatchAiOpen(false)}
+          onCreatedDrafts={count => {
+            setBatchAiOpen(false);
+            setFilter("DRAFT");
+            setPage(1);
+            setBatchAiNotice(`Đã đưa ${count} chủ đề mới vào danh sách Bản nháp. Bạn có thể mở từng bản nháp để chỉnh sửa, thử tạo mô phỏng rồi Phê duyệt.`);
+            void queryClient.invalidateQueries({ queryKey: apiKey("/reviewer/schemas/summary") });
+            void resource.refresh();
+          }}
+        />
+      )}
     </div>
   );
 }
 
-function summarizeRecordDiff(prev: Record<string, unknown>, next: Record<string, unknown>) {
+function summarizeRecordDiff(
+  prev: Record<string, unknown>,
+  next: Record<string, unknown>,
+  labelOf: (key: string, val: unknown) => string = (key) => key,
+) {
   const prevKeys = new Set(Object.keys(prev));
   const nextKeys = new Set(Object.keys(next));
-  const added = [...nextKeys].filter(k => !prevKeys.has(k));
-  const removed = [...prevKeys].filter(k => !nextKeys.has(k));
-  const changed = [...nextKeys].filter(k => prevKeys.has(k) && JSON.stringify(prev[k]) !== JSON.stringify(next[k]));
+  const added = [...nextKeys].filter(k => !prevKeys.has(k)).map(k => labelOf(k, next[k]));
+  const removed = [...prevKeys].filter(k => !nextKeys.has(k)).map(k => labelOf(k, prev[k]));
+  const changed = [...nextKeys]
+    .filter(k => prevKeys.has(k) && JSON.stringify(prev[k]) !== JSON.stringify(next[k]))
+    .map(k => labelOf(k, next[k]));
   return { added, removed, changed };
 }
 
-function summarizeArrayDiff(prev: unknown, next: unknown, keyOf: (item: Record<string, unknown>) => string) {
+function summarizeArrayDiff(
+  prev: unknown,
+  next: unknown,
+  keyOf: (item: Record<string, unknown>) => string,
+  labelOf: (item: Record<string, unknown>, key: string) => string,
+) {
   const toMap = (list: unknown) => {
     const map: Record<string, unknown> = {};
     if (Array.isArray(list)) {
@@ -697,44 +759,98 @@ function summarizeArrayDiff(prev: unknown, next: unknown, keyOf: (item: Record<s
     }
     return map;
   };
-  return summarizeRecordDiff(toMap(prev), toMap(next));
+  return summarizeRecordDiff(toMap(prev), toMap(next), (k, val) => labelOf(asRecord(val), k));
 }
 
-function VersionDiffBox({ previous, next }: Readonly<{ previous: Version; next: Version }>) {
+function formatDiffNames(names: string[], max = 5) {
+  if (names.length <= max) return names.join(", ");
+  return `${names.slice(0, max).join(", ")} (+${names.length - max} mục khác)`;
+}
+
+function VersionDiffBox({ previous, next, collapsible = false }: Readonly<{ previous: Version; next: Version; collapsible?: boolean }>) {
   const prevDef = asRecord(previous.definition);
   const nextDef = asRecord(next.definition);
   const prevCat = asRecord(prevDef.lawCatalogue);
   const nextCat = asRecord(nextDef.lawCatalogue);
-  const rows: { label: string; added: number; changed: number; removed: number }[] = [
-    { label: "Định luật", ...summarizeArrayDiff(prevCat.laws, nextCat.laws, r => textOf(r.id ?? r.title)) },
-    { label: "Danh mục đại lượng", ...summarizeRecordDiff(asRecord(prevCat.roles), asRecord(nextCat.roles)) },
-    { label: "Vật thể gợi ý", ...summarizeArrayDiff(prevDef.objectTypes, nextDef.objectTypes, r => textOf(r.type ?? r.label)) },
-    { label: "Đại lượng gợi ý", ...summarizeArrayDiff(prevDef.quantityDefinitions, nextDef.quantityDefinitions, r => textOf(r.key ?? r.label)) },
-  ].map(item => ({ label: item.label, added: item.added.length, changed: item.changed.length, removed: item.removed.length }))
-    .filter(item => item.added > 0 || item.changed > 0 || item.removed > 0);
+  const rows = [
+    {
+      label: "Định luật",
+      ...summarizeArrayDiff(prevCat.laws, nextCat.laws, r => textOf(r.id ?? r.title), (r, k) => textOf(r.title || k)),
+    },
+    {
+      label: "Danh mục đại lượng",
+      ...summarizeRecordDiff(asRecord(prevCat.roles), asRecord(nextCat.roles), (k, v) => textOf(v || k).split("(")[0].trim() || k),
+    },
+    {
+      label: "Vật thể gợi ý",
+      ...summarizeArrayDiff(prevDef.objectTypes, nextDef.objectTypes, r => textOf(r.type ?? r.label), (r, k) => textOf(r.label || k)),
+    },
+    {
+      label: "Đại lượng gợi ý",
+      ...summarizeArrayDiff(prevDef.quantityDefinitions, nextDef.quantityDefinitions, r => textOf(r.key ?? r.label), (r, k) => textOf(r.label || k)),
+    },
+  ].filter(item => item.added.length > 0 || item.changed.length > 0 || item.removed.length > 0);
   const metaChanged = previous.name !== next.name || previous.topic !== next.topic;
+  const totalAdded = rows.reduce((sum, r) => sum + r.added.length, 0);
+  const totalChanged = rows.reduce((sum, r) => sum + r.changed.length, 0);
+  const totalRemoved = rows.reduce((sum, r) => sum + r.removed.length, 0);
+  const badgeSummary = [
+    totalAdded > 0 && `+${totalAdded} thêm`,
+    totalChanged > 0 && `~${totalChanged} sửa`,
+    totalRemoved > 0 && `-${totalRemoved} xóa`,
+  ].filter(Boolean).join(" · ");
+
+  const body = !metaChanged && rows.length === 0 ? (
+    <Text as="p" size="2" color="gray" mt="1">Không phát hiện thay đổi nội dung so với v{previous.version}.</Text>
+  ) : (
+    <ul className="reviewer-diff-list">
+      {metaChanged && (
+        <li>
+          <strong>Thông tin chung:</strong> {previous.name === next.name ? "" : `Tên “${previous.name}” → “${next.name}”`}
+          {previous.name === next.name || previous.topic === next.topic ? "" : " · "}
+          {previous.topic === next.topic ? "" : `Nhóm “${previous.topic}” → “${next.topic}”`}
+        </li>
+      )}
+      {rows.map(row => (
+        <li key={row.label} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+          <div>
+            <strong>{row.label}:</strong>{" "}
+            {[
+              row.added.length > 0 && `+${row.added.length} thêm`,
+              row.changed.length > 0 && `~${row.changed.length} sửa`,
+              row.removed.length > 0 && `-${row.removed.length} xóa`,
+            ].filter(Boolean).join(", ")}
+          </div>
+          {row.added.length > 0 && (
+            <Text size="1" color="green">+ Thêm: {formatDiffNames(row.added)}</Text>
+          )}
+          {row.changed.length > 0 && (
+            <Text size="1" color="amber">~ Sửa: {formatDiffNames(row.changed)}</Text>
+          )}
+          {row.removed.length > 0 && (
+            <Text size="1" color="red">- Xóa: {formatDiffNames(row.removed)}</Text>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+
+  if (collapsible) {
+    return (
+      <details className="reviewer-disclosure" style={{ marginBottom: 14 }}>
+        <summary>
+          So sánh thay đổi so với bản đang dùng (v{previous.version})
+          {badgeSummary ? ` · ${badgeSummary}` : " · Chưa có thay đổi"}
+        </summary>
+        <div style={{ marginTop: 8 }}>{body}</div>
+      </details>
+    );
+  }
+
   return (
     <div className="reviewer-diff">
       <Text as="div" size="2" weight="bold">So sánh với bản đang dùng (v{previous.version})</Text>
-      {!metaChanged && rows.length === 0 ? (
-        <Text as="p" size="2" color="gray" mt="1">Không phát hiện thay đổi nội dung so với v{previous.version}.</Text>
-      ) : (
-        <ul className="reviewer-diff-list">
-          {metaChanged && (
-            <li>
-              Thông tin chung: {previous.name === next.name ? "" : `Tên "${previous.name}" → "${next.name}"`}
-              {previous.name === next.name || previous.topic === next.topic ? "" : " · "}
-              {previous.topic === next.topic ? "" : `Nhóm "${previous.topic}" → "${next.topic}"`}
-            </li>
-          )}
-          {rows.map(row => (
-            <li key={row.label}>
-              <strong>{row.label}:</strong>{" "}
-              {[row.added > 0 && `+${row.added} thêm`, row.changed > 0 && `~${row.changed} sửa`, row.removed > 0 && `-${row.removed} xóa`].filter(Boolean).join(", ")}
-            </li>
-          ))}
-        </ul>
-      )}
+      {body}
     </div>
   );
 }
@@ -836,22 +952,40 @@ function VersionDetail({
 }>) {
   const historyResource = useResource<SchemaAudit[]>(`/reviewer/schema-versions/${version.id}/history`);
   const history = historyResource.data ?? [];
+  const [sandboxOpen, setSandboxOpen] = useState(false);
   const definition = (version.definition && typeof version.definition === "object" ? version.definition : {}) as Record<string, unknown>;
   const objects = objectRows(definition.objectTypes);
   const quantities = objectRows(definition.quantityDefinitions);
   const examples = objectRows(definition.capabilities);
   const catalogue = (definition.lawCatalogue && typeof definition.lawCatalogue === "object" ? definition.lawCatalogue : {}) as Record<string, unknown>;
   const limitations = Array.isArray(definition.limitations) ? definition.limitations.map(String) : [];
+  const previousApproved = familyVersions.find(v => v.lifecycleStatus === "APPROVED" && v.id !== version.id);
 
   return (
     <Card size="3" className="reviewer-panel">
-      <div className="reviewer-toolbar reviewer-sticky-header" style={{ alignItems: "center" }}>
+      <div className="reviewer-toolbar reviewer-sticky-header" style={{ alignItems: "center", gap: 8 }}>
         <Button type="button" variant="soft" color="gray" size="2" onClick={onClose}>← Danh sách chủ đề</Button>
         <Heading as="h2" size="5" style={{ flex: 1, minWidth: 0 }}>{version.name || version.schemaId} · v{version.version}</Heading>
-        {onDelete && <Button type="button" variant="soft" color="red" size="2" onClick={onDelete}>Xoá bản nháp</Button>}
-        <Button type="button" variant={onApprove ? "soft" : "solid"} size="2" onClick={onEdit}>{version.lifecycleStatus === "DRAFT" ? "Sửa bản nháp" : "Tạo phiên bản mới để sửa"}</Button>
-        {onApprove && <Button type="button" size="2" onClick={onApprove}>Phê duyệt</Button>}
+        {onDelete && <Button type="button" variant="ghost" color="red" size="2" onClick={onDelete}>Xoá bản nháp</Button>}
+        <Button type="button" variant="soft" color="teal" size="2" onClick={() => setSandboxOpen(true)}>Thử tạo mô phỏng</Button>
+        <Button type="button" variant={onApprove ? "outline" : "solid"} color={onApprove ? "gray" : undefined} size="2" onClick={onEdit}>
+          {version.lifecycleStatus === "DRAFT" ? "Sửa bản nháp" : "Tạo phiên bản mới để sửa"}
+        </Button>
+        {onApprove && <Button type="button" size="2" color="green" onClick={onApprove}>Phê duyệt</Button>}
       </div>
+      {sandboxOpen && (
+        <TopicSandboxModal
+          target={{
+            schemaId: version.schemaId,
+            version: version.version,
+            name: version.name || version.schemaId,
+            topic: version.topic || version.schemaId.toUpperCase(),
+            lifecycleStatus: version.lifecycleStatus,
+            definition,
+          }}
+          onClose={() => setSandboxOpen(false)}
+        />
+      )}
       <div className="reviewer-detail-meta">
         <ReviewStatus status={version.lifecycleStatus} />
         <Text size="2" color="gray">Tạo ngày {formatDate(version.createdAt)}</Text>
@@ -860,6 +994,9 @@ function VersionDetail({
           <Text size="2" color="gray">· Người duyệt: <strong>{version.approvedByName}</strong></Text>
         )}
       </div>
+      {version.lifecycleStatus === "DRAFT" && previousApproved && (
+        <VersionDiffBox previous={previousApproved} next={version} collapsible />
+      )}
       <div className="reviewer-summary">
         {typeof definition.description === "string" && <Text as="p" size="2" className="reviewer-context-text">{definition.description}</Text>}
         <Heading as="h3" size="3">Định luật dùng để xác minh mô phỏng</Heading>
