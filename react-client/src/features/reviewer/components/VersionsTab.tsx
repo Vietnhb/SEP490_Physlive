@@ -8,6 +8,7 @@ import RowActions from "../../../shared/ui/RowActions";
 import { useAction, useResource } from "../../../shared/hooks/operationsData";
 import { VersionEditorModal, type VersionSaveOutcome } from "./VersionEditorModal";
 import { ReviewerDialog } from "./ReviewerDialog";
+import { TopicSandboxModal } from "./TopicSandboxModal";
 import type { Version } from "../model/reviewerTypes";
 import { formatDate, matches, reviewerStatusLabel, timeAgo } from "../model/reviewerUtils";
 import { ReviewStatus } from "./ReviewerKit";
@@ -279,9 +280,17 @@ export function VersionsTab() {
       const saved = outcome.saved;
       resource.setData(prev => {
         const list = prev ?? [];
-        return list.some(item => item.id === saved.id)
+        const updated = list.some(item => item.id === saved.id)
           ? list.map(item => item.id === saved.id ? saved : item)
           : [saved, ...list];
+        if (saved.lifecycleStatus !== "APPROVED") return updated;
+        return updated.map(item => (
+          item.id !== saved.id
+          && item.schemaId.toLowerCase() === saved.schemaId.toLowerCase()
+          && item.lifecycleStatus === "APPROVED"
+            ? { ...item, lifecycleStatus: "RETIRED" }
+            : item
+        ));
       });
     }
     setEditor(null);
@@ -294,7 +303,16 @@ export function VersionsTab() {
   };
 
   if (editor) {
-    return <VersionEditorModal initial={editor.version} clone={editor.clone} sharedCatalogue={sharedCatalogue} onClose={() => setEditor(null)} onSaved={handleEditorSaved} />;
+    return (
+      <VersionEditorModal
+        initial={editor.version}
+        clone={editor.clone}
+        sharedCatalogue={sharedCatalogue}
+        existingSchemas={all}
+        onClose={() => setEditor(null)}
+        onSaved={handleEditorSaved}
+      />
+    );
   }
 
   if (activeSelected) {
@@ -836,6 +854,7 @@ function VersionDetail({
 }>) {
   const historyResource = useResource<SchemaAudit[]>(`/reviewer/schema-versions/${version.id}/history`);
   const history = historyResource.data ?? [];
+  const [sandboxOpen, setSandboxOpen] = useState(false);
   const definition = (version.definition && typeof version.definition === "object" ? version.definition : {}) as Record<string, unknown>;
   const objects = objectRows(definition.objectTypes);
   const quantities = objectRows(definition.quantityDefinitions);
@@ -848,10 +867,24 @@ function VersionDetail({
       <div className="reviewer-toolbar reviewer-sticky-header" style={{ alignItems: "center" }}>
         <Button type="button" variant="soft" color="gray" size="2" onClick={onClose}>← Danh sách chủ đề</Button>
         <Heading as="h2" size="5" style={{ flex: 1, minWidth: 0 }}>{version.name || version.schemaId} · v{version.version}</Heading>
+        <Button type="button" variant="soft" color="teal" size="2" onClick={() => setSandboxOpen(true)}>Thử tạo mô phỏng</Button>
         {onDelete && <Button type="button" variant="soft" color="red" size="2" onClick={onDelete}>Xoá bản nháp</Button>}
         <Button type="button" variant={onApprove ? "soft" : "solid"} size="2" onClick={onEdit}>{version.lifecycleStatus === "DRAFT" ? "Sửa bản nháp" : "Tạo phiên bản mới để sửa"}</Button>
         {onApprove && <Button type="button" size="2" onClick={onApprove}>Phê duyệt</Button>}
       </div>
+      {sandboxOpen && (
+        <TopicSandboxModal
+          target={{
+            schemaId: version.schemaId,
+            version: version.version,
+            name: version.name || version.schemaId,
+            topic: version.topic || version.schemaId.toUpperCase(),
+            lifecycleStatus: version.lifecycleStatus,
+            definition,
+          }}
+          onClose={() => setSandboxOpen(false)}
+        />
+      )}
       <div className="reviewer-detail-meta">
         <ReviewStatus status={version.lifecycleStatus} />
         <Text size="2" color="gray">Tạo ngày {formatDate(version.createdAt)}</Text>

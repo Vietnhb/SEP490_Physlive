@@ -26,7 +26,8 @@ public class RealtimeMutationFilter extends OncePerRequestFilter {
             + "|auth/(?:login|google|logout|school-checkout/check)"
             + "|school/billing/quote"
             + "|schools/[^/]+/imports/preview"
-            + "|reviewer/schema-versions/dry-run)");
+            + "|reviewer/schema-versions/dry-run"
+            + "|reviewer/schema-versions/sandbox/.*)");
     private final Optional<RealtimeEvents> realtime;
 
     @Override

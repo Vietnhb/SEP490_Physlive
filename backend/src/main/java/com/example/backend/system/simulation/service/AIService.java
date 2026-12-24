@@ -94,6 +94,84 @@ public class AIService {
     private final UploadProperties upload;
     private final byte[] signingKey;
     private final int maxProgramCharacters;
+    private final ThreadLocal<ObjectNode> pinnedCatalogue = new ThreadLocal<>();
+    private final ThreadLocal<AIClient> pinnedClient = new ThreadLocal<>();
+    private com.example.backend.system.school.service.AiQuotaService quotaService;
+    private com.example.backend.system.reviewer.repository.ReviewerAiSettingRepository reviewerAiSettings;
+    private com.example.backend.system.account.service.CurrentUserService currentUserService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setQuotaService(com.example.backend.system.school.service.AiQuotaService quotaService) {
+        this.quotaService = quotaService;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setReviewerAiSettings(
+            com.example.backend.system.reviewer.repository.ReviewerAiSettingRepository reviewerAiSettings,
+            com.example.backend.system.account.service.CurrentUserService currentUserService) {
+        this.reviewerAiSettings = reviewerAiSettings;
+        this.currentUserService = currentUserService;
+    }
+
+    private AIClient activeClient() {
+        AIClient custom = pinnedClient.get();
+        return custom != null ? custom : client;
+    }
+
+    private record ByokResolution(AIClient client, AIProperties props) { }
+
+    private ByokResolution resolveReviewerByok() {
+        if (reviewerAiSettings == null || currentUserService == null) return null;
+        var user = currentUserService.currentUserOrNull();
+        if (user == null) return null;
+        var settingOpt = reviewerAiSettings.findByUserId(user.getId());
+        if (settingOpt.isEmpty()) return null;
+        var s = settingOpt.get();
+        if (s.getApiKey() == null || s.getApiKey().isBlank()) return null;
+        try {
+            java.net.URI base = java.net.URI.create(s.getBaseUrl().trim());
+            AIProperties.Provider p = new AIProperties.Provider(
+                    s.getApiKey().trim(),
+                    base,
+                    s.getTextModel().trim(),
+                    s.getTextModel().trim(),
+                    ai.provider().ocrPromptResource(),
+                    ai.provider().connectTimeout(),
+                    ai.provider().readTimeout(),
+                    ai.provider().understandingTemperature());
+            AIProperties.Visual v = new AIProperties.Visual(
+                    s.getApiKey().trim(),
+                    s.getProvider(),
+                    base,
+                    s.getVisualModel().trim(),
+                    ai.visual().temperature(),
+                    ai.visual().readTimeout(),
+                    ai.visual().strictStructuredOutput(),
+                    ai.visual().supportsResponseFormat(),
+                    ai.visual().maxCompletionTokens(),
+                    ai.visual().reasoningEffort());
+            AIProperties customProps = new AIProperties(p, v);
+            AIClient custom = new AIClient(customProps, jev, json);
+            if (quotaService != null) custom.setUsageMeter(quotaService);
+            return new ByokResolution(custom, customProps);
+        } catch (IllegalArgumentException ex) {
+            throw ApiException.badRequest("Cấu hình API Key / Model cá nhân không hợp lệ: " + ex.getMessage());
+        }
+    }
+
+    private static String inferProviderName(java.net.URI baseUrl, String visualProvider) {
+        if (visualProvider != null && !visualProvider.isBlank()) {
+            String vp = visualProvider.trim().toLowerCase(java.util.Locale.ROOT);
+            if (vp.startsWith("gemini")) return "gemini";
+            if (vp.equals("anthropic") || vp.equals("openrouter")) return vp;
+        }
+        String host = baseUrl == null || baseUrl.getHost() == null ? "" : baseUrl.getHost().toLowerCase(java.util.Locale.ROOT);
+        if (host.contains("googleapis.com")) return "gemini";
+        if (host.contains("anthropic.com")) return "anthropic";
+        if (host.contains("openrouter.ai")) return "openrouter";
+        if (host.contains("groq.com")) return "groq";
+        return "openai_compatible";
+    }
 
     public AIService(SchemaDefinitionService schemas, SchemaEquationRuntime equations,
             GeneratedSimulationStorage storage, JevProperties jev, ObjectMapper json,
@@ -170,6 +248,129 @@ public class AIService {
         SchemaVersion schema = request.has(RENDER_DIAGNOSTICS)
                 ? schemas.requireRecordedVersion(request.path(SCHEMA_ID).asText(), request.path(SCHEMA_VERSION).asText())
                 : selectedSchema(request);
+        return generateForSchema(request, schema);
+    }
+
+    /** Reviewer sandbox: analyze a description strictly within a single pinned topic (draft or approved), without routing or recording production law gaps. */
+    public ObjectNode sandboxUnderstand(SchemaVersion pinned, String description) {
+        if (description == null || description.isBlank()) {
+            throw ApiException.badRequest("Vui lòng nhập mô tả mô phỏng để thử nghiệm");
+        }
+        if (description.length() > jev.maximumQueryCharacters()) {
+            throw ApiException.badRequest("Mô tả mô phỏng vượt quá giới hạn độ dài");
+        }
+        String sessionId = UUID.randomUUID().toString();
+        pinnedCatalogue.set(singleTopicCatalogue(pinned));
+        ByokResolution byok = resolveReviewerByok();
+        AIProperties activeProps = byok != null ? byok.props() : this.ai;
+        if (byok != null) pinnedClient.set(byok.client());
+        if (quotaService != null) {
+            String providerName = inferProviderName(activeProps.provider().baseUrl(), activeProps.visual().provider());
+            quotaService.beginInternalScope(pinned.getSchemaId(), pinned.getVersion(), "SANDBOX_", providerName, activeProps.provider().textModel());
+        }
+        try {
+            JsonNode answer0 = askModel(description, pinned, null);
+            ObjectNode response = answer0.deepCopy();
+            if (!response.hasNonNull(STAGE))
+                response.set(STAGE, response.path(STATUS).deepCopy());
+            response.put(SESSION_ID, sessionId);
+            response.put(SCHEMA_ID, pinned.getSchemaId());
+            response.put(TOPIC, pinned.getTopic());
+            response.put(SCHEMA_VERSION, pinned.getVersion());
+            response.put(DESCRIPTION, description);
+            response.put("sandbox", true);
+            if (!EXPLAIN_STAGE.equals(stageOf(response))) {
+                return attachSandboxUsage(response);
+            }
+            if (!response.path(SIMULATION_SPEC).isObject())
+                throw ApiException.upstream("Kết quả phân tích mô phỏng của AI không hợp lệ");
+            ObjectNode computed = settleModel(description, pinned, response);
+            ObjectNode spec = (ObjectNode) response.path(SIMULATION_SPEC);
+            spec.put(SCHEMA_ID, pinned.getSchemaId());
+            spec.put(TOPIC, pinned.getTopic());
+            spec.put(TOPIC_VERSION, pinned.getVersion());
+            String status = computed.path(VALIDATION).path(STATUS).asText();
+            String coverage = switch (status) {
+                case FreeModel.VERIFIED -> "COMPLETE";
+                case FreeModel.ILLUSTRATIVE -> "NONE";
+                default -> "PARTIAL";
+            };
+            spec.put("physicsCoverage", coverage);
+            ((ObjectNode) computed.path(VALIDATION)).put(TOPIC_VERSION, pinned.getVersion());
+            response.set(VALIDATION, computed.path(VALIDATION));
+            response.put(PLAN_SIGNATURE, signPlan(response, true));
+            response.set("formulas", models.formulas(spec));
+            return attachSandboxUsage(response);
+        } finally {
+            pinnedCatalogue.remove();
+            pinnedClient.remove();
+            if (quotaService != null) {
+                quotaService.endInternalScope();
+            }
+        }
+    }
+
+    /** Reviewer sandbox: generate a preview simulation strictly within a single pinned topic (draft or approved). */
+    public ObjectNode sandboxGenerate(SchemaVersion pinned, JsonNode request) {
+        requireSignedPlan(request);
+        pinnedCatalogue.set(singleTopicCatalogue(pinned));
+        ByokResolution byok = resolveReviewerByok();
+        AIProperties activeProps = byok != null ? byok.props() : this.ai;
+        if (byok != null) pinnedClient.set(byok.client());
+        if (quotaService != null) {
+            String providerName = inferProviderName(activeProps.visual().baseUrl(), activeProps.visual().provider());
+            quotaService.beginInternalScope(pinned.getSchemaId(), pinned.getVersion(), "SANDBOX_", providerName, activeProps.visual().model());
+        }
+        try {
+            ObjectNode response = generateForSchema(request, pinned);
+            response.put("sandbox", true);
+            return attachSandboxUsage(response);
+        } finally {
+            pinnedCatalogue.remove();
+            pinnedClient.remove();
+            if (quotaService != null) {
+                quotaService.endInternalScope();
+            }
+        }
+    }
+
+    /** Reviewer sandbox: recompute physics timeline & validation for adjusted slider values within a single pinned topic (zero AI calls). */
+    public ObjectNode sandboxCompute(SchemaVersion pinned, JsonNode simulationRequest, JsonNode sliderParameters) {
+        pinnedCatalogue.set(singleTopicCatalogue(pinned));
+        try {
+            JsonNode sliders = sliderParameters != null && sliderParameters.isObject() ? sliderParameters : json.createObjectNode();
+            ObjectNode computed = solve(simulationRequest, pinned, sliders);
+            JsonNode spec = simulationRequest.path(SIMULATION_SPEC);
+            ObjectNode fieldMeta = written(spec) ? models.fieldMeta(spec) : solverFieldMeta(definition(simulationRequest, pinned), spec);
+            ObjectNode result = json.createObjectNode();
+            result.set(SOLVER_TIMELINE, computed.path(SOLVER_TIMELINE));
+            result.set(VALIDATION, computed.path(VALIDATION));
+            result.set(PRESENTATION, TeacherSimulationPresentation.create((ObjectNode) computed.path(SOLVER_TIMELINE), spec, perMember(fieldMeta), null));
+            return result;
+        } finally {
+            pinnedCatalogue.remove();
+        }
+    }
+
+    private ObjectNode attachSandboxUsage(ObjectNode response) {
+        if (quotaService != null) {
+            var usage = quotaService.endInternalScope();
+            ObjectNode u = response.putObject("sandboxUsage");
+            u.put("tokens", usage.tokens());
+            u.put("calls", usage.calls());
+        }
+        return response;
+    }
+
+    private ObjectNode singleTopicCatalogue(SchemaVersion schema) {
+        java.util.List<JsonNode> one = new java.util.ArrayList<>();
+        if (schema.getDefinition() != null && schema.getDefinition().path(LAW_CATALOGUE).isObject()) {
+            one.add(schema.getDefinition().path(LAW_CATALOGUE));
+        }
+        return LawChecks.merge(json, one);
+    }
+
+    private ObjectNode generateForSchema(JsonNode request, SchemaVersion schema) {
         JsonNode brief = request.path(SIMULATION_SPEC);
         boolean written = written(brief);
         JsonNode definition = written ? context(schema) : definition(request, schema);
@@ -184,7 +385,7 @@ public class AIService {
                 throw ApiException.badRequest("Thông tin chẩn đoán hiển thị không hợp lệ");
             input.set(RENDER_DIAGNOSTICS, diagnostics);
         }
-        JsonNode program = client.visual(input, resource("prompts/simulation-visual-system.txt"),
+        JsonNode program = activeClient().visual(input, resource("prompts/simulation-visual-system.txt"),
                 jsonResource("prompts/simulation-response-schema.json")).path(VISUAL_PROGRAM);
         asExpression(program);
         setPlaybackRate(program, computed.path(SOLVER_TIMELINE).path(DURATION_SECONDS).asDouble());
@@ -198,7 +399,7 @@ public class AIService {
             try {
                 ObjectNode again = input.deepCopy();
                 again.putObject(RENDER_DIAGNOSTICS).put("code", program.path("code").asText()).put(MESSAGE, String.join(" ", slips));
-                JsonNode repaired = client.visual(again, resource("prompts/simulation-visual-system.txt"),
+                JsonNode repaired = activeClient().visual(again, resource("prompts/simulation-visual-system.txt"),
                         jsonResource("prompts/simulation-response-schema.json")).path(VISUAL_PROGRAM);
                 asExpression(repaired);
                 setPlaybackRate(repaired, computed.path(SOLVER_TIMELINE).path(DURATION_SECONDS).asDouble());
@@ -375,6 +576,8 @@ public class AIService {
     private record Rules(Approved approved, ObjectNode catalogue, java.util.Set<String> waived) {}
 
     private Rules rules() {
+        ObjectNode pinned = pinnedCatalogue.get();
+        if (pinned != null) return new Rules(null, pinned, java.util.Set.of());
         Approved now = current();
         return new Rules(now, now == null ? mergedCatalogue() : now.catalogue(), waived());
     }
@@ -472,6 +675,8 @@ public class AIService {
      * topic for its curriculum context, but nothing it describes is outside the reach of another topic's laws.
      */
     private ObjectNode catalogue() {
+        ObjectNode pinned = pinnedCatalogue.get();
+        if (pinned != null) return pinned;
         Approved now = current();
         return now == null ? mergedCatalogue() : now.catalogue();
     }
@@ -1151,7 +1356,7 @@ public class AIService {
         input.put(DESCRIPTION, description);
         if (planFeedback != null)
             input.set("planFeedback", planFeedback);
-        JsonNode result = client.text(input, () -> resource("prompts/simulation-model-system.txt")
+        JsonNode result = activeClient().text(input, () -> resource("prompts/simulation-model-system.txt")
                 + "\n" + jsonResource("prompts/simulation-model-response-schema.json") + "\n\nVOCABULARY\n" + vocabulary());
         if (result == null || !result.isObject() || !result.path(STATUS).isTextual())
             throw ApiException.upstream("Kết quả phân tích mô phỏng của AI không hợp lệ");
