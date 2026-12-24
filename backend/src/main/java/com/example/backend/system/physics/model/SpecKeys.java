@@ -33,6 +33,8 @@ public final class SpecKeys {
     public static final String INITIAL = "initial";
     public static final String INVARIANTS = "invariants";
     public static final String JUMPS = "jumps";
+    /** The reported values that change by steps only (a count, a switch): each stays what it is until the next instant. */
+    public static final String HELD = "held";
     public static final String LABEL = "label";
     public static final String LAW_CATALOGUE = "lawCatalogue";
     public static final String MEMBERS = "members";

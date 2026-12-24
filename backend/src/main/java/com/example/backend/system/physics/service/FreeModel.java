@@ -23,6 +23,7 @@ import static com.example.backend.system.physics.model.SpecKeys.DURATION_PARAMET
 import static com.example.backend.system.physics.model.SpecKeys.DURATION_SECONDS;
 import static com.example.backend.system.physics.model.SpecKeys.EXPECTED;
 import static com.example.backend.system.physics.model.SpecKeys.FRAMES;
+import static com.example.backend.system.physics.model.SpecKeys.HELD;
 import static com.example.backend.system.physics.model.SpecKeys.INITIAL;
 import static com.example.backend.system.physics.model.SpecKeys.JUMPS;
 import static com.example.backend.system.physics.model.SpecKeys.LABEL;
@@ -62,6 +63,8 @@ public final class FreeModel {
     /** Seconds since the run began, in every expression. */
     private static final String TIME = "t";
     private static final String UNSAMPLED = "unsampled";
+    /** In the validation: the model declares how its run ends, and that did not happen. */
+    public static final String END_NOT_REACHED = "endNotReached";
     /** The participant id under which the model's quantities appear in the timeline ("model.x"). */
     public static final String ID = "model";
     private static final List<String> ATTRIBUTES = List.of("role", "of", "axis", "kind", "by");
@@ -88,13 +91,41 @@ public final class FreeModel {
             require(object.path("id").asText().matches("[A-Za-z_]\\w{0,31}") && !object.path("id").asText().equals(ID),
                     "Mỗi đối tượng cần một id riêng gồm chữ, số, gạch dưới (không dùng \"" + ID + "\"): " + object.path("id").asText());
         boolean[] random = {false};
-        Run run = solve(catalogue, plain(authored, 0, random), overrides);
-        Map<String, double[]> noise = new LinkedHashMap<>();
-        Map<String, double[]> means = new LinkedHashMap<>();
+        Run run = solve(catalogue, plain(authored, 0, random), overrides, null);
+        Chance chance = new Chance(0, 0, new LinkedHashMap<>(), new LinkedHashMap<>());
         boolean expects = false;
         for (JsonNode quantity : authored.path(MODEL).path(QUANTITIES)) expects |= quantity.hasNonNull(EXPECTED);
-        if (random[0] && expects) measureChance(catalogue, authored, overrides, run, noise, means);
-        return verdict(catalogue, run, noise, means, inputsOf(authored));
+        if (random[0] && expects) {
+            chance = measureChance(catalogue, authored, overrides, run, EXTRA_DRAWS, 4);
+            // a few draws that happen to lie close together tell their spread too small: many more decide
+            if (strays(run, chance)) chance = measureChance(catalogue, authored, overrides, run, DECIDING_DRAWS, 5);
+        }
+        return verdict(catalogue, run, chance, inputsOf(authored));
+    }
+
+    /** What several draws of the random numbers gave: how many beside the run itself, the standard errors allowed, each drawn quantity's mean and how far chance may take it. */
+    private record Chance(int extraDraws, double errors, Map<String, double[]> noise, Map<String, double[]> means) {
+        int draws() { return extraDraws + 1; }
+    }
+
+    private static Map<String, LawChecks.Symbol> symbolsById(Run run) {
+        Map<String, LawChecks.Symbol> byId = new LinkedHashMap<>();
+        for (LawChecks.Symbol symbol : run.symbols) byId.putIfAbsent(symbol.id(), symbol);
+        return byId;
+    }
+
+    private boolean strays(Run run, Chance chance) {
+        ArrayNode checks = json.createArrayNode();
+        checkExpected(checks, run, symbolsById(run), chance);
+        for (JsonNode check : checks) if (check.path(STATUS).asText().equals("FAILED")) return true;
+        return false;
+    }
+
+    /** A count of random events follows its law only on average: it is held to the quantity it is expected to follow. */
+    private void checkExpected(ArrayNode checks, Run run, Map<String, LawChecks.Symbol> byId, Chance chance) {
+        // (of a large group only the first members are looked at)
+        for (JsonNode quantity : run.model.path(QUANTITIES))
+            if (quantity.hasNonNull(EXPECTED) && !quantity.has(UNSAMPLED)) checkExpected(checks, quantity, run, byId, chance);
     }
 
     /** The sliders and the model's fixed values, each with its unit: what the teacher sets, never anything to check. */
@@ -109,23 +140,48 @@ public final class FreeModel {
     }
 
     /** A model that draws random numbers is run again with other draws: what differs between the runs is chance. */
-    private void measureChance(JsonNode catalogue, JsonNode authored, JsonNode overrides, Run run, Map<String, double[]> noise, Map<String, double[]> means) {
-        List<Run> others = java.util.stream.IntStream.rangeClosed(1, EXTRA_DRAWS).parallel()
-                .mapToObj(draw -> solve(catalogue, plain(authored, draw, new boolean[1]), overrides)).toList();
+    private Chance measureChance(JsonNode catalogue, JsonNode authored, JsonNode overrides, Run run, int extraDraws, double errors) {
+        Chance chance = new Chance(extraDraws, errors, new LinkedHashMap<>(), new LinkedHashMap<>());
+        List<Draw> others = java.util.stream.IntStream.rangeClosed(1, extraDraws).parallel()
+                .mapToObj(draw -> again(catalogue, plain(authored, draw, new boolean[1]), overrides, run)).toList();
         for (int index = 0; index < run.symbols.size(); index++) {
             LawChecks.Symbol symbol = run.symbols.get(index);
             if (!run.chancy.contains(symbol.id())) continue;
-            double[][] spread = spread(run, others, index);
-            noise.putIfAbsent(symbol.id(), spread[1]);
-            means.putIfAbsent(symbol.id(), spread[0]);
+            double[][] spread = spread(run, others, index, errors);
+            chance.noise().putIfAbsent(symbol.id(), spread[1]);
+            chance.means().putIfAbsent(symbol.id(), spread[0]);
         }
+        return chance;
     }
 
     /**
-     * The mean over the draws, and how far a mean of that many draws can be off by chance (four standard
+     * The model with other draws, wanted only for its values at the instants of the run it is held against: one pass
+     * over that run's own steps, which proved fine enough for it. Where those do not hold, it is solved in full.
+     */
+    private Draw again(JsonNode catalogue, JsonNode spec, JsonNode overrides, Run like) {
+        Run run;
+        try { run = solve(catalogue, spec, overrides, like); }
+        catch (ApiException tooCoarse) { run = solve(catalogue, spec, overrides, null); }
+        return new Draw(run.time, run.symbols);
+    }
+
+    /** What is kept of a run with other draws: its instants and values. Its frames would fill the memory many times over. */
+    private record Draw(double[] time, List<LawChecks.Symbol> symbols) {
+        @Override
+        public boolean equals(Object other) { return this == other; }
+
+        @Override
+        public int hashCode() { return System.identityHashCode(this); }
+
+        @Override
+        public String toString() { return "Draw of " + symbols.size() + " quantities"; }
+    }
+
+    /**
+     * The mean over the draws, and how far a mean of that many draws can be off by chance (so many standard
      * errors, the spread pooled over neighbouring instants: few draws tell the spread of one instant poorly).
      */
-    private static double[][] spread(Run run, List<Run> others, int index) {
+    private static double[][] spread(Run run, List<Draw> others, int index, double errors) {
         double[] values = run.symbols.get(index).values();
         int count = others.size() + 1;
         int length = run.time.length;
@@ -136,7 +192,7 @@ public final class FreeModel {
         for (int i = 0; i < length; i++) {
             double sum = values[i];
             double squares = sum * sum;
-            for (Run other : others) { double value = at(other.time, other.symbols.get(index).values(), run.time[i]); sum += value; squares += value * value; }
+            for (Draw other : others) { double value = at(other.time(), other.symbols().get(index).values(), run.time[i]); sum += value; squares += value * value; }
             mean[i] = sum / count;
             variance[i] = Math.max(0, (squares - sum * sum / count) / (count - 1));
         }
@@ -145,12 +201,15 @@ public final class FreeModel {
             int from = Math.max(0, i - reach);
             int to = Math.min(length - 1, i + reach);
             for (int k = from; k <= to; k++) pooled += variance[k];
-            chance[i] = 4 * Math.sqrt(pooled / (to - from + 1) / count);
+            chance[i] = errors * Math.sqrt(pooled / (to - from + 1) / count);
         }
         return new double[][]{mean, chance};
     }
 
     private static final int EXTRA_DRAWS = 5;
+    private static final int DECIDING_DRAWS = 24;
+    /** Fewer expected events than this in all the draws together are too few to measure their spread. */
+    private static final int RARE = 5;
     private static final int MAX_MEMBERS = 400;
     private static final int MAX_EXPANDED = 1200;
     private static final int SAMPLED_MEMBERS = 4;
@@ -169,6 +228,7 @@ public final class FreeModel {
         final Set<String> stopping;
         final Set<String> chancy;
         final Map<Double, Set<String>> impacts;
+        final ExactRates rates;
 
         Run(JsonNode model, ObjectNode computed, List<LawChecks.Symbol> symbols, double[] time, Map<String, boolean[]> active, Marks marks) {
             this.model = model;
@@ -179,11 +239,12 @@ public final class FreeModel {
             this.stopping = marks.stopping();
             this.chancy = marks.chancy();
             this.impacts = marks.impacts();
+            this.rates = marks.rates();
         }
     }
 
-    /** What a run marks about its quantities: those that end it, those that depend on a draw, and who jumps together when. */
-    private record Marks(Set<String> stopping, Set<String> chancy, Map<Double, Set<String>> impacts) {}
+    /** What a run marks about its quantities: those that end it, those that depend on a draw, who jumps together when, and how fast each goes. */
+    private record Marks(Set<String> stopping, Set<String> chancy, Map<Double, Set<String>> impacts, ExactRates rates) {}
 
     private static double at(double[] time, double[] values, double t) {
         if (time.length == 0) return 0;
@@ -365,9 +426,13 @@ public final class FreeModel {
      * "duration" or "until" (an electron crossing a capacitor in nanoseconds, with seconds allowed) — would keep only
      * a handful of frames, too few for any law of rates to be checked or to follow a fast oscillation. Such a run is
      * solved again over its own span. Where that step is so long that the run does not even settle (a rod braked in a
-     * tenth of a second, with a minute allowed), shorter spans are tried until one holds the whole run.
+     * tenth of a second, with a minute allowed), shorter spans are tried until one holds the whole run. And where a
+     * slider makes the declared end come later than the time allowed (a car braked very gently), longer spans are
+     * tried, so the run is not cut off before the end it was asked to reach.
      */
-    private ObjectNode overItsOwnSpan(ObjectNode definition, ObjectNode solverSpec, JsonNode overrides, boolean ends) {
+    private ObjectNode overItsOwnSpan(ObjectNode definition, ObjectNode solverSpec, JsonNode overrides, boolean ends, double onClock) {
+        // of a run with an end of its own the time allowed is only a bound, and asking for more than can be run asks for all of it
+        if (ends && solverSpec.path(DURATION_SECONDS).asDouble(0) > equations.longestRun()) solverSpec.put(DURATION_SECONDS, equations.longestRun());
         ObjectNode computed = null;
         ApiException refused = null;
         try { computed = equations.compute(definition, solverSpec, overrides); }
@@ -382,7 +447,7 @@ public final class FreeModel {
             allowed /= 8;
             try {
                 ObjectNode tried = over(allowed, definition, solverSpec, overrides);
-                if (settled(tried) && endOf(tried) < 0.999 * allowed) found = tried;
+                if (settled(tried) && ended(tried, allowed)) found = tried;
             } catch (ApiException stillUndefined) {
                 // the next, shorter span may hold; if none does, the first refusal is what is told
             }
@@ -391,6 +456,18 @@ public final class FreeModel {
             if (computed == null) throw refused;
             return computed;
         }
+        double longer = allowed;
+        for (int i = 0; ends && !ended(found, allowed) && i < LONGER_SPANS && !onTime(onClock, allowed); i++) {
+            longer *= 8;
+            try {
+                ObjectNode tried = over(longer, definition, solverSpec, overrides);
+                if (settled(tried) && ended(tried, longer)) { found = tried; allowed = longer; }
+            } catch (ApiException tooLong) {
+                // the run over the time that was allowed stands
+                break;
+            }
+        }
+        if (ends && !ended(found, allowed) && !onTime(onClock, allowed)) ((ObjectNode) found.path("validation")).put(END_NOT_REACHED, true);
         JsonNode frames = found.path(SOLVER_TIMELINE).path(FRAMES);
         double end = endOf(found);
         boolean early = frames.size() > 1 && end > 0 && end < 0.5 * allowed;
@@ -399,6 +476,13 @@ public final class FreeModel {
     }
 
     private static final int SHORTER_SPANS = 5;
+    private static final int LONGER_SPANS = 2;
+
+    /** Whether a run came to an end of its own within its span. */
+    private static boolean ended(JsonNode computed, double span) { return endOf(computed) < 0.999 * span; }
+
+    /** Whether the instant the model names as its end is the last one of the span: such a run has ended, not been cut off. */
+    private static boolean onTime(double onClock, double span) { return Math.abs(onClock - span) <= 1e-3 * span; }
 
     private ObjectNode over(double span, ObjectNode definition, ObjectNode solverSpec, JsonNode overrides) {
         return equations.compute(definition, solverSpec.deepCopy().put(DURATION_SECONDS, span), overrides);
@@ -413,7 +497,8 @@ public final class FreeModel {
         return frames.path(frames.size() - 1).path("t").asDouble();
     }
 
-    private Run solve(JsonNode catalogue, JsonNode spec, JsonNode overrides) {
+    /** Solves one written-out model; "like" is a run of the same model with other draws whose steps to follow, or null. */
+    private Run solve(JsonNode catalogue, JsonNode spec, JsonNode overrides, Run like) {
         JsonNode model = spec.path(MODEL);
         SolverModel solver = new SolverModel(spec);
         List<String> wrong = new ArrayList<>();
@@ -440,18 +525,20 @@ public final class FreeModel {
         solver.stopObjects(model);
         solver.endRun(participant);
         JsonNode given = overrides == null ? json.createObjectNode() : overrides;
-        ObjectNode computed = overItsOwnSpan(definition, solverSpec, given,
-                model.hasNonNull(UNTIL) || model.hasNonNull(DURATION));
+        ObjectNode computed = like == null ? overItsOwnSpan(definition, solverSpec, given, participant.has(UNTIL), solver.endOnClock)
+                : equations.sample(definition, solverSpec, given, like.computed);
 
         JsonNode frames = computed.path(SOLVER_TIMELINE).path(FRAMES);
         double[] time = new double[frames.size()];
         for (int i = 0; i < time.length; i++) time[i] = frames.get(i).path("t").asDouble();
+        ExactRates rates = new ExactRates(model, computed.path(SOLVER_TIMELINE), ID, solver.fixed);
+        rates.clearRounding();
         List<LawChecks.Symbol> symbols = symbolsOf(spec, overrides, solver.objects, frames, time);
         Map<String, boolean[]> active = activeOf(solver, frames, time.length);
         if (!solver.fields.isEmpty()) spaces(computed.path(SOLVER_TIMELINE), solver.fields, solver.fixed);
         Set<String> chancy = chancy(model);
         Map<Double, Set<String>> impacts = impactsOf(computed, model);
-        return new Run(model, computed, symbols, time, active, new Marks(solver.stops.keySet(), chancy, impacts));
+        return new Run(model, computed, symbols, time, active, new Marks(solver.stops.keySet(), chancy, impacts, rates));
     }
 
     /** The run's results, and the sliders and fixed values that carry a role, as quantities the laws can be checked on. */
@@ -535,6 +622,8 @@ public final class FreeModel {
         final ObjectNode bindings = json.createObjectNode();
         final List<JsonNode> ends = new ArrayList<>();
         final Map<String, List<JsonNode>> stops = new LinkedHashMap<>();
+        /** The instant the model itself names as the end of its run; NaN when it names none known beforehand. */
+        double endOnClock = Double.NaN;
 
         SolverModel(JsonNode spec) {
             for (JsonNode object : spec.path(OBJECTS)) {
@@ -610,7 +699,7 @@ public final class FreeModel {
             require(cells <= MAX_FIELD_CELLS, "Lưới của " + field.path("id").asText() + " có quá nhiều điểm (" + cells + ", tối đa " + MAX_FIELD_CELLS + ")");
         }
 
-        /** An axis of a field: an SI unit, 2 to 400 points between given ends; the same name means the same axis. */
+        /** An axis of a field: an SI unit, 2 to 400 points between given ends. Another field may run the same coordinate over another stretch (a close-up). */
         private void declareAxis(JsonNode axis) {
             String name = axis.path("name").asText();
             String unit = axis.path("unit").asText();
@@ -619,7 +708,7 @@ public final class FreeModel {
             require(points >= 2 && points <= 400, AXIS_MESSAGE + name + " cần từ 2 đến 400 điểm");
             for (String end : List.of("from", "to")) require(axis.path(end).isNumber() || fixed.containsKey(axis.path(end).asText()), AXIS_MESSAGE + name + " cần " + end + " là một số hoặc tên thanh trượt, hằng số");
             if (axes.containsKey(name)) {
-                require(axes.get(name).equals(axis), AXIS_MESSAGE + name + " được khai báo khác nhau ở hai đại lượng");
+                require(axes.get(name).path("unit").equals(axis.path("unit")), AXIS_MESSAGE + name + " có đơn vị khác nhau ở hai đại lượng: hãy đặt hai tên khác nhau");
                 return;
             }
             axes.put(name(name, names), axis);
@@ -690,6 +779,10 @@ public final class FreeModel {
             for (String read : reads) require(names.contains(read), "Điều kiện dừng của " + watched + " dùng tên không có trong mô hình: " + read);
             if (reads.isEmpty()) value = json.getNodeFactory().numberNode(equations.value(value, name -> Double.NaN));
             if (value.isNumber() && value.asDouble() != 0) value = target(watched, value, model);
+            if (watched.equals(TIME) && !until.hasNonNull("of") && fixed.keySet().containsAll(reads)) {
+                double named = value.isTextual() ? fixed.get(value.asText()) : equations.value(value, fixed::get);
+                endOnClock = Double.isNaN(endOnClock) ? named : Math.min(endOnClock, named);
+            }
             ArrayNode reached = json.createArrayNode().add("latched");
             reached.add(direction.equals(RISING) ? json.createArrayNode().add("sub").add(watched).add(value) : json.createArrayNode().add("sub").add(value).add(watched));
             require(!until.hasNonNull("of") || objects.containsKey(until.path("of").asText()), "Điều kiện dừng có of không phải id của đối tượng nào: " + until.path("of").asText());
@@ -860,7 +953,7 @@ public final class FreeModel {
                 point.put(grid.order().get(axis), points[rest % points.length]);
                 rest /= points.length;
             }
-            double value = fieldValue(field, point, frame, fields, fixed);
+            double value = fieldValue(field.path(VALUE), point, frame, fields, fixed);
             if (Double.isFinite(value)) {
                 sample.add(Double.parseDouble(String.format(java.util.Locale.ROOT, "%.5g", value)));
                 range[0] = Math.min(range[0], value);
@@ -872,10 +965,10 @@ public final class FreeModel {
         return sample;
     }
 
-    /** A field's value at one point and instant, or NaN where it is undefined there. */
-    private double fieldValue(JsonNode field, Map<String, Double> point, JsonNode frame, Map<String, JsonNode> fields, Map<String, Double> fixed) {
+    /** A formula's value at one point and instant, or NaN where it is undefined there. */
+    private double fieldValue(JsonNode formula, Map<String, Double> point, JsonNode frame, Map<String, JsonNode> fields, Map<String, Double> fixed) {
         try {
-            return equations.value(field.path(VALUE), name -> lookUp(name, point, frame, fields, fixed));
+            return equations.value(formula, name -> lookUp(name, point, frame, fields, fixed));
         } catch (ApiException undefined) {
             return Double.NaN;
         }
@@ -892,22 +985,19 @@ public final class FreeModel {
         return fixed.get(name);
     }
 
-    private ObjectNode verdict(JsonNode catalogue, Run run, Map<String, double[]> noise, Map<String, double[]> means, Map<String, String> inputs) {
+    private ObjectNode verdict(JsonNode catalogue, Run run, Chance chance, Map<String, String> inputs) {
         JsonNode model = run.model;
         ObjectNode computed = run.computed;
         double[] time = run.time;
         JsonNode breakTimes = computed.path(SOLVER_TIMELINE).path("breaks");
         double[] breaks = new double[breakTimes.size()];
         for (int i = 0; i < breaks.length; i++) breaks[i] = breakTimes.get(i).asDouble();
-        Map<String, LawChecks.Symbol> byId = new LinkedHashMap<>();
-        for (LawChecks.Symbol symbol : run.symbols) byId.putIfAbsent(symbol.id(), symbol);
-        ArrayNode checks = new LawChecks(json).impacts(run.impacts).check(catalogue, run.symbols, time, breaks, run.active);
-        // a count of random events follows its law only on average: it is held to the quantity it is expected to follow
-        for (JsonNode quantity : model.path(QUANTITIES)) {
-            if (quantity.hasNonNull(EXPECTED)) checkExpected(checks, quantity, run, byId, noise, means);
-        }
+        Map<String, LawChecks.Symbol> byId = symbolsById(run);
+        ArrayNode checks = new LawChecks(json).impacts(run.impacts).rates(run.rates::of).crowd(first -> crowdOf(first, run)).absence(of -> absenceOf(of, run)).check(catalogue, run.symbols, time, breaks, run.active);
+        checkExpected(checks, run, byId, chance);
         ObjectNode validation = (ObjectNode) computed.path("validation");
-        boolean solved = validation.path(STATUS).asText().startsWith("VERIFIED");
+        // the solver aims at a thousandth; where its finest steps end a little above, that is still far below what the laws tolerate
+        boolean solved = validation.path(STATUS).asText().startsWith("VERIFIED") || validation.path("relativeError").asDouble(Double.NaN) <= SETTLED;
         ArrayNode kept = json.createArrayNode();
         if (!solved) kept.add("Nghiệm số chưa ổn định khi chia nhỏ bước tính (sai lệch tương đối lớn nhất "
                 + validation.path("relativeError").asDouble() + "). Thường do một đại lượng nhảy bậc mà không viết bằng if hoặc sign, "
@@ -915,6 +1005,9 @@ public final class FreeModel {
         validation.set("flags", kept);
         validation.set("lawChecks", checks);
         model.path(ASSUMPTIONS).forEach(((ArrayNode) validation.path(ASSUMPTIONS))::add);
+        if (validation.path(END_NOT_REACHED).asBoolean()) {
+            ((ArrayNode) validation.path(ASSUMPTIONS)).add("Với các giá trị đang đặt, điều kiện kết thúc của mô phỏng không xảy ra; mô phỏng dừng ở t = " + time[time.length - 1] + " s vì hết thời lượng");
+        }
         Set<String> checked = new LinkedHashSet<>();
         int failed = recordChecks(validation, checks, checked);
         // another name, a sum, an instant or a value the run itself confirms is checked by the laws the run passed
@@ -927,6 +1020,11 @@ public final class FreeModel {
             }
         }
         ArrayNode unchecked = validation.putArray("uncheckedQuantities");
+        // a place that never changes is where the author put a thing (a pulley, a wall): no law has a say in it
+        for (LawChecks.Symbol symbol : run.symbols) if ("position".equals(symbol.get("role")) && stays(symbol.values())) checked.add(symbol.id());
+        // what the sliders leave out of this run (the sixth node of a string set to four loops) has nothing to be checked here
+        Set<String> leftOut = leftOut(run, inputs.keySet());
+        for (LawChecks.Symbol symbol : run.symbols) if (leftOut.contains(symbol.get("of"))) checked.add(symbol.id());
         uncheckedSources(model, checked).forEach(unchecked::add);
         if (!run.chancy.isEmpty()) validation.put("chance", "Mô hình có yếu tố ngẫu nhiên: đại lượng phụ thuộc số ngẫu nhiên được so với giá trị kỳ vọng trong phạm vi thăng giáng thống kê, đo bằng cách chạy lại với các lần gieo số khác");
         validation.put("numericalStatus", solved ? "STEP_REFINEMENT_PASSED" : "NOT_CONVERGED");
@@ -939,8 +1037,71 @@ public final class FreeModel {
         validation.put(STATUS, outcome[0]);
         validation.put("verificationScope", outcome[1]);
         thin(computed.path(SOLVER_TIMELINE), model.path(QUANTITIES).size());
-        relabel(computed.path(SOLVER_TIMELINE), model, run.stopping);
+        relabel(computed.path(SOLVER_TIMELINE), model, run.stopping, run.rates);
         return computed;
+    }
+
+    /** When an object that comes or goes is not there; null for one that is always there. */
+    private static boolean[] absenceOf(String object, Run run) {
+        JsonNode frames = run.computed.path(SOLVER_TIMELINE).path(FRAMES);
+        String there = ID + ".present_" + safe(object);
+        if (!frames.path(0).path(VALUES).has(there)) return null;
+        boolean[] absent = new boolean[run.time.length];
+        for (int i = 0; i < absent.length; i++) absent[i] = frames.get(i).path(VALUES).path(there).asDouble() <= 0.5;
+        return absent;
+    }
+
+    /** The same quantity of the members past the reported ones, asked for with the first member's. */
+    private static List<LawChecks.Symbol> crowdOf(LawChecks.Symbol first, Run run) {
+        if (!first.id().endsWith("__0")) return List.of();
+        String source = first.id().substring(0, first.id().length() - 1);
+        JsonNode frames = run.computed.path(SOLVER_TIMELINE).path(FRAMES);
+        List<LawChecks.Symbol> rest = new ArrayList<>();
+        for (int member = SAMPLED_MEMBERS; frames.path(0).path(VALUES).has(ID + "." + source + member); member++) {
+            double[] values = new double[run.time.length];
+            for (int i = 0; i < values.length; i++) values[i] = frames.get(i).path(VALUES).path(ID + "." + source + member).asDouble();
+            Map<String, String> attributes = new LinkedHashMap<>(first.attributes());
+            String number = "[" + member + "]";
+            attributes.computeIfPresent("of", (name, of) -> of.replaceFirst("\\[0]$", "") + number);
+            rest.add(new LawChecks.Symbol(source + member, first.label(), first.unit(), attributes, values, true));
+        }
+        return rest;
+    }
+
+    /** The largest relative difference between a run and the same run with half the step at which its numbers still stand: half of what the laws tolerate. */
+    private static final double SETTLED = 1e-2;
+
+    /** The objects that are not there in this run because of how the sliders are set, whatever the time. */
+    private static Set<String> leftOut(Run run, Set<String> inputs) {
+        Set<String> gone = new LinkedHashSet<>();
+        Set<String> set = new LinkedHashSet<>(inputs);
+        // a quantity worked out from what is set alone (the number of loops, from the harmonic chosen) is set as well
+        while (settle(run.model.path(QUANTITIES), set)) { /* until nothing more follows */ }
+        for (JsonNode quantity : run.model.path(QUANTITIES)) {
+            String of = quantity.path("of").asText();
+            Set<String> reads = new LinkedHashSet<>();
+            mentioned(quantity.path(VALUE), reads);
+            boolean always = quantity.path("id").asText().equals("present_" + safe(of)) && set.containsAll(reads);
+            boolean[] there = run.active.get(of);
+            if (always && there != null && java.util.stream.IntStream.range(0, there.length).noneMatch(i -> there[i])) gone.add(of);
+        }
+        return gone;
+    }
+
+    private static boolean settle(JsonNode quantities, Set<String> set) {
+        boolean more = false;
+        for (JsonNode quantity : quantities) {
+            Set<String> reads = new LinkedHashSet<>();
+            mentioned(quantity.path(VALUE), reads);
+            if (quantity.hasNonNull(VALUE) && !quantity.has(ALONG) && set.containsAll(reads)) more |= set.add(quantity.path("id").asText());
+        }
+        return more;
+    }
+
+    private static boolean stays(double[] values) {
+        double first = values.length == 0 ? 0 : values[0];
+        for (double value : values) if (Math.abs(value - first) > 1e-9 * Math.max(Math.abs(first), Math.abs(value))) return false;
+        return true;
     }
 
     /** Notes the quantities each law looked at, sets aside the ambiguous laws and flags the failed ones; returns how many failed. */
@@ -957,21 +1118,27 @@ public final class FreeModel {
 
     /** A drawn quantity is checked against what it is expected to average, within the chance of that many draws. */
     private void checkExpected(ArrayNode checks, JsonNode quantity, Run run, Map<String, LawChecks.Symbol> byId,
-                               Map<String, double[]> noise, Map<String, double[]> means) {
+                               Chance measured) {
         JsonNode model = run.model;
         double[] time = run.time;
         String id = quantity.path("id").asText();
         String other = quantity.path(EXPECTED).asText();
         require(byId.containsKey(id) && byId.containsKey(other) && !run.chancy.contains(other) && byId.get(id).unit().equals(byId.get(other).unit()),
                 "expected của " + id + " phải là id của một đại lượng cùng đơn vị, không phụ thuộc số ngẫu nhiên, không thuộc từng phần tử của nhóm: " + other);
-        double[] drawn = means.getOrDefault(id, byId.get(id).values());
+        double[] drawn = measured.means().getOrDefault(id, byId.get(id).values());
         double[] mean = byId.get(other).values();
-        double[] chance = noise.getOrDefault(id, new double[time.length]);
+        double[] chance = measured.noise().getOrDefault(id, new double[time.length]);
         double scale = 0;
         double worstBy = 0;
         int worst = -1;
         for (int i = 0; i < time.length; i++) scale = Math.max(scale, Math.max(Math.abs(drawn[i]), Math.abs(mean[i])));
+        boolean counts = true;
+        for (double value : drawn) counts &= Math.abs(value * measured.draws() - Math.rint(value * measured.draws())) < 1e-6;
         for (int i = 0; i < time.length; i++) {
+            // of a rare thing counted (a fifth of an electron on average) the few draws may all show none, which says nothing about its spread
+            if (counts && Math.abs(mean[i]) * measured.draws() < RARE) chance[i] = Math.max(chance[i], measured.errors() * Math.sqrt(Math.abs(mean[i]) / measured.draws()));
+            // a whole number cannot follow an expected 7.8 any closer, even when every draw gives the same one
+            if (counts) chance[i] = Math.max(chance[i], 0.5);
             double by = Math.abs(drawn[i] - mean[i]) - chance[i] - 0.02 * scale;
             if (by > worstBy) { worstBy = by; worst = i; }
         }
@@ -980,7 +1147,7 @@ public final class FreeModel {
         check.putArray(QUANTITIES).add(id).add(other);
         addDrawnInputs(check, model, run, id);
         if (worst >= 0) check.put("at", time[worst]).put("left", drawn[worst]).put("right", mean[worst]).put("message", quantity.path(LABEL).asText(id) + " (" + id
-                + ") lệch khỏi giá trị kỳ vọng " + other + " nhiều hơn thăng giáng thống kê cho phép: tại t = " + time[worst] + " s trung bình của " + (EXTRA_DRAWS + 1) + " lần gieo số là " + drawn[worst] + " trong khi kỳ vọng là "
+                + ") lệch khỏi giá trị kỳ vọng " + other + " nhiều hơn thăng giáng thống kê cho phép: tại t = " + time[worst] + " s trung bình của " + measured.draws() + " lần gieo số là " + drawn[worst] + " trong khi kỳ vọng là "
                 + mean[worst] + " (thăng giáng cho phép ±" + chance[worst] + "). Đổi seed không sửa được điều này: hãy xem lại công thức gieo ngẫu nhiên hoặc công thức kỳ vọng.");
     }
 
@@ -1041,9 +1208,14 @@ public final class FreeModel {
     }
 
     /** Reports the run by object, drops the solver's own bookkeeping, and says when each object with an end of its own ended. */
-    private void relabel(JsonNode timeline, JsonNode model, Set<String> stopping) {
+    private void relabel(JsonNode timeline, JsonNode model, Set<String> stopping, ExactRates rates) {
         Map<String, String> keys = new LinkedHashMap<>();
         for (JsonNode quantity : model.path(QUANTITIES)) if (!quantity.has(ALONG)) keys.put(ID + "." + quantity.path("id").asText(), key(quantity));
+        ArrayNode held = json.createArrayNode();
+        for (JsonNode quantity : model.path(QUANTITIES))
+            if (!quantity.has(ALONG) && rates.steps(quantity.path("id").asText())) held.add(key(quantity));
+        // half an atom has not decayed: between two instants the drawing keeps these as they are instead of mixing them
+        if (!held.isEmpty()) ((ObjectNode) timeline).set(HELD, held);
         Map<String, Double> ended = new LinkedHashMap<>();
         for (JsonNode frame : timeline.path(FRAMES)) {
             noteStops(frame, stopping, ended);
@@ -1285,13 +1457,24 @@ public final class FreeModel {
     /**
      * The sliders, constants and quantities of a small group, which are copied for each member; empty where the group
      * stays one: too large, appearing over time, an id too long for copies, nothing of its own written, or copy names
-     * already taken. With "count" the author wrote one representative, and only what belongs to it is copied.
+     * already taken, or things that act together (the two plates of one capacitor). With "count" the author wrote one
+     * representative, and only what belongs to it is copied.
      */
     private static Set<String> ownedApart(ObjectNode spec, ObjectNode model, JsonNode group, int size, String id) {
-        if (size < 2 || size >= SMALL_GROUP || group.has(PRESENT) || !id.matches("[A-Za-z_]\\w{0,24}")) return Set.of();
+        if (size < 2 || size >= SMALL_GROUP || group.has(PRESENT) || !id.matches("[A-Za-z_]\\w{0,24}") || actsAsOne(spec, model, id)) return Set.of();
         Set<String> own = ownedBy(spec, model, id);
         if (own.isEmpty()) return own;
         return copyNamesTaken(spec, model, own, size) ? Set.of() : own;
+    }
+
+    /** Whether something is written as being in or caused by this object as a whole (the voltage "in" a pair of plates). */
+    private static boolean actsAsOne(ObjectNode spec, ObjectNode model, String id) {
+        for (JsonNode list : List.of(spec.path(PARAMETERS), model.path(CONSTANTS), model.path(QUANTITIES))) {
+            for (JsonNode item : list) {
+                for (String link : List.of("in", "by")) if (item.path(link).asText("").equals(id)) return true;
+            }
+        }
+        return false;
     }
 
     /** The sliders, constants and quantities written as belonging to an object. */
@@ -1421,9 +1604,9 @@ public final class FreeModel {
                 ObjectNode one = (ObjectNode) until.deepCopy();
                 if (mine) {
                     if (own.contains(until.path(QUANTITY).asText())) one.put(QUANTITY, until.path(QUANTITY).asText() + "_" + i);
-                    if (until.path(VALUE).isTextual() && own.contains(until.path(VALUE).asText())) one.put(VALUE, until.path(VALUE).asText() + "_" + i);
                     one.put("of", id + "_" + i);
                 }
+                one.set(VALUE, of(until.path(VALUE), i));
                 ends.add(one);
             }
         }
@@ -1843,10 +2026,17 @@ public final class FreeModel {
     /** Every name the model's equations read. */
     public static Set<String> namesRead(JsonNode spec) {
         Set<String> names = new LinkedHashSet<>();
-        for (JsonNode quantity : spec.path(MODEL).path(QUANTITIES)) {
-            for (String side : List.of(VALUE, INITIAL, "rate")) mentioned(quantity.path(side), names);
-            for (JsonNode jump : quantity.path(JUMPS)) for (String side : List.of("when", "to")) mentioned(jump.path(side), names);
-        }
+        for (JsonNode quantity : spec.path(MODEL).path(QUANTITIES)) names.addAll(readsOf(quantity));
+        // the finish line a run stops at is read as well
+        for (JsonNode end : spec.path(MODEL).path("until")) mentioned(end.path(VALUE), names);
+        return names;
+    }
+
+    /** Every name one quantity's equations read. */
+    public static Set<String> readsOf(JsonNode quantity) {
+        Set<String> names = new LinkedHashSet<>();
+        for (String side : List.of(VALUE, INITIAL, "rate")) mentioned(quantity.path(side), names);
+        for (JsonNode jump : quantity.path(JUMPS)) for (String side : List.of("when", "to")) mentioned(jump.path(side), names);
         return names;
     }
 
