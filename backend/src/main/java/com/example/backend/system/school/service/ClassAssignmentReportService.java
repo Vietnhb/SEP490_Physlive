@@ -45,7 +45,7 @@ public class ClassAssignmentReportService {
         WITH lessons AS (
           SELECT a.*, coalesce(u.full_name, '') AS assigned_by FROM assignments a
           JOIN users u ON u.id = a.teacher_id
-          WHERE a.school_class_id = :classId AND (:status = 'ALL' OR a.status = :status)
+          WHERE a.school_class_id IN (:classIds) AND (:status = 'ALL' OR a.status = :status)
             AND strpos(lower(a.title), :query) > 0 AND a.assigned_at >= :from AND a.assigned_at < :until
         ), recipients AS (
           SELECT r.assignment_id, r.student_id FROM assignment_students r JOIN lessons a ON a.id = r.assignment_id
@@ -73,7 +73,7 @@ public class ClassAssignmentReportService {
               THEN score * 10 / max_score ELSE 0 END), 0) AS score_total
           FROM facts GROUP BY assignment_id
         ), report AS (
-          SELECT a.id, a.title, a.assigned_by, a.status, a.assigned_at, a.due_at,
+          SELECT a.id, a.school_class_id, a.teacher_id, a.title, a.assigned_by, a.status, a.assigned_at, a.due_at,
             coalesce(c.recipients, 0) AS recipients, coalesce(c.submitted, 0) AS submitted,
             coalesce(c.recipients, 0) - coalesce(c.submitted, 0) AS not_submitted,
             coalesce(c.late, 0) AS late, coalesce(c.awaiting_grade, 0) AS awaiting_grade,
@@ -82,6 +82,16 @@ public class ClassAssignmentReportService {
           FROM lessons a LEFT JOIN counts c ON c.assignment_id = a.id
         )
         """;
+    private static final String TOTALS_SQL = """
+        count(*) AS assignments, coalesce(sum(recipients),0) AS recipients,
+          coalesce(sum(submitted),0) AS submitted, coalesce(sum(not_submitted),0) AS not_submitted,
+          coalesce(sum(late),0) AS late, coalesce(sum(awaiting_grade),0) AS awaiting_grade,
+          coalesce(sum(confirmed),0) AS confirmed, coalesce(sum(missed_deadline),0) AS missed_deadline,
+          coalesce(sum(score_count),0) AS score_count, coalesce(sum(score_total),0) AS score_total FROM report
+        """;
+    private static final RowMapper<Totals> TOTALS = (rs, index) -> new Totals(rs.getLong("assignments"), rs.getLong(KEY_RECIPIENTS), rs.getLong(KEY_SUBMITTED),
+            rs.getLong("not_submitted"), rs.getLong("late"), rs.getLong("awaiting_grade"), rs.getLong("confirmed"), rs.getLong("missed_deadline"),
+            average(rs.getBigDecimal("score_total"), rs.getLong("score_count")), percent(rs.getLong(KEY_SUBMITTED), rs.getLong(KEY_RECIPIENTS)));
     private record Context(SchoolClass classroom, Map<String, Object> parameters, Instant now) { }
     private Context prepare(UUID classId, String query, String status, LocalDate from, LocalDate to) {
         var actor = currentUser.requireCurrentUser();
@@ -95,23 +105,27 @@ public class ClassAssignmentReportService {
                 || (to != null && (to.getYear() < 1900 || to.getYear() > 9998)) || (from != null && to != null && from.isAfter(to)))
             throw ApiException.badRequest("Khoảng ngày giao bài không hợp lệ.");
         Instant now = Instant.now();
-        Map<String, Object> p = new HashMap<>(); p.put("classId", classId); p.put("status", status);
+        return new Context(classroom, parameters(List.of(classId), query, status, from, to, now), now);
+    }
+    private static Map<String, Object> parameters(Collection<UUID> classIds, String query, String status, LocalDate from, LocalDate to, Instant now) {
+        Map<String, Object> p = new HashMap<>(); p.put("classIds", classIds); p.put("status", status);
         p.put("query", query.trim().toLowerCase(Locale.ROOT)); p.put("now", Timestamp.from(now));
         p.put("from", Timestamp.from(from == null ? Instant.parse("1900-01-01T00:00:00Z") : from.atStartOfDay(ZONE).toInstant()));
         p.put("until", Timestamp.from(to == null ? Instant.parse("9999-12-31T00:00:00Z") : to.plusDays(1).atStartOfDay(ZONE).toInstant()));
-        return new Context(classroom, p, now);
+        return p;
+    }
+    /** What was assigned in some classes: one class, or all of them together when classId is null. */
+    record Share(UUID classId, long teachers, Totals totals) { }
+    /** The assignments given in these classes from one day to another, counted as the class report counts them; the caller checks access. */
+    List<Share> shares(Collection<UUID> classIds, LocalDate from, LocalDate to) {
+        if (classIds.isEmpty()) return List.of();
+        return jdbc.query(REPORT_SQL + "SELECT school_class_id, count(DISTINCT teacher_id) AS teachers, " + TOTALS_SQL + " GROUP BY GROUPING SETS ((school_class_id), ())",
+                parameters(classIds, "", "ALL", from, to, Instant.now()),
+                (rs, index) -> new Share(rs.getObject("school_class_id", UUID.class), rs.getLong("teachers"), TOTALS.mapRow(rs, index)));
     }
     public Page page(UUID classId, String query, String status, LocalDate from, LocalDate to, int page, int size) {
         Context ctx = prepare(classId, query, status, from, to);
-        Totals totals = Objects.requireNonNull(jdbc.queryForObject(REPORT_SQL + """
-            SELECT count(*) AS assignments, coalesce(sum(recipients),0) AS recipients,
-              coalesce(sum(submitted),0) AS submitted, coalesce(sum(not_submitted),0) AS not_submitted,
-              coalesce(sum(late),0) AS late, coalesce(sum(awaiting_grade),0) AS awaiting_grade,
-              coalesce(sum(confirmed),0) AS confirmed, coalesce(sum(missed_deadline),0) AS missed_deadline,
-              coalesce(sum(score_count),0) AS score_count, coalesce(sum(score_total),0) AS score_total FROM report
-            """, ctx.parameters(), (rs, index) -> new Totals(rs.getLong("assignments"), rs.getLong(KEY_RECIPIENTS), rs.getLong(KEY_SUBMITTED),
-                rs.getLong("not_submitted"), rs.getLong("late"), rs.getLong("awaiting_grade"), rs.getLong("confirmed"), rs.getLong("missed_deadline"),
-                average(rs.getBigDecimal("score_total"), rs.getLong("score_count")), percent(rs.getLong(KEY_SUBMITTED), rs.getLong(KEY_RECIPIENTS)))), "report totals");
+        Totals totals = Objects.requireNonNull(jdbc.queryForObject(REPORT_SQL + "SELECT " + TOTALS_SQL, ctx.parameters(), TOTALS), "report totals");
         size = Math.clamp(size, 1, 50); int pages = Math.max(1, (int) Math.ceil((double) totals.assignments() / size));
         page = Math.clamp(page, 0, pages - 1); ctx.parameters().put("limit", size); ctx.parameters().put("offset", (long) page * size);
         List<Row> rows = totals.assignments() == 0 ? List.of() : jdbc.query(REPORT_SQL + "SELECT * FROM report ORDER BY assigned_at DESC, id DESC LIMIT :limit OFFSET :offset", ctx.parameters(), ROW);

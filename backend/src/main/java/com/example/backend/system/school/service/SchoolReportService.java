@@ -44,6 +44,7 @@ public class SchoolReportService {
     private final CurrentUserService currentUser;
     private final RoleValidationService roles;
     private final TokenUsageAuditRepository tokenAudits;
+    private final ClassAssignmentReportService assignments;
 
     public Summary summary(UUID schoolId) {
         return summary(schoolId, null, null);
@@ -99,6 +100,36 @@ public class SchoolReportService {
                 ClassEnrollmentRepository.ClassCount::getClassId, ClassEnrollmentRepository.ClassCount::getTotal));
         return rows.stream().map(item -> new ClassRow(item.getId(), item.getName(), item.getGradeLevel(), item.getSchoolYear(),
                 teachers.getOrDefault(item.getId(), 0L), students.getOrDefault(item.getId(), 0L))).toList();
+    }
+
+    /** What one class was given in the period. */
+    public record ClassAssignments(UUID id, String name, String schoolYear, ClassAssignmentReportService.Totals totals) { }
+    /** What the whole school was given in the period, and how many of its teachers gave it. */
+    public record AssignmentReport(long teachers, ClassAssignmentReportService.Totals totals, List<ClassAssignments> classes) { }
+
+    /** The assignments given in a month or a year (this month by default), by class; a class closed since then still counts. */
+    public AssignmentReport assignments(UUID schoolId, String month, Integer year) {
+        requireAccess(schoolId);
+        LocalDate from;
+        LocalDate to;
+        if (year != null && (month == null || month.isBlank())) {
+            validateYear(year);
+            from = LocalDate.of(year, 1, 1);
+            to = LocalDate.of(year, 12, 31);
+        } else {
+            from = month == null || month.isBlank() ? aiQuota.currentMonth() : parseMonth(month);
+            to = from.plusMonths(1).minusDays(1);
+        }
+        var rooms = classes.findBySchoolIdOrderByNameAsc(schoolId);
+        var shares = assignments.shares(rooms.stream().map(com.example.backend.system.school.model.entity.SchoolClass::getId).toList(), from, to);
+        var byClass = shares.stream().filter(share -> share.classId() != null)
+                .collect(java.util.stream.Collectors.toMap(ClassAssignmentReportService.Share::classId, ClassAssignmentReportService.Share::totals));
+        var none = new ClassAssignmentReportService.Totals(0, 0, 0, 0, 0, 0, 0, 0, null, null);
+        var all = shares.stream().filter(share -> share.classId() == null).findFirst()
+                .orElse(new ClassAssignmentReportService.Share(null, 0, none));
+        return new AssignmentReport(all.teachers(), all.totals(), rooms.stream()
+                .filter(room -> byClass.containsKey(room.getId()) || Boolean.TRUE.equals(room.getIsActive()))
+                .map(room -> new ClassAssignments(room.getId(), room.getName(), room.getSchoolYear(), byClass.getOrDefault(room.getId(), none))).toList());
     }
 
     public List<com.example.backend.system.school.dto.SchoolReportContracts.MonthlyTokenRow> monthlyTokens(UUID schoolId) {

@@ -27,6 +27,13 @@ public class SchoolReportController {
         return service.classes(schoolId);
     }
 
+    @GetMapping("/assignments")
+    public SchoolReportService.AssignmentReport assignments(@PathVariable UUID schoolId,
+            @RequestParam(required = false) String month,
+            @RequestParam(required = false) Integer year) {
+        return service.assignments(schoolId, month, year);
+    }
+
     @GetMapping("/tokens/monthly")
     public List<SchoolReportContracts.MonthlyTokenRow> monthlyTokens(@PathVariable UUID schoolId,
             @RequestParam(required = false) String month,
