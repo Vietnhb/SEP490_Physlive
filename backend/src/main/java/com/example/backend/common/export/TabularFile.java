@@ -34,6 +34,8 @@ public final class TabularFile {
     private static final Pattern NUMBER = Pattern.compile("-?(0|[1-9]\\d{0,14})(\\.\\d+(E-?\\d{1,3})?)?");
     /** The apostrophe that keeps a CSV cell from being run as a formula; a workbook's text is never run, so it would only be seen. */
     private static final Pattern GUARDED = Pattern.compile("'(?=\\s*[=+@-]|[\\t\\r\\n])");
+    /** A date written day first: its column is kept as text, or Excel would turn what is typed there month first. */
+    private static final Pattern DATE = Pattern.compile("\\d{2}/\\d{2}/\\d{4}");
     private static final int MAX_WIDTH = 60;
 
     private TabularFile() { }
@@ -56,6 +58,8 @@ public final class TabularFile {
             Font bold = workbook.createFont();
             bold.setBold(true);
             header.setFont(bold);
+            CellStyle text = workbook.createCellStyle();
+            text.setDataFormat(workbook.createDataFormat().getFormat("@"));
             int[] widths = new int[rows.stream().mapToInt(List::size).max().orElse(0)];
             for (int index = 0; index < rows.size(); index++) {
                 Row row = sheet.createRow(index);
@@ -66,6 +70,10 @@ public final class TabularFile {
                     if (index > 0 && NUMBER.matcher(value).matches()) cell.setCellValue(Double.parseDouble(value));
                     else cell.setCellValue(value);
                     if (index == 0) cell.setCellStyle(header);
+                    else if (DATE.matcher(value).matches()) {
+                        cell.setCellStyle(text);
+                        sheet.setDefaultColumnStyle(column, text);
+                    }
                     widths[column] = Math.max(widths[column], Math.min(MAX_WIDTH, value.length() + 2));
                 }
             }
