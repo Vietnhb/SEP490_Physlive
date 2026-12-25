@@ -85,10 +85,10 @@
             <mxPoint x="1030" y="1446" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="box_t_23" value=":PostgreSQL&lt;br/&gt;(Flyway V57)" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fontStyle=1;fillColor=#FEF2F2;strokeColor=#DC2626;strokeWidth=1.4;fontFamily=Arial;fontSize=10.5;fontColor=#0F172A;" vertex="1" parent="1">
+        <mxCell id="box_t_23" value=":PostgreSQL" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fontStyle=1;fillColor=#FEF2F2;strokeColor=#DC2626;strokeWidth=1.4;fontFamily=Arial;fontSize=10.5;fontColor=#0F172A;" vertex="1" parent="1">
           <mxGeometry x="954.0" y="24" width="152" height="40" as="geometry" />
         </mxCell>
-        <mxCell id="box_b_24" value=":PostgreSQL&lt;br/&gt;(Flyway V57)" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fontStyle=1;fillColor=#FEF2F2;strokeColor=#DC2626;strokeWidth=1.4;fontFamily=Arial;fontSize=10.5;fontColor=#0F172A;" vertex="1" parent="1">
+        <mxCell id="box_b_24" value=":PostgreSQL" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fontStyle=1;fillColor=#FEF2F2;strokeColor=#DC2626;strokeWidth=1.4;fontFamily=Arial;fontSize=10.5;fontColor=#0F172A;" vertex="1" parent="1">
           <mxGeometry x="954.0" y="1446" width="152" height="40" as="geometry" />
         </mxCell>
         <mxCell id="actbar_actor_main" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0891B2;strokeWidth=1.5;" vertex="1" parent="1"><mxGeometry x="49" y="131" width="12" height="1249" as="geometry" /></mxCell><mxCell id="actbar_25" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0891B2;strokeWidth=1.3;" vertex="1" parent="1">
@@ -199,7 +199,7 @@
         <mxCell id="bdg_53" value="7" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#0F172A;strokeColor=none;fontFamily=Arial;fontSize=8.5;fontStyle=1;fontColor=#FFFFFF;align=center;verticalAlign=middle;" vertex="1" parent="1">
           <mxGeometry x="241" y="407" width="18" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="msg_54" value="POST /complete (student_action_logs + answers)" style="html=1;verticalAlign=bottom;labelPosition=center;verticalLabelPosition=top;endArrow=block;endFill=1;endSize=7;strokeColor=#0F172A;strokeWidth=1.3;fontFamily=Arial;fontSize=9.5;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;rounded=0;" edge="1" parent="1">
+        <mxCell id="msg_54" value="POST /simulation/compute (no AI) &amp; /submit (lab notebook)" style="html=1;verticalAlign=bottom;labelPosition=center;verticalLabelPosition=top;endArrow=block;endFill=1;endSize=7;strokeColor=#0F172A;strokeWidth=1.3;fontFamily=Arial;fontSize=9.5;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;rounded=0;" edge="1" parent="1">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="259" y="460" as="sourcePoint" />
             <mxPoint x="634" y="460" as="targetPoint" />
@@ -208,7 +208,7 @@
         <mxCell id="bdg_55" value="8" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#0F172A;strokeColor=none;fontFamily=Arial;fontSize=8.5;fontStyle=1;fontColor=#FFFFFF;align=center;verticalAlign=middle;" vertex="1" parent="1">
           <mxGeometry x="241" y="451" width="18" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="msg_56" value="complete(req) -&gt; StudentActionLogService" style="html=1;verticalAlign=bottom;labelPosition=center;verticalLabelPosition=top;endArrow=block;endFill=1;endSize=7;strokeColor=#0F172A;strokeWidth=1.3;fontFamily=Arial;fontSize=9.5;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;rounded=0;" edge="1" parent="1">
+        <mxCell id="msg_56" value="submit(req) + record() in 1 atomic tx (V80)" style="html=1;verticalAlign=bottom;labelPosition=center;verticalLabelPosition=top;endArrow=block;endFill=1;endSize=7;strokeColor=#0F172A;strokeWidth=1.3;fontFamily=Arial;fontSize=9.5;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;rounded=0;" edge="1" parent="1">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="649" y="504" as="sourcePoint" />
             <mxPoint x="829" y="504" as="targetPoint" />
@@ -217,7 +217,7 @@
         <mxCell id="bdg_57" value="9" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#0F172A;strokeColor=none;fontFamily=Arial;fontSize=8.5;fontStyle=1;fontColor=#FFFFFF;align=center;verticalAlign=middle;" vertex="1" parent="1">
           <mxGeometry x="631" y="495" width="18" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="msg_58" value="INSERT assignment_submissions &amp; student_action_logs" style="html=1;verticalAlign=bottom;labelPosition=center;verticalLabelPosition=top;endArrow=block;endFill=1;endSize=7;strokeColor=#0F172A;strokeWidth=1.3;fontFamily=Arial;fontSize=9.5;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;rounded=0;" edge="1" parent="1">
+        <mxCell id="msg_58" value="INSERT assignment_submissions &amp; student_action_logs (V80)" style="html=1;verticalAlign=bottom;labelPosition=center;verticalLabelPosition=top;endArrow=block;endFill=1;endSize=7;strokeColor=#0F172A;strokeWidth=1.3;fontFamily=Arial;fontSize=9.5;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;rounded=0;" edge="1" parent="1">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="844" y="548" as="sourcePoint" />
             <mxPoint x="1024" y="548" as="targetPoint" />
@@ -253,7 +253,7 @@
         <mxCell id="bdg_65" value="13" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#0F172A;strokeColor=none;fontFamily=Arial;fontSize=8.5;fontStyle=1;fontColor=#FFFFFF;align=center;verticalAlign=middle;" vertex="1" parent="1">
           <mxGeometry x="46" y="663" width="18" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="msg_66" value="GET /api/teacher/classes/{id}/report" style="html=1;verticalAlign=bottom;labelPosition=center;verticalLabelPosition=top;endArrow=block;endFill=1;endSize=7;strokeColor=#0F172A;strokeWidth=1.3;fontFamily=Arial;fontSize=9.5;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;rounded=0;" edge="1" parent="1">
+        <mxCell id="msg_66" value="GET /classes/{classId}/timeline &amp; /report" style="html=1;verticalAlign=bottom;labelPosition=center;verticalLabelPosition=top;endArrow=block;endFill=1;endSize=7;strokeColor=#0F172A;strokeWidth=1.3;fontFamily=Arial;fontSize=9.5;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;rounded=0;" edge="1" parent="1">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="259" y="716" as="sourcePoint" />
             <mxPoint x="634" y="716" as="targetPoint" />
@@ -289,7 +289,7 @@
         <mxCell id="bdg_73" value="17" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#0F172A;strokeColor=none;fontFamily=Arial;fontSize=8.5;fontStyle=1;fontColor=#FFFFFF;align=center;verticalAlign=middle;" vertex="1" parent="1">
           <mxGeometry x="631" y="835" width="18" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="msg_74" value="PUT /submissions/{subId}/grade-note" style="html=1;verticalAlign=bottom;labelPosition=center;verticalLabelPosition=top;endArrow=block;endFill=1;endSize=7;strokeColor=#0F172A;strokeWidth=1.3;fontFamily=Arial;fontSize=9.5;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;rounded=0;" edge="1" parent="1">
+        <mxCell id="msg_74" value="PUT /submissions/{subId}/grade (0.25 step)" style="html=1;verticalAlign=bottom;labelPosition=center;verticalLabelPosition=top;endArrow=block;endFill=1;endSize=7;strokeColor=#0F172A;strokeWidth=1.3;fontFamily=Arial;fontSize=9.5;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;rounded=0;" edge="1" parent="1">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="259" y="916" as="sourcePoint" />
             <mxPoint x="634" y="916" as="targetPoint" />

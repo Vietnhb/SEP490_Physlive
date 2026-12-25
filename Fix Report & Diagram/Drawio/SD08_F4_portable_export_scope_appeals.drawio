@@ -61,10 +61,10 @@
             <mxPoint x="640" y="1280" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="box_t_17" value=":ExportService&lt;br/&gt;(PDFBox / HTML)" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fontStyle=1;fillColor=#ECFDF5;strokeColor=#059669;strokeWidth=1.4;fontFamily=Arial;fontSize=10.5;fontColor=#0F172A;" vertex="1" parent="1">
+        <mxCell id="box_t_17" value=":ExportService&lt;br/&gt;(PDFBox / Excel / HTML)" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fontStyle=1;fillColor=#ECFDF5;strokeColor=#059669;strokeWidth=1.4;fontFamily=Arial;fontSize=10.5;fontColor=#0F172A;" vertex="1" parent="1">
           <mxGeometry x="564.0" y="24" width="152" height="40" as="geometry" />
         </mxCell>
-        <mxCell id="box_b_18" value=":ExportService&lt;br/&gt;(PDFBox / HTML)" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fontStyle=1;fillColor=#ECFDF5;strokeColor=#059669;strokeWidth=1.4;fontFamily=Arial;fontSize=10.5;fontColor=#0F172A;" vertex="1" parent="1">
+        <mxCell id="box_b_18" value=":ExportService&lt;br/&gt;(PDFBox / Excel / HTML)" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fontStyle=1;fillColor=#ECFDF5;strokeColor=#059669;strokeWidth=1.4;fontFamily=Arial;fontSize=10.5;fontColor=#0F172A;" vertex="1" parent="1">
           <mxGeometry x="564.0" y="1280" width="152" height="40" as="geometry" />
         </mxCell>
         <mxCell id="ll_19" value="" style="endArrow=none;dashed=1;dashPattern=6 4;strokeColor=#64748B;strokeWidth=1.2;html=1;" edge="1" parent="1">
@@ -85,10 +85,10 @@
             <mxPoint x="1030" y="1280" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="box_t_23" value=":PostgreSQL &amp;amp;&lt;br/&gt;Supabase Storage" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fontStyle=1;fillColor=#FEF2F2;strokeColor=#DC2626;strokeWidth=1.4;fontFamily=Arial;fontSize=10.5;fontColor=#0F172A;" vertex="1" parent="1">
+        <mxCell id="box_t_23" value=":PostgreSQL" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fontStyle=1;fillColor=#FEF2F2;strokeColor=#DC2626;strokeWidth=1.4;fontFamily=Arial;fontSize=10.5;fontColor=#0F172A;" vertex="1" parent="1">
           <mxGeometry x="954.0" y="24" width="152" height="40" as="geometry" />
         </mxCell>
-        <mxCell id="box_b_24" value=":PostgreSQL &amp;amp;&lt;br/&gt;Supabase Storage" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fontStyle=1;fillColor=#FEF2F2;strokeColor=#DC2626;strokeWidth=1.4;fontFamily=Arial;fontSize=10.5;fontColor=#0F172A;" vertex="1" parent="1">
+        <mxCell id="box_b_24" value=":PostgreSQL" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fontStyle=1;fillColor=#FEF2F2;strokeColor=#DC2626;strokeWidth=1.4;fontFamily=Arial;fontSize=10.5;fontColor=#0F172A;" vertex="1" parent="1">
           <mxGeometry x="954.0" y="1280" width="152" height="40" as="geometry" />
         </mxCell>
         <mxCell id="actbar_actor_main" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0891B2;strokeWidth=1.5;" vertex="1" parent="1"><mxGeometry x="49" y="131" width="12" height="1083" as="geometry" /></mxCell><mxCell id="actbar_25" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0891B2;strokeWidth=1.3;" vertex="1" parent="1">
@@ -127,7 +127,7 @@
         <mxCell id="note_36" value="Scope-Separated Suspension (V56): SUSPENDED_READ_ONLY Can Appeal with &lt;= 3 Private Images (V58)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FEF9C3;strokeColor=#CA8A04;strokeWidth=1.2;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=9.5;fontStyle=0;fontColor=#0F172A;" vertex="1" parent="1">
           <mxGeometry x="226" y="468" width="828" height="24" as="geometry" />
         </mxCell>
-        <mxCell id="msg_37" value="Click Export Deliverable (json / csv / pdf / html / slides)" style="html=1;verticalAlign=bottom;labelPosition=center;verticalLabelPosition=top;endArrow=block;endFill=1;endSize=7;strokeColor=#0F172A;strokeWidth=1.3;fontFamily=Arial;fontSize=9.5;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;rounded=0;" edge="1" parent="1">
+        <mxCell id="msg_37" value="Export (json / csv / xlsx / pdf / html / slides)" style="html=1;verticalAlign=bottom;labelPosition=center;verticalLabelPosition=top;endArrow=block;endFill=1;endSize=7;strokeColor=#0F172A;strokeWidth=1.3;fontFamily=Arial;fontSize=9.5;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;rounded=0;" edge="1" parent="1">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="64" y="122" as="sourcePoint" />
             <mxPoint x="244" y="122" as="targetPoint" />
@@ -136,7 +136,7 @@
         <mxCell id="bdg_38" value="1" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#0F172A;strokeColor=none;fontFamily=Arial;fontSize=8.5;fontStyle=1;fontColor=#FFFFFF;align=center;verticalAlign=middle;" vertex="1" parent="1">
           <mxGeometry x="46" y="113" width="18" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="msg_39" value="GET /api/export/{simId}?format=..." style="html=1;verticalAlign=bottom;labelPosition=center;verticalLabelPosition=top;endArrow=block;endFill=1;endSize=7;strokeColor=#0F172A;strokeWidth=1.3;fontFamily=Arial;fontSize=9.5;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;rounded=0;" edge="1" parent="1">
+        <mxCell id="msg_39" value="GET /api/exports/{specId}/{fmt} (?format=xlsx)" style="html=1;verticalAlign=bottom;labelPosition=center;verticalLabelPosition=top;endArrow=block;endFill=1;endSize=7;strokeColor=#0F172A;strokeWidth=1.3;fontFamily=Arial;fontSize=9.5;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;rounded=0;" edge="1" parent="1">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="259" y="166" as="sourcePoint" />
             <mxPoint x="439" y="166" as="targetPoint" />
@@ -163,7 +163,7 @@
         <mxCell id="bdg_44" value="4" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#0F172A;strokeColor=none;fontFamily=Arial;fontSize=8.5;fontStyle=1;fontColor=#FFFFFF;align=center;verticalAlign=middle;" vertex="1" parent="1">
           <mxGeometry x="631" y="245" width="18" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="self_45" value="Generate Apache PDFBox worksheet or standalone Offline HTML" style="html=1;align=left;spacingLeft=6;edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;endArrow=block;endFill=1;endSize=7;strokeColor=#0F172A;strokeWidth=1.3;fontFamily=Arial;fontSize=9.5;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;" edge="1" parent="1">
+        <mxCell id="self_45" value="SimulationPdfWriter (DejaVuSans), TabularFile (.xlsx/.csv) or HTML" style="html=1;align=left;spacingLeft=6;edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;endArrow=block;endFill=1;endSize=7;strokeColor=#0F172A;strokeWidth=1.3;fontFamily=Arial;fontSize=9.5;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;" edge="1" parent="1">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="649" y="298" as="sourcePoint" />
             <mxPoint x="646" y="322" as="targetPoint" />
