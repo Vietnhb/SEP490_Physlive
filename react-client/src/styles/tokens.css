@@ -210,3 +210,6 @@
   --accent-track: #2563eb;
   --accent-contrast: #fff;
 }
+
+/* a dialog is as wide as the screen allows, not as wide as a scene or table inside it */
+.rt-BaseDialogScrollPadding { min-width: 0; }

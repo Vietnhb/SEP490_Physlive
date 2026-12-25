@@ -1,7 +1,10 @@
 import { ShimmerBlock } from "../../../shared/ui/Shimmer";
 import { useEffect, useState } from "react";
-import { Button, Flex } from "@radix-ui/themes";
+import { Button, Flex, Theme } from "@radix-ui/themes";
+import { useEffectiveTheme } from "../../../shared/theme/themeStore";
 import { getSharedSimulation } from "../../simulation/api/simulationApi";
+import { hasSavedScene } from "../../simulation/api/simulationUnderstandingApi";
+import SavedScene from "../../simulation/components/SavedScene";
 import PhysicsScene from "../../simulation/components/BackendSimulationView";
 import type { LibraryItem, Simulation } from "../../../shared/types/physlive";
 import { ReviewerDialog } from "../../reviewer/components/ReviewerDialog";
@@ -12,21 +15,27 @@ export function ModerationPreview({ item, onClose }: Readonly<{ item: Pick<Libra
   const [error, setError] = useState("");
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const appearance = useEffectiveTheme();
   useEffect(() => {
     let active = true;
     void getSharedSimulation(item.simulationId).then(value => { if (active) { setSimulation(value); setTime(value.time[0] ?? 0); } })
       .catch(() => { if (active) setError("Không thể mở bản mô phỏng cần duyệt."); });
     return () => { active = false; };
   }, [item.simulationId]);
-  const renderError = () => {
+  const renderContent = () => {
     if (error) return <p role="alert">{error}</p>;
+    // a drawn scene brings its own playback controls and figures
+    if (simulation && hasSavedScene(simulation.result)) return <div style={{ minWidth: 0 }}><SavedScene scene={simulation.result} /></div>;
     if (simulation) return <>
       <div style={{ height: 360, borderRadius: 12, overflow: "hidden" }}><PhysicsScene simulation={simulation} index={indexAtTime(simulation.time, time)} overlays={{ grid: true, trajectory: true, velocity: false, acceleration: false }} time={time} playing={playing} onTimeChange={setTime} onPlaybackEnd={() => setPlaying(false)} /></div>
       <Flex gap="3" align="center" mt="4"><Button onClick={() => { if (time >= (simulation.time.at(-1) ?? 0)) { setTime(simulation.time[0] ?? 0); } setPlaying(value => !value); }}>{playing ? "Tạm dừng" : "Chạy mô phỏng"}</Button><Button variant="soft" color="gray" onClick={() => { setPlaying(false); setTime(simulation.time[0] ?? 0); }}>Về đầu</Button><span>{time.toFixed(2)} s</span></Flex>
     </>;
     return <ShimmerBlock height={410} label="Đang mở mô phỏng…" />;
   };
-  return <ReviewerDialog title={item.title} onClose={onClose} wide>
-    {renderError()}
-  </ReviewerDialog>;
+  // teacher pages have no Radix theme around them, and a dialog without one lays itself out below the page
+  return <Theme appearance={appearance} accentColor="indigo" grayColor="slate" radius="large" hasBackground={false} style={{ display: "contents" }}>
+    <ReviewerDialog title={item.title} onClose={onClose} wide showClose>
+      {renderContent()}
+    </ReviewerDialog>
+  </Theme>;
 }
