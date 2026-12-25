@@ -79,21 +79,20 @@ export default function TeacherLibrary() {
   const rows = tab === "mine" ? mine : shared;
   const loading = tab === "mine" ? mineResource.loading : accessibleResource.loading;
   const error = mineResource.error || accessibleResource.error;
-  const headers = tab === "mine" ? ["Tên", "Chủ đề", "Chia sẻ", "Ngày lưu", ""] : ["Tên", "Chủ đề", "Chia sẻ", "Người chia sẻ", "Ngày lưu"];
+  const headers = tab === "mine" ? ["Tên", "Chia sẻ", "Ngày lưu", ""] : ["Tên", "Chia sẻ", "Người chia sẻ", "Ngày lưu"];
   const hrow = (label: string, value: number, max: number, index: number) => <div className="hrow" key={label}><span><span>{label}</span><b>{value}</b></span><span className="bar"><i style={{ width: (max ? Math.round(value / max * 100) : 0) + "%", animationDelay: index * 70 + "ms" }}></i></span></div>;
 
   const renderLoading = () => {
-    if (loading) return <StudioTableSkeleton headers={headers} rows={10} rowHeight={92} minWidth={803} columns={[32.6, 10.2, 27, 12.8, 17.4]} label="Đang tải thư viện…" />;
+    if (loading) return <StudioTableSkeleton headers={headers} rows={10} rowHeight={82} columns={[46, 21, 13, 20]} label="Đang tải thư viện…" />;
     if (rows.length) return <div className="table-scroll"><table className="table">
             <thead><tr>{headers.map(header => <th scope="col" key={header || "actions"}>{header || <span className="sr">Thao tác</span>}</th>)}</tr></thead>
             <tbody>{rows.map(item => {
               const v = verification(item), s = sharing(item, tab === "mine");
               return <tr key={item.id}>
-                <th scope="row" style={{ minWidth: 260 }}><span style={{ display: "flex", alignItems: "center", gap: 10 }}><img src={picture(item.topic)} alt="" style={{ width: 40, height: 30, objectFit: "contain", border: "1px solid var(--border)", borderRadius: 6, background: "var(--surface)", flex: "none" }} />
+                <th scope="row" style={{ width: "50%", minWidth: 260 }}><span style={{ display: "flex", alignItems: "center", gap: 10 }}><img src={picture(item.topic)} alt="" style={{ width: 40, height: 30, objectFit: "contain", border: "1px solid var(--border)", borderRadius: 6, background: "var(--surface)", flex: "none" }} />
                   <span style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-start", minWidth: 0 }}>
-                    {tab === "mine" ? <Link to={`/workspace?simulationId=${encodeURIComponent(item.simulationId)}`} style={{ whiteSpace: "normal" }}>{item.title}</Link> : <span style={{ whiteSpace: "normal" }}>{item.title}</span>}
-                    <span className={"badge " + v.tone} title={v.hint} style={{ fontSize: 11 }}>{v.label}</span></span></span></th>
-                <td>{topicName(item.topic) || "—"}</td>
+                    {tab === "mine" ? <Link className="clamp-2" title={item.title} to={`/workspace?simulationId=${encodeURIComponent(item.simulationId)}`}>{item.title}</Link> : <span className="clamp-2" title={item.title}>{item.title}</span>}
+                    <span style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 10px" }}><small className="muted" style={{ fontWeight: 400 }}>{topicName(item.topic) || "Chưa gắn chủ đề"}</small><span className={"badge " + v.tone} title={v.hint} style={{ fontSize: 11 }}>{v.label}</span></span></span></span></th>
                 <td><span style={{ display: "inline-flex", flexWrap: "wrap", gap: 4 }}>{s.map(badge => <span key={badge.label} className={"badge " + badge.tone}>{badge.label}</span>)}</span></td>
                 {tab === "shared" && <td>{item.sharedByName || "—"}{item.schoolName && <small className="muted" style={{ display: "block" }}>{item.schoolName}</small>}</td>}
                 <td className="muted">{new Date(item.createdAt).toLocaleDateString("vi-VN")}</td>

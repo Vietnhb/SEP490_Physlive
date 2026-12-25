@@ -1,80 +1,46 @@
+import { useState } from "react";
 import { useResource } from "../../../shared/hooks/operationsData";
 import type { Curriculum as CurriculumTree } from "../../../shared/types/physlive";
-import { ShimmerRows } from "../../../shared/ui/Shimmer";
+import { ErrorNotice } from "../../../shared/ui/ManagementUI";
+import PageArt from "../../../shared/ui/PageArt";
+import { ShimmerBlock } from "../../../shared/ui/Shimmer";
 import { topicLabel } from "../../../shared/lib/topicLabel";
+import s from "./Curriculum.module.css";
 
-type Topic = CurriculumTree["topics"][number];
-type Module = Topic["modules"][number];
+/** The topics of one grade, each with its chapters and their lessons. */
+function topicsOf(tree: CurriculumTree, grade: string) {
+  return tree.topics.map(topic => ({
+    id: topic.id, name: topicLabel(topic.name),
+    chapters: topic.modules.flatMap(module => module.levels.filter(level => level.name === grade).map(level => ({ id: level.id, name: module.name, lessons: level.lessons }))),
+  })).filter(topic => topic.chapters.length);
+}
 
-function Curriculum() {
+export default function Curriculum() {
   const resource = useResource<CurriculumTree>("/curriculum");
-  const tree = resource.data ?? null;
-  const topics = tree?.topics ?? [];
+  const tree = resource.data;
+  const grades = [...new Set((tree?.topics ?? []).flatMap(topic => topic.modules.flatMap(module => module.levels.map(level => level.name))))]
+    .sort((a, b) => a.localeCompare(b, "vi", { numeric: true }));
+  const [picked, setPicked] = useState("");
+  const grade = picked || grades[0] || "";
+  const topics = tree ? topicsOf(tree, grade) : [];
 
-  return (
-    <main className="main curriculum-page">
-      <div className="hero">
-        <div>
-          <h1>Chương trình học</h1>
-        </div>
-      </div>
-      {resource.error && <p role="alert">{resource.error} <button onClick={() => void resource.refresh()}>Thử lại</button></p>}
-      {resource.loading && <ShimmerRows rows={8} rowHeight={72} label="Đang tải chương trình học…" />}
-      {tree !== null && topics.length === 0 && (
-        <section className="card">
-          <p className="muted">Chưa có nội dung chương trình học. Quản lý hệ thống có thể tạo trong trang Quản trị chương trình học.</p>
-        </section>
-      )}
-      {topics.map(topic => <CurriculumTopic key={topic.id} topic={topic} />)}
-    </main>
-  );
+  const renderTopics = () => {
+    if (resource.error) return <ErrorNotice error={resource.error} onRetry={() => void resource.refresh()} />;
+    if (!tree) return <div className={s.topics}>{[260, 320, 220, 280].map(height => <ShimmerBlock key={height} height={height} label="Đang tải chương trình học…" />)}</div>;
+    if (!topics.length) return <p className={s.empty}>Chưa có nội dung chương trình học.</p>;
+    return <div className={s.topics}>{topics.map(topic => <section key={topic.id} className={s.topic} aria-labelledby={`topic-${topic.id}`}>
+      <h2 id={`topic-${topic.id}`}>{topic.name}</h2>
+      {topic.chapters.map(chapter => <div key={chapter.id} className={s.chapter}>
+        <h3>{chapter.name}</h3>
+        {chapter.lessons.length > 0 && <ul>{chapter.lessons.map(lesson => <li key={lesson.id}>{lesson.name}</li>)}</ul>}
+      </div>)}
+    </section>)}</div>;
+  };
+
+  return <main className={"main " + s.page}>
+    <header className={s.heading}><h1>Chương trình Vật lý THPT</h1><PageArt name="curriculum" /></header>
+    {grades.length > 1 && <fieldset className={s.grades} data-ui="group" aria-label="Khối lớp">{grades.map(item =>
+      <button key={item} type="button" aria-pressed={item === grade} onClick={() => setPicked(item)}>{item}</button>)}</fieldset>}
+    {renderTopics()}
+  </main>;
 }
-
-function CurriculumTopic({ topic }: Readonly<{ topic: Topic }>) {
-  return (
-    <section className="curriculum-topic" aria-labelledby={`topic-${topic.id}`}>
-      <h2 id={`topic-${topic.id}`}>
-        {topicLabel(topic.name)}
-      </h2>
-      <div className="curriculum-modules">
-        {topic.modules.map(module => (
-          <CurriculumModule key={module.id} module={module} />
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function CurriculumModule({ module }: Readonly<{ module: Module }>) {
-  return (
-    <article className="card curriculum-module">
-      <h3>
-        {module.name}
-      </h3>
-      {module.levels.map(level => {
-        return (
-          <div className="curriculum-level" key={level.id}>
-            <span style={{ fontWeight: 600 }}>
-              {level.name}
-            </span>
-            {level.lessons.length ? (
-              <ul>
-                {level.lessons.map(lesson => {
-                  return (
-                    <li key={lesson.id}>
-                      {lesson.name}
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <p className="muted">Chưa có bài học chi tiết.</p>
-            )}
-          </div>
-        );
-      })}
-    </article>
-  );
-}
-
-export default Curriculum;

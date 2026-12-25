@@ -176,12 +176,14 @@
   line-height: 1.5;
 }
 
-.admin-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-.admin-form-grid label { display: grid; gap: 6px; color: var(--admin-muted); font-size: 12px; font-weight: 700; }
-.admin-form-grid input, .admin-form-grid select { width: 100%; min-height: 40px; padding: 9px 11px; border: 1px solid var(--admin-border); border-radius: 8px; outline: none; background: var(--admin-surface); color: var(--admin-heading); font: inherit; font-size: 13px; }
-.admin-form-grid input:focus, .admin-form-grid select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgb(37 99 235 / 10%); }
-.admin-form-grid input:disabled { background: var(--admin-surface-muted); color: var(--admin-muted); }
-.admin-form-actions { display: flex; align-items: flex-end; justify-content: flex-end; gap: 8px; grid-column: 1 / -1; }
+.admin-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 16px; }
+.admin-form-grid label { display: grid; gap: 6px; color: var(--admin-heading); font-size: 13px; font-weight: 500; }
+/* Radix fields bring their own frame: only plain ones get this. */
+.admin-form-grid input:not(.rt-reset), .admin-form-grid select { width: 100%; min-height: 40px; padding: 9px 11px; border: 1px solid var(--admin-border); border-radius: 8px; outline: none; background: var(--admin-surface); color: var(--admin-heading); font: inherit; font-size: 13px; }
+.admin-form-grid input:not(.rt-reset):focus, .admin-form-grid select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgb(37 99 235 / 10%); }
+.admin-form-grid input:not(.rt-reset):disabled { background: var(--admin-surface-muted); color: var(--admin-muted); }
+.admin-form-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 4px; grid-column: 1 / -1; }
+@media (max-width: 560px) { .admin-form-grid { grid-template-columns: minmax(0, 1fr); } }
 .admin-checkbox { display: flex !important; align-items: center; grid-template-columns: auto 1fr; gap: 8px !important; min-height: 40px; }
 .admin-checkbox input { width: 16px; min-height: 16px; }
 

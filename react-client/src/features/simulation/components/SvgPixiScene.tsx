@@ -1,3 +1,4 @@
+import "../styles/simulation.css";
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import pixiBundle from "../../../../node_modules/pixi.js/dist/webworker.min.js?raw"; // NOSONAR: pixi.js does not export its prebuilt worker bundle, which the sandbox must inline as text

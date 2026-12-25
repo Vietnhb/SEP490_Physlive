@@ -521,54 +521,6 @@ th:where(:not(.rt-TableCell)) {
   font-size: 12px;
 }
 
-/* ---- Curriculum (read-only) ---- */
-.curriculum-topic + .curriculum-topic {
-  margin-top: 40px;
-}
-.curriculum-topic > h2 {
-  margin-bottom: 14px;
-}
-.curriculum-modules {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 16px;
-}
-.curriculum-module h3 {
-  margin-bottom: 14px;
-}
-.curriculum-level + .curriculum-level {
-  margin-top: 14px;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
-}
-.curriculum-level > span {
-  display: block;
-  margin-bottom: 8px;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
-}
-.curriculum-level ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.curriculum-level li {
-  padding: 4px 10px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--surface-2);
-  color: var(--ink-2);
-  font-size: 13px;
-}
-.curriculum-level p {
-  margin: 0;
-  font-size: 13px;
-}
-
 /* ---- Effects (shared/effects) ---- */
 .dot-field {
   position: absolute;

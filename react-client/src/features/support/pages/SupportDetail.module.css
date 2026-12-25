@@ -1,0 +1,13 @@
+.from { display: flex; align-items: center; gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--gray-5); }
+.from > div { min-width: 0; line-height: 1.45; overflow-wrap: anywhere; }
+.from p { margin: 0; }
+.from strong { font-size: 15px; font-weight: 600; }
+.state { display: grid; flex: none; justify-items: end; gap: 5px; margin-left: auto; text-align: right; }
+.state small { color: var(--gray-11); font-size: 13px; }
+.message { margin: 18px 0; color: var(--gray-12); font-size: 15px; }
+.reply { margin: 0 0 18px; padding: 14px 16px; border-radius: 10px; background: var(--teal-2); }
+.reply strong { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; font-size: 14px; font-weight: 600; }
+.reply small { color: var(--gray-11); font-size: 13px; font-weight: 400; }
+.reply p { margin: 6px 0 0; font-size: 14.5px; }
+.readOnly { margin: 0 0 18px; color: var(--gray-11); font-size: 14px; line-height: 1.6; }
+@media (max-width: 560px) { .from { flex-wrap: wrap; } .state { justify-items: start; width: 100%; margin-left: 0; text-align: left; } }

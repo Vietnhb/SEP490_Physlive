@@ -368,6 +368,7 @@ export function LawGapsDesk() {
   const clearFilters = () => { setQuery(""); setKindFilter("ALL"); setTopicFilter("ALL"); setClaimFilter("ALL"); setPage(1); };
   const refreshing = countsResource.refreshing || resource.refreshing || historyResource.refreshing;
 
+  const clear = !loading && byKind.length === 0;
   const renderHasFilters = () => {
     if (hasFilters) return "Không tìm thấy mục nào khớp bộ lọc.";
     if (filter === "OPEN") return "Không có mục nào cần xử lý. Các mục mới sẽ xuất hiện khi giáo viên tạo mô phỏng có đại lượng chưa được kiểm.";
@@ -421,7 +422,7 @@ export function LawGapsDesk() {
                   <th>Mục định luật &amp; Chủ đề</th>
                   <th>Hành động</th>
                   <th>Người thực hiện</th>
-                  <th>Trạng thái / Ghi chú</th>
+                  <th style={{ minWidth: 280 }}>Trạng thái / Ghi chú</th>
                   <th />
                 </tr>
               </thead>
@@ -580,7 +581,7 @@ export function LawGapsDesk() {
       {viewMode === "history" ? (
         renderHistory()
       ) : (
-        <div className={s.split}>
+        <div className={s.split} data-clear={clear || undefined}>
         {/* Left Main Column */}
         <div className={s.mainCol}>
           <div className={s.tabs} role="tablist" aria-label="Trạng thái rà soát">
@@ -616,7 +617,7 @@ export function LawGapsDesk() {
             </button>
           </div>
 
-          <div className={s.filterCard}>
+          {!(clear && !hasFilters && visibleStatusItems.length === 0) && <div className={s.filterCard}>
             <div className={s.filterRow}>
               <div className={s.searchWrap}>
                 <svg className={s.searchIcon} width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -696,13 +697,14 @@ export function LawGapsDesk() {
                 )}
               </div>
             )}
-          </div>
+          </div>}
 
           {error && <div className={s.errorBanner} role="alert">{error}</div>}
           {loading && items.length === 0 && [0, 1].map(card => <article className={s.card} key={card} style={{ padding: 20 }}><ShimmerRows rows={1} label="Đang tải danh sách định luật cần rà soát…" /><div style={{ marginTop: 20 }}><ShimmerLines lines={3} /></div></article>)}
 
           {!loading && rows.length === 0 && (
             <div className={`${s.card} ${s.emptyCard}`}>
+              <img src="/studio/il-empty.svg" alt="" width={150} height={100} />
               {renderHasFilters()}
             </div>
           )}
@@ -865,7 +867,7 @@ export function LawGapsDesk() {
         </div>
 
         {/* Right Insight Column */}
-        <aside className={s.asideCol}>
+        {!clear && <aside className={s.asideCol}>
           <section className={s.card}>
             <div className={s.cardHead}>
               <h2 className={s.cardTitle}>Theo loại</h2>
@@ -952,7 +954,7 @@ export function LawGapsDesk() {
               )}
             </div>
           </section>
-        </aside>
+        </aside>}
         </div>
       )}
     </div>

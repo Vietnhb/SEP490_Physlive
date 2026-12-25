@@ -6,18 +6,27 @@ import type { User } from "../../../shared/auth/types";
 import { apiMessage } from "../../../shared/lib/apiError";
 import { missingPermission, type AccountDetails } from "../model/accountDetailsModel";
 import { PERMISSION_HINTS, PERMISSION_LABELS, permissionsForRole, type PermissionCode } from "../../../shared/auth/permissions";
+import { FormField } from "../../../shared/ui/ManagementUI";
+import { initialsOf } from "../../../shared/lib/personName";
 import { shrinkAvatar } from "../../../shared/lib/avatarImage";
 
 const MAX_PICKED_IMAGE = 10 * 1024 * 1024;
 
-export function AccountProfileFields({ value, onChange, name, disabled, idPrefix }: Readonly<{
-  value: AccountDetails; onChange: (value: Partial<AccountDetails>) => void; name: string; disabled?: boolean; idPrefix: string;
-}>) {
+type ProfileFieldProps = { value: AccountDetails; onChange: (value: Partial<AccountDetails>) => void; disabled?: boolean; idPrefix: string };
+
+export function AccountBirthField({ value, onChange, disabled, idPrefix }: Readonly<ProfileFieldProps>) {
+  const today = new Date();
+  const maximumDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  return <FormField label="Ngày sinh" htmlFor={`${idPrefix}-dob`}>
+    <TextField.Root id={`${idPrefix}-dob`} name="dateOfBirth" size="3" type="date" max={maximumDate} value={value.dateOfBirth} disabled={disabled} onChange={event => onChange({ dateOfBirth: event.target.value })} />
+  </FormField>;
+}
+
+/** The person's photo, at the head of their form. */
+export function AccountAvatarField({ value, onChange, name, disabled, idPrefix }: Readonly<ProfileFieldProps & { name: string }>) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [uploadError, setUploadError] = useState("");
   const [reading, setReading] = useState(false);
-  const today = new Date();
-  const maximumDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
   const chooseImage = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = "";
@@ -32,23 +41,18 @@ export function AccountProfileFields({ value, onChange, name, disabled, idPrefix
       .catch(() => setUploadError("Không thể đọc ảnh. Vui lòng chọn lại."))
       .finally(() => setReading(false));
   };
-  return <>
-    <div style={{ display: "grid", gap: 8 }}>
-      <Text as="label" size="2" weight="medium" htmlFor={`${idPrefix}-dob`}>Ngày sinh</Text>
-      <TextField.Root id={`${idPrefix}-dob`} name="dateOfBirth" size="3" type="date" max={maximumDate} value={value.dateOfBirth} disabled={disabled} onChange={event => onChange({ dateOfBirth: event.target.value })} />
-    </div>
-    <div style={{ display: "grid", gap: 10, gridColumn: "1 / -1" }}>
-      <Text as="p" size="2" weight="medium">Ảnh đại diện</Text>
-      <Flex align="center" gap="3" wrap="wrap">
-        <Avatar size="4" radius="full" src={value.avatarUrl || undefined} fallback={name.trim().slice(0, 1).toUpperCase() || "U"} />
-        <Button type="button" variant="surface" disabled={disabled || reading} loading={reading} onClick={() => fileInput.current?.click()}><UploadIcon />Tải ảnh</Button>
+  return <div style={{ display: "flex", alignItems: "center", gap: 16, gridColumn: "1 / -1" }}>
+    <Avatar size="5" radius="full" src={value.avatarUrl || undefined} fallback={initialsOf(name) || "U"} />
+    <div style={{ display: "grid", gap: 6, minWidth: 0 }}>
+      <Flex align="center" gap="4" wrap="wrap">
+        <Button type="button" variant="surface" color="gray" disabled={disabled || reading} loading={reading} onClick={() => fileInput.current?.click()}><UploadIcon />{value.avatarUrl ? "Đổi ảnh" : "Tải ảnh đại diện"}</Button>
         {value.avatarUrl && <Button type="button" variant="ghost" color="gray" disabled={disabled || reading} onClick={() => onChange({ avatarUrl: "" })}>Xóa ảnh</Button>}
         <input ref={fileInput} id={`${idPrefix}-avatar`} aria-label="Tải ảnh đại diện" type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={disabled || reading} onChange={chooseImage} />
       </Flex>
-      <Text size="1" color="gray">JPG, PNG, WebP · tối đa 10 MB, ảnh được thu nhỏ trước khi lưu</Text>
+      <Text size="1" color="gray">JPG, PNG hoặc WebP, tối đa 10 MB</Text>
       {uploadError && <Callout.Root size="1" color="red" role="alert"><Callout.Text>{uploadError}</Callout.Text></Callout.Root>}
     </div>
-  </>;
+  </div>;
 }
 
 export function AccountPermissionFields({ role, value, onChange, disabled, idPrefix }: Readonly<{

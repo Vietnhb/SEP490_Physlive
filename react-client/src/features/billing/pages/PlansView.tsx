@@ -10,7 +10,7 @@ import { Button as ThemeButton, Checkbox, Dialog, Table, Text, TextField } from 
 import { saveManagedPlan, type ManagedPlan, type PaymentAnalytics } from "../api/billingApi";
 import type { ManagedSchool } from "../../school/api/schoolApi";
 import { apiMessage } from "../../../shared/lib/apiError";
-import { Loading, ErrorNotice, Button, FormField } from "../../../shared/ui/ManagementUI";
+import { Loading, ErrorNotice, FormField } from "../../../shared/ui/ManagementUI";
 import modal from "../../../shared/ui/ModalScroll.module.css";
 
 
@@ -240,12 +240,12 @@ export function PlansView() {
               <form className="admin-form-grid" onSubmit={submit}>
                 <FormField label="Mã gói" htmlFor="managed-plan-code"><TextField.Root id="managed-plan-code" size="3" required maxLength={40} pattern={String.raw`[A-Z0-9_\-]+`} readOnly={editing} value={form.code} onChange={e => setForm({ ...form, code: e.target.value.toUpperCase() })} /></FormField>
                 <FormField label="Tên gói" htmlFor="managed-plan-name"><TextField.Root id="managed-plan-name" size="3" required maxLength={255} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></FormField>
-                <FormField label="Mô tả" htmlFor="managed-plan-description"><TextField.Root id="managed-plan-description" size="3" required maxLength={255} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} /></FormField>
+                <FormField label="Mô tả" wide htmlFor="managed-plan-description"><TextField.Root id="managed-plan-description" size="3" required maxLength={255} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} /></FormField>
                 <FormField label="Giá / năm (VND)" htmlFor="managed-plan-price"><TextField.Root id="managed-plan-price" size="3" type="number" required min="1" step="1" value={form.annualPriceVnd || ""} onChange={e => setForm({ ...form, annualPriceVnd: Number(e.target.value) })} /></FormField>
                 <FormField label="Hạn mức học sinh" htmlFor="managed-plan-students"><TextField.Root id="managed-plan-students" size="3" type="number" required min="1" step="1" value={form.studentQuota || ""} onChange={e => setForm({ ...form, studentQuota: Number(e.target.value) })} /></FormField>
-                <FormField label="Hạn mức AI / tháng, tính bằng token (để trống = không giới hạn)" htmlFor="managed-plan-tokens"><TextField.Root id="managed-plan-tokens" size="3" type="number" min="0" step="1" value={form.monthlyTokenQuota ?? ""} onChange={e => setForm({ ...form, monthlyTokenQuota: e.target.value === "" ? null : Number(e.target.value) })} /></FormField>
-                <Text as="label" className="admin-checkbox"><Checkbox checked={form.active} onCheckedChange={checked => setForm({ ...form, active: checked === true })} /> Cho phép đăng ký</Text>
-                <div className="admin-form-actions"><Button type="button" disabled={busy} onClick={() => { setForm(null); setFormError(""); }}>Hủy</Button><ThemeButton type="submit" size="3" loading={busy} disabled={busy}>{busy ? "Đang lưu…" : "Lưu gói"}</ThemeButton></div>
+                <FormField label="Token AI mỗi tháng (trống = không giới hạn)" htmlFor="managed-plan-tokens"><TextField.Root id="managed-plan-tokens" size="3" type="number" min="0" step="1" value={form.monthlyTokenQuota ?? ""} onChange={e => setForm({ ...form, monthlyTokenQuota: e.target.value === "" ? null : Number(e.target.value) })} /></FormField>
+                <Text as="label" className="admin-checkbox" style={{ alignSelf: "end" }}><Checkbox checked={form.active} onCheckedChange={checked => setForm({ ...form, active: checked === true })} /> Cho phép đăng ký</Text>
+                <div className="admin-form-actions"><ThemeButton type="button" size="3" variant="soft" color="gray" disabled={busy} onClick={() => { setForm(null); setFormError(""); }}>Hủy</ThemeButton><ThemeButton type="submit" size="3" loading={busy} disabled={busy}>{busy ? "Đang lưu…" : "Lưu gói"}</ThemeButton></div>
               </form>
             )}
           </div>

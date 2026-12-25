@@ -7,7 +7,7 @@ import { apiMessage } from "../../../shared/lib/apiError";
 import { FormField } from "../../../shared/ui/ManagementUI";
 import modal from "../../../shared/ui/ModalScroll.module.css";
 import { createManagedUser, setManagedUserActive, updateManagedUser } from "../api/userApi";
-import { AccountProfileFields, ResetManagedPasswordDialog } from "./ManagedAccountFields";
+import { AccountAvatarField, AccountBirthField, ResetManagedPasswordDialog } from "./ManagedAccountFields";
 import { accountDetails, accountDetailsPayload, blankAccountDetails } from "../model/accountDetailsModel";
 
 export default function ManagerAccountActions({ user, onSaved }: Readonly<{ user?: User; onSaved: (user: User, message: string) => void }>) {
@@ -62,11 +62,12 @@ export default function ManagerAccountActions({ user, onSaved }: Readonly<{ user
         <Dialog.Description size="2" mb="4">Tài khoản quản lý vận hành nền tảng, không thuộc trường học.</Dialog.Description>
         {error && <Callout.Root color="red" role="alert" mb="4"><Callout.Text>{error}</Callout.Text></Callout.Root>}
         <form className="admin-form-grid" onSubmit={save}>
+          <AccountAvatarField idPrefix="manager-account" value={profile} name={name} disabled={busy} onChange={value => setProfile(current => ({ ...current, ...value }))} />
           <FormField label="Email" htmlFor="manager-account-email"><TextField.Root id="manager-account-email" type="email" required size="3" disabled={busy || !!user} value={email} onChange={event => setEmail(event.target.value)} /></FormField>
           <FormField label="Họ và tên" htmlFor="manager-account-name"><TextField.Root id="manager-account-name" required maxLength={120} size="3" disabled={busy} value={name} onChange={event => setName(event.target.value)} /></FormField>
-          <AccountProfileFields idPrefix="manager-account" value={profile} name={name} disabled={busy} onChange={value => setProfile(current => ({ ...current, ...value }))} />
+          <AccountBirthField idPrefix="manager-account" value={profile} disabled={busy} onChange={value => setProfile(current => ({ ...current, ...value }))} />
           {!user && <><FormField label="Mật khẩu ban đầu" htmlFor="manager-account-password"><TextField.Root id="manager-account-password" type="password" autoComplete="new-password" minLength={8} maxLength={120} required size="3" disabled={busy} value={password} onChange={event => setPassword(event.target.value)} /></FormField><Text size="2" color="gray" style={{ gridColumn: "1 / -1" }}>Tài khoản vận hành phải đổi mật khẩu khi đăng nhập lần đầu.</Text></>}
-          <div className="admin-form-actions"><Button type="button" variant="soft" color="gray" disabled={busy} onClick={() => setMode(null)}>Hủy</Button><Button type="submit" loading={busy} disabled={busy || !name.trim()}>Lưu tài khoản</Button></div>
+          <div className="admin-form-actions"><Button type="button" size="3" variant="soft" color="gray" disabled={busy} onClick={() => setMode(null)}>Hủy</Button><Button type="submit" size="3" loading={busy} disabled={busy || !name.trim()}>Lưu tài khoản</Button></div>
         </form>
       </div></Dialog.Content>
     </Dialog.Root>
@@ -74,7 +75,7 @@ export default function ManagerAccountActions({ user, onSaved }: Readonly<{ user
       <AlertDialog.Title>{user?.active === false ? "Mở khóa tài khoản vận hành?" : "Tạm khóa tài khoản vận hành?"}</AlertDialog.Title>
       <AlertDialog.Description size="2">{user?.email} — {user?.active === false ? "Tài khoản sẽ được phép đăng nhập trở lại." : "Tài khoản sẽ không thể đăng nhập cho đến khi được mở khóa."}</AlertDialog.Description>
       {error && <Callout.Root color="red" role="alert" mt="4"><Callout.Text>{error}</Callout.Text></Callout.Root>}
-      {user?.active !== false && <FormField label="Lý do tạm khóa" htmlFor="manager-suspend-reason"><TextField.Root id="manager-suspend-reason" required maxLength={2000} value={statusReason} disabled={busy} onChange={e=>setStatusReason(e.target.value)} /></FormField>}
+      {user?.active !== false && <div style={{ marginTop: 16 }}><FormField label="Lý do tạm khóa" htmlFor="manager-suspend-reason"><TextField.Root id="manager-suspend-reason" required maxLength={2000} value={statusReason} disabled={busy} onChange={e=>setStatusReason(e.target.value)} /></FormField></div>}
       <Flex gap="3" justify="end" mt="4"><AlertDialog.Cancel><Button variant="soft" color="gray" disabled={busy}>Hủy</Button></AlertDialog.Cancel><Button loading={busy} disabled={busy || (user?.active !== false && !statusReason.trim())} color={user?.active === false ? "green" : "red"} onClick={() => void toggle()}>{user?.active === false ? "Mở khóa" : "Tạm khóa"}</Button></Flex>
     </AlertDialog.Content></AlertDialog.Root>
     <ResetManagedPasswordDialog user={resetUser} onClose={() => setResetUser(null)} onUpdated={updated => { onSaved(updated, `Đã đặt lại mật khẩu cho ${updated.email}.`); }} />

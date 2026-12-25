@@ -967,3 +967,10 @@ button.iconBtn:disabled {
 .progressMark { display: grid; flex: none; place-items: center; width: 16px; height: 16px; border: 1.5px solid var(--muted); border-radius: 50%; }
 .progressItem[data-done] { border-color: var(--success); }
 .progressItem[data-done] .progressMark { border-color: var(--success); background: var(--success); color: #fff; }
+
+/* Nothing to review: the list takes the whole pane, and its message stands in the middle. */
+.splitPane[data-empty] { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+.splitPane[data-empty] .listPane { border-right: 0; }
+.splitPane[data-empty] .listControls { flex-flow: row wrap; align-items: center; }
+.splitPane[data-empty] .listControls > * { flex: 0 1 320px; width: auto; min-width: 0; max-width: 100%; }
+.splitPane[data-empty] .emptyState { min-height: 300px; }

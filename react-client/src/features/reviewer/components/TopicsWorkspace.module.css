@@ -821,3 +821,12 @@ button.recentItem:hover {
     animation: none;
   }
 }
+
+/* A saved trial: the picture of its topic beside its name. */
+.simCell { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.simCell > div { min-width: 0; }
+.simCell .dateSmall { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.simThumb { display: grid; flex: none; width: 52px; height: 42px; overflow: hidden; place-items: center; border: 1px solid var(--gray-4); border-radius: 8px; }
+
+/* Several filters on one line: the topic list keeps to a column's width and the search takes what is left. */
+.toolbar .selectSm { flex: 0 1 220px; width: auto; min-width: 150px; max-width: 260px; }

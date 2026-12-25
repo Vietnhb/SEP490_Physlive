@@ -205,17 +205,16 @@ export default function SchoolClasses() {
     </div>
 
     <Dialog.Root open={showCreate} onOpenChange={open => { if (!createLock.current) setShowCreate(open); }}>
-      <Dialog.Content className={modal.dialog} maxWidth="620px" onEscapeKeyDown={event => { if (createLock.current) event.preventDefault(); }} onInteractOutside={event => { if (createLock.current) event.preventDefault(); }}>
+      <Dialog.Content className={modal.dialog} maxWidth="620px" aria-describedby={undefined} onEscapeKeyDown={event => { if (createLock.current) event.preventDefault(); }} onInteractOutside={event => { if (createLock.current) event.preventDefault(); }}>
         <div className={modal.body}>
-          <Dialog.Title>Tạo lớp học</Dialog.Title>
-          <Dialog.Description size="2" mb="5">Nhập thông tin lớp. Sau khi tạo, bạn có thể phân công giáo viên và thêm học sinh.</Dialog.Description>
+          <Dialog.Title mb="4">Tạo lớp học</Dialog.Title>
           {formError && <Callout.Root color="red" role="alert" mb="4"><Callout.Text>{formError}</Callout.Text></Callout.Root>}
           <form className="admin-form-grid" onSubmit={submitClass}>
-            <FormField label="Tên lớp" htmlFor="create-class-name"><input id="create-class-name" required maxLength={100} disabled={busy} value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} placeholder="Ví dụ: 10A1" /></FormField>
+            <FormField label="Tên lớp" htmlFor="create-class-name"><TextField.Root size="3" id="create-class-name" required maxLength={100} disabled={busy} value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} placeholder="Ví dụ: 10A1" /></FormField>
             <FormField label="Khối" htmlFor="create-class-grade"><Select.Root size="3" value={String(form.gradeLevel)} disabled={busy} onValueChange={value => setForm({ ...form, gradeLevel: Number(value) })}><Select.Trigger id="create-class-grade" /><Select.Content position="popper" align="start">{[10, 11, 12].map(value => <Select.Item key={value} value={String(value)}>Khối {value}</Select.Item>)}</Select.Content></Select.Root></FormField>
-            <FormField label="Năm học" htmlFor="create-class-year"><input id="create-class-year" required maxLength={20} pattern="[0-9]{4}-[0-9]{4}" title="Nhập năm học dạng 2026-2027" disabled={busy} value={form.schoolYear} onChange={event => setForm({ ...form, schoolYear: event.target.value })} /></FormField>
-            <FormField label="Môn học" htmlFor="create-class-subject"><input id="create-class-subject" maxLength={50} disabled={busy} value={form.subject} onChange={event => setForm({ ...form, subject: event.target.value })} /></FormField>
-            <div className="admin-form-actions"><Button type="button" variant="soft" color="gray" disabled={busy} onClick={() => setShowCreate(false)}>Hủy</Button><Button type="submit" loading={busy} disabled={busy}>Tạo lớp</Button></div>
+            <FormField label="Năm học" htmlFor="create-class-year"><TextField.Root size="3" id="create-class-year" required maxLength={20} pattern="[0-9]{4}-[0-9]{4}" title="Nhập năm học dạng 2026-2027" disabled={busy} value={form.schoolYear} onChange={event => setForm({ ...form, schoolYear: event.target.value })} /></FormField>
+            <FormField label="Môn học" htmlFor="create-class-subject"><TextField.Root size="3" id="create-class-subject" maxLength={50} disabled={busy} value={form.subject} onChange={event => setForm({ ...form, subject: event.target.value })} /></FormField>
+            <div className="admin-form-actions"><Button type="button" size="3" variant="soft" color="gray" disabled={busy} onClick={() => setShowCreate(false)}>Hủy</Button><Button type="submit" size="3" loading={busy} disabled={busy}>Tạo lớp</Button></div>
           </form>
         </div>
       </Dialog.Content>

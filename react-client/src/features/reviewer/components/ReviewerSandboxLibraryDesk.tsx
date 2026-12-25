@@ -9,6 +9,9 @@ import type { GeneratedSimulationResult } from "../../simulation/api/simulationU
 import SvgPixiScene from "../../simulation/components/SvgPixiScene";
 import type { BackendFieldMeta } from "../../simulation/model/sceneModel";
 import { formatDate, matches } from "../model/reviewerUtils";
+import Figures from "../../../shared/ui/Figures";
+import PageArt from "../../../shared/ui/PageArt";
+import { SimulationTopicThumb } from "./ModerationArt";
 import { ReviewerDialog } from "./ReviewerDialog";
 import { SandboxParameterControls } from "./SandboxParameterControls";
 import s from "./TopicsWorkspace.module.css";
@@ -168,16 +171,8 @@ export function ReviewerSandboxLibraryDesk() {
           <h1 className={s.title}>Mô phỏng thử nghiệm của tôi</h1>
         </div>
         <div className={s.headingRight}>
-          <Button
-            type="button"
-            variant="soft"
-            color="gray"
-            size="2"
-            disabled={resource.refreshing}
-            onClick={() => void resource.refresh()}
-          >
-            Làm mới
-          </Button>
+          <Button type="button" variant="soft" color="gray" size="2" disabled={resource.refreshing} onClick={() => void resource.refresh()}>Làm mới</Button>
+          <PageArt name="examples" />
         </div>
       </header>
 
@@ -187,6 +182,12 @@ export function ReviewerSandboxLibraryDesk() {
         </div>
       )}
       {action.feedback}
+
+      <Figures label="Kho thử nghiệm" loading={resource.loading} items={[
+        { art: "sim", label: "Mô phỏng đã lưu", value: items.length },
+        { art: "topic", label: "Chủ đề đã thử", value: schemaOptions.length },
+        { art: "token", label: "Token đã dùng", value: items.reduce((sum, item) => sum + item.tokensUsed, 0) },
+      ]} />
 
       <section className={s.card} aria-label="Danh sách mô phỏng thử nghiệm">
         <div className={s.toolbar}>
@@ -231,7 +232,9 @@ export function ReviewerSandboxLibraryDesk() {
             <tbody>
               {filtered.map(item => (
                 <tr key={item.id}>
-                  <td style={{ maxWidth: 420 }}>
+                  <td style={{ maxWidth: 420 }}><div className={s.simCell}>
+                    <span className={s.simThumb}><SimulationTopicThumb topic={item.topicName || item.schemaId} title={item.title} /></span>
+                    <div>
                     <button
                       type="button"
                       className={s.topicLink}
@@ -247,6 +250,7 @@ export function ReviewerSandboxLibraryDesk() {
                     >
                       {item.description}
                     </span>}
+                    </div></div>
                   </td>
                   <td>
                     <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>

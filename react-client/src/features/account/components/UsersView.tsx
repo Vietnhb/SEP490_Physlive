@@ -16,10 +16,10 @@ import { useSessionStore } from "../../../shared/auth/sessionStore";
 import { isAdminRole, isPlatformRole, canEditUser, assignableRoles, getRoleLabel } from "../../../shared/auth/roles";
 import type { User } from "../../../shared/auth/types";
 import { apiMessage } from "../../../shared/lib/apiError";
-import { AccountPermissionFields, AccountProfileFields, ResetManagedPasswordDialog } from "./ManagedAccountFields";
+import { AccountAvatarField, AccountBirthField, AccountPermissionFields, ResetManagedPasswordDialog } from "./ManagedAccountFields";
 import { accountDetails, accountDetailsPayload, blankAccountDetails, missingPermission, type AccountDetails } from "../model/accountDetailsModel";
 import { permissionSummary, permissionsForRole } from "../../../shared/auth/permissions";
-import { Loading, ErrorNotice, Button, FormField } from "../../../shared/ui/ManagementUI";
+import { Loading, ErrorNotice, FormField } from "../../../shared/ui/ManagementUI";
 import modal from "../../../shared/ui/ModalScroll.module.css";
 import tableScroll from "../../../shared/ui/TableScroll.module.css";
 import SchoolAccountProfileDialog from "./SchoolAccountProfileDialog";
@@ -372,15 +372,16 @@ export function UsersView({ schoolId, schoolName }: Readonly<{ schoolId?: string
           <Dialog.Title>{editing === null ? "Tạo tài khoản" : "Cập nhật tài khoản"}</Dialog.Title>
           {error && <Callout.Root color="red" size="1" mb="4" role="alert"><Callout.Text>{error}</Callout.Text></Callout.Root>}
           <form className="admin-form-grid" onSubmit={submit}>
+            <AccountAvatarField idPrefix="managed-user" value={form} name={form.fullName} disabled={busy} onChange={updateDetails} />
             <FormField label="Email" htmlFor="managed-user-email"><TextField.Root id="managed-user-email" name="email" size="3" type="email" value={form.email} disabled={busy || editing !== null} required onChange={event => setForm({ ...form, email: event.target.value })} /></FormField>
             <FormField label="Họ và tên" htmlFor="managed-user-name"><TextField.Root id="managed-user-name" name="fullName" size="3" value={form.fullName} disabled={busy} maxLength={120} required onChange={event => setForm({ ...form, fullName: event.target.value })} /></FormField>
-            <AccountProfileFields idPrefix="managed-user" value={form} name={form.fullName} disabled={busy} onChange={updateDetails} />
+            <AccountBirthField idPrefix="managed-user" value={form} disabled={busy} onChange={updateDetails} />
             <FormField label="Vai trò" htmlFor="managed-user-role"><Select.Root size="3" name="role" value={form.role} disabled={busy} onValueChange={role => setForm({ ...form, role, institutionId: ["ADMIN", "MANAGER", "REVIEWER"].includes(role) ? "" : form.institutionId })}><Select.Trigger id="managed-user-role" /><Select.Content>{assignableRoles(actorRole, items.find(item => item.id === editing)?.role).filter(role => !schoolScoped || !isPlatformRole(role)).map(role => <Select.Item key={role} value={role}>{getRoleLabel(role)}</Select.Item>)}</Select.Content></Select.Root></FormField>
             <AccountPermissionFields idPrefix="managed-user" role={form.role} value={form} disabled={busy} onChange={updateDetails} />
             {!schoolId && ["STAFF", "STUDENT", "SCHOOL"].includes(form.role) && <FormField label="Trường" htmlFor="managed-user-school"><Select.Root size="3" name="institutionId" required value={form.institutionId} onValueChange={institutionId => setForm({ ...form, institutionId })}><Select.Trigger id="managed-user-school" placeholder="Chọn trường" /><Select.Content>{availableSchools.filter(item => item.active).map(item => <Select.Item key={item.id} value={item.id}>{item.name}</Select.Item>)}</Select.Content></Select.Root></FormField>}
             {editing === null && <FormField label="Mật khẩu ban đầu" htmlFor="managed-user-password"><TextField.Root id="managed-user-password" name="password" size="3" type="password" autoComplete="new-password" minLength={8} maxLength={120} disabled={busy} required value={form.password} onChange={event => setForm({ ...form, password: event.target.value })} /></FormField>}
             {editing === null && <Text size="2" color="gray" style={{ gridColumn: "1 / -1" }}>Tài khoản phải đổi mật khẩu khi đăng nhập lần đầu.</Text>}
-            <div className="admin-form-actions"><Button disabled={busy} onClick={() => setShowForm(false)}>Hủy</Button><ThemeButton type="submit" size="3" disabled={busy || missingPermission(form, form.role)} loading={busy}>{busy ? "Đang lưu…" : "Lưu tài khoản"}</ThemeButton></div>
+            <div className="admin-form-actions"><ThemeButton type="button" size="3" variant="soft" color="gray" disabled={busy} onClick={() => setShowForm(false)}>Hủy</ThemeButton><ThemeButton type="submit" size="3" disabled={busy || missingPermission(form, form.role)} loading={busy}>{busy ? "Đang lưu…" : "Lưu tài khoản"}</ThemeButton></div>
           </form>
         </div>
       </Dialog.Content>
@@ -419,12 +420,12 @@ export function UsersView({ schoolId, schoolName }: Readonly<{ schoolId?: string
         <Dialog.Title>Tạm khóa tài khoản</Dialog.Title>
         <Dialog.Description>{suspendUser?.email}. Người dùng chỉ được gửi và theo dõi yêu cầu mở khóa.</Dialog.Description>
         <form onSubmit={event => { event.preventDefault(); if (suspendUser && suspendReason.trim()) void toggle(suspendUser, suspendReason.trim()); }}>
-          <FormField label="Lý do tạm khóa" htmlFor="user-suspend-reason">
+          <div style={{ marginTop: 16 }}><FormField label="Lý do tạm khóa" htmlFor="user-suspend-reason">
             <TextField.Root id="user-suspend-reason" required maxLength={2000} value={suspendReason} onChange={event => setSuspendReason(event.target.value)} disabled={busy} />
-          </FormField>
+          </FormField></div>
           {error && <p role="alert">{error}</p>}
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, marginTop: 20 }}>
-            <ThemeButton type="button" variant="soft" disabled={busy} onClick={() => setSuspendUser(null)}>Hủy</ThemeButton>
+            <ThemeButton type="button" variant="soft" color="gray" disabled={busy} onClick={() => setSuspendUser(null)}>Hủy</ThemeButton>
             <ThemeButton type="submit" color="red" loading={busy} disabled={busy || !suspendReason.trim()}>Tạm khóa</ThemeButton>
           </div>
         </form>

@@ -557,7 +557,7 @@ export function VersionEditorModal({
         )}
       </div>
     )}
-    {clone && initial && <div className="reviewer-note"><strong>Phiên bản đang dùng không sửa trực tiếp được.</strong> Bạn đang tạo bản nháp mới dựa trên v{initial.version}; bản cũ vẫn hoạt động cho tới khi bản mới được phê duyệt.</div>}
+    {clone && initial && <div className="reviewer-note" style={{ marginBottom: 18 }}><strong>Phiên bản đang dùng không sửa trực tiếp được.</strong> Bạn đang tạo bản nháp mới dựa trên v{initial.version}; bản cũ vẫn hoạt động cho tới khi bản mới được phê duyệt.</div>}
     <div className="reviewer-form-row">
       <label className="reviewer-field" style={unsavedFieldStyle(name !== initialMeta.name)}>
         <span>Tên chủ đề *{name !== initialMeta.name && <Badge color="amber" variant="soft" size="1" style={{ marginLeft: 6 }}>Chưa lưu</Badge>}</span>

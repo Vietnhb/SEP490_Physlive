@@ -280,7 +280,7 @@ export function ReviewerOverview({
 
       {/* Personal Visual Charts Grid */}
       {access.canEdit && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: 16, marginBottom: 16 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, max(340px, 40%)), 1fr))", gap: 16, marginBottom: 16 }}>
           {/* Vertical Bar Chart: Personal Monthly Tokens */}
           <section className={s.card} aria-labelledby="ov-monthly-tokens">
             <div className={s.cardHeader}>

@@ -27,3 +27,14 @@
 .page .mail .subject { margin:10px 0 12px; }
 .page .pagination { align-items:center; }
 @media(max-width:760px) { .page .heading h1 { font-size:21px; } .page .welcome { min-height:180px; } }
+
+/* The filters belong to the list below them, so they stand on the page, not in a box of their own. */
+.page .filters { padding: 0; border: 0; background: none; }
+.page .heading { justify-content: space-between; flex-wrap: nowrap; min-height: 88px; }
+.page .reader section { margin: 0; border: 0; padding: 20px 24px; }
+.page .reader article { margin: 0; padding: 0; background: none; font-size: 15px; }
+.page .reader article > div strong { font-size: 18px; font-weight: 650; line-height: 1.4; }
+.page .reader article > p { max-height: none; font-size: 14.5px; }
+.page .pagination .field { display:flex; align-items:center; }
+.page .pagination .field > span { white-space:nowrap; }
+@media(max-width:760px) { .page .heading { min-height:0; } }

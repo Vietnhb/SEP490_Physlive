@@ -5,6 +5,7 @@ import { Button, Select } from "@radix-ui/themes";
 import { EnvelopeClosedIcon, MagnifyingGlassIcon } from "@radix-ui/react-icons";
 import { useResource } from "../../../shared/hooks/operationsData";
 import RefreshButton from "../../../shared/ui/RefreshButton";
+import PageArt from "../../../shared/ui/PageArt";
 import { Delivery, EmailDetail } from "../components/CustomerEmailPanel";
 import type { InboxItem } from "../model/customerEmail";
 import s from "./CustomerEmailInbox.module.css";
@@ -25,12 +26,17 @@ export default function CustomerEmailInbox(){
  const automation=useResource<{enabled:boolean;configured:boolean}>("/reports/customer-usage/email-inbox/automation");
  const change=(action:()=>void)=>{action();setPage(0);};
  const open=(item:InboxItem)=>{const next=new URLSearchParams(params);next.set("thread",item.id);next.set("threadSchool",item.schoolId);setParams(next);};
- const close=()=>{const next=new URLSearchParams(params);next.delete("thread");next.delete("threadSchool");setParams(next);};
  const reset=()=>{setQuery("");setDelivery("");setFrom("");setTo("");setPage(0);setParams(selected&&selectedSchool?{thread:selected,threadSchool:selectedSchool}:{});};
+ // the newest email of the list is open until another is picked
+ const first=data?.items[0], shown=selected&&selectedSchool?{id:selected,schoolId:selectedSchool}:first;
+ const renderReader=()=>{
+  if(shown) return <EmailDetail key={shown.id} schoolId={shown.schoolId} emailId={shown.id}/>;
+  return resource.loading?<div style={{padding:20}}><ShimmerRows rows={2} rowHeight={82}/></div>:<div className={s.welcome}><EnvelopeClosedIcon/><h2>Chưa có email để xem</h2></div>;
+ };
  const renderData = () => {
    if (data||resource.error) {
      if (data&&!data.items.length) return <div className={s.empty}><EnvelopeClosedIcon/><strong>Không có email phù hợp</strong><p>Thay đổi bộ lọc để tra cứu. Email được tạo khi trường đạt mốc cần nhắc.</p></div>;
-     return <div className={s.mailList}>{data?.items.map(item=><button key={item.id} className={[s.mail,selected===item.id?s.selected:""].join(" ")} onClick={()=>open(item)} aria-pressed={selected===item.id}>
+     return <div className={s.mailList}>{data?.items.map(item=><button key={item.id} className={[s.mail,shown?.id===item.id?s.selected:""].join(" ")} onClick={()=>open(item)} aria-pressed={shown?.id===item.id}>
      <div className={s.top}><strong title={item.schoolName}>{item.schoolName}</strong><time>{format(item.createdAt)}</time></div>
      <div className={s.subject}><span title={item.subject}>{item.subject}</span></div>
      <div className={s.bottom}><Delivery status={item.status}/></div>
@@ -40,7 +46,7 @@ export default function CustomerEmailInbox(){
  };
  return <main className={s.page}>
   <RefreshButton disabled={resource.refreshing} onClick={()=>void resource.refresh()}/>
-  <header className={s.heading}><h1>Nhật ký email tự động</h1></header>
+  <header className={s.heading}><h1>Nhật ký email tự động</h1><PageArt name="support" /></header>
   {automation.data&&(!automation.data.enabled||!automation.data.configured)&&<p className={s.error} aria-live="polite" aria-atomic="true">Gửi email tự động chưa hoạt động.</p>}
   <section className={s.filters} aria-label="Bộ lọc email">
    <label className={s.field}><span>Tìm kiếm</span><div className={s.search}><MagnifyingGlassIcon/><input value={query} placeholder="Trường, tiêu đề hoặc email…" onChange={e=>change(()=>setQuery(e.target.value))}/></div></label>
@@ -56,7 +62,7 @@ export default function CustomerEmailInbox(){
     {renderData()}
     {data&&<footer className={s.pagination}><Choice label="Số dòng" value={String(size)} options={[["5","5"],["10","10"],["20","20"],["50","50"]]} onChange={value=>change(()=>setSize(Number(value)))}/>{data.totalPages>1&&<><span>{data.page+1}/{data.totalPages}</span><Button size="1" variant="soft" disabled={data.page===0||resource.refreshing} onClick={()=>setPage(data.page-1)}>Trước</Button><Button size="1" variant="soft" disabled={data.page+1>=data.totalPages||resource.refreshing} onClick={()=>setPage(data.page+1)}>Sau</Button></>}</footer>}
    </section>
-   <section className={s.reader} aria-label="Chi tiết email">{selected&&selectedSchool?<EmailDetail key={selected} schoolId={selectedSchool} emailId={selected} onClose={close}/>:<div className={s.welcome}><EnvelopeClosedIcon/><h2>Chọn email để xem chi tiết</h2></div>}</section>
+   <section className={s.reader} aria-label="Chi tiết email">{renderReader()}</section>
   </div>
  </main>;
 }

@@ -9,6 +9,7 @@ import { useResource } from "../../../shared/hooks/operationsData";
 import { useDebouncedValue } from "../../../shared/hooks/useDebouncedValue";
 import LearningIcon from "../../../shared/ui/LearningIcon";
 import { TableLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
+import { initialsOf } from "../../../shared/lib/personName";
 import modal from "../../../shared/ui/ModalScroll.module.css";
 import { NoticeToast } from "../../../shared/ui/NoticeToast";
 import PageArt from "../../../shared/ui/PageArt";
@@ -34,7 +35,7 @@ const keeper = (role: string) => {
 };
 
 function Person({ user, size = "2" }: Readonly<{ user: User; size?: "2" | "4" }>) {
-  return <Avatar size={size} radius="full" color="gray" src={user.avatarUrl || undefined} fallback={(user.fullName || user.email).trim().slice(0, 1).toLocaleUpperCase("vi")} />;
+  return <Avatar size={size} radius="full" color="gray" src={user.avatarUrl || undefined} fallback={initialsOf(user.fullName || user.email)} />;
 }
 
 function AccountDialog({ user, onClose, onSaved }: Readonly<{ user: User; onClose: () => void; onSaved: (user: User, message: string) => void }>) {

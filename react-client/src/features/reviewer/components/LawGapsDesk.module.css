@@ -723,3 +723,8 @@ button.ghostBtn:hover:not(:disabled) {
     padding: 16px 14px 28px;
   }
 }
+
+/* Nothing left to add: no side figures of zero, only the list. */
+.split[data-clear] { grid-template-columns: minmax(0, 1fr); }
+.emptyCard img { display: block; height: auto; margin: 0 auto 12px; }
+:global(.dark) .emptyCard img { filter: invert(1) hue-rotate(180deg); }

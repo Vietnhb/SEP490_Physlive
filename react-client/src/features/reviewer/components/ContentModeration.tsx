@@ -183,6 +183,7 @@ export function ContentModeration() {
     pageResource.setData(prev => prev ? { ...prev, items: prev.items.map(item => item.id === updated.id ? updated : item) } : prev);
   };
 
+  const nothing = !pageResource.loading && !pageResource.error && rows.length === 0;
   const hasActiveFilters = Boolean(debouncedQuery || topicFilter !== "ALL" || (filter === "PENDING" && quickFilter !== "ALL"));
 
   return (
@@ -232,7 +233,7 @@ export function ContentModeration() {
         </button>
       </div>
 
-      <div className={s.splitPane}>
+      <div className={s.splitPane} data-empty={nothing || undefined}>
         {/* Left pane: Filters + Queue List */}
         <aside className={s.listPane} aria-label="Danh sách mô phỏng">
           <div className={s.listControls}>
@@ -292,7 +293,7 @@ export function ContentModeration() {
 
           <LoadState {...pageResource} waiting={<div style={{ padding: 16 }}><ShimmerRows rows={3} thumb={{ width: 48, height: 48 }} rowHeight={120} label="Đang tải danh sách chờ duyệt…" /></div>} />
 
-          {!pageResource.loading && !pageResource.error && rows.length === 0 && (
+          {nothing && (
             <div className={s.emptyState}>
               <span className={s.emptyIcon}><ReviewerIcon name="check" size={24} /></span>
               <h2 className={s.emptyTitle}>{emptyCopy(hasActiveFilters, filter).title}</h2>
@@ -364,7 +365,7 @@ export function ContentModeration() {
         </aside>
 
         {/* Right pane: Selected Simulation Detail */}
-        <section className={s.detailPane} aria-label="Chi tiết mô phỏng">
+        {!nothing && <section className={s.detailPane} aria-label="Chi tiết mô phỏng">
           {pageResource.loading && <div style={{ padding: 20 }}><ShimmerRows rows={2} label="Đang tải mô phỏng…" /><div style={{ marginTop: 16 }}><ShimmerBlock height={560} /></div></div>}
           {!pageResource.loading && (selected ? (
             <ModerationDetail
@@ -382,7 +383,7 @@ export function ContentModeration() {
               <p className={s.emptySub}>Chọn mục ở danh sách bên trái để chạy thử và xem chi tiết.</p>
             </div>
           ))}
-        </section>
+        </section>}
       </div>
     </div>
   );

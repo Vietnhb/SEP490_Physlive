@@ -6,16 +6,18 @@ import { AppealEvidenceGallery } from "../../account/components/AppealEvidence";
 import { useDebouncedValue } from "../../../shared/hooks/useDebouncedValue";
 import { useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Badge, Button, Dialog, Flex, Select, TextArea, TextField } from "@radix-ui/themes";
+import { Avatar, Badge, Button, Dialog, Flex, Select, TextArea, TextField } from "@radix-ui/themes";
 import { resolveAppeal, type Appeal } from "../../account/api/appealApi";
 import { updateSupportItem, type SupportItem } from "../api/supportApi";
 import { apiMessage } from "../../../shared/lib/apiError";
 import { TableLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
+import { initialsOf } from "../../../shared/lib/personName";
 import modal from "../../../shared/ui/ModalScroll.module.css";
 import "../styles/support-pages.css";
 import RefreshButton from "../../../shared/ui/RefreshButton";
 import filters from "../styles/SupportFilters.module.css";
 import styles from "../styles/SchoolUnlockRequests.module.css";
+import detail from "./SupportDetail.module.css";
 import ms from "./ManagerSupport.module.css";
 import { UnlockStatistics, UnlockMonthlyChart, type SchoolAppealStatistics } from "../components/SchoolUnlockAnalytics";
 import { MagnifyingGlassIcon, ArrowRightIcon } from "@radix-ui/react-icons";
@@ -290,12 +292,15 @@ export default function SupportInbox({ schoolOnly = false }: Readonly<{ schoolOn
     <Dialog.Root open={!!selected} onOpenChange={open => { if (!open && !lock.current) setSelectedKey(""); }}>
       <Dialog.Content maxWidth="700px" className={modal.dialog}>
         <div className={modal.body}>
-          <Dialog.Title>{selected?.subject}</Dialog.Title>
-          <Dialog.Description>{selected?.sender} · {selected?.email}</Dialog.Description>
-          <p><Badge>{selected ? KINDS[selected.kind] : ""}</Badge> {selected ? STATUS[selected.status] : ""}</p>
-          <p className="support-body">{selected?.content}</p>
-          {selected && !canProcess && <p>Chỉ xem. {readOnlyReason(selected)}</p>}
-          {selected?.response && <div className="support-panel"><strong>Phản hồi{selected.support?.responderName ? ` (${selected.support.responderName})` : ""}</strong><p className="support-body">{selected.response}</p></div>}
+          <Dialog.Title mb="3">{selected?.subject}</Dialog.Title>
+          {selected && <div className={detail.from}>
+            <Avatar size="3" radius="full" color="blue" fallback={initialsOf(selected.sender) || "?"} />
+            <div><strong>{selected.sender}</strong><Dialog.Description size="2" color="gray">{selected.email}</Dialog.Description></div>
+            <div className={detail.state}><Badge size="2" color={statusColor(selected)}>{STATUS[selected.status] ?? selected.status}</Badge><small>{KINDS[selected.kind]} · {new Date(selected.createdAt).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}</small></div>
+          </div>}
+          <p className={"support-body " + detail.message}>{selected?.content}</p>
+          {selected?.response && <div className={detail.reply}><strong>{selected.support?.responderName || "Phản hồi"}{selected.completedAt && <small>{new Date(selected.completedAt).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}</small>}</strong><p className="support-body">{selected.response}</p></div>}
+          {selected && !canProcess && <p className={detail.readOnly}>{readOnlyReason(selected)}</p>}
           {selected?.appeal && <AppealEvidenceGallery key={selected.appeal.id} appealId={selected.appeal.id} />}
           {error && <p role="alert" className="admin-error-banner">{error}</p>}
           {selected && canProcess && (!selected.appeal || selected.status === "PENDING") && <label className="support-field">Phản hồi / lý do xử lý<TextArea rows={4} maxLength={10000} disabled={busy} value={response} onChange={e => setResponse(e.target.value)} /></label>}

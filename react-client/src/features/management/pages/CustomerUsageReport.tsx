@@ -73,7 +73,7 @@ function SchoolDetail({ school, year, month, onContact }: Readonly<{ school: Usa
   };
   return <><Dialog.Title>{school.name}</Dialog.Title><Dialog.Description>{school.code} · {periodText(year, month)} · Gói hiện tại: {school.plan || "Chưa mua gói"}</Dialog.Description>
     {renderError()}
-    <div className={s.dialogFooter}><Button onClick={onContact}>Xem nhật ký email</Button><Button variant="soft" asChild><Link to="/manager/schools">Quản lý trường <LearningIcon name="arrow" /></Link></Button><Dialog.Close><Button>Đóng</Button></Dialog.Close></div></>;
+    <div className={s.dialogFooter}><Button onClick={onContact}>Xem nhật ký email</Button><Button variant="soft" asChild><Link to="/manager/schools">Quản lý trường <LearningIcon name="arrow" /></Link></Button><Dialog.Close><Button variant="soft" color="gray">Đóng</Button></Dialog.Close></div></>;
 }
 export default function CustomerUsageReport() {
   const initial = { year: String(localYear()), month: "", plan: "", query: "", attention: "ALL", sort: "aiCalls" as UsageMetric };

@@ -20,6 +20,7 @@ import { apiMessage } from "../../../shared/lib/apiError";
 import { usePageBreadcrumb } from "../../../shared/layout/PageBreadcrumbContext";
 import { ClassFigures, RecentLessons } from "../components/ClassActivity";
 import LearningIcon from "../../../shared/ui/LearningIcon";
+import { byGivenName, initialsOf } from "../../../shared/lib/personName";
 import PageArt from "../../../shared/ui/PageArt";
 import { ShimmerBar, ShimmerRows, ShimmerText } from "../../../shared/ui/Shimmer";
 import SchoolClassGrades from "../components/SchoolClassGrades";
@@ -31,15 +32,10 @@ import type { ExportFormat } from "../../../shared/lib/spreadsheet";
 import ExportMenu from "../../../shared/ui/ExportMenu";
 
 type Member = { id: number; fullName: string; email: string; avatarUrl?: string | null };
-const initials = (name: string) => name.trim().split(/\s+/).slice(-2).map(part => part[0]).join("").toLocaleUpperCase("vi");
-const givenName = (name: string) => name.trim().split(/\s+/).at(-1) ?? "";
-/** The order of a Vietnamese class list: by given name, then by the whole name. */
-const byName = (a: Member, b: Member) => givenName(a.fullName).localeCompare(givenName(b.fullName), "vi") || a.fullName.localeCompare(b.fullName, "vi");
-
 /** A teacher or student of the class; opens their profile. */
 function Person({ member, role, onOpen }: Readonly<{ member: Member; role: "teacher" | "student"; onOpen: () => void }>) {
   return <button type="button" className={layout.person} title={"Xem hồ sơ " + member.fullName} onClick={onOpen}>
-    <span className={layout.avatar} data-role={role} aria-hidden="true">{member.avatarUrl ? <img src={member.avatarUrl} alt="" /> : initials(member.fullName)}</span>
+    <span className={layout.avatar} data-role={role} aria-hidden="true">{member.avatarUrl ? <img src={member.avatarUrl} alt="" /> : initialsOf(member.fullName)}</span>
     <span className={layout.who}><strong>{member.fullName}</strong><small>{member.email}</small></span>
   </button>;
 }
@@ -118,7 +114,7 @@ export default function SchoolClassDetailPage() {
 
   const teachers = useMemo(() => users.filter(item => item.role === "STAFF" && item.active !== false), [users]);
   const students = useMemo(() => users.filter(item => item.role === "STUDENT" && item.active !== false), [users]);
-  const filteredStudents = (detail?.students ?? []).filter(student => searchable(student.fullName + " " + student.email).includes(searchable(studentQuery.trim()))).sort(byName);
+  const filteredStudents = (detail?.students ?? []).filter(student => searchable(student.fullName + " " + student.email).includes(searchable(studentQuery.trim()))).sort(byGivenName);
   const pageCount = Math.max(1, Math.ceil(filteredStudents.length / studentPageSize));
   const currentPage = Math.min(studentPage, pageCount);
   const pageStart = (currentPage - 1) * studentPageSize;

@@ -340,7 +340,7 @@
 .studio-root .page .composer legend.field { padding:0; margin-bottom:8px; }
 .studio-root .page .composer legend.field > span { font-size:13px; font-weight:500; }
 .studio-root .page .composer .composer-sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
-.studio-root .page .composer .composer-kind-grid { grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); }
+.studio-root .page .composer .composer-kind-grid { grid-template-columns:repeat(auto-fit,minmax(max(240px,40%),1fr)); }
 .studio-root .page .stepper-go { all:unset; display:block; cursor:pointer; color:inherit; font:inherit; border-radius:4px; }
 .studio-root .page .stepper-go:disabled { cursor:not-allowed; }
 .studio-root .page .stepper-go:not(:disabled):hover { color:var(--text); }
@@ -673,3 +673,20 @@ body:has(.studio-root.app) :is(.rt-SelectContent, .rt-PopperContent) { z-index: 
   .studio-root :is(.side,.topbar,.page) .ph-spot { padding-right: 0; }
   .studio-root :is(.side,.topbar,.page) :is(.ph-feature,.ph-spot)::after { display: none; }
 }
+
+/* the people of a class, two a line: the face, the name, and what may be done with each */
+.studio-root .page .people { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
+.studio-root .page .people > li { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 11px 20px; border-top: 1px solid var(--border); }
+.studio-root .page .people > li:nth-child(even) { border-left: 1px solid var(--border); }
+.studio-root .page .people > li > .student-cell { flex: 1; justify-content: flex-start; }
+.studio-root .page .people .avatar { width: 38px; height: 38px; }
+.studio-root .page .people .row-sub { flex: 1; min-width: 0; }
+.studio-root .page .student-cell:hover .row-sub { text-decoration: none; }
+.studio-root .page .student-cell:hover .row-sub > span { text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 1300px) { .studio-root .page .people { grid-template-columns: minmax(0, 1fr); } .studio-root .page .people > li:nth-child(even) { border-left: 0; } }
+@media (max-width: 640px) { .studio-root .page .people > li { padding: 10px 14px; flex-wrap: wrap; } }
+
+/* a whole page with nothing in it yet: one picture and one sentence */
+.studio-root .page .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 340px; padding: 40px 20px; text-align: center; }
+.studio-root .page .empty-state img { flex: none; width: 180px; height: auto; margin-bottom: 10px; }
+.studio-root .page .empty-state p { margin: 0; }
