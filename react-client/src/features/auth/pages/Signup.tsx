@@ -70,7 +70,7 @@ export default function Signup() {
     return "";
   };
   const renderLoading = () => {
-    if (loading) return <CardLoadingSkeleton cards={3} label="Đang tải các gói…" />;
+    if (loading) return <CardLoadingSkeleton cards={3} height={250} label="Đang tải các gói…" />;
     if (plans.length === 0) {
       if (error) return null;
       return <p>Chưa có gói đăng ký khả dụng.</p>;

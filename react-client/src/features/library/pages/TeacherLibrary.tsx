@@ -1,3 +1,5 @@
+import Figures from "../../../shared/ui/Figures";
+import { ShimmerBars } from "../../../shared/ui/Shimmer";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useResource } from "../../../shared/hooks/operationsData";
@@ -8,7 +10,6 @@ import { picture, verification } from "../model/libraryVisuals";
 
 import { inCommunity, inSchool, isPersonal, sideStatus } from "../model/shareStatus";
 const icon = (name: string) => <svg className="icon" aria-hidden="true"><use href={`#i-${name}`} /></svg>;
-const DAY = 86_400_000;
 
 /** One badge per share (school, community); someone else's item only says where it reached the viewer. */
 const sharing = (item: LibraryItem, own: boolean) => {
@@ -22,17 +23,6 @@ const sharing = (item: LibraryItem, own: boolean) => {
     if (status === "REJECTED" || status === "REMOVED") return [{ label: scope + " · bị từ chối", tone: "b-danger" }];
     return [{ label: scope + " · đã duyệt", tone: side === "community" ? "b-success" : "b-info" }];
   });
-};
-const spark = (vals: number[]) => {
-  const w = 120, ht = 32, max = Math.max(...vals), min = Math.min(...vals), r = max - min || 1;
-  const P = vals.map((v, i) => [i / (vals.length - 1) * w, ht - 3 - (v - min) / r * (ht - 8)]);
-  const cl = (v: number) => Math.min(ht - 1, Math.max(1, v)).toFixed(2);
-  const d = P.map((p, i) => {
-    if (!i) return `M${p[0].toFixed(2)} ${p[1].toFixed(2)}`;
-    const a = P[i - 2] || P[i - 1], b = P[i - 1], n = P[i + 1] || p;
-    return `C${(b[0] + (p[0] - a[0]) / 6).toFixed(2)} ${cl(b[1] + (p[1] - a[1]) / 6)} ${(p[0] - (n[0] - b[0]) / 6).toFixed(2)} ${cl(p[1] - (n[1] - b[1]) / 6)} ${p[0].toFixed(2)} ${p[1].toFixed(2)}`;
-  }).join(" ");
-  return { d, ad: `${d} L${w} ${ht} L0 ${ht} Z` };
 };
 
 /** One row's "more" menu, the canvas's .menu with the actions the library really has. */
@@ -78,14 +68,10 @@ export default function TeacherLibrary() {
   const given = (work.data ?? []).filter(item => mineIds.has(item.libraryItemId));
   const classes = new Set(given.map(item => item.classId).filter(Boolean)).size;
   // saved simulations over the last 10 weeks, as the canvas's sparkline
-  const weeks = Array.from({ length: 10 }, (_, i) => mine.filter(item => Date.parse(item.createdAt) <= now - (9 - i) * 7 * DAY).length);
-  const sparkPath = mine.length > 1 ? spark(weeks) : null;
-  const dash = (busy: boolean, value: number) => busy ? "—" : value.toLocaleString("vi-VN");
   const stats = [
-    { label: "Đã lưu", value: dash(mineResource.loading, mine.length), hint: `+${thisMonth} trong tháng này`, spark: sparkPath },
-    { label: "Đã chia sẻ cộng đồng", value: dash(mineResource.loading, community.length), hint: `${pending} đang chờ duyệt`, spark: null },
-    { label: "Lần được giao", value: dash(work.loading, given.length), hint: `Cho ${classes} lớp`, spark: null },
-    { label: "Được chia sẻ với bạn", value: dash(accessibleResource.loading, shared.length), hint: "Từ giáo viên khác", spark: null },
+    { label: "Lưu trong tháng này", value: thisMonth },
+    { label: "Trong kho cộng đồng", value: community.length, note: pending ? `${pending} đang chờ duyệt` : undefined },
+    { label: "Đã giao", value: given.length, unit: "lần", note: given.length ? `cho ${classes} lớp` : undefined },
   ];
   const byTopic = Object.entries(mine.reduce<Record<string, number>>((acc, item) => { const name = topicName(item.topic) || "Khác"; acc[name] = (acc[name] ?? 0) + 1; return acc; }, {}))
     .sort((a, b) => b[1] - a[1]).slice(0, 5);
@@ -97,7 +83,7 @@ export default function TeacherLibrary() {
   const hrow = (label: string, value: number, max: number, index: number) => <div className="hrow" key={label}><span><span>{label}</span><b>{value}</b></span><span className="bar"><i style={{ width: (max ? Math.round(value / max * 100) : 0) + "%", animationDelay: index * 70 + "ms" }}></i></span></div>;
 
   const renderLoading = () => {
-    if (loading) return <StudioTableSkeleton headers={headers.filter(Boolean)} label="Đang tải thư viện…" />;
+    if (loading) return <StudioTableSkeleton headers={headers} rows={10} rowHeight={67} label="Đang tải thư viện…" />;
     if (rows.length) return <div className="table-scroll"><table className="table">
             <thead><tr>{headers.map(header => <th scope="col" key={header || "actions"}>{header || <span className="sr">Thao tác</span>}</th>)}</tr></thead>
             <tbody>{rows.map(item => {
@@ -117,12 +103,14 @@ export default function TeacherLibrary() {
           </table></div>;
     return <p className="muted" style={{ padding: 20, margin: 0 }}>{tab === "mine" ? "Bạn chưa lưu mô phỏng nào. Dựng một mô phỏng rồi bấm “Lưu mô phỏng” để thấy ở đây." : "Chưa có mô phỏng nào được chia sẻ với bạn."}</p>;
   };
+  const renderByTopic = () => {
+    if (mineResource.loading) return <ShimmerBars rows={5} />;
+    if (!byTopic.length) return <span className="muted">Chưa có mô phỏng.</span>;
+    return byTopic.map(([label, value], index) => hrow(label, value, byTopic[0][1], index));
+  };
   return <main className="page">
-    <div className="ph ph-spot" style={{ "--spot": "url(/studio/il-library.svg)" } as React.CSSProperties}><div><h1 className="h1">Mô phỏng của tôi</h1><p className="sub">Mô phỏng bạn đã lưu và mô phỏng được chia sẻ với bạn. Chọn Giao bài để dùng cho lớp.</p></div><Link className="btn" to="/workspace">{icon("atom")}Tạo mô phỏng</Link></div>
-    <section className="stats" aria-label="Chỉ số">{stats.map(s => <div className="stat" key={s.label}>
-      <i className="stat-ic" data-k={s.label} aria-hidden="true"></i><span className="stat-l">{s.label}</span><span className="stat-v">{s.value}</span><span className="stat-h">{s.hint}</span>
-      {s.spark && <svg className="spark" viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true"><path className="spark-area" d={s.spark.ad} /><path className="spark-line" d={s.spark.d} /></svg>}
-    </div>)}</section>
+    <div className="ph ph-spot" style={{ "--spot": "url(/studio/il-library.svg)" } as React.CSSProperties}><div><h1 className="h1">Mô phỏng của tôi</h1></div><Link className="btn" to="/workspace">{icon("atom")}Tạo mô phỏng</Link></div>
+    <Figures flush label="Chỉ số" loading={mineResource.loading || work.loading} items={stats} />
     {error && <p className="badge b-danger" role="alert" style={{ alignSelf: "flex-start" }}>{String(error)}</p>}
     <div className="split"><div className="col" style={{ flex: "2.4 1 780px", gap: 16 }}>
       <div className="tabs" role="tablist">
@@ -134,7 +122,7 @@ export default function TeacherLibrary() {
       </section>
     </div><aside className="col insight-col" style={{ flex: "1 1 280px", gap: 16 }}>
       <section className="card"><div className="card-h"><h2 className="h2">Theo chủ đề</h2><span className="muted" style={{ fontSize: 12 }}>{mine.length} mô phỏng</span></div>
-        <div className="card-b form" style={{ gap: 14 }}>{byTopic.length ? byTopic.map(([label, value], index) => hrow(label, value, byTopic[0][1], index)) : <span className="muted">Chưa có mô phỏng.</span>}</div></section>
+        <div className="card-b form" style={{ gap: 14 }}>{renderByTopic()}</div></section>
       <section className="card"><div className="card-h"><h2 className="h2">Phạm vi chia sẻ</h2><span className="muted" style={{ fontSize: 12 }}></span></div>
         <div className="card-b form" style={{ gap: 14 }}>{scopes.map(([label, value], index) => hrow(label, value, Math.max(...scopes.map(entry => entry[1])), index))}</div></section>
     </aside></div>

@@ -1,6 +1,7 @@
+import { ShimmerBlock, ShimmerRows } from "../../../shared/ui/Shimmer";
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { useNavigate } from "react-router-dom";
-import { Badge, Button, Spinner, Text } from "@radix-ui/themes";
+import { Badge, Button, Text } from "@radix-ui/themes";
 import api from "../../../shared/api/client";
 import { useAction, useResource } from "../../../shared/hooks/operationsData";
 import type { GeneratedSimulationResult } from "../../simulation/api/simulationUnderstandingApi";
@@ -164,9 +165,6 @@ export function ReviewerSandboxLibraryDesk() {
       <header className={s.heading}>
         <div className={s.headingCopy}>
           <h1 className={s.title}>Mô phỏng thử nghiệm của tôi</h1>
-          <p className={s.sub}>
-            Kho lưu riêng các mô phỏng bạn đã dựng thử khi kiểm tra từng chủ đề vật lý — hoàn toàn tách biệt với thư viện giáo viên và có thể xóa bất cứ lúc nào.
-          </p>
         </div>
         <div className={s.headingRight}>
           <Button
@@ -177,7 +175,7 @@ export function ReviewerSandboxLibraryDesk() {
             disabled={resource.refreshing}
             onClick={() => void resource.refresh()}
           >
-            {resource.refreshing ? "Đang tải…" : "Làm mới"}
+            Làm mới
           </Button>
         </div>
       </header>
@@ -211,7 +209,7 @@ export function ReviewerSandboxLibraryDesk() {
               type="search"
               className={s.searchInput}
               aria-label="Tìm mô phỏng thử nghiệm"
-              placeholder="Tìm theo tiêu đề, mô tả hoặc mã chủ đề"
+              placeholder="Tìm theo tiêu đề, mô tả hoặc chủ đề"
               value={query}
               onChange={e => setQuery(e.target.value)}
             />
@@ -242,13 +240,12 @@ export function ReviewerSandboxLibraryDesk() {
                     >
                       {item.title}
                     </button>
-                    <span
-                      className={s.codeMono}
+                    {item.description && item.description.trim() !== item.title.trim() && <span
+                      className={s.dateSmall}
                       title={item.description}
-                      style={{ display: "block", maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
                     >
                       {item.description}
-                    </span>
+                    </span>}
                   </td>
                   <td>
                     <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
@@ -262,7 +259,7 @@ export function ReviewerSandboxLibraryDesk() {
                       </button>
                       {schemaStatusBadge(item.schemaStatus)}
                     </div>
-                    <span className={s.codeMono}>{item.schemaId} · v{item.schemaVersion}</span>
+                    <span className={s.codeMono}>v{item.schemaVersion}</span>
                   </td>
                   <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
                     {item.tokensUsed > 0 ? num(item.tokensUsed) : "—"}
@@ -282,6 +279,7 @@ export function ReviewerSandboxLibraryDesk() {
               ))}
             </tbody>
           </table>
+          {resource.loading && <div style={{ padding: "0 16px" }}><ShimmerRows rows={6} rowHeight={61} label="Đang tải kho thử nghiệm…" /></div>}
           {!resource.loading && filtered.length === 0 && (
             <p className={s.empty}>
               {items.length === 0
@@ -300,10 +298,7 @@ export function ReviewerSandboxLibraryDesk() {
           onClose={() => setPreview(null)}
         >
           {preview.loading && (
-            <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "24px 0" }}>
-              <Spinner />
-              <Text size="2">Đang mở mô phỏng…</Text>
-            </div>
+            <ShimmerBlock height={420} label="Đang mở mô phỏng…" />
           )}
           {preview.error && (
             <div className="reviewer-note reviewer-note-danger">{preview.error}</div>
@@ -340,7 +335,7 @@ export function ReviewerSandboxLibraryDesk() {
       {confirmDelete && (
         <ReviewerDialog title="Xóa mô phỏng thử nghiệm?" onClose={() => setConfirmDelete(null)}>
           <Text as="p" size="2" style={{ marginBottom: 12 }}>
-            Bạn có chắc muốn xóa <strong>{confirmDelete.title}</strong> ({confirmDelete.schemaId} · v{confirmDelete.schemaVersion}) khỏi kho thử nghiệm?
+            Bạn có chắc muốn xóa <strong>{confirmDelete.title}</strong> ({confirmDelete.topicName || confirmDelete.schemaId} · v{confirmDelete.schemaVersion}) khỏi kho thử nghiệm?
           </Text>
           <div className="reviewer-form-footer">
             <Button type="button" variant="soft" color="gray" size="2" onClick={() => setConfirmDelete(null)}>Hủy</Button>

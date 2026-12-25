@@ -1,10 +1,10 @@
+import { ShimmerLines, ShimmerRows } from "../../../shared/ui/Shimmer";
 import { Avatar, Badge, Button, Dialog, IconButton } from "@radix-ui/themes";
 import { Cross2Icon, PersonIcon, ReloadIcon } from "@radix-ui/react-icons";
 import { useState } from "react";
 import { useResource } from "../../../shared/hooks/operationsData";
 import { getRoleLabel } from "../../../shared/auth/roles";
 import { PERMISSION_LABELS, type PermissionCode } from "../../../shared/auth/permissions";
-import { CardLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
 import modal from "../../../shared/ui/ModalScroll.module.css";
 import s from "./SchoolAccountProfileDialog.module.css";
 
@@ -50,7 +50,7 @@ export default function SchoolAccountProfileDialog({ schoolId, teacherClassId, u
       </div>
       <div className={modal.body}>
         {resource.error && <div className={s.error} role="alert"><span>{resource.error}</span><Button variant="soft" size="1" onClick={() => void resource.refresh()}>Thử lại</Button></div>}
-        {resource.loading ? <CardLoadingSkeleton cards={1} label="Đang tải hồ sơ tài khoản…" /> : profile && <>
+        {resource.loading ? <><ShimmerRows rows={1} thumb={{ width: 80, height: 80 }} rowHeight={96} label="Đang tải hồ sơ tài khoản…" /><ShimmerLines lines={6} /></> : profile && <>
           <div className={s.identity}>
             <Avatar size="6" radius="full" src={profile.avatarUrl || undefined} fallback={<PersonIcon width="36" height="36" aria-hidden="true" />} />
             <div className={s.identityText}><h2>{profile.fullName}</h2><p>{profile.email}</p><div className={s.badges}>

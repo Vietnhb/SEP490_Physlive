@@ -1,8 +1,8 @@
+import { ShimmerRows } from "../../../shared/ui/Shimmer";
 import { useEffect, useState } from "react";
 import { Badge, Button, Dialog, Flex } from "@radix-ui/themes";
 import { schoolSubscription, type SchoolSubscription } from "../api/schoolApi";
 import { apiMessage } from "../../../shared/lib/apiError";
-import { CardLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
 import modal from "../../../shared/ui/ModalScroll.module.css";
 import s from "./SchoolSubscriptionDialog.module.css";
 import { SUBSCRIPTION_STATUS } from "../model/schoolSubscription";
@@ -25,7 +25,7 @@ export default function SchoolSubscriptionDialog({ schoolId, onClose }: Readonly
     return () => { active = false; };
   }, [schoolId, revision]);
   const renderLoading = () => {
-    if (loading) return <CardLoadingSkeleton cards={2} label="Đang tải thông tin gói…" />;
+    if (loading) return <ShimmerRows rows={5} rowHeight={52} label="Đang tải thông tin gói…" />;
     if (error) return <div role="alert"><p>{error}</p><Button variant="soft" onClick={() => { setLoading(true); setError(""); setRevision(value => value + 1); }}>Thử lại</Button></div>;
     return data && <>
           <h3 className={s.schoolName}>{data.school.name}</h3>

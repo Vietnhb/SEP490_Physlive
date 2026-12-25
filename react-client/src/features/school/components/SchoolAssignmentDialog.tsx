@@ -1,3 +1,4 @@
+import { ShimmerText } from "../../../shared/ui/Shimmer";
 import { useState } from "react";
 import { Dialog } from "radix-ui";
 import { useResource } from "../../../shared/hooks/operationsData";
@@ -79,7 +80,7 @@ export default function SchoolAssignmentDialog({ schoolId, assignmentId, portal,
       <Dialog.Content className="dialog is-fixed school-assignment-dialog" aria-describedby={undefined}>
         <div className="card-h" style={{ alignItems: "flex-start" }}>
           <div style={{ minWidth: 0 }}>
-            <Dialog.Title className="h2 clamp-2" title={detail?.title}>{detail?.title ?? "Đang tải bài tập…"}</Dialog.Title>
+            <Dialog.Title className="h2 clamp-2" title={detail?.title}>{detail?.title ?? <ShimmerText width="14em" label="Đang tải bài tập…" />}</Dialog.Title>
             {detail && <p className="muted" style={{ margin: "4px 0 0", fontSize: 13 }}>{detail.teacherName} · {[detail.className, detail.className && detail.schoolYear && `(${detail.schoolYear})`].filter(Boolean).join(" ") || "Giao trực tiếp"}</p>}
           </div>
           {detail && <span className={"badge " + (detail.status === "ACTIVE" ? "b-success" : "")} style={{ flex: "none" }}>{detail.status === "ACTIVE" ? "Đang giao" : "Đã đóng"}</span>}

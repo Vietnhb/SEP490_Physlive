@@ -1,3 +1,4 @@
+import { DashboardLoadingSkeleton, TableLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
 import { useResource } from "../../../shared/hooks/operationsData";
 import { useDebouncedValue } from "../../../shared/hooks/useDebouncedValue";
 import type { DataPage } from "../../../shared/api/page";
@@ -62,15 +63,6 @@ function periodGranularity(period: PaymentPeriod) {
   if (period === "MONTH") return "Chi tiết theo ngày trong tháng";
   if (period === "QUARTER") return "Chi tiết theo tháng trong quý";
   return "Chi tiết theo tháng trong năm";
-}
-
-function DashboardSkeleton() {
-  return <div className={styles.skeletonGrid} aria-live="polite" aria-atomic="true" aria-label="Đang tải dữ liệu thanh toán">
-    {Array.from({ length: 5 }, (_, index) => <div key={index} className={styles.skeletonCard} />)}
-    <div className={`${styles.skeletonCard} ${styles.skeletonWide}`} />
-    <div className={`${styles.skeletonCard} ${styles.skeletonHalf}`} />
-    <div className={`${styles.skeletonCard} ${styles.skeletonHalf}`} />
-  </div>;
 }
 
 function RevenueTrendChart({ data }: Readonly<{ data: PaymentAnalytics["trend"] }>) {
@@ -186,7 +178,7 @@ export default function AdminPayments() {
   );
 
   return <div className="admin-content" data-analytics="report" data-report-design="payments">
-    {loading && !analytics ? <DashboardSkeleton /> : analytics && <section data-kpis data-payment-kpis className={styles.kpiGrid} aria-label={`Tổng quan ${periodDescription(filter)}`}>
+    {(loading || analytics) && <section data-kpis data-payment-kpis data-skeleton={!analytics || undefined} className={styles.kpiGrid} aria-label={`Tổng quan ${periodDescription(filter)}`}>
         <article data-kpi className={styles.kpiCard}><div className={`${styles.kpiIcon} ${styles.blue}`}><LearningIcon name="chart" /></div><span>Doanh thu đã thanh toán</span><strong title={formatVnd(kpis?.grossPaidVnd ?? 0)}>{formatVnd(kpis?.grossPaidVnd ?? 0)}</strong><small>{periodDescription(filter)}</small></article>
         <article data-kpi className={styles.kpiCard}><div className={`${styles.kpiIcon} ${styles.green}`}><LearningIcon name="check" /></div><span>Đã thanh toán</span><strong>{kpis?.paidTransactions ?? 0}</strong><small>Giao dịch thành công</small></article>
         <article data-kpi className={styles.kpiCard}><div className={`${styles.kpiIcon} ${styles.amber}`}><LearningIcon name="activity" /></div><span>Chờ thanh toán</span><strong>{kpis?.pendingTransactions ?? 0}</strong><small>Đang chờ kết quả</small></article>
@@ -208,6 +200,7 @@ export default function AdminPayments() {
     </header>
 
     {(error || report.error || transactions.error) && <ErrorNotice error={error || report.error || transactions.error || ""} onRetry={load} />}
+    {loading && !analytics && <DashboardLoadingSkeleton cards={0} panelHeight={520} label="Đang tải biểu đồ doanh thu…" />}
     {analytics && <>
 
 
@@ -228,7 +221,7 @@ export default function AdminPayments() {
           <TextField.Root className={styles.search} type="search" size="3" aria-label="Tìm giao dịch" placeholder="Tìm trường, email, gói hoặc mã giao dịch…" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }}><TextField.Slot><LearningIcon name="search" /></TextField.Slot></TextField.Root>
         </div>
 
-        {loading ? <div className={styles.tableSkeleton} aria-live="polite" aria-atomic="true">Đang cập nhật danh sách giao dịch…</div> : <>
+        {loading ? <TableLoadingSkeleton headers={["Trường học", "Người đại diện", "Gói dịch vụ", "Số tiền", "Trạng thái", "Thời gian", "Thao tác"]} rows={10} label="Đang cập nhật danh sách giao dịch…" /> : <>
           <div className={`${styles.desktopTable} admin-table-scroll`}><table className={`${styles.table} admin-table`}><thead><tr><th>Trường học</th><th>Người đại diện</th><th>Gói dịch vụ</th><th className={styles.amountColumn}>Số tiền</th><th>Trạng thái</th><th>Thời gian</th><th>Thao tác</th></tr></thead><tbody>
             {visibleItems.length === 0 ? <tr><td colSpan={7} className="admin-empty-table">Không có giao dịch phù hợp với bộ lọc hiện tại.</td></tr> : visibleItems.map(item => {
               const status = normalizeStatus(item.status); const config = STATUS_CONFIG[status]; const relevantTime = status === "PAID" && item.paidAt ? item.paidAt : item.createdAt;

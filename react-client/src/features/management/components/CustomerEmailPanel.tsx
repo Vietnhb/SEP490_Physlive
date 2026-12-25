@@ -1,3 +1,4 @@
+import { ShimmerLines } from "../../../shared/ui/Shimmer";
 import { useState } from "react";
 import { Badge, Button } from "@radix-ui/themes";
 import { Link } from "react-router-dom";
@@ -22,7 +23,7 @@ export function EmailDetail({schoolId,emailId,onClose}:Readonly<{schoolId:string
  const renderBody = () => {
    if (resource.error) return <p role="alert">{resource.error}</p>;
    if (mail) return <article className={s.message}><div className={s.messageTop}><strong>{mail.subject}</strong><Delivery status={mail.status}/></div><p className={s.meta}>Đến: {mail.recipient} · {date(mail.createdAt)} · {mail.actorName}</p>{mail.lastError&&<p className={s.failure}>{mail.lastError}</p>}<p className={s.body}>{mail.body}</p></article>;
-   return <p aria-live="polite" aria-atomic="true">Đang tải email…</p>;
+   return <ShimmerLines lines={6} label="Đang tải email…" />;
  };
  return <section className={s.thread} aria-label="Chi tiết email"><header><h3>Chi tiết email</h3><Button size="1" variant="ghost" onClick={onClose}>Đóng chi tiết</Button></header>{renderBody()}</section>;
 }

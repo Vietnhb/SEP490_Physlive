@@ -1,3 +1,4 @@
+import { ShimmerLines, ShimmerText } from "../../../shared/ui/Shimmer";
 import { useMemo, useRef, useState } from "react";
 import PageActions from "../../../shared/layout/PageActions";
 import SimulationThumb from "../components/SimulationThumb";
@@ -52,11 +53,6 @@ export default function TeacherCommunity() {
     }
     return Date.parse(b.createdAt) - Date.parse(a.createdAt);
   }), [library.items, paths, selection, scope, query, sort]);
-  const stats = useMemo(() => [
-    { label: "simulations", key: "Có mô phỏng", title: "Mô phỏng", hint: "Đã được duyệt để dùng chung", value: library.items.length },
-    { label: "teachers", key: "Giáo viên", title: "Giáo viên chia sẻ", hint: "Trong trường và toàn hệ thống", value: new Set(library.items.map(item => item.sharedById ?? item.sharedByName).filter(Boolean)).size },
-    { label: "lessons", key: "Bài học", title: "Bài học có mô phỏng", hint: "Theo chương trình Vật lý", value: new Set(library.items.map(item => item.lessonId).filter(Boolean)).size },
-  ], [library.items]);
 
   // the outline: every grade, the chapters that hold something, and the lessons of the open chapter
   const toc = useMemo(() => {
@@ -97,11 +93,9 @@ export default function TeacherCommunity() {
   };
   return <main className="page">
     <PageActions><button type="button" className="btn btn-sm btn-ghost" disabled={library.loading} onClick={() => void library.load()}>{icon("refresh")}Làm mới</button></PageActions>
-    <div className="ph ph-spot" style={{ "--spot": "url(/studio/il-community.svg)" } as React.CSSProperties}><div><h1 className="h1">Kho cộng đồng</h1><p className="sub">Tìm mô phỏng theo bài học, xem thử và lưu về thư viện của bạn.</p></div></div>
-    <section className="stats" aria-label="Chỉ số kho cộng đồng">{stats.map(stat => <div key={stat.label} className="stat">
-      <i className="stat-ic" data-k={stat.key} aria-hidden="true"></i><span className="stat-l">{stat.title}</span>
-      <span className="stat-v">{library.loading ? "—" : stat.value.toLocaleString("vi-VN")}</span><span className="stat-h">{stat.hint}</span></div>)}</section>
+    <div className="ph ph-spot" style={{ "--spot": "url(/studio/il-community.svg)" } as React.CSSProperties}><div><h1 className="h1">Kho cộng đồng</h1></div></div>
     <div className="disc">
+      {library.loading && !catalog.length && <div className="card toc"><div className="card-h"><h2 className="h2">Mục lục</h2></div><div className="card-b"><ShimmerLines lines={9} label="Đang tải mục lục…" /></div></div>}
       {catalog.length > 0 && <nav className="card toc" aria-label="Mục lục tài nguyên">
         <div className="card-h"><h2 className="h2">Mục lục</h2></div>
         <div className="card-b tree" style={{ padding: 8 }}>{toc.map(row => <button key={row.key} type="button" className={"tree-item" + (row.grade ? " is-grade" : "")} aria-current={row.current}
@@ -115,7 +109,7 @@ export default function TeacherCommunity() {
           <select className="input" style={{ width: 140 }} aria-label="Sắp xếp tài nguyên" value={sort} onChange={event => setSort(event.target.value as Sort)}><option value="latest">Mới nhất</option><option value="featured">Nổi bật</option><option value="title">Tên A–Z</option></select>
         </div>
         <p className="muted" style={{ margin: 0, fontSize: 13, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }} aria-live="polite">
-          <span>{crumbs.join(" › ")} · {library.loading ? "đang tải…" : visible.length + " mô phỏng"}</span>
+          <span>{crumbs.join(" › ")} · {library.loading ? <ShimmerText width="6em" /> : visible.length + " mô phỏng"}</span>
           {filtered && !library.loading && <button type="button" className="btn btn-ghost btn-sm" onClick={reset}>{icon("x")}Xóa bộ lọc</button>}</p>
         {library.error && library.items.length > 0 && <p className="badge b-danger" role="alert" style={{ alignSelf: "flex-start" }}>{library.error}</p>}
         {renderLoading()}

@@ -1,3 +1,4 @@
+import { ShimmerBlock, ShimmerText } from "../../../shared/ui/Shimmer";
 import { StudentRecentResults } from "../components/StudentRecentResults";
 import { StudentLearningResults } from "../components/StudentLearningInsights";
 import { lazy, Suspense, useEffect, type ReactNode } from "react";
@@ -57,7 +58,7 @@ export function StudentHomePage() {
   const all = () => { void navigate("/student/assignments"); };
   const explore = () => { void navigate("/student/community"); };
   const status = () => {
-    if (practice.list.loading) return "Đang tải bài tập của bạn…";
+    if (practice.list.loading) return <ShimmerText width="16em" label="Đang tải bài tập của bạn…" />;
     if (practice.list.error) return "Chưa tải được bài tập.";
     return practice.pending ? `Hôm nay bạn có ${practice.pending} bài cần làm.` : "Hôm nay bạn không có bài nào cần làm.";
   };
@@ -104,9 +105,10 @@ export function StudentAssignmentsPage() {
   const openTitle = workbench?.assignment.title;
   useEffect(() => { setBreadcrumb(openTitle); }, [openTitle, setBreadcrumb]);
   useEffect(() => () => setBreadcrumb(), [setBreadcrumb]);
+  const opening = <ShimmerBlock height={480} label="Đang mở bài tập…" />;
   const renderWorkbench = () => {
-    if (workbench) return <Suspense fallback={<p aria-live="polite" aria-atomic="true">Đang tải bài thực hành…</p>}><AssignmentWorkbench {...workbench} /></Suspense>;
-    if (wanted && !missing) return <p aria-live="polite" aria-atomic="true" className="student-route-loading">Đang mở bài tập…</p>;
+    if (workbench) return <Suspense fallback={opening}><AssignmentWorkbench {...workbench} /></Suspense>;
+    if (wanted && !missing) return opening;
     return <AssignmentList {...list} onSelect={assignment => setParams({ bai: assignment.id })} />;
   };
   return <StudentPage layout="assigned">
@@ -116,5 +118,5 @@ export function StudentAssignmentsPage() {
 
 export function StudentCommunityPage() {
   const { practice, resources } = useStudent();
-  return <StudentPage layout="library"><Suspense fallback={<p aria-live="polite" aria-atomic="true">Đang tải kho cộng đồng…</p>}><ResourceDiscovery {...resources.discovery} studentDesign vectors={practice.vectors} /></Suspense></StudentPage>;
+  return <StudentPage layout="library"><ResourceDiscovery {...resources.discovery} studentDesign vectors={practice.vectors} /></StudentPage>;
 }

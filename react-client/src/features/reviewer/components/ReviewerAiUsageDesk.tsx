@@ -1,3 +1,5 @@
+import Figures from "../../../shared/ui/Figures";
+import { ShimmerRows } from "../../../shared/ui/Shimmer";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Badge, Button, Card, Heading, Text, TextField } from "@radix-ui/themes";
@@ -374,9 +376,6 @@ export function ReviewerAiUsageDesk() {
       <header className={s.heading}>
         <div className={s.headingCopy}>
           <h1 className={s.title}>Token AI cá nhân</h1>
-          <p className={s.sub}>
-            Thống kê chi phí token riêng của tài khoản bạn khi kiểm thử chủ đề — tách biệt hoàn toàn với tài khoản khác và trường học.
-          </p>
         </div>
         <div className={s.headingRight} style={{ gap: 8, flexWrap: "wrap" }}>
           <select
@@ -412,7 +411,7 @@ export function ReviewerAiUsageDesk() {
             disabled={resource.refreshing}
             onClick={() => void resource.refresh()}
           >
-            {resource.refreshing ? "Đang tải…" : "Làm mới"}
+            Làm mới
           </Button>
         </div>
       </header>
@@ -423,44 +422,11 @@ export function ReviewerAiUsageDesk() {
         </div>
       )}
 
-      {/* 3 Clean, Filter-Synced KPI Cards */}
-      <section className={s.stats} style={{ gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }} aria-label="Tổng quan token theo bộ lọc">
-        <article className={`${s.stat} ${s.statMint}`}>
-          <span className={s.statLabel}>
-            {hasActiveFilter ? "Tổng token theo bộ lọc" : `Tổng token · ${monthLabel(activeMonth || "ALL")}`}
-          </span>
-          <strong className={s.statVal}>{num(filteredTotalTokens)}</strong>
-          <span className={s.statHint}>
-            {num(filteredTotalCalls)} lượt gọi từ tài khoản của bạn
-          </span>
-        </article>
-
-        <article className={`${s.stat} ${s.statLav}`}>
-          <span className={s.statLabel}>Trung bình mỗi lượt gọi</span>
-          <strong className={s.statVal}>{filteredTotalCalls > 0 ? num(avgTokensPerCall) : "—"}</strong>
-          <span className={s.statHint}>
-            {filteredTotalCalls > 0 ? "token / lượt trong phạm vi đang lọc" : "Chưa có lượt gọi trong phạm vi lọc"}
-          </span>
-        </article>
-
-        <article className={`${s.stat} ${s.statLav}`}>
-          <span className={s.statLabel}>Model ít token nhất theo công đoạn</span>
-          {bestModelPerOp.length === 0 ? (
-            <span className={s.statHint} style={{ marginTop: 6 }}>Chưa có dữ liệu so sánh model</span>
-          ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 6, fontSize: 12.5 }}>
-              {bestModelPerOp.slice(0, 3).map(item => (
-                <div key={item.operation} style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                  <span style={{ color: "var(--gray-11)", whiteSpace: "nowrap" }}>{operationLabel(item.operation)}:</span>
-                  <span title={item.modelName} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
-                    {item.modelName} (~{num(item.avgTokens)}/lượt)
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </article>
-      </section>
+      <Figures label="Tổng quan token theo bộ lọc" loading={resource.loading} items={[
+        { label: hasActiveFilter ? "Token theo bộ lọc" : "Tổng token", value: filteredTotalTokens },
+        { label: "Lượt gọi", value: filteredTotalCalls },
+        { label: "Trung bình mỗi lượt", value: filteredTotalCalls > 0 ? Math.round(avgTokensPerCall) : null },
+      ]} />
 
       {/* Clean View Switcher: Lịch sử vs Phân tích & Biểu đồ */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10, marginBottom: 14 }}>
@@ -483,7 +449,7 @@ export function ReviewerAiUsageDesk() {
           </button>
         </fieldset>
         <Text size="1" color="gray">
-          Lưu ý: Token đã tiêu luôn được giữ lại trong thống kê kể cả khi bản nháp sau đó bị xóa.
+          Xóa bản nháp không làm giảm token đã tính.
         </Text>
       </div>
 
@@ -571,9 +537,6 @@ export function ReviewerAiUsageDesk() {
                             </span>
                             {schemaStatusBadge(row.schemaStatus)}
                           </div>
-                          {row.schemaId && row.topicName && row.topicName !== row.schemaId && (
-                            <span className={s.codeMono}>{row.schemaId}</span>
-                          )}
                         </div>
                       ) : "—"}
                     </td>
@@ -597,6 +560,7 @@ export function ReviewerAiUsageDesk() {
                 ))}
               </tbody>
             </table>
+            {resource.loading && <div style={{ padding: "0 16px" }}><ShimmerRows rows={10} rowHeight={61} label="Đang tải lịch sử chạy thử…" /></div>}
             {!resource.loading && filteredRecent.length === 0 && (
               <p className={s.empty}>
                 {hasActiveFilter ? "Không có lượt gọi AI nào khớp với bộ lọc hiện tại." : "Chưa có lượt gọi AI nội bộ nào trong kỳ này."}

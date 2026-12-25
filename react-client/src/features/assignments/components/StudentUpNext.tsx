@@ -1,8 +1,8 @@
+import { ShimmerBlock } from "../../../shared/ui/Shimmer";
 import { Button, Callout } from "@radix-ui/themes";
 import type { Assignment } from "../../../shared/types/physlive";
 import { PhysicsPoster } from "../../library/components/PhysicsPoster";
 import LearningIcon from "../../../shared/ui/LearningIcon";
-import { CardLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
 import { useAssignmentClock } from "../hooks/useAssignmentClock";
 import { activityLabels } from "../model/activityLabels";
 import { activityOf, assignmentKind, dueDistance, dueMoment } from "../model/assignmentPresentation";
@@ -25,7 +25,7 @@ const FOLLOWING = 3;
 /** The one assignment to open now, then the next few; the full list lives on its own page. */
 export function StudentUpNext({ assignments, loading, error, onRefresh, onSelect, onAll, onExplore }: Readonly<Props>) {
   const now = useAssignmentClock();
-  if (loading) return <CardLoadingSkeleton cards={1} label="Đang tải bài tập…" />;
+  if (loading) return <div className={s.heroWaiting}><ShimmerBlock height="100%" label="Đang tải bài tập…" /></div>;
   if (error) return <Callout.Root color="red"><Callout.Text>{error}</Callout.Text><Button variant="ghost" color="red" onClick={onRefresh}>Thử lại</Button></Callout.Root>;
   const open = assignments.filter(item => studentAssignmentState(item, now).actionable).sort((a, b) => compareStudentWork(a, b, now));
   const [first, ...rest] = open;

@@ -1,3 +1,4 @@
+import { ShimmerBars, ShimmerRows } from "../../../shared/ui/Shimmer";
 import { gradeText } from "../../../shared/lib/decimal";
 import s from "./StudentAssignmentList.module.css";
 import { PhysicsPoster } from "../../library/components/PhysicsPoster";
@@ -12,7 +13,6 @@ import { motion, useReducedMotion } from "motion/react";
 import type { Assignment } from "../../../shared/types/physlive";
 import { useAssignmentClock } from "../hooks/useAssignmentClock";
 import LearningIcon from "../../../shared/ui/LearningIcon";
-import { CardLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
 
 type AssignmentListProps = {
   assignments: Assignment[];
@@ -73,7 +73,7 @@ export function AssignmentList({ assignments, loading, error, onRefresh, onSelec
   else emptyDescription = "Bài tập sau khi nộp sẽ xuất hiện trong mục này.";
 
   const renderScores = () => {
-    if (loading) return <p aria-live="polite" aria-atomic="true" className={s.empty}>Đang tải…</p>;
+    if (loading) return <ShimmerBars rows={4} label="Đang tải điểm…" />;
     if (error) return <p className={s.empty}>Chưa tải được điểm.</p>;
     if (!graded.length) return <p className={s.empty}>Chưa có bài được chấm chính thức.</p>;
     return Object.entries(activityLabels).map(([type, label]) => {
@@ -88,7 +88,7 @@ export function AssignmentList({ assignments, loading, error, onRefresh, onSelec
     });
   };
   const renderDeadlines = () => {
-    if (loading) return <p aria-live="polite" aria-atomic="true" className={s.empty}>Đang tải…</p>;
+    if (loading) return <ShimmerRows rows={2} label="Đang tải hạn nộp…" />;
     if (error) return <p className={s.empty}>Chưa tải được hạn nộp.</p>;
     if (!upcoming.length) return <p className={s.empty}>Không có bài tập sắp đến hạn.</p>;
     return <ul className={s.deadlines}>{upcoming.map(item => {
@@ -100,7 +100,7 @@ export function AssignmentList({ assignments, loading, error, onRefresh, onSelec
     })}</ul>;
   };
   const renderList = () => {
-    if (loading) return <CardLoadingSkeleton cards={3} label="Đang tải bài tập…" />;
+    if (loading) return <ShimmerRows rows={4} thumb={{ width: 150, height: 96 }} rowHeight={112} label="Đang tải bài tập…" />;
     if (!error && visible.length === 0) return <div className={s.emptyList}>
       <span className={s.emptyPoster}><PhysicsPoster kind="general" /></span><h2>{emptyTitle}</h2><p>{emptyDescription}</p>
       {assignments.length > 0 && <Button type="button" variant="soft" onClick={() => { setFilter("all"); setSearch(""); setClassFilter(""); }}>Xem tất cả</Button>}
@@ -127,7 +127,7 @@ export function AssignmentList({ assignments, loading, error, onRefresh, onSelec
   };
   return <section className={s.page}>
     <header className={s.header}><h1>Bài tập được giao</h1>
-      <dl className={s.facts} aria-label="Thống kê bài tập">
+      <dl className={s.facts} aria-label="Thống kê bài tập" data-skeleton={loading || undefined}>
         <div><dt>Điểm trung bình</dt><dd>{show(gradeText(average))}</dd></div>
         <div title={`${onTime} trên ${datedSubmissions.length} bài đã nộp có hạn nộp`}><dt>Nộp đúng hạn</dt><dd>{show(datedSubmissions.length ? `${Math.round(onTime / datedSubmissions.length * 100)}%` : "—")}</dd></div>
         <div><dt>Cần làm lại</dt><dd>{show(assignments.filter(item => item.retryAllowed && needsWork(item, now)).length)}</dd></div>

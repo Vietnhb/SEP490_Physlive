@@ -42,7 +42,9 @@ type IconName =
   | "refresh"
   | "bell"
   | "chevronRight"
-  | "chevronDown";
+  | "chevronDown"
+  | "info"
+  | "warning";
 
 const paths: Record<IconName, string> = {
   atom: "M12 3c4 0 7 4 7 9s-3 9-7 9-7-4-7-9 3-9 7-9 M3 8c2-3 7-3 11-1s8 6 6 9-7 3-11 1S1 11 3 8 M3 16c-2-3 2-7 6-9s9-2 11 1-2 7-6 9-9 2-11-1",
@@ -92,6 +94,8 @@ const paths: Record<IconName, string> = {
   bell: "M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4",
   chevronRight: "m9 18 6-6-6-6",
   chevronDown: "m6 9 6 6 6-6",
+  info: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 11v5M12 8h.01",
+  warning: "M12 4 2.5 20h19L12 4ZM12 10v4M12 17h.01",
 };
 
 function strokeWidthOf(name: IconName) {

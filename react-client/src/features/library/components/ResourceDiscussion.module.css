@@ -16,7 +16,6 @@
 .commentContent p { margin: 4px 0 0; color: var(--gray-11); font-size: 14px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
 .comment > button { flex-shrink: 0; margin: 0; }
 .empty { margin: 8px 0; color: var(--gray-10); font-size: 13px; }
-.loading { display: flex; align-items: center; gap: 9px; padding: 12px 0; color: var(--gray-10); font-size: 13px; }
 .error { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 16px; color: var(--red-11); font-size: 13px; }
 .more { display: flex; justify-content: center; margin-top: 22px; }
 @media (max-width: 420px) { .heading { gap: 8px; } .heading h3 { font-size: 15px; } .comment { gap: 9px; } }

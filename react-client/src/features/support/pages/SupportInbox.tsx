@@ -1,3 +1,5 @@
+import PageArt from "../../../shared/ui/PageArt";
+import Figures from "../../../shared/ui/Figures";
 import { useResource } from "../../../shared/hooks/operationsData";
 import { AppealEvidenceGallery } from "../../account/components/AppealEvidence";
 import { useDebouncedValue } from "../../../shared/hooks/useDebouncedValue";
@@ -11,14 +13,11 @@ import { TableLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
 import modal from "../../../shared/ui/ModalScroll.module.css";
 import "../styles/support-pages.css";
 import RefreshButton from "../../../shared/ui/RefreshButton";
-import LearningIcon from "../../../shared/ui/LearningIcon";
 import filters from "../styles/SupportFilters.module.css";
 import styles from "../styles/SchoolUnlockRequests.module.css";
 import ms from "./ManagerSupport.module.css";
 import { UnlockStatistics, UnlockMonthlyChart, type SchoolAppealStatistics } from "../components/SchoolUnlockAnalytics";
-import UnlockRequestsArt from "../components/UnlockRequestsArt";
-import ManagerSupportArt from "../components/ManagerSupportArt";
-import { MagnifyingGlassIcon, ArrowRightIcon, PersonIcon } from "@radix-ui/react-icons";
+import { MagnifyingGlassIcon, ArrowRightIcon } from "@radix-ui/react-icons";
 import { NoticeToast } from "../../../shared/ui/NoticeToast";
 
 const KINDS = { COMPLAINT: "Báo lỗi mô phỏng", MESSAGE: "Yêu cầu hỗ trợ", FEEDBACK: "Góp ý", ACCOUNT: "Yêu cầu mở khóa" };
@@ -90,14 +89,6 @@ function isDoneStatus(status: string): boolean {
   return ["RESOLVED", "APPROVED", "REJECTED"].includes(status);
 }
 
-function ClockIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7v5l3 2" />
-    </svg>
-  );
-}
 
 function FilterIcon() {
   return (
@@ -140,20 +131,6 @@ function StatusPillIcon({ status }: Readonly<{ status: string }>) {
   );
 }
 
-function buildSparkline(values: number[]): { line: string; area: string } | null {
-  if (values.length < 2 || values.every(v => v === 0)) return null;
-  const w = 120;
-  const h = 30;
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const span = max - min || 1;
-  const pts = values.map((v, i) => [
-    (i / (values.length - 1)) * w,
-    h - 3 - ((v - min) / span) * (h - 8),
-  ]);
-  const line = pts.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)} ${y.toFixed(1)}`).join(" ");
-  return { line, area: `${line} L${w} ${h} L0 ${h} Z` };
-}
 
 function formatAvgResponse(hours: number | null): string {
   if (hours == null) return "—";
@@ -228,7 +205,6 @@ export default function SupportInbox({ schoolOnly = false }: Readonly<{ schoolOn
   const pendingEntries = overviewEntries.filter(item => item.status === "OPEN" || item.status === "PENDING");
   const pendingManager = pendingEntries.filter(item => ownerOf(item).group === "MANAGER").length;
   const inProgressEntries = overviewEntries.filter(item => item.status === "READ");
-  const schoolOpenOrProgress = overviewEntries.filter(item => !isDoneStatus(item.status) && ownerOf(item).group === "SCHOOL").length;
 
   const completedEntries = overviewEntries.filter(item => isDoneStatus(item.status));
   const completedThisWeek = completedEntries.filter(item => nowMs - Date.parse(item.completedAt || item.createdAt) <= 7 * dayMs);
@@ -238,15 +214,6 @@ export default function SupportInbox({ schoolOnly = false }: Readonly<{ schoolOn
   });
   const weekDelta = completedThisWeek.length - completedPrevWeek.length;
 
-  const dailyCompleted = Array.from({ length: 7 }, (_, i) => {
-    const start = nowMs - (6 - i) * dayMs;
-    const end = start + dayMs;
-    return completedEntries.filter(item => {
-      const ts = Date.parse(item.completedAt || item.createdAt);
-      return ts >= start - dayMs && ts < end;
-    }).length;
-  });
-  const weekSpark = buildSparkline(dailyCompleted);
 
   const responseHours = completedEntries
     .map(item => {
@@ -335,11 +302,11 @@ export default function SupportInbox({ schoolOnly = false }: Readonly<{ schoolOn
             <Button variant="soft" color="gray" disabled={busy} onClick={() => setSelectedKey("")}>Đóng</Button>
             {selected?.appeal && canProcess && selected.status === "PENDING" && <>
               <Button variant="outline" color="red" disabled={busy || !response.trim()} onClick={() => void act("REJECTED")}>Từ chối</Button>
-              <Button color="teal" loading={busy} disabled={busy || !response.trim()} onClick={() => void act("APPROVED")}>Duyệt & mở khóa</Button>
+              <Button loading={busy} disabled={busy || !response.trim()} onClick={() => void act("APPROVED")}>Duyệt & mở khóa</Button>
             </>}
             {selected?.support && canProcess && <>
               <Button variant="soft" disabled={busy} onClick={() => void act("READ")}>{done(selected) ? "Mở lại xử lý" : "Lưu, tiếp tục xử lý"}</Button>
-              {!done(selected) && <Button color="teal" loading={busy} disabled={busy || !response.trim()} onClick={() => void act("RESOLVED")}>Phản hồi & hoàn tất</Button>}
+              {!done(selected) && <Button loading={busy} disabled={busy || !response.trim()} onClick={() => void act("RESOLVED")}>Phản hồi & hoàn tất</Button>}
             </>}
           </Flex>
         </div>
@@ -350,15 +317,7 @@ export default function SupportInbox({ schoolOnly = false }: Readonly<{ schoolOn
   const renderSchoolInbox = () => (
     <main className={`support-page support-page--manager ${styles.page}`}>
       <RefreshButton onClick={load} disabled={loading || busy || invalidDates} />
-      <header className={styles.hero}>
-        <div>
-          <span className={styles.eyebrow}>HỖ TRỢ TÀI KHOẢN</span>
-          <h1>Yêu cầu mở khóa</h1>
-          <p>Xem xét và phản hồi yêu cầu của giáo viên, học sinh do nhà trường tạm khóa.</p>
-          <span className={styles.total}>{loading ? "Đang tải danh sách…" : `${total.toLocaleString("vi-VN")} yêu cầu phù hợp`}</span>
-        </div>
-        <UnlockRequestsArt className={styles.art} />
-      </header>
+      <header className={styles.heading}><h1>Yêu cầu mở khóa</h1><PageArt name="unlock" /></header>
 
       <NoticeToast message={notice} onDismiss={() => setNotice("")} />
       {(error || resource.error) && !selected && <p role="alert" className="admin-error-banner">{error || resource.error}</p>}
@@ -367,7 +326,6 @@ export default function SupportInbox({ schoolOnly = false }: Readonly<{ schoolOn
 
       <div className={styles.inboxLayout}>
         <section className={`support-panel ${styles.panel}`}>
-          <div className={styles.sectionHeading}><h2>Danh sách yêu cầu</h2><span>Tra cứu đơn và kết quả xử lý</span></div>
           <fieldset className={filters.filters} data-ui="group" aria-label="Bộ lọc yêu cầu">
             <label className={filters.field + " " + filters.search}>Tìm kiếm<TextField.Root type="search" aria-label="Tìm yêu cầu" placeholder="Tìm tên, email, tiêu đề…" value={query} onChange={e => { setQuery(e.target.value); resetPage(); }}><TextField.Slot><MagnifyingGlassIcon /></TextField.Slot></TextField.Root></label>
             <label className={filters.field}>Trạng thái<Select.Root value={status} onValueChange={value => { setStatus(value); resetPage(); }}><Select.Trigger aria-label="Trạng thái" /><Select.Content><Select.Item value="ALL">Tất cả trạng thái</Select.Item><Select.Item value="TODO">Chưa hoàn tất</Select.Item><Select.Item value="DONE">Đã hoàn tất</Select.Item></Select.Content></Select.Root></label>
@@ -383,14 +341,14 @@ export default function SupportInbox({ schoolOnly = false }: Readonly<{ schoolOn
                 <tbody>
                   {filtered.map(item => (
                     <tr key={item.key}>
-                      <td><div className={styles.sender}><span className={styles.avatar} aria-hidden="true"><PersonIcon /></span><div><span>{item.sender}</span><small>{item.email}</small></div></div></td>
+                      <td><div className={styles.sender}><div><span>{item.sender}</span><small>{item.email}</small></div></div></td>
                       <td><span className={styles.subject} title={item.subject}>{item.subject}</span></td>
                       <td><Badge color={statusColor(item)}>{STATUS[item.status]}</Badge>{item.appeal && <small>{item.appeal.authority === "SCHOOL" ? "Nhà trường xử lý" : "Cấp hệ thống"}</small>}</td>
                       <td>{new Date(item.createdAt).toLocaleString("vi-VN")}</td>
                       <td><Button size="1" variant="soft" className={styles.viewButton} onClick={() => openItem(item)}>Xem đơn<ArrowRightIcon /></Button></td>
                     </tr>
                   ))}
-                  {total === 0 && <tr><td colSpan={5}><div className={styles.empty}><UnlockRequestsArt className={styles.emptyArt} /><strong>Không có yêu cầu phù hợp</strong><span>{hasFilters ? "Thử thay đổi từ khóa hoặc xóa bộ lọc." : "Yêu cầu mở khóa của giáo viên và học sinh sẽ hiển thị tại đây."}</span></div></td></tr>}
+                  {total === 0 && <tr><td colSpan={5}><div className={styles.empty}><strong>Không có yêu cầu phù hợp</strong><span>{hasFilters ? "Thử thay đổi từ khóa hoặc xóa bộ lọc." : "Yêu cầu mở khóa của giáo viên và học sinh sẽ hiển thị tại đây."}</span></div></td></tr>}
                 </tbody>
               </table>
             </section>
@@ -455,45 +413,12 @@ export default function SupportInbox({ schoolOnly = false }: Readonly<{ schoolOn
   );
 
   const renderStats = () => (
-    <section className={ms.stats} aria-label="Chỉ số yêu cầu hỗ trợ">
-      <article className={`${ms.stat} ${ms.amber}`}>
-        <span className={ms.statIcon}><ClockIcon /></span>
-        <span className={ms.statLabel}>Chờ xử lý</span>
-        <strong className={ms.statValue}>{overviewKnown ? pendingEntries.length.toLocaleString("vi-VN") : "—"}</strong>
-        <span className={ms.statHint}>{overviewKnown ? `${pendingManager.toLocaleString("vi-VN")} vận hành phụ trách` : "Đang tải…"}</span>
-      </article>
-    
-      <article className={`${ms.stat} ${ms.indigo}`}>
-        <span className={ms.statIcon}><LearningIcon name="message" /></span>
-        <span className={ms.statLabel}>Đang xử lý</span>
-        <strong className={ms.statValue}>{overviewKnown ? inProgressEntries.length.toLocaleString("vi-VN") : "—"}</strong>
-        <span className={ms.statHint}>{overviewKnown ? `${schoolOpenOrProgress.toLocaleString("vi-VN")} do nhà trường` : "Đang tải…"}</span>
-      </article>
-    
-      <article className={`${ms.stat} ${ms.mint}`}>
-        <span className={ms.statIcon}><LearningIcon name="check" /></span>
-        <span className={ms.statLabel}>Hoàn tất tuần này</span>
-        <strong className={ms.statValue}>{overviewKnown ? completedThisWeek.length.toLocaleString("vi-VN") : "—"}</strong>
-        <span className={ms.statHint}>
-          {overviewKnown
-            ? `${pickWeekDelta()}${weekDelta.toLocaleString("vi-VN")} so với tuần trước`
-            : "7 ngày qua"}
-        </span>
-        {weekSpark && (
-          <svg className={ms.spark} viewBox="0 0 120 30" preserveAspectRatio="none" aria-hidden="true">
-            <path className={ms.sparkArea} d={weekSpark.area} />
-            <path className={ms.sparkLine} d={weekSpark.line} />
-          </svg>
-        )}
-      </article>
-    
-      <article className={`${ms.stat} ${ms.indigo}`}>
-        <span className={ms.statIcon}><LearningIcon name="chart" /></span>
-        <span className={ms.statLabel}>Phản hồi trung bình</span>
-        <strong className={ms.statValue}>{overviewKnown ? formatAvgResponse(avgHours) : "—"}</strong>
-        <span className={ms.statHint}>Mục tiêu dưới 1 ngày</span>
-      </article>
-    </section>
+    <Figures label="Chỉ số yêu cầu hỗ trợ" loading={overviewResource.loading} items={[
+      { label: "Chờ xử lý", value: overviewKnown ? pendingEntries.length : null, note: pendingManager ? `${pendingManager.toLocaleString("vi-VN")} do vận hành phụ trách` : undefined, attention: pendingManager > 0 },
+      { label: "Đang xử lý", value: overviewKnown ? inProgressEntries.length : null },
+      { label: "Hoàn tất tuần này", value: overviewKnown ? completedThisWeek.length : null, note: weekDelta ? `${pickWeekDelta()}${weekDelta.toLocaleString("vi-VN")} so với tuần trước` : undefined },
+      { label: "Phản hồi trung bình", value: overviewKnown ? formatAvgResponse(avgHours) : null },
+    ]} />
   );
 
   return (
@@ -503,12 +428,8 @@ export default function SupportInbox({ schoolOnly = false }: Readonly<{ schoolOn
       <header className={ms.heading}>
         <div className={ms.headingText}>
           <h1>Yêu cầu hỗ trợ</h1>
-          <p>Xử lý hỗ trợ và quyết định khóa cấp hệ thống; theo dõi đơn do nhà trường và người kiểm duyệt xử lý.</p>
         </div>
-        <div className={ms.artWrap}>
-          <ManagerSupportArt />
-        </div>
-      </header>
+      <PageArt name="support" /></header>
 
       <NoticeToast message={notice} onDismiss={() => setNotice("")} />
       {(error || resource.error) && !selected && <p role="alert" className="admin-error-banner">{error || resource.error}</p>}
@@ -644,7 +565,7 @@ export default function SupportInbox({ schoolOnly = false }: Readonly<{ schoolOn
                             type="button"
                             size="2"
                             variant={mine ? "solid" : "surface"}
-                            color={mine ? "teal" : "gray"}
+                            color={mine ? undefined : "gray"}
                             onClick={() => openItem(item)}
                           >
                             {mine ? "Xử lý" : "Xem"}

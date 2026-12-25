@@ -1,9 +1,14 @@
 import type { SimulationValidation } from "../api/simulationUnderstandingApi";
 import MathFormula from "../../../shared/ui/MathFormula";
+import LearningIcon from "../../../shared/ui/LearningIcon";
 import { legend, letterTex, relation, relationTex } from "../model/lawFormula";
+import s from "../styles/SimulationValidation.module.css";
 
 type Check = NonNullable<SimulationValidation["lawChecks"]>[number];
 
+const STATUS = {
+  PASSED: { icon: "check", label: "Thoả" }, FAILED: { icon: "close", label: "Không thoả" }, AMBIGUOUS: { icon: "info", label: "Chưa xác định" },
+} as const;
 const unitText = (unit: string) => unit.replaceAll(/([A-Za-zµΩ])\^?([23])(?!\d)/g, (_, base: string, power: string) => base + (power === "2" ? "²" : "³"));
 const percent = (value: number) => value * 100 < 0.01 ? "< 0,01%" : `${(value * 100).toLocaleString("vi-VN", { maximumFractionDigits: 2 })}%`;
 
@@ -14,7 +19,7 @@ const percent = (value: number) => value * 100 < 0.01 ? "< 0,01%" : `${(value * 
 export default function LawCheckList({ checks, labelOf }: Readonly<{ checks: Check[]; labelOf: (id: string) => string | undefined }>) {
   // one law checked for several objects or axes is one entry: every place it was tested, the worst gap among them
   const groups = [...checks.reduce((map, check) => map.set(check.title, [...(map.get(check.title) ?? []), check]), new Map<string, Check[]>()).values()];
-  return <ul className="law-checks">{groups.map(group => {
+  return <ul className={s.laws}>{groups.map(group => {
     const first = group.find(check => check.relation) ?? group[0];
     let status: "AMBIGUOUS" | "FAILED" | "PASSED";
     if (group.some(check => check.status === "FAILED")) status = "FAILED";
@@ -28,28 +33,28 @@ export default function LawCheckList({ checks, labelOf }: Readonly<{ checks: Che
     const worst = Math.max(...group.map(check => check.relativeDeviation ?? 0));
     const tolerance = first.tolerance;
     const failure = group.find(check => check.status === "FAILED" && check.message)?.message;
-    const renderStatus = () => {
-      if (status === "PASSED") return "✓";
-      if (status === "FAILED") return "✗";
-      return "?";
-    };
-    const pickAriaLabel = () => {
-      if (status === "PASSED") return "Thoả";
-      if (status === "FAILED") return "Không thoả";
-      return "Chưa xác định";
-    };
-    return <li key={first.law + first.title} className={"law-check is-" + status.toLowerCase()}>
-      <span className="law-check__mark" aria-label={pickAriaLabel()}>{renderStatus()}</span>
-      <div className="law-check__body">
-        <b>{first.title}</b>
-        {formulaTex && <span className="law-check__formula" title={formula ?? undefined}><MathFormula latex={formulaTex} /></span>}
-        {letters.length > 0 && <p className="law-check__legend">{letters.map((entry, index) => <span key={entry.letter + index}>
-          <MathFormula latex={letterTex(entry.name)} />{entry.many ? " (cộng các đại lượng)" : ""}: {entry.quantities.map(quantity => quantity.label + (quantity.unit ? ` (${unitText(quantity.unit)})` : "")).join("; ")}</span>)}</p>}
-        {status === "AMBIGUOUS" && <p className="law-check__evidence">Chưa xác định được đại lượng nào để đối chiếu.</p>}
-        {(samples > 0 || measured) && status !== "AMBIGUOUS" && <p className="law-check__evidence">{samples > 0 ? `Tính hai vế tại ${samples.toLocaleString("vi-VN")} thời điểm · ` : "Tính hai vế suốt quá trình chạy · "}{group.length > 1 ? `ở ${group.length} phạm vi · ` : ""}lệch lớn nhất {percent(worst)}{tolerance == null ? "" : ` (cho phép ${percent(tolerance)})`}</p>}
-        {failure && <p className="law-check__evidence is-failed">{failure}</p>}
-        {first.curriculum && <small className="law-check__curriculum">{first.curriculum}</small>}
+    const { icon, label } = STATUS[status];
+    return <li key={first.law + first.title}><details open={status === "FAILED"}>
+      <summary className={s.lawHead}>
+        <span className={s.mark} data-status={status}><LearningIcon name={icon} /><span className={s.srOnly}>{label}</span></span>
+        <span className={s.lawName}><span className={s.lawTitle}>{first.title}</span>{first.curriculum && <span className={s.topic}>{first.curriculum}</span>}</span>
+        <span className={s.chevron}><LearningIcon name="chevronDown" /></span>
+        {formulaTex && <span className={s.formula} title={formula ?? undefined}><MathFormula latex={formulaTex} /></span>}
+        {measured && status !== "AMBIGUOUS" && <span className={s.gap} data-status={status}>Lệch {percent(worst)}</span>}
+      </summary>
+      <div className={s.lawBody}>
+        {letters.length > 0 && <dl className={s.letters}>{letters.map((entry, index) => <div key={entry.letter + index}>
+          <dt><MathFormula latex={letterTex(entry.name)} /></dt>
+          <dd>{entry.many ? "Tổng của " : ""}{entry.quantities.map(quantity => quantity.label + (quantity.unit ? ` (${unitText(quantity.unit)})` : "")).join("; ")}</dd></div>)}</dl>}
+        {status === "AMBIGUOUS" && <p>Chưa xác định được đại lượng nào để đối chiếu.</p>}
+        {status !== "AMBIGUOUS" && (samples > 0 || measured) && <dl className={s.evidence}>
+          <div><dt>Thời điểm so sánh</dt><dd>{samples > 0 ? samples.toLocaleString("vi-VN") : "Suốt quá trình"}</dd></div>
+          {group.length > 1 && <div><dt>Phạm vi áp dụng</dt><dd>{group.length}</dd></div>}
+          {measured && <div><dt>Lệch lớn nhất</dt><dd>{percent(worst)}</dd></div>}
+          {tolerance != null && <div><dt>Mức cho phép</dt><dd>{percent(tolerance)}</dd></div>}
+        </dl>}
+        {failure && <p className={s.failure}>{failure}</p>}
       </div>
-    </li>;
+    </details></li>;
   })}</ul>;
 }

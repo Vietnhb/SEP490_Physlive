@@ -1,10 +1,10 @@
+import { ShimmerRows } from "../../../shared/ui/Shimmer";
 import type { ReactNode } from "react";
 import { Button, Callout, Text } from "@radix-ui/themes";
 import { motion, useReducedMotion } from "motion/react";
 import type { StudentClassSummary } from "../../school/api/schoolApi";
 import { PhysicsPoster } from "../../library/components/PhysicsPoster";
 import LearningIcon from "../../../shared/ui/LearningIcon";
-import { CardLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
 import s from "./StudentHome.module.css";
 
 type Props = {
@@ -13,7 +13,7 @@ type Props = {
   loading: boolean;
   classesError: string;
   /** One sentence on where the student stands today. */
-  status: string;
+  status: ReactNode;
   onRetryClasses: () => void;
   onExplore: () => void;
   /** The assignment to open now, large, and the ones after it. */
@@ -29,7 +29,7 @@ const givenName = (fullName: string) => fullName.trim().split(/\s+/).at(-1) || "
 export function StudentClassOverview({ studentName, classes, loading, classesError, status, onRetryClasses, onExplore, upNext, journey, results, scores }: Readonly<Props>) {
   const reducedMotion = useReducedMotion();
   const renderClasses = () => {
-    if (loading) return <CardLoadingSkeleton cards={1} label="Đang tải thông tin lớp…" />;
+    if (loading) return <div className={s.waiting}><ShimmerRows rows={1} thumb={{ width: 52, height: 52 }} label="Đang tải thông tin lớp…" /></div>;
     if (classesError) return <Callout.Root color="red"><Callout.Text>{classesError}</Callout.Text><Button variant="ghost" color="red" onClick={onRetryClasses}>Thử lại</Button></Callout.Root>;
     if (classes.length === 0) return <p className={s.quiet}>Bạn chưa được xếp vào lớp học.</p>;
     return <ul className={s.classList}>{classes.map(item => <li key={item.id}>

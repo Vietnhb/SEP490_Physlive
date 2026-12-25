@@ -7,7 +7,7 @@ import { canTeach, canUseSupport, isAccountSuspended, isDepartmentHead, userHome
 import RequireAccess from "./RequireAccess";
 import NotFoundPage from "./NotFoundPage";
 import AccountSuspendedBanner from "../features/account/components/AccountSuspendedBanner";
-import { CardLoadingSkeleton } from "../shared/ui/LoadingSkeleton";
+import RouteLoading from "./RouteLoading";
 import { inAndroidApp } from "../shared/lib/appShell";
 import { getToken } from "../shared/lib/token";
 import { landingPath } from "../features/auth/model/landing";
@@ -74,10 +74,6 @@ const StudentTasks = lazy(() => studentModule().then(module => ({ default: modul
 const StudentCommunity = lazy(() => studentModule().then(module => ({ default: module.StudentCommunityPage })));
 const ProfilePage = lazy(() => import("../features/account/pages/ProfilePage"));
 const SiteInfo = lazy(() => import("../features/public/pages/SiteInfo"));
-
-function RouteLoading() {
-  return <main className="route-loading" aria-busy="true"><CardLoadingSkeleton cards={3} label="Đang mở trang…" /></main>;
-}
 
 
 /** A school whose plan is unpaid may only pay, ask for support, or see the payment result. */

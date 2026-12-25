@@ -1,3 +1,6 @@
+import PageArt from "../../../shared/ui/PageArt";
+import Figures from "../../../shared/ui/Figures";
+import { ShimmerBars } from "../../../shared/ui/Shimmer";
 import { useResource } from "../../../shared/hooks/operationsData";
 import { setFilled, unlessAll } from "../../../shared/lib/searchParams";
 import type { DataPage } from "../../../shared/api/page";
@@ -8,20 +11,10 @@ import { Loading, ErrorNotice } from "../../../shared/ui/ManagementUI";
 import tableScroll from "../../../shared/ui/TableScroll.module.css";
 import { useTopicName } from "../../../shared/hooks/useTopicName";
 import RefreshButton from "../../../shared/ui/RefreshButton";
-import LearningIcon from "../../../shared/ui/LearningIcon";
-import ValidationArt from "../components/ValidationArt";
 import styles from "./ValidationView.module.css";
 
 type ValidationMetrics = { total: number; failed: number; failureRate: number };
 
-function AlertCircleIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 8v4M12 16h.01" />
-    </svg>
-  );
-}
 
 function FilterIcon() {
   return (
@@ -141,7 +134,7 @@ export function ValidationView() {
         </div>
         <div className={styles.panelBody}>
           {failedBreakdown.length === 0 ? (
-            <p className={styles.panelEmpty}>Chưa ghi nhận lượt kiểm định không đạt.</p>
+            failedSampleResource.loading ? <ShimmerBars rows={3} /> : <p className={styles.panelEmpty}>Chưa ghi nhận lượt kiểm định không đạt.</p>
           ) : (
             failedBreakdown.map((row, index) => (
               <div key={row.label} className={styles.hrow}>
@@ -184,49 +177,12 @@ export function ValidationView() {
   );
 
   const renderStats = () => (
-    <section className={styles.stats} aria-label="Chỉ số kiểm định">
-      <article className={`${styles.stat} ${styles.mint}`}>
-        <span className={styles.statIcon}><LearningIcon name="atom" /></span>
-        <span className={styles.statLabel}>Lượt chạy</span>
-        <strong className={styles.statValue}>{knownMetrics ? totalRuns.toLocaleString("vi-VN") : "—"}</strong>
-        <span className={styles.statHint}>Tổng lượt kiểm định đã ghi nhận</span>
-      </article>
-
-      <article className={`${styles.stat} ${styles.green}`}>
-        <span className={styles.statIcon}><LearningIcon name="check" /></span>
-        <span className={styles.statLabel}>Tỉ lệ đạt</span>
-        <strong className={styles.statValue}>
-          {renderKnownMetrics()}
-        </strong>
-        <span className={styles.statHint}>
-          {knownMetrics ? `${(totalRuns - failedRuns).toLocaleString("vi-VN")} lượt đạt chuẩn` : "Đang tải…"}
-        </span>
-      </article>
-
-      <article className={`${styles.stat} ${styles.red}`}>
-        <span className={styles.statIcon}><AlertCircleIcon /></span>
-        <span className={styles.statLabel}>Không đạt</span>
-        <strong className={styles.statValue}>{knownMetrics ? failedRuns.toLocaleString("vi-VN") : "—"}</strong>
-        <span className={styles.statHint}>
-          {sortedFailedTopics.length > 0
-            ? `Tập trung ở ${sortedFailedTopics.length} chủ đề`
-            : "Không có lỗi ghi nhận"}
-        </span>
-      </article>
-
-      <article className={`${styles.stat} ${styles.red}`}>
-        <span className={styles.statIcon}><AlertCircleIcon /></span>
-        <span className={styles.statLabel}>Chủ đề có lỗi tuần này</span>
-        <strong className={styles.statValue}>
-          {failedSampleResource.data === undefined ? "—" : weekFailedTopicNames.length.toLocaleString("vi-VN")}
-        </strong>
-        <span className={styles.statHint}>
-          {weekFailedTopicNames.length > 0
-            ? weekFailedTopicNames.slice(0, 2).join(", ")
-            : "Không có lỗi trong 7 ngày qua"}
-        </span>
-      </article>
-    </section>
+    <Figures label="Chỉ số kiểm định" loading={metricsResource.loading || failedSampleResource.loading} items={[
+      { label: "Lượt chạy", value: knownMetrics ? totalRuns : null },
+      { label: "Tỉ lệ đạt", value: renderKnownMetrics() },
+      { label: "Không đạt", value: knownMetrics ? failedRuns : null, attention: failedRuns > 0 },
+      ...(weekFailedTopicNames.length ? [{ label: "Chủ đề có lỗi tuần này", value: weekFailedTopicNames.length, note: weekFailedTopicNames.slice(0, 2).join(", "), attention: true }] : []),
+    ]} />
   );
 
   const renderRunsTable = () => (
@@ -276,12 +232,8 @@ export function ValidationView() {
       <header className={styles.heading}>
         <div className={styles.headingText}>
           <h1>Kiểm định mô phỏng</h1>
-          <p>Kết quả kiểm tra hệ thống ghi nhận khi chạy mô phỏng.</p>
         </div>
-        <div className={styles.artWrap}>
-          <ValidationArt />
-        </div>
-      </header>
+      <PageArt name="validation" /></header>
 
       {error && <ErrorNotice error={error} onRetry={invalidDates ? undefined : () => void load()} />}
 

@@ -1,3 +1,4 @@
+import { ShimmerText } from "../../../shared/ui/Shimmer";
 import { useMemo, useState, type FormEvent } from "react";
 import type { LibraryFolder, LibraryItem } from "../../../shared/types/physlive";
 import Icon from "../../../shared/ui/LearningIcon";
@@ -56,7 +57,7 @@ export default function TeacherLibraryPane({ folders, items, currentSimulationId
       {onNewSimulation && <button type="button" className="learn-library-fold" aria-label="Mô phỏng mới" title="Mô phỏng mới" onClick={onNewSimulation}><Icon name="plus" /></button>}
     </div>}
     <div className="learn-library-pane-header">
-      <div className="learn-library-heading"><div><span>Thư viện của tôi</span><strong>{loading ? "Đang tải…" : `${folders.length} thư mục · ${items.length} mô phỏng`}</strong></div>
+      <div className="learn-library-heading"><div><span>Thư viện của tôi</span><strong>{loading ? <ShimmerText width="10em" /> : `${folders.length} thư mục · ${items.length} mô phỏng`}</strong></div>
         {onToggleCollapsed && <button type="button" className="learn-library-fold" aria-label="Thu gọn thư viện" title="Thu gọn thư viện" onClick={onToggleCollapsed}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg></button>}</div>
       <div className="learn-library-actions">
         {onNewSimulation && <button type="button" className="learn-new-simulation" onClick={onNewSimulation}><Icon name="plus" />Mô phỏng mới</button>}

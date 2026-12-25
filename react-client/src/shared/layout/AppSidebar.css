@@ -310,6 +310,9 @@
 
 /* ---- Mobile: sidebar becomes a drawer ---- */
 @media (max-width: 900px) {
+  /* long page actions scroll in their row instead of widening the page */
+  .app-topbar__actions { min-width: 0; }
+  .app-topbar__page-actions { min-width: 0; overflow-x: auto; scrollbar-width: none; }
   .app-shell,
   .app-shell[data-collapsed] {
     grid-template-columns: minmax(0, 1fr);

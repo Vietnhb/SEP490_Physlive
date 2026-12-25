@@ -24,31 +24,11 @@
 
 .title {
   margin: 0;
-  font-size: 25px;
+  font-size: 26px;
   font-weight: 700;
   line-height: 1.2;
   letter-spacing: -0.025em;
   color: var(--gray-12);
-}
-
-.sub {
-  margin: 5px 0 0;
-  font-size: 13.5px;
-  line-height: 1.5;
-  color: var(--gray-10);
-}
-
-.headingRight {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-shrink: 0;
-}
-
-.headerArt {
-  width: 138px;
-  height: 86px;
-  display: block;
 }
 
 /* Top status filter bar (full width, no clipping) */
@@ -296,7 +276,6 @@ button.queueItem:hover {
 
 button.queueItem[aria-current="true"] {
   background: #E6F4F1;
-  box-shadow: inset 3px 0 0 #0B3262;
 }
 
 button.queueItem[aria-current="true"]:hover {
@@ -306,7 +285,6 @@ button.queueItem[aria-current="true"]:hover {
 
 :global(.dark) button.queueItem[aria-current="true"] {
   background: rgba(63, 179, 188, 0.14);
-  box-shadow: inset 3px 0 0 #3FB3BC;
 }
 
 :global(.dark) button.queueItem[aria-current="true"]:hover {
@@ -568,15 +546,10 @@ button.queueItem[aria-current="true"]:hover {
 .stageSection {
   padding: 16px 22px;
   border-bottom: 1px solid var(--gray-3);
-  background: var(--gray-2);
 }
 
 .descText {
   margin: 0 0 12px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--gray-4);
-  background: var(--color-panel-solid);
   font-size: 13px;
   line-height: 1.55;
   color: var(--gray-11);
@@ -977,10 +950,6 @@ button.iconBtn:disabled {
     padding: 16px 14px 28px;
   }
 
-  .headerArt {
-    display: none;
-  }
-
   .detailHead,
   .claimBar,
   .stageSection,
@@ -990,3 +959,11 @@ button.iconBtn:disabled {
     padding-right: 16px;
   }
 }
+
+.progress { display: grid; gap: 10px; padding: 16px 22px 0; }
+.progress ul { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.progressItem { display: inline-flex; align-items: center; gap: 8px; min-height: 34px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.progressItem:hover { background: var(--surface-2); }
+.progressMark { display: grid; flex: none; place-items: center; width: 16px; height: 16px; border: 1.5px solid var(--muted); border-radius: 50%; }
+.progressItem[data-done] { border-color: var(--success); }
+.progressItem[data-done] .progressMark { border-color: var(--success); background: var(--success); color: #fff; }

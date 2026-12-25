@@ -1,3 +1,4 @@
+import { ShimmerBlock } from "../../../shared/ui/Shimmer";
 import CustomerContactDialog from "../components/CustomerContactDialog";
 import { contactOutcomes } from "../api/customerUsageApi";
 import PageActions from "../../../shared/layout/PageActions";
@@ -60,14 +61,15 @@ function Trend({ points, metric, asOf }: Readonly<{ points: UsagePoint[]; metric
     {!points.some(p => p[metric] > 0) && <p className={s.zeroNote}>Chưa ghi nhận {metricLabels[metric].toLowerCase()} trong kỳ này.</p>}
   </div>;
 }
-function Skeleton() { return <div className={s.skeleton} aria-live="polite" aria-atomic="true" aria-label="Đang tải báo cáo khách hàng"><div className={s.stats}>{[0, 1, 2, 3].map(i => <div key={i} />)}</div><div className={s.chartSkeleton} /><div className={s.tableSkeleton} /></div>; }
+/** The figures above the filters; the charts wait below them, so the filter row keeps its place. */
+function StatsLoading() { return <div className={s.skeleton} aria-live="polite" aria-atomic="true" aria-label="Đang tải báo cáo khách hàng"><div className={s.stats}>{[0, 1, 2, 3].map(i => <div key={i} />)}</div></div>; }
 function SchoolDetail({ school, year, month, onContact }: Readonly<{ school: UsageSchool; year: number; month: string; onContact: () => void }>) {
   const params = new URLSearchParams({ year: String(year), schoolId: school.id }); if (month) params.set("month", month);
   const result = useResource<Report>("/reports/customer-usage?" + params);
   const renderError = () => {
     if (result.error) return <p role="alert">{result.error}</p>;
     if (result.data) return <><div className={s.detailStats}>{([["Lượt dùng AI", school.aiCalls], ["Bài giao", school.assignments], ["Bài nộp", school.submissions], ["Token AI", school.tokens]] as const).map(([label, value]) => <div key={label}><span>{label}</span><strong>{numbers(value)}</strong></div>)}</div><h3>Diễn biến sử dụng AI</h3><Trend points={result.data.trend} metric="aiCalls" asOf={result.data.asOf} /><div className={s.detailMeta}><span>Doanh thu trong kỳ<strong>{valueText(school.revenue, "revenue")}</strong></span><span>Hoạt động gần nhất<strong>{date(school.lastActivity)}</strong></span><span>Hạn gói hiện tại<strong>{school.licenseEnd ? date(school.licenseEnd) : "Chưa thiết lập"}</strong></span></div></>;
-    return <Skeleton />;
+    return <ShimmerBlock height={420} label="Đang tải chi tiết trường…" />;
   };
   return <><Dialog.Title>{school.name}</Dialog.Title><Dialog.Description>{school.code} · {periodText(year, month)} · Gói hiện tại: {school.plan || "Chưa mua gói"}</Dialog.Description>
     {renderError()}
@@ -90,7 +92,7 @@ export default function CustomerUsageReport() {
   const donut = data?.attention.filter(g => g.count).map(g => { const start = gradientStart; gradientStart += g.count * 100 / Math.max(data.totalElements, 1); return care[g.key].color + " " + start + "% " + gradientStart + "%"; }).join(",");
   const renderError2 = () => {
     if (resource.error) return <section className={s.panel} role="alert"><h2>Chưa tải được báo cáo</h2><p>{resource.error}</p><Button onClick={() => void resource.refresh()}>Thử lại</Button></section>;
-    if (resource.loading || !data) return null;
+    if (resource.loading || !data) return <div className={s.skeleton} aria-hidden="true"><div className={s.chartSkeleton} /><div className={s.tableSkeleton} /></div>;
     return <>
 
 
@@ -109,7 +111,7 @@ export default function CustomerUsageReport() {
     </>;
   };
   return <main className={s.page} data-analytics="report" data-report-design="usage">
-    {!resource.error && (resource.loading || !data ? <Skeleton /> : <> <section data-kpis className={s.stats} aria-label="Tổng hợp sử dụng">{([
+    {!resource.error && (resource.loading || !data ? <StatsLoading /> : <> <section data-kpis className={s.stats} aria-label="Tổng hợp sử dụng">{([
       { label: "Trường có hoạt động", value: numbers(data.summary.activeSchools), note: "Trong " + numbers(data.summary.schools) + " trường phù hợp bộ lọc", icon: "book", tone: s.primary },
       { label: "Người dùng hoạt động", value: numbers(data.summary.activeUsers), note: "Có dùng AI, giao hoặc nộp bài", icon: "users", tone: s.green },
       { label: "Lượt dùng AI", value: numbers(data.summary.aiCalls), note: numbers(data.summary.tokens) + " token được ghi nhận", icon: "atom", tone: s.purple },

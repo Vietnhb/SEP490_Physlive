@@ -1,3 +1,4 @@
+import { ShimmerRows } from "./Shimmer";
 import { useEffect, useId, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../api/client";
@@ -63,7 +64,7 @@ export default function NotificationBell({ variant = "app" }: Readonly<{ variant
   const label = "Thông báo" + (unread ? " · " + unread + " chưa đọc" : "");
   const renderList = () => {
     if (feed.error && !feed.data) return <div className={s.state}><p>Không tải được thông báo.</p><button type="button" onClick={() => void feed.refresh()}>Thử lại</button></div>;
-    if (!feed.data) return <p className={s.state}>Đang tải thông báo…</p>;
+    if (!feed.data) return <div style={{ padding: 16 }}><ShimmerRows rows={4} label="Đang tải thông báo…" /></div>;
     if (feed.data.items.length === 0) return <p className={s.state}>Chưa có thông báo nào.</p>;
     return <ul className={s.list}>{feed.data.items.map(item => <li key={item.key}>
       <button type="button" className={s.item + (item.unread ? " " + s.unread : "")} onClick={() => openItem(item)}>

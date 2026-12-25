@@ -145,7 +145,7 @@
 .studio-root :is(.side,.topbar,.page) .thumb img{max-width:80%;max-height:120px}
 .studio-root :is(.side,.topbar,.page) .tree{display:flex;flex-direction:column;gap:1px}
 .studio-root :is(.side,.topbar,.page) .tree-item{display:flex;align-items:center;gap:8px;min-height:32px;padding:0 8px;border-radius:var(--r-sm);font-size:13px;color:var(--text-2) !important;transition:background-color var(--t),color var(--t)}
-.studio-root :is(.side,.topbar,.page) .tree-item[aria-current="true"]{background:var(--nav-active) !important;color:var(--logo-ink) !important;font-weight:600;box-shadow:inset 3px 0 0 var(--logo-ink)}
+.studio-root :is(.side,.topbar,.page) .tree-item[aria-current="true"]{background:var(--nav-active) !important;color:var(--logo-ink) !important;font-weight:600}
 .studio-root :is(.side,.topbar,.page) .tree-item small{margin-left:auto;font-size:12px;color:var(--text-3)}
 .studio-root :is(.side,.topbar,.page) .scrim{position:absolute;inset:0;z-index:4;background:rgba(9,9,11,.32)}
 .studio-root :is(.side,.topbar,.page) .dialog{position:absolute;z-index:5;left:50%;top:72px;transform:translateX(-50%);width:min(560px,calc(100% - 32px));border-radius:var(--r-lg);background:var(--surface);box-shadow:var(--shadow-pop);overflow:hidden}
@@ -224,8 +224,9 @@
 .studio-root :is(.side,.topbar,.page) .mini-list .row-t small{font-size:12px}
 .studio-root :is(.side,.topbar,.page) .stat .spark{height:28px}
 .studio-root :is(.side,.topbar,.page) .ph{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px}
-.studio-root :is(.side,.topbar,.page) .ph-spot{position:relative;isolation:isolate;align-items:center;min-height:92px;padding:0 160px 0 0}
-.studio-root :is(.side,.topbar,.page) .ph-spot::after{content:"";position:absolute;z-index:-1;right:0;top:50%;transform:translateY(-50%);background:var(--spot) no-repeat center/contain;pointer-events:none;animation:spotIn .7s var(--ease) both,spotFloat 6s var(--sine) .7s infinite alternate;width:148px;height:104px}
+.studio-root :is(.side,.topbar,.page) .ph-spot{position:relative;isolation:isolate;align-items:center;min-height:88px;padding:0 154px 0 0}
+.studio-root :is(.side,.topbar,.page) .ph-spot::after{content:"";position:absolute;z-index:-1;right:0;top:50%;transform:translateY(-50%);background:var(--spot) no-repeat center/contain;pointer-events:none;animation:spotIn .7s var(--ease) both,spotFloat 6s var(--sine) .7s infinite alternate;width:138px;height:88px}
+.studio-root.app.dark .page .ph-spot::after,.studio-root.app.dark .page img[src^="/studio/il-"]{filter:invert(1) hue-rotate(180deg)}
 .studio-root :is(.side,.topbar,.page) .ph-feature{position:relative;isolation:isolate;overflow:hidden;align-items:center;border:1px solid var(--border);border-radius:var(--r-lg);background:linear-gradient(100deg,var(--surface) 55%,#F1F7F8);box-shadow:var(--shadow-sm);min-height:128px;padding:22px 276px 22px 24px}
 .studio-root :is(.side,.topbar,.page) .ph-feature::after{content:"";position:absolute;z-index:-1;top:50%;transform:translateY(-50%);background:var(--art) no-repeat center/contain;pointer-events:none;right:24px;width:228px;height:128px}
 .studio-root :is(.side,.topbar,.page) .split,.studio-root :is(.side,.topbar,.page) .col{gap:16px}
@@ -410,7 +411,7 @@
 .studio-root.dark .page{background:none}
 .studio-root :is(.side,.topbar,.page) .nav-label{margin:2px 0 6px;padding:0 10px;font-size:11px;font-weight:500;letter-spacing:.07em;text-transform:uppercase;color:var(--text-3)}
 .studio-root :is(.side,.topbar,.page) .nav-item{display:flex;align-items:center;color:var(--text-2) !important;height:38px;gap:12px;padding:0 10px;border-radius:10px;font-size:14px}
-.studio-root .side .nav-item[aria-current="page"],.studio-root .side .nav-item[aria-current="page"]:hover{background:var(--nav-active);color:var(--logo-ink) !important;font-weight:600;box-shadow:inset 3px 0 0 var(--logo-ink)}
+.studio-root .side .nav-item[aria-current="page"],.studio-root .side .nav-item[aria-current="page"]:hover{background:var(--nav-active);color:var(--logo-ink) !important;font-weight:600}
 .studio-root .side .nav-item[aria-current="page"] .icon{color:var(--logo-ink)}
 .studio-root :is(.side,.topbar,.page) .count{margin-left:auto;min-width:20px;height:20px;padding:0 6px;font-size:11px;font-weight:600;line-height:20px;text-align:center;border-radius:999px;background:var(--tint-mint);color:var(--h-teal-ink)}
 .studio-root :is(.side,.topbar,.page) .h1{margin:0;line-height:1.2;font-size:26px;font-weight:700;letter-spacing:-.025em}

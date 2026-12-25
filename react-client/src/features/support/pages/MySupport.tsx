@@ -1,3 +1,4 @@
+import { ShimmerRows, ShimmerText } from "../../../shared/ui/Shimmer";
 import { useResource } from "../../../shared/hooks/operationsData";
 import { useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -10,7 +11,6 @@ import { useSessionStore } from "../../../shared/auth/sessionStore";
 import { isAccountSuspended, userHome } from "../../../shared/auth/permissions";
 import { getRoleLabel } from "../../../shared/auth/roles";
 import { clearToken } from "../../../shared/lib/token";
-import { CardLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
 import LearningIcon from "../../../shared/ui/LearningIcon";
 import s from "./MySupport.module.css";
 import RefreshButton from "../../../shared/ui/RefreshButton";
@@ -115,7 +115,7 @@ export default function MySupport() {
     finally { lock.current = false; setBusy(false); }
   };
   const renderCases = () => {
-    if (loading) return <CardLoadingSkeleton cards={3} />;
+    if (loading) return <div style={{ padding: "0 20px" }}><ShimmerRows rows={4} rowHeight={72} label="Đang tải yêu cầu…" /></div>;
     if (filtered.length === 0) return <div className={s.empty}><LearningIcon name="file" /><h3>{cases.length ? "Không tìm thấy yêu cầu phù hợp" : "Bạn chưa có yêu cầu nào"}</h3><p>{cases.length ? "Thử thay đổi từ khóa hoặc trạng thái tìm kiếm." : "Các yêu cầu đã gửi và kết quả xử lý sẽ hiển thị tại đây."}</p></div>;
     return <ul className={s.rows}>{filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE).map(item => <CaseRow key={item.key} item={item} onOpen={setSelectedKey} />)}</ul>;
   };
@@ -143,7 +143,7 @@ export default function MySupport() {
   return <main className={s.page}>
     <aside className={s.sidebar} aria-label="Thông tin và danh mục yêu cầu">
       <div className={s.identity}><span className={s.avatar}>{user?.avatarUrl ? <img src={user.avatarUrl} alt="" /> : user?.fullName?.trim().charAt(0).toLocaleUpperCase("vi") || "U"}</span><strong>{user?.fullName}</strong><span>{getRoleLabel(user?.role ?? "")}</span><small>{user?.email}</small></div>
-      <div className={s.stats} aria-label="Thống kê yêu cầu"><div><strong className={s.completed}>{loading ? "—" : completed}</strong><span>Đã hoàn tất</span></div><div><strong className={s.pending}>{loading ? "—" : cases.length - completed}</strong><span>Chưa hoàn tất</span></div></div>
+      <div className={s.stats} aria-label="Thống kê yêu cầu" data-skeleton={loading || undefined}><div><strong className={s.completed}>{loading ? "—" : completed}</strong><span>Đã hoàn tất</span></div><div><strong className={s.pending}>{loading ? "—" : cases.length - completed}</strong><span>Chưa hoàn tất</span></div></div>
       {renderNavigation()}
     </aside>
     <div className={s.main}>
@@ -154,7 +154,7 @@ export default function MySupport() {
       {suspended && <p className={s.info}>{renderInternalAdmin()}</p>}
       {error && <p className={s.error} role="alert">{error}</p>}<NoticeToast message={notice} onDismiss={() => setNotice("")} />
       <section className={s.panel} aria-label="Danh sách yêu cầu" aria-busy={loading}>
-        <div className={s.panelHead}><h2>{renderCategory()}</h2><span aria-live="polite">{loading ? "Đang tải…" : `${filtered.length} yêu cầu`}</span></div>
+        <div className={s.panelHead}><h2>{renderCategory()}</h2><span aria-live="polite">{loading ? <ShimmerText width="5em" /> : `${filtered.length} yêu cầu`}</span></div>
         <div className={s.filters}>
           <TextField.Root size="2" type="search" aria-label="Tìm theo tiêu đề hoặc mã" value={query} onChange={e => { setQuery(e.target.value); setPage(1); }} placeholder="Tìm theo tiêu đề hoặc mã…"><TextField.Slot><MagnifyingGlassIcon /></TextField.Slot></TextField.Root>
           <Select.Root size="2" value={phase} onValueChange={value => { setPhase(value as Phase); setPage(1); }}><Select.Trigger aria-label="Trạng thái yêu cầu" /><Select.Content position="popper"><Select.Item value="ALL">Tất cả trạng thái</Select.Item><Select.Item value="WAITING">Chờ xử lý</Select.Item><Select.Item value="PROCESSING">Đang xử lý</Select.Item><Select.Item value="DONE">Đã hoàn tất</Select.Item></Select.Content></Select.Root>

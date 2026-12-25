@@ -13,7 +13,7 @@ import { useTeacherLibrary } from "../../library/hooks/useTeacherLibrary";
 import { TeacherAssignmentForm } from "../components/TeacherAssignmentForm";
 import { TeacherAssignmentHistory } from "../components/TeacherAssignmentHistory";
 import "../styles/assignment-flow.css";
-import TeacherComposerForm from "../components/TeacherComposerForm";
+import TeacherComposerForm, { ComposerLoading } from "../components/TeacherComposerForm";
 import { measurableSeries, parameterControls, simulationEnd } from "../components/assignmentComposer";
 import { withoutLastWord } from "../../../shared/lib/textEdges";
 import { NoticeToast } from "../../../shared/ui/NoticeToast";
@@ -375,13 +375,12 @@ export default function Assignments({
   const formLoading = libraryLoading || (loading && !(workspaceLayout && saved.length > 0));
   const renderCanvasPage = () => (
     <main className="page">
-      <div className="ph"><div><p className="eyebrow">Giao bài mới</p><h1 className="h1">Thiết kế bài tập mô phỏng</h1><p className="sub">Chọn mô phỏng, đặt câu hỏi và giao cho lớp của bạn.</p></div>
+      <div className="ph"><div><h1 className="h1">Giao bài mới</h1></div>
         {queryClassId && classes.some(item => item.id === queryClassId) && <Link className="btn btn-ghost" to={"/lab/classes/" + encodeURIComponent(queryClassId)}>Quay lại lớp {classes.find(item => item.id === queryClassId)?.name}</Link>}</div>
       <NoticeToast message={notice} onDismiss={() => setNotice("")} />
       {error && <p className="badge b-danger" role="alert" style={{ alignSelf: "flex-start", margin: 0 }}>{error}</p>}
       {libraryLoading || (loading && saved.length === 0)
-        ? <section className="card" aria-live="polite" aria-atomic="true" aria-busy="true" aria-label="Đang tải dữ liệu bài tập"><div className="card-b form">
-          {["38%", "100%", "100%", "64%", "100%", "100%"].map((width, index) => <span key={index} /* NOSONAR: fixed skeleton bars, never reordered */ className="sk" style={{ height: index % 3 === 0 ? 12 : 36, width }} />)}</div></section>
+        ? <ComposerLoading />
         : <TeacherComposerForm key={formVersion} {...formProps} />}
       {confirmDialog}
     </main>
@@ -423,7 +422,7 @@ export default function Assignments({
           </div>
         )}
 
-        {!workspaceLayout && <header className="assignment-flow-header"><div><span className="assignment-eyebrow">Không gian giáo viên</span><h1>Bài tập mô phỏng</h1><p>Soạn bài, giao cho học sinh và theo dõi bài nộp tại một nơi.</p></div><button type="button" className="prediction-submit-btn" onClick={() => setView("create")}>+ Giao bài mới</button></header>}
+        {!workspaceLayout && <header className="assignment-flow-header"><div><h1>Bài tập mô phỏng</h1></div><button type="button" className="prediction-submit-btn" onClick={() => setView("create")}>+ Giao bài mới</button></header>}
         {!workspaceLayout && <div className="modern-tabs"><button className={`modern-tab-btn ${view === "history" ? "active" : ""}`} onClick={() => setView("history")}>Bài đã giao · {items.length}</button><button className={`modern-tab-btn ${view === "create" ? "active" : ""}`} onClick={() => setView("create")}>Soạn bài tập</button></div>}
         {view === "create" && formLoading && <div className={`modern-card assignment-skeleton${workspaceLayout ? " assignment-workspace-panel" : ""}`} aria-live="polite" aria-atomic="true" aria-label="Đang tải dữ liệu bài tập">
           <span className="skeleton skeleton-title" /><span className="skeleton skeleton-line" style={{ width: "62%" }} />

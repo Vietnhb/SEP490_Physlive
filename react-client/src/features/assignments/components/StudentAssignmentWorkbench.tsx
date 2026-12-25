@@ -1,6 +1,7 @@
+import { ShimmerBlock } from "../../../shared/ui/Shimmer";
 import { missedDeadline } from "../model/assignmentDeadline";
 import { useAssignmentClock } from "../hooks/useAssignmentClock";
-import { Badge, Button, Callout, Card, Heading, IconButton, Spinner, Text, TextArea } from "@radix-ui/themes";
+import { Badge, Button, Callout, Card, Heading, IconButton, Text, TextArea } from "@radix-ui/themes";
 import { motion, useReducedMotion } from "motion/react";
 import PhysicsScene from "../../simulation/components/BackendSimulationView";
 import LearningIcon from "../../../shared/ui/LearningIcon";
@@ -204,7 +205,7 @@ export function AssignmentWorkbench({
   const playToTime = savedScenePlayback?.assignmentId === assignment.id ? savedScenePlayback : undefined;
 
   const renderSimulation = () => {
-    if (simLoading) return <div className="student-simulation-state" aria-live="polite" aria-atomic="true"><Spinner size="3" /><Text color="gray">Đang tải mô phỏng…</Text></div>;
+    if (simLoading) return <ShimmerBlock height={380} label="Đang tải mô phỏng…" />;
     if (simError) return <div className="student-simulation-state" role="alert"><Text as="p" color="red">{simError}</Text><Button type="button" variant="soft" onClick={onRetrySimulation}>Thử lại</Button></div>;
     if (savedScene) return <div className="student-scene-frame" aria-busy={lab.recomputing}>
       {lab.run ? <SvgPixiScene program={savedScene.simulationSpec.visualProgram ?? { code: "" }} timeline={lab.run.timeline}

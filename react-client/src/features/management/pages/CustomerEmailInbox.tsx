@@ -1,3 +1,4 @@
+import { ShimmerRows, ShimmerText } from "../../../shared/ui/Shimmer";
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Button, Select } from "@radix-ui/themes";
@@ -35,7 +36,7 @@ export default function CustomerEmailInbox(){
      <div className={s.bottom}><Delivery status={item.status}/></div>
     </button>)}</div>;
    }
-   return <p className={s.empty} aria-live="polite" aria-atomic="true">Đang tải hộp thư…</p>;
+   return <div style={{padding:16}}><ShimmerRows rows={5} rowHeight={82} label="Đang tải hộp thư…"/></div>;
  };
  return <main className={s.page}>
   <RefreshButton disabled={resource.refreshing} onClick={()=>void resource.refresh()}/>
@@ -51,7 +52,7 @@ export default function CustomerEmailInbox(){
   {school&&<div className={s.scope}>Đang lọc theo trường đã chọn. <Button size="1" variant="ghost" onClick={()=>{const next=new URLSearchParams(params);next.delete("school");setParams(next);setPage(0);}}>Xem tất cả trường</Button></div>}
   {resource.error&&<p role="alert" className={s.error}>{resource.error}</p>}
   <div className={s.workspace}>
-   <section className={s.inbox} aria-label="Danh sách email"><div className={s.listHeading}><strong>{data?data.totalElements+" email":"Email đã gửi"}</strong>{resource.refreshing&&data&&<small>Đang cập nhật…</small>}</div>
+   <section className={s.inbox} aria-label="Danh sách email"><div className={s.listHeading}><strong>{data?data.totalElements+" email":resource.loading?<ShimmerText width="5em" label="Đang tải email…" />:"Email đã gửi"}</strong>{resource.refreshing&&data&&<small>Đang cập nhật…</small>}</div>
     {renderData()}
     {data&&<footer className={s.pagination}><Choice label="Số dòng" value={String(size)} options={[["5","5"],["10","10"],["20","20"],["50","50"]]} onChange={value=>change(()=>setSize(Number(value)))}/>{data.totalPages>1&&<><span>{data.page+1}/{data.totalPages}</span><Button size="1" variant="soft" disabled={data.page===0||resource.refreshing} onClick={()=>setPage(data.page-1)}>Trước</Button><Button size="1" variant="soft" disabled={data.page+1>=data.totalPages||resource.refreshing} onClick={()=>setPage(data.page+1)}>Sau</Button></>}</footer>}
    </section>

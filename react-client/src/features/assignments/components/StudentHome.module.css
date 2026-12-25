@@ -25,6 +25,10 @@
 .heroButton:focus-visible, .heroSecond:focus-visible { outline:3px solid white; outline-offset:3px; }
 .heroButton svg { width:18px; height:18px; }
 .heroPoster { min-height:300px; }
+/* the same room as the filled page, so nothing below moves when the data arrives */
+.heroWaiting { height:300px; }
+.heroWaiting > div, .heroWaiting > div > div { height:100%; }
+.waiting { margin-top:16px; }
 
 .following { display:grid; gap:14px; }
 .following ul { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
@@ -98,6 +102,7 @@
 @media (max-width:1000px) { .columns { grid-template-columns:minmax(0,1fr); } .following ul { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media (max-width:700px) {
   .home { gap:22px; }
+  .heroWaiting { height:444px; }
   .hero { grid-template-columns:minmax(0,1fr); border-radius:20px; }
   .heroPoster { order:-1; min-height:0; height:170px; }
   .heroText { gap:12px; padding:22px; }

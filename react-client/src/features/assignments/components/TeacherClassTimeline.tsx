@@ -1,3 +1,4 @@
+import { ShimmerRows } from "../../../shared/ui/Shimmer";
 import { useMemo, useState } from "react";
 import { useResource } from "../../../shared/hooks/operationsData";
 import type { Assignment, TeacherClassOption } from "../../../shared/types/physlive";
@@ -118,7 +119,7 @@ export default function TeacherClassTimeline({ classroom, assignments }: Readonl
         </select>
       </label>
     </div>
-    {timeline.loading && <p className="muted" style={{ padding: 20, margin: 0 }}>Đang tải dòng thời gian…</p>}
+    {timeline.loading && <div style={{ padding: 20 }}><ShimmerRows rows={5} label="Đang tải dòng thời gian…" /></div>}
     {timeline.error && <div className="card-b" role="alert"><span className="badge b-danger">{timeline.error}</span></div>}
     {!timeline.loading && !timeline.error && items.length === 0 && <p className="muted" style={{ padding: 20, margin: 0 }}>Chưa có hoạt động phù hợp với bộ lọc.</p>}
     {!timeline.loading && !timeline.error && items.length > 0 && <ol className="rows" style={{ listStyle: "none", margin: 0, padding: 0 }}>

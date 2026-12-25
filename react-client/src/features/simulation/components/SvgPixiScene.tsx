@@ -22,7 +22,7 @@ function rateNoteOf(effectiveRate: number) {
   return "";
 }
 
-export default function SvgPixiScene({ program, timeline, parameters, parameterInfo, verificationStatus, models, fieldMeta, observables, onRenderError, toolbarActions, cover = false, coverPlaying = false, onCoverFailed, readoutsTarget, presentation, playToTime }: Readonly<{
+export default function SvgPixiScene({ program, timeline, parameters, parameterInfo, verificationStatus, models, fieldMeta, observables, onRenderError, toolbarActions, cover = false, coverPlaying = false, onCoverFailed, readoutsTarget, chartsTarget, presentation, playToTime }: Readonly<{
   program: PixiVisualProgram; timeline: SolverTimeline; parameters: Record<string, number>; verificationStatus: string;
   presentation?: TeacherPresentation;
   models?: readonly SimulationModelRef[]; fieldMeta?: BackendFieldMeta; onRenderError?: (message: string) => void;
@@ -34,6 +34,8 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
   toolbarActions?: ReactNode;
   /** undefined: inline for standalone previews; null: workspace target not mounted yet. */
   readoutsTarget?: HTMLElement | null;
+  /** Where the table and charts go; same rule as readoutsTarget. */
+  chartsTarget?: HTMLElement | null;
   /** Card cover: only the scene, no toolbar, playback bar or charts. It rests on the first frame. */
   cover?: boolean;
   /** In cover mode, plays (looping) while true, e.g. while the card is hovered. */
@@ -179,10 +181,10 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
   const playLabel = playing ? "Tạm dừng" : "Phát";
   const readouts = !error && timeline.frames.length > 0
     ? <SceneReadouts scene={scene} values={presentation ? backendSample?.values ?? {} : sampleTimeline(timeline, time)} theme={theme} exact={Boolean(presentation)} /> : null;
-  const renderReadoutsTarget = () => {
-    if (readoutsTarget === undefined) return readouts;
-    if (readoutsTarget) return createPortal(
-      <div className="sim-player" data-theme={theme === "DARK" ? "dark" : "light"}>{readouts}</div>, readoutsTarget);
+  const place = (node: ReactNode, target: HTMLElement | null | undefined) => {
+    if (target === undefined) return node;
+    if (target) return createPortal(
+      <div className="sim-player" data-theme={theme === "DARK" ? "dark" : "light"}>{node}</div>, target);
     return null;
   };
   return <div className="sim-player" data-theme={theme === "DARK" ? "dark" : "light"}>
@@ -202,7 +204,7 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
       </div>}
       {!error && !ready && <div className="sim-stage__loading" aria-live="polite" aria-atomic="true"><span className="sim-spinner" /> Đang dựng cảnh…</div>}
     </div>
-    {renderReadoutsTarget()}
+    {place(readouts, readoutsTarget)}
     <div className="sim-transport">
       <button type="button" className="sim-icon-button sim-icon-button--primary" onClick={togglePlay}
         aria-label={playLabel} title={playLabel}>
@@ -224,7 +226,7 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
       </label>
       {rateNote && <span className="sim-rate-note">{rateNote}</span>}
     </div>
-    <SimulationCharts scene={scene} timeline={timeline} time={time} theme={theme} onSeek={seek} backendSample={presentation ? backendSample : undefined} />
+    {place(<SimulationCharts scene={scene} timeline={timeline} time={time} theme={theme} onSeek={seek} backendSample={presentation ? backendSample : undefined} />, chartsTarget)}
   </div>;
 }
 

@@ -1,5 +1,6 @@
+import PageArt from "../../../shared/ui/PageArt";
+import Figures from "../../../shared/ui/Figures";
 import styles from "./PlansView.module.css";
-import BillingArt from "../components/BillingArt";
 import LearningIcon from "../../../shared/ui/LearningIcon";
 import RefreshButton from "../../../shared/ui/RefreshButton";
 import { useResource } from "../../../shared/hooks/operationsData";
@@ -11,22 +12,7 @@ import { apiMessage } from "../../../shared/lib/apiError";
 import { Loading, ErrorNotice, Button, FormField } from "../../../shared/ui/ManagementUI";
 import modal from "../../../shared/ui/ModalScroll.module.css";
 
-function CardIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="2" y="5" width="20" height="14" rx="2" />
-      <path d="M2 10h20" />
-    </svg>
-  );
-}
 
-function BuildingIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M16 9h2a2 2 0 0 1 2 2v10M2 21h20M8 7h4M8 11h4M8 15h4" />
-    </svg>
-  );
-}
 
 function CheckCircleIcon() {
   return (
@@ -59,20 +45,6 @@ function formatShortMillions(amount: number): string {
   return `${Math.round(amount).toLocaleString("vi-VN")} ₫`;
 }
 
-function buildSparkline(values: number[]): { line: string; area: string } | null {
-  if (values.length < 2 || values.every(v => v === 0)) return null;
-  const w = 120;
-  const h = 30;
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const span = max - min || 1;
-  const pts = values.map((v, i) => [
-    (i / (values.length - 1)) * w,
-    h - 3 - ((v - min) / span) * (h - 8),
-  ]);
-  const line = pts.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)} ${y.toFixed(1)}`).join(" ");
-  return { line, area: `${line} L${w} ${h} L0 ${h} Z` };
-}
 
 export function PlansView() {
   const [form, setForm] = useState<ManagedPlan | null>(null);
@@ -102,8 +74,6 @@ export function PlansView() {
     void analyticsResource.refresh();
   };
 
-  const activePlans = items.filter(plan => plan.active).length;
-  const hiddenPlans = items.length - activePlans;
   const totalSchools = schools.length;
   const schoolsUsingPlan = schools.filter(school => Boolean(school.planCode || school.licenseEnd)).length;
 
@@ -119,14 +89,6 @@ export function PlansView() {
     if (!code) return "Do vận hành cấp";
     return planNameMap.get(code) ?? code;
   };
-
-  // Cumulative trend for revenue sparkline
-  const cumulativeTrend = (analytics?.trend ?? []).reduce<number[]>((acc, point) => {
-    const prev = acc.at(-1) ?? 0;
-    acc.push(prev + (point.revenueVnd ?? 0));
-    return acc;
-  }, []);
-  const spark = buildSparkline(cumulativeTrend);
 
   // Revenue by plan (paid this year)
   const revenueByPlan = (analytics?.packages ?? [])
@@ -229,41 +191,11 @@ export function PlansView() {
   );
 
   const renderStats = () => (
-    <section className={styles.stats} aria-label="Chỉ số gói dịch vụ">
-      <article className={`${styles.stat} ${styles.violet}`}>
-        <span className={styles.statIcon}><CardIcon /></span>
-        <span className={styles.statLabel}>Gói đang bán</span>
-        <strong className={styles.statValue}>{knownPlans ? activePlans.toLocaleString("vi-VN") : "—"}</strong>
-        <span className={styles.statHint}>{knownPlans ? `${hiddenPlans.toLocaleString("vi-VN")} gói ẩn` : "Đang tải…"}</span>
-      </article>
-
-      <article className={`${styles.stat} ${styles.violet}`}>
-        <span className={styles.statIcon}><BuildingIcon /></span>
-        <span className={styles.statLabel}>Trường đang dùng</span>
-        <strong className={styles.statValue}>{knownSchools ? schoolsUsingPlan.toLocaleString("vi-VN") : "—"}</strong>
-        <span className={styles.statHint}>{knownSchools ? `Trên ${totalSchools.toLocaleString("vi-VN")} trường` : "Đang tải…"}</span>
-      </article>
-
-      <article className={`${styles.stat} ${styles.violet}`}>
-        <span className={styles.statIcon}><CardIcon /></span>
-        <span className={styles.statLabel}>Doanh thu năm nay</span>
-        <strong className={styles.statValue}>{knownAnalytics ? formatCompactVnd(grossPaidVnd) : "—"}</strong>
-        <span className={styles.statHint}>{knownAnalytics ? `${paidTransactions.toLocaleString("vi-VN")} giao dịch đã thanh toán` : `Năm ${currentYear}`}</span>
-        {spark && (
-          <svg className={styles.spark} viewBox="0 0 120 30" preserveAspectRatio="none" aria-hidden="true">
-            <path className={styles.sparkArea} d={spark.area} />
-            <path className={styles.sparkLine} d={spark.line} />
-          </svg>
-        )}
-      </article>
-
-      <article className={`${styles.stat} ${styles.indigo}`}>
-        <span className={styles.statIcon}><LearningIcon name="chart" /></span>
-        <span className={styles.statLabel}>Giá trị trung bình</span>
-        <strong className={styles.statValue}>{knownAnalytics && knownSchools ? formatCompactVnd(avgValuePerSchool) : "—"}</strong>
-        <span className={styles.statHint}>Mỗi trường mỗi năm</span>
-      </article>
-    </section>
+    <Figures label="Chỉ số gói dịch vụ" loading={plansResource.loading || schoolsResource.loading || analyticsResource.loading} items={[
+      { label: "Trường đang dùng", value: knownSchools ? schoolsUsingPlan : null, unit: knownSchools ? `/ ${totalSchools.toLocaleString("vi-VN")}` : undefined },
+      { label: `Doanh thu ${currentYear}`, value: knownAnalytics ? formatCompactVnd(grossPaidVnd) : null },
+      { label: "Trung bình mỗi trường", value: knownAnalytics && knownSchools ? formatCompactVnd(avgValuePerSchool) : null },
+    ]} />
   );
 
   return (
@@ -273,13 +205,11 @@ export function PlansView() {
       <header className={styles.heading}>
         <div className={styles.headingText}>
           <h1>Gói dịch vụ</h1>
-          <p>Các gói nhà trường có thể mua và gia hạn</p>
         </div>
         <div className={styles.headingActions}>
           <ThemeButton
             type="button"
             size="3"
-            color="teal"
             className={styles.createBtn}
             onClick={() => {
               setEditing(false);
@@ -290,10 +220,7 @@ export function PlansView() {
             <LearningIcon name="plus" />
             Thêm gói
           </ThemeButton>
-          <div className={styles.artWrap}>
-            <BillingArt className={styles.art} />
-          </div>
-        </div>
+        <PageArt name="billing" /></div>
       </header>
 
       {error && <ErrorNotice error={error} onRetry={refreshAll} />}
@@ -315,7 +242,7 @@ export function PlansView() {
                 <FormField label="Hạn mức học sinh" htmlFor="managed-plan-students"><TextField.Root id="managed-plan-students" size="3" type="number" required min="1" step="1" value={form.studentQuota || ""} onChange={e => setForm({ ...form, studentQuota: Number(e.target.value) })} /></FormField>
                 <FormField label="Hạn mức AI / tháng, tính bằng token (để trống = không giới hạn)" htmlFor="managed-plan-tokens"><TextField.Root id="managed-plan-tokens" size="3" type="number" min="0" step="1" value={form.monthlyTokenQuota ?? ""} onChange={e => setForm({ ...form, monthlyTokenQuota: e.target.value === "" ? null : Number(e.target.value) })} /></FormField>
                 <Text as="label" className="admin-checkbox"><Checkbox checked={form.active} onCheckedChange={checked => setForm({ ...form, active: checked === true })} /> Cho phép đăng ký</Text>
-                <div className="admin-form-actions"><Button type="button" disabled={busy} onClick={() => { setForm(null); setFormError(""); }}>Hủy</Button><ThemeButton type="submit" size="3" color="teal" loading={busy} disabled={busy}>{busy ? "Đang lưu…" : "Lưu gói"}</ThemeButton></div>
+                <div className="admin-form-actions"><Button type="button" disabled={busy} onClick={() => { setForm(null); setFormError(""); }}>Hủy</Button><ThemeButton type="submit" size="3" loading={busy} disabled={busy}>{busy ? "Đang lưu…" : "Lưu gói"}</ThemeButton></div>
               </form>
             )}
           </div>
@@ -350,10 +277,7 @@ export function PlansView() {
                         <Table.Cell>
                           <div className={styles.planMain}>
                             <span className={styles.planName}>{plan.name}</span>
-                            <span className={styles.planMeta}>
-                              <span className={styles.mono}>{plan.code}</span>
-                              {plan.description ? ` · ${plan.description}` : ""}
-                            </span>
+                            {plan.description && <span className={styles.planMeta}>{plan.description}</span>}
                           </div>
                         </Table.Cell>
                         <Table.Cell className={styles.num}>{plan.annualPriceVnd.toLocaleString("vi-VN")} ₫</Table.Cell>

@@ -1,7 +1,11 @@
+import PageArt from "../../../shared/ui/PageArt";
+import { SimulationTopicThumb } from "./ModerationArt";
+import { ShimmerBlock, ShimmerRows, ShimmerText } from "../../../shared/ui/Shimmer";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import api from "../../../shared/api/client";
 import { apiKey, queryClient } from "../../../shared/api/queryClient";
 import { useSessionStore } from "../../../shared/auth/sessionStore";
+import type { GeneratedSimulationResult } from "../../simulation/api/simulationUnderstandingApi";
 import type { LibraryItem } from "../../../shared/types/physlive";
 import { LoadState } from "../../../shared/ui/OperationsKit";
 import { useAction, useResource } from "../../../shared/hooks/operationsData";
@@ -9,7 +13,7 @@ import { formatDate, reviewerStatusLabel, timeAgo } from "../model/reviewerUtils
 import { useReviewerCatalog } from "../hooks/useReviewerCatalog";
 import { ReviewerIcon, SlaBadge } from "./ReviewerKit";
 import { SimulationPreviewPane } from "./SimulationPreviewPane";
-import { ModerationHeaderArt, SimulationTopicThumb } from "./ModerationArt";
+import { reviewPartId, reviewParts, type ReviewPart } from "../../simulation/model/sceneReview";
 import s from "./ContentModeration.module.css";
 
 type ModeratedItem = Omit<LibraryItem, "moderationStatus"> & {
@@ -61,6 +65,28 @@ const CHECKLIST = [
   "Mô phỏng chạy được, hiển thị rõ ràng",
   "Phù hợp học sinh THPT, không có nội dung không phù hợp",
 ];
+
+/** What the reviewer goes through before an approval is possible; each part ticks itself. */
+const PART_LABELS: Record<ReviewPart, string> = {
+  sliders: "Kéo thử ít nhất một thanh trượt",
+  content: "Đọc đề bài và giải thích",
+  formulas: "Xem công thức áp dụng",
+  checks: "Xem kết quả đối chiếu định luật",
+};
+
+function ReviewProgress({ parts, seen }: Readonly<{ parts: ReviewPart[]; seen: ReadonlySet<ReviewPart> }>) {
+  if (!parts.length) return null;
+  return <div className={s.progress}>
+    <span className={s.sectionLabel}>Phải xem trước khi duyệt ({parts.filter(part => seen.has(part)).length}/{parts.length})</span>
+    <ul>{parts.map(part => <li key={part}>
+      <button type="button" className={s.progressItem} data-done={seen.has(part) || undefined}
+        onClick={() => document.getElementById(reviewPartId(part))?.scrollIntoView({ block: "start", behavior: "smooth" })}>
+        <span className={s.progressMark} aria-hidden="true">{seen.has(part) && <ReviewerIcon name="check" size={11} />}</span>
+        {PART_LABELS[part]}<span className="sr-only">{seen.has(part) ? " – đã xem" : " – chưa xem"}</span>
+      </button>
+    </li>)}</ul>
+  </div>;
+}
 
 function StatusPill({ status }: Readonly<{ status: Filter }>) {
   const clsMap: Record<Filter, string> = {
@@ -164,12 +190,8 @@ export function ContentModeration() {
       <header className={s.heading}>
         <div className={s.headingCopy}>
           <h1 className={s.title}>Mô phỏng chờ duyệt</h1>
-          <p className={s.sub}>Giáo viên chia sẻ mô phỏng lên thư viện công khai. Hãy chạy thử mô phỏng trước khi quyết định.</p>
         </div>
-        <div className={s.headingRight}>
-          <ModerationHeaderArt />
-        </div>
-      </header>
+      <PageArt name="moderation" /></header>
 
       <div className={s.statusBar}>
         <div className={s.statusTabs} role="tablist" aria-label="Lọc theo trạng thái">
@@ -268,7 +290,7 @@ export function ContentModeration() {
             )}
           </div>
 
-          <LoadState {...pageResource} />
+          <LoadState {...pageResource} waiting={<div style={{ padding: 16 }}><ShimmerRows rows={3} thumb={{ width: 48, height: 48 }} rowHeight={120} label="Đang tải danh sách chờ duyệt…" /></div>} />
 
           {!pageResource.loading && !pageResource.error && rows.length === 0 && (
             <div className={s.emptyState}>
@@ -343,7 +365,8 @@ export function ContentModeration() {
 
         {/* Right pane: Selected Simulation Detail */}
         <section className={s.detailPane} aria-label="Chi tiết mô phỏng">
-          {selected ? (
+          {pageResource.loading && <div style={{ padding: 20 }}><ShimmerRows rows={2} label="Đang tải mô phỏng…" /><div style={{ marginTop: 16 }}><ShimmerBlock height={560} /></div></div>}
+          {!pageResource.loading && (selected ? (
             <ModerationDetail
               key={selected.id}
               item={selected}
@@ -358,7 +381,7 @@ export function ContentModeration() {
               <h2 className={s.emptyTitle}>Chọn một mô phỏng để kiểm duyệt</h2>
               <p className={s.emptySub}>Chọn mục ở danh sách bên trái để chạy thử và xem chi tiết.</p>
             </div>
-          )}
+          ))}
         </section>
       </div>
     </div>
@@ -397,10 +420,11 @@ function claimBarTone(claimedByMe: boolean, claimedByOther: boolean) {
 }
 
 /** Why approval is still blocked. */
-function approveHint(claimedByOther: boolean, holder: string | null | undefined, previewOk: boolean | null) {
+function approveHint(claimedByOther: boolean, holder: string | null | undefined, previewOk: boolean | null, unseen: number) {
   if (claimedByOther) return `Mô phỏng này đã được ${holder} nhận duyệt. Bạn chỉ có thể xem nội dung.`;
-  if (previewOk === null) return "Đang mở mô phỏng…";
+  if (previewOk === null) return <ShimmerText width="11em" label="Đang mở mô phỏng…" />;
   if (previewOk === false) return "Mô phỏng lỗi nên không thể phê duyệt.";
+  if (unseen > 0) return `Còn ${unseen} phần chưa xem. Xem hết nội dung, công thức và thanh trượt để phê duyệt.`;
   return "Đánh dấu đủ 3 tiêu chí để phê duyệt.";
 }
 
@@ -537,6 +561,8 @@ function ModerationDetail({
   const action = useAction();
   const status = (item.moderationStatus || "PENDING") as Filter;
   const [previewOk, setPreviewOk] = useState<boolean | null>(null);
+  const [parts, setParts] = useState<ReviewPart[]>([]);
+  const [seen, setSeen] = useState<ReadonlySet<ReviewPart>>(() => new Set());
   const [checked, setChecked] = useState<boolean[]>(() => CHECKLIST.map(() => false));
   const [reviewNote, setReviewNote] = useState("");
   const [asking, setAsking] = useState<"REJECTED" | "REMOVED" | null>(null);
@@ -545,6 +571,9 @@ function ModerationDetail({
   const historyResource = useResource<ModerationAudit[]>(`/reviewer/library/${item.id}/history`);
   const history = historyResource.data ?? [];
   const onLoaded = useCallback((ok: boolean) => setPreviewOk(ok), []);
+  const onScene = useCallback((scene: GeneratedSimulationResult) => setParts(reviewParts(scene)), []);
+  const onPart = useCallback((part: ReviewPart) => setSeen(current => (current.has(part) ? current : new Set(current).add(part))), []);
+  const unseen = parts.filter(part => !seen.has(part)).length;
   const allChecked = checked.every(Boolean);
 
   const claimedByMe = Boolean(item.assignedToId && me?.id && Number(item.assignedToId) === Number(me.id));
@@ -588,7 +617,7 @@ function ModerationDetail({
     if (asking && reason.trim()) await decide(asking, reason);
   };
 
-  const approveBlocked = previewOk !== true || !allChecked || claimedByOther;
+  const approveBlocked = previewOk !== true || unseen > 0 || !allChecked || claimedByOther;
 
   return (
     <>
@@ -612,8 +641,10 @@ function ModerationDetail({
         {item.moderationComment && status !== "PENDING" && (
           <div className={s.modNote}><strong>Ghi chú kiểm duyệt:</strong> {item.moderationComment}</div>
         )}
-        <SimulationPreviewPane simulationId={item.simulationId} onLoaded={onLoaded} />
+        <SimulationPreviewPane simulationId={item.simulationId} onLoaded={onLoaded} onScene={onScene} onPart={onPart} />
       </div>
+
+      {(status === "PENDING" || status === "REJECTED" || status === "REMOVED") && <ReviewProgress parts={parts} seen={seen} />}
 
       {status === "PENDING" && (
         <ReviewChecklist itemId={item.id} checked={checked} note={reviewNote} onNote={setReviewNote}
@@ -660,7 +691,7 @@ function ModerationDetail({
                 </button>
               </div>
               {approveBlocked && !action.busy && (
-                <p className={s.decisionHint}>{approveHint(claimedByOther, item.assignedToName, previewOk)}</p>
+                <p className={s.decisionHint}>{approveHint(claimedByOther, item.assignedToName, previewOk, unseen)}</p>
               )}
             </>
           )}
@@ -692,13 +723,13 @@ function ModerationDetail({
 
           {(status === "REJECTED" || status === "REMOVED") && (
             <>
-              <button type="button" className={s.primaryBtn} disabled={action.busy || previewOk !== true} onClick={() => void decide("APPROVED")}>
+              <button type="button" className={s.primaryBtn} disabled={action.busy || previewOk !== true || unseen > 0} onClick={() => void decide("APPROVED")}>
                 <ReviewerIcon name="check" size={15} />
                 Duyệt lại
               </button>
-              {previewOk !== true && !action.busy && (
+              {(previewOk !== true || unseen > 0) && !action.busy && (
                 <p className={s.decisionHint}>
-                  {previewOk === null ? "Đang mở mô phỏng…" : "Mô phỏng lỗi nên không thể duyệt lại."}
+                  {approveHint(false, null, previewOk, unseen)}
                 </p>
               )}
             </>

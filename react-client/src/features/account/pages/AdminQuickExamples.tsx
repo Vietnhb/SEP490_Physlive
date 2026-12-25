@@ -1,3 +1,4 @@
+import { CardLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
 import { useEffect, useState } from "react";
 import api from "../../../shared/api/client";
 import { useResource } from "../../../shared/hooks/operationsData";
@@ -123,7 +124,7 @@ export default function AdminQuickExamples() {
     </header>
     <NoticeToast message={notice} onDismiss={() => setNotice("")} />
     {(error || examples.error) && <p className={s.error} role="alert">{error || examples.error}</p>}
-    {examples.loading && <p>Đang tải ví dụ…</p>}
+    {examples.loading && <CardLoadingSkeleton cards={1} height={260} label="Đang tải ví dụ…" />}
     {!examples.loading && list.length === 0 && <p>Chưa có ví dụ nào. Giáo viên sẽ không thấy mục "Ví dụ mô tả nhanh" cho tới khi bạn thêm.</p>}
     <div className={s.list}>
       {list.map((example, index) => <ExampleEditor key={example.id} example={example} topics={topics}

@@ -1,3 +1,6 @@
+import PageArt from "../../../shared/ui/PageArt";
+import Figures from "../../../shared/ui/Figures";
+import { ShimmerBars, ShimmerRows } from "../../../shared/ui/Shimmer";
 import { Fragment, useState } from "react";
 import { useResource } from "../../../shared/hooks/operationsData";
 import { Button, Select, TextField } from "@radix-ui/themes";
@@ -6,11 +9,9 @@ import { type CurriculumTree, type CurriculumTopic, type CurriculumModule } from
 import { topicLabel } from "../../../shared/lib/topicLabel";
 import type { LocalizedName } from "../../../shared/types/localization";
 import { extractGradeNumber, formatTopicCode, formatGradeCode, formatLessonCode } from "../model/curriculumCodeGenerator";
-import { Loading, ErrorNotice } from "../../../shared/ui/ManagementUI";
+import { ErrorNotice } from "../../../shared/ui/ManagementUI";
 import { compareCodeUnits } from "../../../shared/lib/compareText";
 import RefreshButton from "../../../shared/ui/RefreshButton";
-import LearningIcon from "../../../shared/ui/LearningIcon";
-import CurriculumArt from "../components/CurriculumArt";
 import s from "./CurriculumView.module.css";
 
 const normalize = (value: string) =>
@@ -130,8 +131,6 @@ export function CurriculumView() {
   const totalModules = topics.reduce((sum, item) => sum + item.topic.modules.length, 0);
   const totalLessons = topics.reduce((sum, item) => sum + item.stats.lessons, 0);
   const activeLessons = topics.reduce((sum, item) => sum + item.stats.activeLessons, 0);
-  const activePct = totalLessons > 0 ? Math.round((activeLessons / totalLessons) * 100) : 0;
-  const overallGrades = gradeRangeLabel(grades) || "Lớp 10–12";
 
   // Right insight card: active coverage by topic
   const coverageRows = topics
@@ -237,7 +236,7 @@ export function CurriculumView() {
   };
 
   const renderLoading = () => {
-    if (loading) return <Loading text="Đang tải chương trình học…" />;
+    if (loading) return <div style={{ padding: "8px 16px" }}><ShimmerRows rows={8} rowHeight={48} label="Đang tải chương trình học…" /></div>;
     if (visibleTopics.length === 0) return <div className={s.empty}>
               <h2>{topics.length ? "Không tìm thấy nội dung" : "Chưa có chương trình học"}</h2>
               <p>{topics.length ? "Thử từ khóa khác hoặc bỏ bộ lọc để xem toàn bộ chương trình." : "Nội dung chương trình chưa được thiết lập."}</p>
@@ -258,44 +257,16 @@ export function CurriculumView() {
       <header className={s.heading}>
         <div className={s.headingText}>
           <h1>Chương trình học</h1>
-          <p>Tra cứu và quản lý chủ đề, chương và bài học.</p>
         </div>
-        <div className={s.artWrap}>
-          <CurriculumArt />
-        </div>
-      </header>
+      <PageArt name="curriculum" /></header>
 
       {error && <ErrorNotice error={error} onRetry={() => void load()} />}
 
-      <section className={s.stats} aria-label="Chỉ số chương trình học">
-        <article className={`${s.stat} ${s.plum}`}>
-          <span className={s.statIcon}><LearningIcon name="file" /></span>
-          <span className={s.statLabel}>Chủ đề</span>
-          <strong className={s.statValue}>{known ? totalTopics.toLocaleString("vi-VN") : "—"}</strong>
-          <span className={s.statHint}>{known ? `${hiddenTopics.toLocaleString("vi-VN")} đang ẩn` : "Đang tải…"}</span>
-        </article>
-
-        <article className={`${s.stat} ${s.plum}`}>
-          <span className={s.statIcon}><LearningIcon name="file" /></span>
-          <span className={s.statLabel}>Chương</span>
-          <strong className={s.statValue}>{known ? totalModules.toLocaleString("vi-VN") : "—"}</strong>
-          <span className={s.statHint}>{overallGrades}</span>
-        </article>
-
-        <article className={`${s.stat} ${s.plum}`}>
-          <span className={s.statIcon}><LearningIcon name="file" /></span>
-          <span className={s.statLabel}>Bài học</span>
-          <strong className={s.statValue}>{known ? totalLessons.toLocaleString("vi-VN") : "—"}</strong>
-          <span className={s.statHint}>Theo chương trình THPT</span>
-        </article>
-
-        <article className={`${s.stat} ${s.mint}`}>
-          <span className={s.statIcon}><LearningIcon name="atom" /></span>
-          <span className={s.statLabel}>Đang áp dụng</span>
-          <strong className={s.statValue}>{known ? activeLessons.toLocaleString("vi-VN") : "—"}</strong>
-          <span className={s.statHint}>{known ? `${activePct}% bài học` : "Đang tải…"}</span>
-        </article>
-      </section>
+      <Figures label="Chỉ số chương trình học" loading={loading} items={[
+        { label: "Chủ đề", value: known ? totalTopics : null, note: hiddenTopics ? `${hiddenTopics.toLocaleString("vi-VN")} đang ẩn` : undefined },
+        { label: "Chương", value: known ? totalModules : null },
+        { label: "Bài học", value: known ? totalLessons : null, note: activeLessons < totalLessons ? `${activeLessons.toLocaleString("vi-VN")} đang áp dụng` : undefined },
+      ]} />
 
       <div className={s.split}>
         <section className={s.card} aria-label="Danh mục chương trình học" aria-busy={loading}>
@@ -334,7 +305,7 @@ export function CurriculumView() {
             </div>
             <div className={s.panelBody}>
               {coverageRows.length === 0 ? (
-                <p className={s.panelEmpty}>Chưa có dữ liệu chủ đề.</p>
+                known ? <p className={s.panelEmpty}>Chưa có dữ liệu chủ đề.</p> : <ShimmerBars rows={8} />
               ) : (
                 coverageRows.map((row, index) => (
                   <div key={row.id} className={s.hrow}>

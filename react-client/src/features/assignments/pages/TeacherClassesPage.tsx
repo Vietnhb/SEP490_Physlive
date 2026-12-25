@@ -1,3 +1,4 @@
+import Figures from "../../../shared/ui/Figures";
 import { gradeText } from "../../../shared/lib/decimal";
 import StudentProfileDialog from "../components/StudentProfileDialog";
 import EditAssignmentDialog from "../components/EditAssignmentDialog";
@@ -70,7 +71,6 @@ function ClassList({ classes, loading, error, work, workLoading, progress, onRef
   const students = classes.reduce((sum, item) => sum + item.students.length, 0);
   const open = work.filter(item => item.status === "ACTIVE");
   const openDone = open.reduce((acc, item) => { const p = progress.get(item.id); return p ? { s: acc.s + p.submitted, r: acc.r + p.recipients } : acc; }, { s: 0, r: 0 });
-  const dash = (busy: boolean, value: string | number) => busy ? "—" : value;
   // the most recent open assignment of each class: how far it has got
   const latest = classes.map(item => ({ item, lesson: open.filter(lesson => lesson.classId === item.id).sort((a, b) => Date.parse(b.assignedAt) - Date.parse(a.assignedAt))[0] }))
     .filter(entry => entry.lesson && progress.get(entry.lesson.id)).slice(0, 6);
@@ -91,13 +91,13 @@ function ClassList({ classes, loading, error, work, workLoading, progress, onRef
   };
   return <main className="page">
     <PageActions><button type="button" className="btn btn-sm btn-ghost" onClick={onRefresh}>{icon("refresh")}Làm mới</button></PageActions>
-    <div className="ph ph-spot" style={{ "--spot": "url(/studio/il-classes.svg)" } as React.CSSProperties}><div><h1 className="h1">Lớp học</h1><p className="sub">Chọn một lớp để xem học sinh, bài tập và chấm bài, bảng điểm và báo cáo.</p></div><Link className="btn btn-primary" to="/assignments/workspace">{icon("plus")}Giao bài mới</Link></div>
-    <section className="stats" aria-label="Chỉ số">
-      <div className="stat"><i className="stat-ic" data-k="Lớp phụ trách" aria-hidden="true"></i><span className="stat-l">Lớp phụ trách</span><span className="stat-v">{dash(loading, classes.length)}</span><span className="stat-h">{grades.length ? "Khối " + grades.join(", ") : "Chưa có lớp"}</span></div>
-      <div className="stat"><i className="stat-ic" data-k="Học sinh" aria-hidden="true"></i><span className="stat-l">Học sinh</span><span className="stat-v">{dash(loading, students)}</span><span className="stat-h">Trung bình {classes.length ? Math.round(students / classes.length) : 0} em một lớp</span></div>
-      <div className="stat"><i className="stat-ic" data-k="Bài đã giao" aria-hidden="true"></i><span className="stat-l">Bài đã giao</span><span className="stat-v">{dash(workLoading, work.length)}</span><span className="stat-h">{open.length} bài đang mở</span></div>
-      <div className="stat"><i className="stat-ic" data-k="Tỉ lệ nộp" aria-hidden="true"></i><span className="stat-l">Tỉ lệ nộp</span><span className="stat-v">{dash(workLoading, pct(openDone.s, openDone.r) + "%")}</span><span className="stat-h">Trên các bài đang mở</span></div>
-    </section>
+    <div className="ph ph-spot" style={{ "--spot": "url(/studio/il-classes.svg)" } as React.CSSProperties}><div><h1 className="h1">Lớp học</h1></div><Link className="btn btn-primary" to="/assignments/workspace">{icon("plus")}Giao bài mới</Link></div>
+    <Figures flush label="Chỉ số" loading={loading} items={[
+      { label: "Lớp phụ trách", value: classes.length },
+      { label: "Học sinh", value: students },
+      { label: "Bài đang mở", value: workLoading ? null : open.length, unit: workLoading ? undefined : `/ ${work.length}` },
+      { label: "Đã nộp ở các bài đang mở", value: workLoading || !openDone.r ? null : pct(openDone.s, openDone.r) + "%" },
+    ]} />
     {error && <p className="badge b-danger" role="alert" style={{ alignSelf: "flex-start" }}>{error}</p>}
     <div className="split"><div className="col" style={{ flex: "2.4 1 560px", gap: 16 }}>
       <section className="card" aria-label="Danh sách lớp phụ trách">
@@ -268,12 +268,12 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
       <span className="actions" style={{ gap: 8 }}><Link className="btn btn-primary" to={"/assignments/workspace?classId=" + encodeURIComponent(classroom.id)}>{icon("plus")}Giao bài cho lớp này</Link></span>
     </div>
     {/* the report tab has its own figures, filtered by date and status: the class ones would repeat them */}
-    {tab !== "report" && <section className="stats" aria-label={"Chỉ số lớp " + classroom.name}>
-      <div className="stat"><i className="stat-ic" data-k="Học sinh đang học" aria-hidden="true"></i><span className="stat-l">Học sinh đang học</span><span className="stat-v">{classroom.students.length}</span><span className="stat-h">Khối {classroom.gradeLevel} · môn {classroom.subject || "Vật lý"}</span></div>
-      <div className="stat"><i className="stat-ic" data-k="Bài đã giao" aria-hidden="true"></i><span className="stat-l">Bài đã giao</span><span className="stat-v">{assignmentsLoading ? "—" : assignments.length}</span><span className="stat-h">{open} bài đang mở</span></div>
-      <div className="stat"><i className="stat-ic" data-k="Tỉ lệ nộp" aria-hidden="true"></i><span className="stat-l">Tỉ lệ nộp</span><span className="stat-v">{recent.length ? recentRate + "%" : "—"}</span><span className="stat-h">{recent.length} bài gần nhất của lớp</span></div>
-      <div className="stat"><i className="stat-ic" data-k="Điểm trung bình" aria-hidden="true"></i><span className="stat-l">Điểm trung bình</span><span className="stat-v">{gradeText(report.data?.summary.average10)}</span><span className="stat-h">Trên các bài đã chấm</span></div>
-    </section>}
+    {tab !== "report" && <Figures flush label={"Chỉ số lớp " + classroom.name} items={[
+      { label: "Học sinh", value: classroom.students.length },
+      { label: "Bài đang mở", value: assignmentsLoading ? null : open, unit: assignmentsLoading ? undefined : `/ ${assignments.length}` },
+      { label: "Tỉ lệ nộp", value: recent.length ? recentRate + "%" : null, note: recent.length ? `${recent.length} bài gần nhất` : undefined },
+      { label: "Điểm trung bình", value: gradeText(report.data?.summary.average10) },
+    ]} />}
     <div className="tabs" role="tablist">{tabs.map(([value, label]) => <button key={value} role="tab" type="button" aria-selected={tab === value} onClick={() => { navigateTab(value); setSubmissionQuery(""); }}>{label}</button>)}</div>
 
     {tab === "students" && <section className="card" aria-label={"Danh sách học sinh " + classroom.name}>

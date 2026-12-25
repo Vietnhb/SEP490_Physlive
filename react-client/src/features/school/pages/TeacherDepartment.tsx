@@ -1,3 +1,5 @@
+import Figures from "../../../shared/ui/Figures";
+import { ShimmerBars, ShimmerRows } from "../../../shared/ui/Shimmer";
 import { useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Dialog } from "radix-ui";
@@ -69,20 +71,18 @@ export default function TeacherDepartment() {
   const teachers = [...recent.reduce((map, item) => map.set(item.teacherName, (map.get(item.teacherName) ?? 0) + 1), new Map<string, number>())].sort((a, b) => b[1] - a[1]);
   const busiest = Math.max(1, ...teachers.map(([, count]) => count));
   const partial = total > recent.length;
-  const dash = (value: string | number) => overview.loading ? "—" : value;
   const go = (value: Tab) => { const next = new URLSearchParams(params); next.set("tab", value); setParams(next, { replace: true }); };
   const refresh = () => { void overview.refresh(); void pending.refresh(); };
   if (!schoolId) return null;
 
   return <main className="page" ref={setHost}>
     <div className="ph ph-spot" style={{ "--spot": "url(/studio/il-school.svg)" } as React.CSSProperties}><div>
-      <span className="badge b-brand plain" style={{ marginBottom: 8 }}>Tổ trưởng bộ môn</span><h1 className="h1">Quản lý chuyên môn</h1><p className="sub">Tổ Vật lý · {user?.schoolName || "Trường của bạn"}</p></div></div>
-    <section className="stats" aria-label="Chỉ số">
-      <div className="stat"><i className="stat-ic" data-k="Bài đang giao" aria-hidden="true"></i><span className="stat-l">Bài đang giao</span><span className="stat-v">{dash(active.length)}</span><span className="stat-h">Trong {total.toLocaleString("vi-VN")} bài của trường{partial ? ` · ${OVERVIEW} bài gần nhất` : ""}</span></div>
-      <div className="stat"><i className="stat-ic" data-k="Giáo viên trong tổ" aria-hidden="true"></i><span className="stat-l">Giáo viên giao bài</span><span className="stat-v">{dash(teachers.length)}</span><span className="stat-h">Có bài trong trường</span></div>
-      <div className="stat"><i className="stat-ic" data-k="Lớp có bài" aria-hidden="true"></i><span className="stat-l">Lớp có bài</span><span className="stat-v">{dash(new Set(active.map(item => item.classId).filter(Boolean)).size)}</span><span className="stat-h">{active.reduce((sum, item) => sum + item.studentCount, 0).toLocaleString("vi-VN")} học sinh đang được giao</span></div>
-      <div className="stat"><i className="stat-ic" data-k="Đang xử lý" aria-hidden="true"></i><span className="stat-l">Chờ duyệt nội bộ</span><span className="stat-v">{pending.loading ? "—" : pending.data?.length ?? 0}</span><span className="stat-h">Mô phỏng chia sẻ trong trường</span></div>
-    </section>
+      <h1 className="h1">Quản lý chuyên môn</h1><p className="sub">Tổ Vật lý · {user?.schoolName || "Trường của bạn"}</p></div></div>
+    <Figures flush label="Chỉ số" loading={overview.loading} items={[
+      { label: "Bài đang giao", value: active.length, unit: `/ ${total.toLocaleString("vi-VN")}` + (partial ? `, tính trên ${OVERVIEW} bài gần nhất` : "") },
+      { label: "Giáo viên giao bài", value: teachers.length },
+      { label: "Lớp có bài", value: new Set(active.map(item => item.classId).filter(Boolean)).size },
+    ]} />
     <div className="split"><div className="col" style={{ flex: "2.4 1 560px", gap: 16 }}>
       <div className="tabs" role="tablist" aria-label="Quản lý chuyên môn">{([["classes", "Lớp & phân công"], ["assignments", "Bài tập trong trường"], ["library", "Duyệt nội dung nội bộ"]] as const).map(([value, label]) =>
         <button key={value} role="tab" type="button" aria-selected={tab === value} onClick={() => go(value)}>{label}{value === "library" && (pending.data?.length ?? 0) > 0 && <span className="count">{pending.data!.length}</span>}</button>)}</div>
@@ -91,10 +91,10 @@ export default function TeacherDepartment() {
       {tab === "library" && <Moderation schoolId={schoolId} portal={portal} onChanged={() => void pending.refresh()} />}
     </div><aside className="col insight-col" style={{ flex: "1 1 280px", gap: 16 }}>
       <section className="card"><div className="card-h"><h2 className="h2">Bài giao theo giáo viên</h2><span className="muted" style={{ fontSize: 12 }}>{partial ? `${OVERVIEW} bài gần nhất` : "Tất cả bài"}</span></div>
-        <div className="card-b form" style={{ gap: 14 }}><LoadedContent loading={Boolean(overview.loading)} empty={!teachers.length} loadingView={<span className="muted">Đang tải…</span>} emptyView={<span className="muted">Chưa có bài tập nào trong trường.</span>}>{() => teachers.slice(0, 6).map(([name, count], index) => <div className="hrow" key={name}>
+        <div className="card-b form" style={{ gap: 14 }}><LoadedContent loading={Boolean(overview.loading)} empty={!teachers.length} loadingView={<ShimmerBars rows={2} />} emptyView={<span className="muted">Chưa có bài tập nào trong trường.</span>}>{() => teachers.slice(0, 6).map(([name, count], index) => <div className="hrow" key={name}>
           <span><span className="clamp-1" title={name}>{name}</span><b>{count}</b></span><span className="bar"><i style={{ width: Math.round(count / busiest * 100) + "%", animationDelay: index * 70 + "ms" }}></i></span></div>)}</LoadedContent></div></section>
       <section className="card"><div className="card-h"><h2 className="h2">Duyệt nội dung nội bộ</h2><span className="muted" style={{ fontSize: 12 }}>{pending.loading ? "…" : (pending.data?.length ?? 0) + " mô phỏng"}</span></div>
-        <div className="card-b form" style={{ gap: 14 }}><LoadedValue loading={Boolean(pending.loading)} value={pending.data} isEmpty={list => !list.length} loadingView={<span className="muted">Đang tải…</span>} emptyView={<span className="muted">Không có mô phỏng nào chờ duyệt.</span>}>{(waiting) => <>
+        <div className="card-b form" style={{ gap: 14 }}><LoadedValue loading={Boolean(pending.loading)} value={pending.data} isEmpty={list => !list.length} loadingView={<ShimmerRows rows={1} thumb={{ width: 30, height: 30 }} rowHeight={92} />} emptyView={<span className="muted">Không có mô phỏng nào chờ duyệt.</span>}>{(waiting) => <>
           <ul className="mini-list">{waiting.slice(0, 3).map(item => <li key={item.id}><span className="tile" style={{ width: 30, height: 30, fontSize: 11 }}>{initials(item.sharedByName)}</span>
             <span className="row-t"><b className="clamp-1" title={item.title}>{item.title}</b><small>{item.sharedByName || "Giáo viên"} · gửi {timeAgo(item.createdAt)}</small></span><span className="badge b-warn">Chờ duyệt</span></li>)}</ul>
           {tab !== "library" && <button type="button" className="btn btn-sm" style={{ alignSelf: "flex-start" }} onClick={() => go("library")}>Mở danh sách duyệt</button>}</>}</LoadedValue></div></section>

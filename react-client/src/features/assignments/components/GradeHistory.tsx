@@ -1,3 +1,4 @@
+import { ShimmerRows } from "../../../shared/ui/Shimmer";
 import { gradeText } from "../../../shared/lib/decimal";
 import { useState } from "react";
 import { useResource } from "../../../shared/hooks/operationsData";
@@ -34,7 +35,7 @@ export default function GradeHistory({ assignmentId, submissionId, canvas = fals
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}><b style={{ fontWeight: 600 }}>Lịch sử chấm và sửa điểm</b>
       <button type="button" className="btn btn-sm btn-ghost" disabled={resource.refreshing} onClick={() => void resource.refresh()}><svg className="icon" aria-hidden="true"><use href="#i-refresh" /></svg>Làm mới</button></div>
     {resource.error && <p className="badge b-danger" role="alert" style={{ margin: 0 }}>{resource.error}</p>}
-    {resource.loading && <p className="muted" aria-live="polite" aria-atomic="true" style={{ margin: 0 }}>Đang tải lịch sử điểm…</p>}
+    {resource.loading && <ShimmerRows rows={2} label="Đang tải lịch sử điểm…" />}
     {resource.data && (resource.data.items.length === 0 ? <p className="muted" style={{ margin: 0 }}>Chưa có lịch sử được ghi nhận. Với điểm có sẵn trước khi bật chức năng này, lịch sử bắt đầu từ lần thay đổi tiếp theo.</p>
       : <ol className="grade-events">{resource.data.items.map(item => <li key={item.id}>
         <div className="grade-event-h"><b>{item.actorName}</b><span className="badge">{labels[item.eventType]}</span><time className="muted" dateTime={item.createdAt}>{date(item.createdAt)}</time></div>
@@ -49,7 +50,7 @@ export default function GradeHistory({ assignmentId, submissionId, canvas = fals
   return <section className={s.history} aria-label="Lịch sử chấm và sửa điểm">
     <div className={s.heading}><h3>Lịch sử chấm và sửa điểm</h3><button type="button" className="secondary" disabled={resource.refreshing} onClick={() => void resource.refresh()}>Làm mới</button></div>
     {resource.error && <p role="alert">{resource.error}</p>}
-    {resource.loading && <p aria-live="polite" aria-atomic="true">Đang tải lịch sử điểm…</p>}
+    {resource.loading && <ShimmerRows rows={2} label="Đang tải lịch sử điểm…" />}
     {resource.data && <>
       {resource.data.items.length === 0 ? <p className={s.empty}>Chưa có lịch sử được ghi nhận. Với điểm có sẵn trước khi bật chức năng này, lịch sử sẽ bắt đầu từ lần thay đổi tiếp theo.</p> : <ol className={s.entries}>{resource.data.items.map(item => <li key={item.id}>
         <div className={s.event}><strong>{item.actorName}</strong><span>{labels[item.eventType]}</span><time dateTime={item.createdAt}>{date(item.createdAt)}</time></div>

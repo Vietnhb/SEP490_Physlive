@@ -1,5 +1,6 @@
+import { ShimmerBlock } from "../../../shared/ui/Shimmer";
 import { useEffect, useState } from "react";
-import { Button, Flex, Spinner } from "@radix-ui/themes";
+import { Button, Flex } from "@radix-ui/themes";
 import { getSharedSimulation } from "../../simulation/api/simulationApi";
 import PhysicsScene from "../../simulation/components/BackendSimulationView";
 import type { LibraryItem, Simulation } from "../../../shared/types/physlive";
@@ -23,7 +24,7 @@ export function ModerationPreview({ item, onClose }: Readonly<{ item: Pick<Libra
       <div style={{ height: 360, borderRadius: 12, overflow: "hidden" }}><PhysicsScene simulation={simulation} index={indexAtTime(simulation.time, time)} overlays={{ grid: true, trajectory: true, velocity: false, acceleration: false }} time={time} playing={playing} onTimeChange={setTime} onPlaybackEnd={() => setPlaying(false)} /></div>
       <Flex gap="3" align="center" mt="4"><Button onClick={() => { if (time >= (simulation.time.at(-1) ?? 0)) { setTime(simulation.time[0] ?? 0); } setPlaying(value => !value); }}>{playing ? "Tạm dừng" : "Chạy mô phỏng"}</Button><Button variant="soft" color="gray" onClick={() => { setPlaying(false); setTime(simulation.time[0] ?? 0); }}>Về đầu</Button><span>{time.toFixed(2)} s</span></Flex>
     </>;
-    return <p aria-live="polite" aria-atomic="true"><Spinner /> Đang mở mô phỏng…</p>;
+    return <ShimmerBlock height={410} label="Đang mở mô phỏng…" />;
   };
   return <ReviewerDialog title={item.title} onClose={onClose} wide>
     {renderError()}

@@ -1,0 +1,50 @@
+/* Loading placeholders. The colour comes from the text around them, so they fit every area and both themes. */
+.bar {
+  display: block;
+  max-width: 100%;
+  border-radius: 6px;
+  background: linear-gradient(90deg, color-mix(in srgb, currentColor 11%, transparent) 25%, color-mix(in srgb, currentColor 5%, transparent) 37%, color-mix(in srgb, currentColor 11%, transparent) 63%);
+  background-size: 400% 100%;
+  /* the short wait keeps a fast answer from flashing a placeholder */
+  animation: shimmer 1.4s ease infinite, appear 0.2s ease 0.12s backwards;
+}
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@keyframes appear { from { opacity: 0; } }
+
+/* stands in a line of text without changing its height */
+.inline { display: inline-block; height: 0.75em; vertical-align: -0.05em; }
+.stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; width: 100%; min-width: 0; }
+.barRow { display: grid; gap: 8px; }
+.barHead { display: flex; justify-content: space-between; gap: 12px; }
+.row { display: flex; align-items: center; gap: 14px; }
+.rowText { display: grid; flex: 1; gap: 8px; min-width: 0; }
+.thumb { flex: none; border-radius: 10px; }
+
+/* a whole page, inside the area's menu and top bar */
+.page { padding: 28px 32px; color: var(--ink); }
+:global(.studio-root) .page { padding: 24px 0; }
+.page > div { gap: 20px; }
+.pageHead { display: grid; min-width: 0; gap: 10px; margin-bottom: 4px; }
+.stats { display: grid; grid-template-columns: repeat(var(--columns, 4), minmax(0, 1fr)); gap: 16px; }
+.box { display: grid; align-content: center; gap: 12px; min-height: 116px; padding: 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.boxTop { align-content: start; gap: 16px; }
+.hero { border-radius: 20px; }
+.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.columns[data-side="left"] { grid-template-columns: 240px minmax(0, 1fr); }
+.columns[data-side="right"] { grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr); }
+
+/* the signed-in shell, before the area's own code has arrived */
+.shell { display: grid; grid-template-columns: var(--rail, 264px) minmax(0, 1fr); min-height: 100vh; background: var(--bg); color: var(--ink); }
+.side { display: grid; align-content: start; gap: 22px; padding: 14px; border-right: 1px solid var(--line); background: var(--surface); }
+.top { display: flex; align-items: center; height: 56px; padding: 0 20px; border-bottom: 1px solid var(--line); background: var(--surface); }
+
+@media (max-width: 900px) {
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  .side { display: none; }
+  .stats, .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .columns, .columns[data-side] { grid-template-columns: minmax(0, 1fr); }
+  .page { padding: 20px 16px; }
+}
+@media (max-width: 640px) { .cards { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .bar { animation: none; } }

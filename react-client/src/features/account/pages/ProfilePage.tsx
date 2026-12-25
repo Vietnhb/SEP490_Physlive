@@ -1,3 +1,4 @@
+import { PageLoading, ShimmerLines } from "../../../shared/ui/Shimmer";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import axios from "axios";
@@ -97,7 +98,7 @@ function ProfileContent({ user }: Readonly<{ user: User }>) {
   };
   const renderGoogle = () => {
     if (linksFailed) return <p className={s.hint}>Không tải được trạng thái liên kết.</p>;
-    if (!links) return <p className={s.hint}>Đang tải…</p>;
+    if (!links) return <div className={s.linkInfo}><ShimmerLines lines={2} /></div>;
     if (googleLink) return <><div className={s.linkInfo}><strong>Đã liên kết</strong><span>{googleLink.email || "Tài khoản Google"}</span></div>
       <button type="button" className={s.button} onClick={() => void handleUnlinkGoogle()} disabled={linking}>Hủy liên kết</button></>;
     if (!links.googleAvailable) return <p className={s.hint}>Đăng nhập bằng Google chưa được bật trên hệ thống.</p>;
@@ -179,6 +180,6 @@ export default function ProfilePage() {
   const navigate = useNavigate();
   const user = useSessionStore((state) => state.user);
   useEffect(() => { if (!user) navigate("/login", { replace: true }); }, [user, navigate]);
-  if (!user) return <div className={s.loading}>Đang tải hồ sơ…</div>;
+  if (!user) return <main className="route-loading"><PageLoading label="Đang tải hồ sơ…" /></main>;
   return <ProfileContent key={user.id} user={user} />;
 }

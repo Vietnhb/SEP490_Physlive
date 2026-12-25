@@ -1,15 +1,19 @@
-import { useEffect, useState } from "react";
-import { Button, Spinner, Text } from "@radix-ui/themes";
+import { ShimmerBlock } from "../../../shared/ui/Shimmer";
+import { useCallback, useEffect, useState } from "react";
+import { Button, Text } from "@radix-ui/themes";
 import { getSharedSimulation } from "../../simulation/api/simulationApi";
 import { openSharedGeneratedSimulation, type GeneratedSimulationResult } from "../../simulation/api/simulationUnderstandingApi";
 import SavedScene from "../../simulation/components/SavedScene";
+import SceneReview from "../../simulation/components/SceneReview";
+import type { ReviewPart } from "../../simulation/model/sceneReview";
+import { solveSharedSimulation } from "../api/moderationApi";
 import PhysicsScene from "../../simulation/components/BackendSimulationView";
 import type { Simulation } from "../../../shared/types/physlive";
 import { indexAtTime } from "../../simulation/model/learningModel";
 import { ReviewerIcon } from "./ReviewerKit";
 
-/** Inline player so the reviewer judges the simulation itself, not just its title. */
-export function SimulationPreviewPane({ simulationId, onLoaded, onMeta, errorText }: Readonly<{ simulationId: string; onLoaded?: (ok: boolean) => void; onMeta?: (meta: { schemaId?: string; topic?: string }) => void; errorText?: string }>) {
+/** Inline player so the reviewer judges the simulation itself, not just its title; with onPart, everything it carries is laid out and each part gone through is reported. */
+export function SimulationPreviewPane({ simulationId, onLoaded, onScene, onPart, onMeta, errorText }: Readonly<{ simulationId: string; onLoaded?: (ok: boolean) => void; onScene?: (scene: GeneratedSimulationResult) => void; onPart?: (part: ReviewPart) => void; onMeta?: (meta: { schemaId?: string; topic?: string }) => void; errorText?: string }>) {
   const [state, setState] = useState<{ id: string; simulation?: Simulation; generated?: GeneratedSimulationResult; error?: string }>({ id: "" });
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -21,6 +25,7 @@ export function SimulationPreviewPane({ simulationId, onLoaded, onMeta, errorTex
         if (scene?.simulationSpec?.solverTimeline) {
           if (active) {
             setState({ id: simulationId, generated: scene });
+            onScene?.(scene);
             onMeta?.({
               schemaId: typeof scene.simulationSpec.schemaId === "string" ? scene.simulationSpec.schemaId : undefined,
               topic: typeof scene.simulationSpec.topic === "string" ? scene.simulationSpec.topic : undefined,
@@ -43,15 +48,17 @@ export function SimulationPreviewPane({ simulationId, onLoaded, onMeta, errorTex
       })
       .catch(() => { if (active) { setState({ id: simulationId, error: errorText ?? "Không mở được mô phỏng này. Có thể dữ liệu mô phỏng bị lỗi — bạn nên từ chối và ghi rõ lý do." }); onLoaded?.(false); } });
     return () => { active = false; };
-  }, [simulationId, onLoaded, onMeta, errorText]);
+  }, [simulationId, onLoaded, onScene, onMeta, errorText]);
+  const solve = useCallback((values: Record<string, number>, signal: AbortSignal) => solveSharedSimulation(simulationId, values, signal), [simulationId]);
   const simulation = state.id === simulationId ? state.simulation : undefined;
   const generated = state.id === simulationId ? state.generated : undefined;
   const error = state.id === simulationId ? state.error : undefined;
   if (error) return <div className="reviewer-preview reviewer-preview-message" role="alert"><ReviewerIcon name="ban" size={22} /><Text size="2">{error}</Text></div>;
+  if (generated?.simulationSpec.solverTimeline && onPart) return <SceneReview key={simulationId} scene={generated} solve={solve} onPart={onPart} />;
   if (generated?.simulationSpec.solverTimeline) return <div className="reviewer-preview">
     <SavedScene scene={generated} />
   </div>;
-  if (!simulation) return <div className="reviewer-preview reviewer-preview-message" aria-live="polite" aria-atomic="true"><Spinner /><Text size="2">Đang mở mô phỏng…</Text></div>;
+  if (!simulation) return <div className="reviewer-preview"><ShimmerBlock height={560} label="Đang mở mô phỏng…" /></div>;
   const end = simulation.time.at(-1) ?? 0;
   const start = simulation.time[0] ?? 0;
   return <div className="reviewer-preview">

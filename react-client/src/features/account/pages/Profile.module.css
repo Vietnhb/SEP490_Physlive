@@ -41,7 +41,6 @@
 .linkInfo strong { font-size: 14px; font-weight: 600; }
 .linkInfo span { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .error { margin: 0 0 16px; padding: 10px 14px; border: 1px solid var(--danger-line); border-radius: 8px; background: var(--danger-soft); color: var(--danger); font-size: 13px; line-height: 1.6; }
-.loading { display: grid; min-height: 100vh; place-items: center; color: var(--muted); }
 @media (max-width: 1000px) { .page { grid-template-columns: 220px minmax(0, 1fr); gap: 20px; } .passwords { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) {
   .page { grid-template-columns: minmax(0, 1fr); align-content: start; padding: 20px 16px 32px; }

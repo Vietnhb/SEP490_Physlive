@@ -1,6 +1,6 @@
+import { ShimmerBar, ShimmerLines, ShimmerRows } from "../../../shared/ui/Shimmer";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import type { AssignmentActivityType } from "../../../shared/types/physlive";
 import { useAssignmentClock } from "../hooks/useAssignmentClock";
 import { StudioIcon } from "./StudioIcon";
 import SimulationPicker from "./SimulationPicker";
@@ -9,39 +9,9 @@ import PersonalVersionsEditor from "./PersonalVersionsEditor";
 import { DecimalInput } from "../../../shared/ui/DecimalInput";
 import { sceneParameters, viNumber } from "../model/personalVersions";
 
-type Node = { icon: string; title: string; text: string; tone: "brand" | "info" | "success" };
-/** What a student goes through for each kind of activity (the "Học sinh sẽ trải qua" card of the canvas). */
-const JOURNEY: Record<AssignmentActivityType, Node[]> = {
-  PREDICT_OBSERVE_EXPLAIN: [
-    { icon: "edit", title: "Đọc đề và ghi dự đoán", text: "Mô phỏng còn khóa", tone: "brand" },
-    { icon: "atom", title: "Mô phỏng mở ra", text: "Học sinh quan sát, đổi thông số", tone: "info" },
-    { icon: "file", title: "Viết kết luận", text: "So sánh với dự đoán ban đầu", tone: "info" },
-    { icon: "check", title: "Thầy cô chấm", text: "Giá trị đúng từ mô phỏng hiện bên cạnh", tone: "success" },
-  ],
-  MEASUREMENT: [
-    { icon: "atom", title: "Mô phỏng mở ngay", text: "Học sinh chạy thí nghiệm", tone: "brand" },
-    { icon: "chart", title: "Đọc giá trị đo", text: "Tại thời điểm thầy cô chọn", tone: "info" },
-    { icon: "file", title: "Giải thích kết quả", text: "Trả lời yêu cầu của bài", tone: "info" },
-    { icon: "check", title: "Thầy cô chấm", text: "Giá trị đúng từ mô phỏng hiện bên cạnh", tone: "success" },
-  ],
-  PARAMETER_INVESTIGATION: [
-    { icon: "sliders", title: "Thay đổi tham số", text: "Thử nhiều giá trị trong giới hạn", tone: "brand" },
-    { icon: "chart", title: "Quan sát đại lượng", text: "Ghi lại cách đại lượng thay đổi", tone: "info" },
-    { icon: "file", title: "Rút ra quy luật", text: "Giải thích bằng kiến thức đã học", tone: "info" },
-    { icon: "check", title: "Thầy cô chấm", text: "Xem lại quá trình và kết luận", tone: "success" },
-  ],
-  FREE_EXPLORATION: [
-    { icon: "atom", title: "Mô phỏng mở ngay", text: "Học sinh tự do thí nghiệm", tone: "brand" },
-    { icon: "eye", title: "Quan sát hiện tượng", text: "Đổi thông số, theo dõi kết quả", tone: "info" },
-    { icon: "file", title: "Viết kết luận", text: "Ghi lại điều rút ra được", tone: "info" },
-    { icon: "check", title: "Thầy cô chấm", text: "Chấm theo bài làm", tone: "success" },
-  ],
-};
-const TONE = { brand: { "--ic": "var(--brand-text)", "--ic-bg": "var(--brand-soft)" }, info: { "--ic": "var(--info)", "--ic-bg": "var(--info-soft)" }, success: { "--ic": "var(--success)", "--ic-bg": "var(--success-soft)" } } as Record<Node["tone"], React.CSSProperties>;
-
 /**
  * The "Giao bài mới" composer in the design canvas's markup (artboard TeacherComposer): page header, stepper, the
- * step's card and an aside with what is still missing and what students will go through. Same props and the same
+ * step's card and an aside with what is still missing. Same props and the same
  * checks as the Radix form, so creating an assignment behaves exactly as before.
  */
 function stepState(index: number, step: number) {
@@ -154,7 +124,7 @@ export default function TeacherComposerForm(props: Readonly<TeacherAssignmentFor
           <div className="field"><label htmlFor="assignment-library-item" className="field-label">Mô phỏng</label>
             <SimulationPicker items={saved} value={libraryItemId} onChange={onLibraryChange} disabled={submitting} />
             <span className="hint">Mô phỏng mang nhãn “Cần kiểm tra lại” vẫn giao được; bài đo lấy giá trị của mô phỏng làm đáp án tham khảo, giáo viên chấm mọi bài.</span>
-            {simulationOptionsLoading && <span className="hint" aria-live="polite" aria-atomic="true">Đang đọc các đại lượng và tham số của mô phỏng…</span>}
+            {simulationOptionsLoading && <ShimmerLines lines={1} label="Đang đọc các đại lượng và tham số của mô phỏng…" />}
             {simulationOptionsError && <span className="err" role="alert"><StudioIcon name="alert" />Không mở được mô phỏng này để giao. Hãy chọn mô phỏng khác, hoặc mở lại nó ở trang Mô phỏng để kiểm tra.</span>}
           </div>
           <fieldset className="form composer-kinds">
@@ -253,22 +223,30 @@ export default function TeacherComposerForm(props: Readonly<TeacherAssignmentFor
       </section>
 
       <aside className="card" style={{ flex: "0 1 300px", minWidth: 0 }} aria-label="Còn thiếu">
-        <img src="/studio/il-assign.svg" alt="" style={{ display: "block", width: "100%", height: 150, objectFit: "contain", borderBottom: "1px solid var(--border)" }} />
         <div className="card-h"><h2 className="h2">Trước khi giao</h2></div>
+        <img src="/studio/il-assign.svg" alt="" loading="lazy" style={{ display: "block", width: 150, height: 96, margin: "12px auto 0", objectFit: "contain" }} />
         <ul className="rows">{todo.map(item => <li key={item.label} className="row" style={{ minHeight: 44 }}>
           <StudioIcon name={item.done ? "check" : "clock"} style={{ color: item.done ? "var(--success)" : "var(--text-3)" }} />
           <span className="row-t"><b style={{ fontWeight: 400 }}>{item.label}</b></span><span className="composer-sr">{item.done ? "đã xong" : "chưa xong"}</span></li>)}</ul>
-        <div className="card-b" style={{ borderTop: "1px solid var(--border)" }}><p className="eyebrow" style={{ marginBottom: 10 }}>Học sinh sẽ trải qua</p>
-          <div className="flow v">{JOURNEY[activityType].map((node, index) => <JourneyNode key={node.title} node={node} index={index} />)}</div></div>
       </aside>
     </div>
   </form>;
 }
 
-function JourneyNode({ node, index }: Readonly<{ node: Node; index: number }>) {
-  return <>
-    {index > 0 && <span className="edge" aria-hidden="true"><i style={{ animationDelay: `${index * 0.4}s` }} /></span>}
-    <div className={"fnode" + (index === 0 ? " on" : "")}><span className="todo-ic" style={TONE[node.tone]}><StudioIcon name={node.icon} /></span>
-      <span style={{ minWidth: 0 }}><b>{node.title}</b><small>{node.text}</small></span></div>
-  </>;
+/** The composer while the library and classes load: its steps, the first step's fields and the checklist beside them. */
+export function ComposerLoading() {
+  const field = (height: number) => <div className="field"><ShimmerBar width={110} height={13} /><ShimmerBar height={height} /></div>;
+  return <div className="composer" aria-live="polite" aria-atomic="true" aria-busy="true">
+    <span className="composer-sr">Đang tải dữ liệu bài tập</span>
+    <ol className="stepper" aria-hidden="true">{STEPS.map((label, index) => <li key={label} data-state={index === 0 ? "current" : undefined}>{index + 1} · {label}</li>)}</ol>
+    <div className="split" aria-hidden="true">
+      <section className="card" style={{ flex: "1 1 560px", minWidth: 0 }}><div className="card-b form">
+        {field(72)}
+        <div className="field"><ShimmerBar width={130} height={13} />
+          <div className="form-row composer-kind-grid">{ACTIVITIES.map(item => <ShimmerBar key={item.value} height={84} />)}</div></div>
+        {field(38)}{field(96)}
+      </div></section>
+      <aside className="card" style={{ flex: "0 1 300px", minWidth: 0 }}><div className="card-b form"><ShimmerBar height={130} /><ShimmerRows rows={5} /></div></aside>
+    </div>
+  </div>;
 }

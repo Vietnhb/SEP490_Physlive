@@ -1,3 +1,5 @@
+import Figures from "../../../shared/ui/Figures";
+import { ShimmerRows } from "../../../shared/ui/Shimmer";
 import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Dialog } from "radix-ui";
@@ -70,14 +72,13 @@ export default function TeacherComplaintsPage() {
   return <main className="page" ref={setHost}>
     <PageActions><button type="button" className="btn btn-sm btn-ghost" disabled={resource.refreshing} onClick={() => void resource.refresh()}>{icon("refresh")}Làm mới</button></PageActions>
     <div className="ph ph-spot" style={{ "--spot": "url(/studio/il-complaint.svg)" } as React.CSSProperties}>
-      <div><h1 className="h1">Báo lỗi mô phỏng</h1><p className="sub">Theo dõi báo lỗi mô phỏng và phản hồi từ người kiểm duyệt.</p></div>
+      <div><h1 className="h1">Báo lỗi mô phỏng</h1></div>
     </div>
-    <section className="stats" aria-label="Chỉ số">
-      <div className="stat"><i className="stat-ic" data-k="Đã gửi" aria-hidden="true"></i><span className="stat-l">Đã gửi</span><span className="stat-v">{dash(items.length)}</span><span className="stat-h">Tất cả báo lỗi của bạn</span></div>
-      <div className="stat"><i className="stat-ic" data-k="Đang xử lý" aria-hidden="true"></i><span className="stat-l">Đang xử lý</span><span className="stat-v">{dash(count("OPEN") + count("READ"))}</span><span className="stat-h">{count("READ")} đang được xem xét</span></div>
-      <div className="stat"><i className="stat-ic" data-k="Đã phản hồi" aria-hidden="true"></i><span className="stat-l">Đã phản hồi</span><span className="stat-v">{dash(answered.length)}</span><span className="stat-h">{count("RESOLVED")} đã giải quyết</span></div>
-      <div className="stat"><i className="stat-ic" data-k="Phản hồi trung bình" aria-hidden="true"></i><span className="stat-l">Phản hồi trung bình</span><span className="stat-v">{dash(averageDays == null ? "—" : averageDays.toLocaleString("vi-VN", { maximumFractionDigits: 1 }) + " ngày")}</span><span className="stat-h">Từ lúc gửi đến khi có phản hồi</span></div>
-    </section>
+    <Figures flush label="Chỉ số" loading={resource.loading} items={[
+      { label: "Đang xử lý", value: count("OPEN") + count("READ") },
+      { label: "Đã phản hồi", value: answered.length, unit: `/ ${items.length}` },
+      ...(averageDays == null ? [] : [{ label: "Phản hồi trung bình", value: averageDays.toLocaleString("vi-VN", { maximumFractionDigits: 1 }) + " ngày" }]),
+    ]} />
     {resource.error && <p className="badge b-danger" role="alert" style={{ alignSelf: "flex-start" }}>{resource.error}</p>}
     <div className="split"><div className="col" style={{ flex: "2.4 1 560px", gap: 16 }}>
       <section className="card" aria-label="Danh sách báo lỗi">
@@ -100,7 +101,7 @@ export default function TeacherComplaintsPage() {
         <div className="card-b form" style={{ gap: 14 }}>{Object.entries(COMPLAINT_STATUS).map(([value, label], index) => <div className="hrow" key={value}>
           <span><span>{label}</span><b>{dash(count(value))}</b></span><span className="bar"><i style={{ width: Math.round(count(value) / busiest * 100) + "%", animationDelay: index * 70 + "ms" }}></i></span></div>)}</div></section>
       <section className="card"><div className="card-h"><h2 className="h2">Phản hồi gần đây</h2></div>
-        <div className="card-b form" style={{ gap: 12 }}><LoadedContent loading={Boolean(resource.loading)} empty={!answered.length} loadingView={<span className="muted">Đang tải…</span>} emptyView={<span className="muted">Chưa có phản hồi nào.</span>}>{() => <ul className="mini-list">{[...answered].sort((a, b) => b.respondedAt!.localeCompare(a.respondedAt!)).slice(0, 3).map(item => <li key={item.id}>
+        <div className="card-b form" style={{ gap: 12 }}><LoadedContent loading={Boolean(resource.loading)} empty={!answered.length} loadingView={<ShimmerRows rows={3} />} emptyView={<span className="muted">Chưa có phản hồi nào.</span>}>{() => <ul className="mini-list">{[...answered].sort((a, b) => b.respondedAt!.localeCompare(a.respondedAt!)).slice(0, 3).map(item => <li key={item.id}>
           <span className="row-t"><b className="clamp-1" title={item.subject}>{item.subject}</b><small>{item.responderName || "Người kiểm duyệt"} · {date(item.respondedAt!)}</small></span>
           <button type="button" className="btn btn-sm btn-ghost" aria-haspopup="dialog" onClick={event => open(event, item.id)}>Xem</button></li>)}</ul>}</LoadedContent></div></section>
     </aside></div>

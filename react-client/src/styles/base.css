@@ -16,6 +16,16 @@
 }
 html {
   background: var(--bg);
+  /* a page growing past the window must not push everything sideways */
+  scrollbar-gutter: stable;
+}
+/* the workspace fills the window and never scrolls as a page */
+html:has(.workspace-embed) {
+  scrollbar-gutter: auto;
+}
+/* the room is already kept, so an open dialog adds no margin of its own */
+html:not(:has(.workspace-embed)) body[data-scroll-locked] {
+  margin-right: 0 !important;
 }
 body {
   margin: 0;
@@ -782,3 +792,18 @@ button:where(:not(.rt-reset)):active:not(:disabled),
   border: 0;
   min-width: 0;
 }
+
+/* ---- Figures still loading: the real card stays, its numbers and notes show as bars of the same size ---- */
+[data-skeleton] :is(strong, dd, small, .stat-v, .stat-h, [class*="statHint"]) {
+  width: fit-content !important;
+  min-width: 2.6em !important;
+  max-width: 100% !important;
+  overflow: hidden;
+  /* the text keeps its full line; the bar drawn in it is a little slimmer */
+  clip-path: inset(16% 0 round 6px);
+  background: linear-gradient(90deg, color-mix(in srgb, currentColor 13%, transparent) 25%, color-mix(in srgb, currentColor 6%, transparent) 37%, color-mix(in srgb, currentColor 13%, transparent) 63%) 100% 0 / 400% 100% !important;
+  -webkit-text-fill-color: transparent;
+  animation: skeleton-sweep 1.4s ease infinite;
+}
+@keyframes skeleton-sweep { to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { [data-skeleton] * { animation: none !important; } }

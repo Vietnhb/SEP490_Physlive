@@ -1,3 +1,4 @@
+import { ShimmerText } from "../../../shared/ui/Shimmer";
 import RefreshButton from "../../../shared/ui/RefreshButton";
 import { useId, useState, type ComponentProps, type ReactNode } from "react";
 import { Button } from "@radix-ui/themes";
@@ -13,7 +14,7 @@ const number = (value: number) => value.toLocaleString("vi-VN");
 const money = (value: number) => number(value) + " ₫";
 const compact = (value: number) => new Intl.NumberFormat("vi-VN", { notation: "compact", maximumFractionDigits: 1 }).format(value);
 const ROLES = [ ["STUDENT", "Học sinh"], ["STAFF", "Giáo viên / Tổ trưởng"], ["SCHOOL", "Quản lý trường"], ["REVIEWER", "Kiểm duyệt vật lý"], ["MANAGER", "Vận hành"], ["ADMIN", "Quản trị hệ thống"] ] as const;
-function Metric({ label, value, note, icon, tone, to, title }: Readonly<{ label: string; value: string; note: string; icon: Icon; tone: string; to: string; title?: string }>) {
+function Metric({ label, value, note, icon, tone, to, title }: Readonly<{ label: string; value: string; note: ReactNode; icon: Icon; tone: string; to: string; title?: string }>) {
   return <Link data-kpi to={to} className={s.metric + " " + tone}><span className={s.metricTop}><span className={s.icon}><LearningIcon name={icon} /></span><LearningIcon name="chevronRight" /></span><span className={s.metricLabel}>{label}</span><strong title={title ?? value}>{value}</strong><small>{note}</small></Link>;
 }
 function PanelError({ message, retry }: Readonly<{ message: string; retry: () => void }>) { return <div className={s.panelError} role="alert"><LearningIcon name="activity" /><p>{message}</p><Button variant="soft" onClick={retry}>Thử lại</Button></div>; }
@@ -50,11 +51,11 @@ function AccountMetrics({ base, total, suspended }: Readonly<{ base?: Overview; 
 
 function revenueNote(paidTransactions: number | undefined, failed: boolean) {
   if (paidTransactions !== undefined) return number(paidTransactions) + " giao dịch đã thanh toán";
-  return failed ? "Chưa tải được doanh thu" : "Đang tải doanh thu…";
+  return failed ? "Chưa tải được doanh thu" : <ShimmerText width="11em" label="Đang tải doanh thu…" />;
 }
 
 function supportNote(count: number | undefined, failed: boolean) {
-  if (count === undefined) return failed ? "Chưa tải được yêu cầu" : "Đang tải yêu cầu…";
+  if (count === undefined) return failed ? "Chưa tải được yêu cầu" : <ShimmerText width="13em" label="Đang tải yêu cầu…" />;
   return count ? "Mở hộp thư để tiếp nhận và phản hồi" : "Không có yêu cầu đang chờ xử lý";
 }
 
@@ -99,7 +100,7 @@ export function OverviewView() {
       <section data-panel className={s.panel}><header className={s.panelHeading}><div><h2>Doanh thu đã thanh toán</h2><p>{periodLabel} · Chi tiết theo {period === "YEAR" ? "tháng" : "ngày"}</p></div><fieldset className={s.segment} data-ui="group" aria-label="Kỳ doanh thu">{(["YEAR", "MONTH"] as const).map(value => <button key={value} aria-pressed={period === value} onClick={() => setPeriod(value)}>{value === "YEAR" ? "Năm nay" : "Tháng này"}</button>)}</fieldset></header>
         <PanelContent error={payment.error} retry={() => void payment.refresh()} value={finances} placeholder="Đang tải biểu đồ doanh thu">{loaded => <><RevenueChart key={period} points={loaded.trend} /><div className={s.paymentStates}>{([["Đã thanh toán", loaded.kpis.paidTransactions, s.success], ["Chờ thanh toán", loaded.kpis.pendingTransactions, s.warning], ["Thất bại", loaded.kpis.failedTransactions, s.danger]] as const).map(([label, count, tone]) => <div key={label} className={tone}><span>{label}</span><strong>{number(count)}</strong></div>)}</div><Link className={s.textLink} to="/manager/payments">Xem giao dịch & doanh thu <LearningIcon name="arrow" /></Link></>}</PanelContent>
       </section>
-      <aside className={s.panel + " " + s.taskPanel}><header className={s.panelHeading}><div><span className={s.eyebrow}>ƯU TIÊN VẬN HÀNH</span><h2>Cần theo dõi</h2><p>Mở từng mục để xem và xử lý.</p></div></header><div className={s.tasks}>{tasks.map(task => <Link key={task.label} to={task.to}><span className={s.taskIcon}><LearningIcon name={task.icon} /></span><span><strong>{task.label}</strong><small>{task.detail}</small></span><span className={task.count ? s.taskCount : s.taskZero}>{task.count === undefined ? "—" : number(task.count)}</span><LearningIcon name="chevronRight" /></Link>)}</div>{support.error && <p role="alert" className={s.inlineError}>Chưa tải được số yêu cầu hỗ trợ. <button onClick={() => void support.refresh()}>Thử lại</button></p>}<div className={s.customerHint}><LearningIcon name="activity" /><h3>Hiểu khách hàng hơn</h3><p>Xem trường sử dụng nhiều, mức tiêu thụ AI và nhóm cần chăm sóc.</p><Button asChild variant="soft"><Link to="/manager/customer-usage">Sử dụng khách hàng <LearningIcon name="arrow" /></Link></Button></div></aside>
+      <aside className={s.panel + " " + s.taskPanel}><header className={s.panelHeading}><div><h2>Cần theo dõi</h2></div></header><div className={s.tasks}>{tasks.map(task => <Link key={task.label} to={task.to}><span className={s.taskIcon}><LearningIcon name={task.icon} /></span><span><strong>{task.label}</strong><small>{task.detail}</small></span><span className={task.count ? s.taskCount : s.taskZero}>{task.count === undefined ? "—" : number(task.count)}</span><LearningIcon name="chevronRight" /></Link>)}</div>{support.error && <p role="alert" className={s.inlineError}>Chưa tải được số yêu cầu hỗ trợ. <button onClick={() => void support.refresh()}>Thử lại</button></p>}</aside>
     </div>
     <div className={s.bottomGrid} data-role-secondary>
       <section data-panel className={s.panel}><header className={s.panelHeading}><div><h2>Phân bổ tài khoản</h2><p>Theo vai trò · Bao gồm tài khoản đang tạm khóa</p></div><Button asChild variant="ghost"><Link to="/manager/users">Xem tài khoản <LearningIcon name="arrow" /></Link></Button></header>
@@ -109,12 +110,5 @@ export function OverviewView() {
         <PanelContent error={overview.error} retry={() => void overview.refresh()} value={validation} placeholder="Đang tải kiểm định">{checked => <><div className={s.validationValue}><strong>{passRate === null ? "—" : passRate.toLocaleString("vi-VN", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "%"}</strong><span>{passRate === null ? "Chưa ghi nhận lượt kiểm định" : "Tỷ lệ lượt kiểm định đạt"}</span></div><div className={s.healthTrack} role="progressbar" /* NOSONAR: two-tone pass/fail bar, <progress> cannot draw it */ aria-label="Tỷ lệ kiểm định đạt" aria-valuemin={0} aria-valuemax={100} aria-valuenow={passRate ?? undefined}><span style={{ width: (passRate ?? 0) + "%" }} /></div><div className={s.healthStats}><div><span>Tổng lượt</span><strong>{number(checked.total)}</strong></div><div><span>Đạt</span><strong>{number(passed)}</strong></div><div><span>Không đạt</span><strong>{number(checked.failed)}</strong></div></div><p className={s.note}>Kết quả kiểm định phản ánh các phép kiểm tra đã chạy; không thay thế việc rà soát nội dung vật lý của Reviewer.</p><Link className={s.textLink} to="/manager/validation">Theo dõi lịch sử kiểm định <LearningIcon name="arrow" /></Link></>}</PanelContent>
       </section>
     </div>
-    <section className={s.shortcuts} aria-label="Truy cập nhanh">{([
-      { label: "Trường học", note: "Thông tin trường và gói sử dụng", icon: "book", to: "/manager/schools" },
-      { label: "Tài khoản", note: "Quản lý trạng thái người dùng", icon: "users", to: "/manager/users" },
-      { label: "Gói dịch vụ", note: "Hạn mức học sinh và AI", icon: "sliders", to: "/manager/plans" },
-      { label: "Yêu cầu hỗ trợ", note: "Tiếp nhận và phản hồi khách hàng", icon: "message", to: "/manager/support" },
-    ] as const).map(item => <Link key={item.to} to={item.to}><span className={s.shortcutIcon}><LearningIcon name={item.icon} /></span><span><strong>{item.label}</strong><small>{item.note}</small></span><LearningIcon name="chevronRight" /></Link>)}</section>
-    <p className={s.footnote}>Trường học, tài khoản và yêu cầu hỗ trợ phản ánh trạng thái hiện tại. Bộ chọn năm/tháng chỉ áp dụng cho doanh thu và giao dịch.</p>
   </main>;
 }

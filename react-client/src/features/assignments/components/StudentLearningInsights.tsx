@@ -1,3 +1,4 @@
+import { ShimmerBlock } from "../../../shared/ui/Shimmer";
 import { useId } from "react";
 import type { Assignment } from "../../../shared/types/physlive";
 import s from "./StudentHome.module.css";
@@ -10,7 +11,8 @@ const chronological = (a: Assignment, b: Assignment) => Date.parse(a.completedAt
 /** The average and the last five confirmed scores, oldest to newest. */
 export function StudentLearningResults({ assignments, loading, error, onSelect }: Readonly<Props>) {
   const id = useId();
-  if (loading || error) return null;
+  if (loading) return <section className={s.panel} aria-label="Điểm của tôi"><h2>Điểm của tôi</h2><div className={s.waiting}><ShimmerBlock height={290} label="Đang tải điểm…" /></div></section>;
+  if (error) return null;
   const graded = assignments.filter(item => item.gradingStatus === "TEACHER_CONFIRMED" && item.score != null && Number.isFinite(item.score) && (item.maxScore ?? 10) > 0 && !item.retryAllowed).sort(chronological);
   const average = graded.length ? graded.reduce((sum, item) => sum + outOfTen(item), 0) / graded.length : null;
   const recent = graded.slice(-5);

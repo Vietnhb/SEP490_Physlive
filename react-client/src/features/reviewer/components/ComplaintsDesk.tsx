@@ -1,6 +1,9 @@
+import PageArt from "../../../shared/ui/PageArt";
+import Figures from "../../../shared/ui/Figures";
+import { ShimmerBlock } from "../../../shared/ui/Shimmer";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Badge, Button, Dialog, Flex, SegmentedControl, Select, Spinner, TextArea } from "@radix-ui/themes";
+import { Badge, Button, Dialog, Flex, SegmentedControl, Select, TextArea } from "@radix-ui/themes";
 import { useResource } from "../../../shared/hooks/operationsData";
 import {
   claimComplaint,
@@ -23,7 +26,6 @@ import { apiKey, queryClient } from "../../../shared/api/queryClient";
 import { timeAgo } from "../model/reviewerUtils";
 import { SlaBadge } from "./ReviewerKit";
 import { SimulationPreviewPane } from "./SimulationPreviewPane";
-import { ComplaintsArt } from "./ComplaintsArt";
 import modal from "../../../shared/ui/ModalScroll.module.css";
 import styles from "./ComplaintsDesk.module.css";
 import { NoticeToast } from "../../../shared/ui/NoticeToast";
@@ -166,7 +168,7 @@ function AttachedSimulation({ selected, snapshotScene, loading, onMeta }: Readon
   if (loading && selected.hasSimulationSnapshot) {
     return (
       <section className={styles.preview}>
-        <Flex align="center" gap="2" py="3"><Spinner /><span>Đang tải bản chụp mô phỏng đính kèm…</span></Flex>
+        <ShimmerBlock height={360} label="Đang tải bản chụp mô phỏng đính kèm…" />
       </section>
     );
   }
@@ -244,8 +246,8 @@ function DateRangeAlert({ badFormat, invalid }: Readonly<{ badFormat: boolean; i
 
 
 /** KPI cards plus the backlog-age and error-type breakdowns above the complaint table. */
-function ComplaintOverview({ counts, allCount, avgHours, simBugCount, reasons }: Readonly<{
-  counts?: ComplaintCounts; allCount: number; avgHours: number | null; simBugCount: number; reasons: ReturnType<typeof countByReason>;
+function ComplaintOverview({ waiting, counts, allCount, avgHours, simBugCount, reasons }: Readonly<{
+  waiting: boolean; counts?: ComplaintCounts; allCount: number; avgHours: number | null; simBugCount: number; reasons: ReturnType<typeof countByReason>;
 }>) {
   const todoCount = counts ? counts.open + counts.read : undefined;
   const doneCount = counts?.resolved;
@@ -255,56 +257,11 @@ function ComplaintOverview({ counts, allCount, avgHours, simBugCount, reasons }:
   const counted = reasons.reduce((sum, { count }) => sum + count, 0);
   return (
     <>
-      {/* 4 Tinted KPI Cards */}
-      <section className={styles.stats} aria-label="Chỉ số khiếu nại">
-        <article className={`${styles.stat} ${styles.statLav}`}>
-          <span className={`${styles.statIcon} ${styles.icAmber}`} aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="12" r="9" /><path d="M12 8v4M12 16h.01" />
-            </svg>
-          </span>
-          <span className={styles.statLabel}>Cần xử lý</span>
-          <strong className={styles.statVal}>{todoCount === undefined ? "—" : number(todoCount)}</strong>
-          <span className={styles.statHint}>
-            {counts?.oldestOpenCreatedAt ? `Cũ nhất ${timeAgo(counts.oldestOpenCreatedAt)}` : "Không có khiếu nại tồn đọng"}
-          </span>
-        </article>
-
-        <article className={`${styles.stat} ${styles.statMint}`}>
-          <span className={`${styles.statIcon} ${styles.icGreen}`} aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M20 6 9 17l-5-5" />
-            </svg>
-          </span>
-          <span className={styles.statLabel}>Đã giải quyết</span>
-          <strong className={styles.statVal}>{doneCount === undefined ? "—" : number(doneCount)}</strong>
-          <span className={styles.statHint}>Trên tổng {number(allCount)} khiếu nại</span>
-        </article>
-
-        <article className={`${styles.stat} ${styles.statLav}`}>
-          <span className={`${styles.statIcon} ${styles.icIndigo}`} aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M3 3v18h18M18 17V9M13 17V5M8 17v-3" />
-            </svg>
-          </span>
-          <span className={styles.statLabel}>Xử lý trung bình</span>
-          <strong className={styles.statVal} title={avgHours === null ? undefined : `Khoảng ${Math.round(avgHours)} giờ`}>
-            {avgHours === null ? "—" : formatAvgDuration(avgHours)}
-          </strong>
-          <span className={styles.statHint}>{avgHours === null ? "Chưa có dữ liệu phản hồi" : "Từ lúc gửi đến khi phản hồi"}</span>
-        </article>
-
-        <article className={`${styles.stat} ${styles.statLav}`}>
-          <span className={`${styles.statIcon} ${styles.icRed}`} aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="12" r="9" /><path d="M12 8v4M12 16h.01" />
-            </svg>
-          </span>
-          <span className={styles.statLabel}>Kèm mô phỏng</span>
-          <strong className={styles.statVal}>{number(simBugCount)}</strong>
-          <span className={styles.statHint}>Trong {number(counted)} khiếu nại gần nhất</span>
-        </article>
-      </section>
+      <Figures label="Chỉ số khiếu nại" loading={waiting} items={[
+        { label: "Đã giải quyết", value: doneCount, unit: `/ ${number(allCount)}` },
+        { label: "Xử lý trung bình", value: avgHours === null ? null : formatAvgDuration(avgHours) },
+        { label: "Kèm mô phỏng", value: simBugCount, note: `trong ${number(counted)} khiếu nại gần nhất` },
+      ]} />
 
       {/* 2-Column Insights */}
       <div className={styles.insights}>
@@ -759,7 +716,6 @@ export function ComplaintsDesk({ canEdit = false }: Readonly<{ canEdit?: boolean
       <header className={styles.heading}>
         <div className={styles.headingCopy}>
           <h1 className={styles.title}>Khiếu nại mô phỏng</h1>
-          <p className={styles.sub}>Kiểm tra báo lỗi, phản hồi giáo viên và theo dõi kết quả xử lý.</p>
         </div>
         <div className={styles.headingRight}>
           <fieldset className={styles.seg} data-ui="group" aria-label="Nhóm khiếu nại">
@@ -780,14 +736,13 @@ export function ComplaintsDesk({ canEdit = false }: Readonly<{ canEdit?: boolean
               Đã giải quyết
             </button>
           </fieldset>
-          <ComplaintsArt />
-        </div>
+        <PageArt name="complaints" /></div>
       </header>
 
       {resource.error && !invalidDates && <p role="alert" className={styles.error}>{resource.error}</p>}
       {!selected && <NoticeToast message={notice} onDismiss={() => setNotice("")} />}
 
-      <ComplaintOverview counts={counts} allCount={allCount} avgHours={avgHours} simBugCount={simBugCount} reasons={reasons} />
+      <ComplaintOverview waiting={!counts && resource.loading} counts={counts} allCount={allCount} avgHours={avgHours} simBugCount={simBugCount} reasons={reasons} />
 
       {/* Main Complaints Table Card */}
       <section className={styles.card} aria-label="Danh sách khiếu nại">

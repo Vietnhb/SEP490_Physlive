@@ -26,7 +26,7 @@
 
 .title {
   margin: 0;
-  font-size: 25px;
+  font-size: 26px;
   font-weight: 700;
   line-height: 1.2;
   letter-spacing: -0.025em;
@@ -45,12 +45,6 @@
   align-items: center;
   gap: 16px;
   flex-shrink: 0;
-}
-
-.headerArt {
-  width: 136px;
-  height: 84px;
-  display: block;
 }
 
 /* Main 2-column split */
@@ -727,9 +721,5 @@ button.ghostBtn:hover:not(:disabled) {
 @media (max-width: 720px) {
   :global(.reviewer-academic.reviewer-page):has(.page) {
     padding: 16px 14px 28px;
-  }
-
-  .headerArt {
-    display: none;
   }
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type Dra
 import { useSearchParams } from "react-router-dom";
 import axios from "axios";
 import { confirmSimulationExplanation, openGeneratedSimulation, updateSavedSimulationVisual, confirmSimulationInput, recognizeSimulationImage, understandSimulationText, recomputeSimulation, reviseSimulationIntent, reportSimulationRenderFailure, type IntentResult, type SimulationParameter, type GeneratedSimulationResult, type SimulationSourceMode, type SimulationValidation, type RecognitionResult } from "../api/simulationUnderstandingApi";
+import { clearDraft, hasDraft, readDraft, writeDraft } from "../model/simulationDraft";
 import type { SolverTimeline } from "../model/svgScene";
 import type { TeacherPresentation } from "../model/teacherPresentation";
 import { createLibraryFolder } from "../../library/api/libraryApi";
@@ -21,6 +22,8 @@ type LibraryWorkspaceState = {
   topicName?: (code?: string | null) => string;
 };
 
+/** What "opening" names while the unsaved simulation is being brought back. */
+const DRAFT = "draft";
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const IMAGE_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 
@@ -44,7 +47,9 @@ export function useSimulationWorkspace(libraryState: LibraryWorkspaceState) {
   const requestedSimulationId = searchParams.get("simulationId");
   const user = useSessionStore((state) => state.user);
   const canManageLearningContent = canTeach(user) || !user;
-
+  const userId = user?.id;
+  // an unsaved simulation comes back after a reload; a link to a saved one goes first and leaves the draft where it is
+  const [restoring] = useState(() => !requestedSimulationId && hasDraft(userId));
 
   const { folders, setFolders, setLibraryItems, libraryItems, libraryLoading, libraryError, retryLibrary } = libraryState;
   const [saveOpen, setSaveOpen] = useState(false);
@@ -52,13 +57,13 @@ export function useSimulationWorkspace(libraryState: LibraryWorkspaceState) {
   // stable, so the notice's five-second timer is not restarted by every frame of a playing simulation
   const dismissSaved = useCallback(() => setSavedMessage(""), []);
   const [currentSimulationId, setCurrentSimulationId] = useState("");
-  const [openingId, setOpeningId] = useState<string | null>(requestedSimulationId);
+  const [openingId, setOpeningId] = useState<string | null>(requestedSimulationId ?? (restoring ? DRAFT : null));
 
   const [sourceMode, setSourceMode] = useState<SimulationSourceMode>("TEXT");
   const [text, setText] = useState("");
   const [sourceFile, setSourceFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [busy, setBusy] = useState(Boolean(requestedSimulationId));
+  const [busy, setBusy] = useState(Boolean(requestedSimulationId) || restoring);
   const [error, setError] = useState<string | null>(null);
   const [recognition, setRecognition] = useState<RecognitionResult | null>(null);
   const [correction, setCorrection] = useState("");
@@ -104,6 +109,31 @@ export function useSimulationWorkspace(libraryState: LibraryWorkspaceState) {
       .finally(() => { if (!cancelled) { setBusy(false); setOpeningId(null); } });
     return () => { cancelled = true; };
   }, [requestedSimulationId, restoreSaved]);
+
+  useEffect(() => {
+    if (!restoring || userId === undefined) return;
+    let cancelled = false;
+    readDraft(userId).then(draft => {
+      if (cancelled) return;
+      if (!draft) return clearDraft(userId);
+      setText(draft.text); setIntent(draft.intent); setSimulation(draft.simulation);
+      setLiveTimeline(draft.liveTimeline); setPresentation(draft.presentation); setValidation(draft.validation);
+      setValues(draft.values); setRunValues(draft.runValues);
+    }).catch(cause => { console.error("The unsaved simulation could not be read back", cause); })
+      .finally(() => { if (!cancelled) { setBusy(false); setOpeningId(null); } });
+    return () => { cancelled = true; };
+  }, [restoring, userId]);
+
+  const unsaved = Boolean(simulation || intent) && !currentSimulationId;
+  useEffect(() => {
+    // between two states (building, recomputing) the last whole one stays kept
+    if (!unsaved || userId === undefined || busy || recomputing) return;
+    writeDraft(userId, { text, intent, simulation, liveTimeline, presentation, validation, values, runValues })
+      .catch(cause => { console.error("The unsaved simulation could not be kept on this browser", cause); });
+  }, [unsaved, userId, busy, recomputing, text, intent, simulation, liveTimeline, presentation, validation, values, runValues]);
+  const dropDraft = () => {
+    if (userId !== undefined) clearDraft(userId).catch(cause => { console.error("The kept simulation could not be removed", cause); });
+  };
 
   useEffect(() => {
     return () => {
@@ -157,6 +187,7 @@ export function useSimulationWorkspace(libraryState: LibraryWorkspaceState) {
 
   const reset = () => {
     if (busy || openingId) return;
+    if (unsaved) dropDraft();
     setSaveOpen(false);
     setSavedMessage("");
     setCurrentSimulationId("");
@@ -192,12 +223,13 @@ export function useSimulationWorkspace(libraryState: LibraryWorkspaceState) {
   };
 
   const openLibraryItem = async (item: LibraryItem) => {
-    if (busy || openingId || saveOpen) return;
+    if (busy || openingId) return;
     setOpeningId(item.id);
     setBusy(true);
     setError(null);
     try {
       const result = await openGeneratedSimulation(item.simulationId);
+      if (unsaved) dropDraft();
       restoreSaved(result, item.simulationId);
     } catch (cause) { setError(getError(cause)); }
     finally { setBusy(false); setOpeningId(null); }
@@ -398,6 +430,7 @@ export function useSimulationWorkspace(libraryState: LibraryWorkspaceState) {
   };
   const onFolder = (folder: LibraryFolder) => setFolders(current => [...current, folder]);
   const onSaved = (item: LibraryItem) => {
+    dropDraft();
     setLibraryItems(current => [item, ...current.filter(value => value.id !== item.id)]);
     setFolders(current => current.map(folder => folder.id === item.folderId
       ? { ...folder, itemCount: folder.itemCount + 1 } : folder));
@@ -408,6 +441,8 @@ export function useSimulationWorkspace(libraryState: LibraryWorkspaceState) {
 
   return {
     canManageLearningContent,
+    /** A simulation on screen that only this browser keeps; leaving it for another one loses it. */
+    unsavedSimulation: unsaved && Boolean(simulation),
     events: { onPaste, onDrop },
     library: {
       folders, items: libraryItems, loading: libraryLoading, error: libraryError, currentSimulationId, openingId,

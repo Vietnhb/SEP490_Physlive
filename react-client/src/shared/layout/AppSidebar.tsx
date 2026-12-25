@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode, useRef } from "react";
+import { Suspense, useEffect, useState, type ReactNode, useRef } from "react";
+import { PageLoading } from "../ui/Shimmer";
 import NotificationBell from "../ui/NotificationBell";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { motion, useReducedMotion } from "motion/react";
@@ -163,7 +164,8 @@ export default function AppSidebarLayout({ id, subtitle, home, groups, actions, 
         </header>
         <div ref={contentRef} className={`app-content ${contentClassName}`}>
           {!ownHeading && current && <h1 className="sr-only" data-layout-heading>{current.title ?? current.label}</h1>}
-          {children ?? <Outlet />}
+          {/* a page whose code is still loading leaves the menu and top bar in place */}
+          <Suspense fallback={<PageLoading />}>{children ?? <Outlet />}</Suspense>
         </div>
         <MobileTabBar
           items={tabs.map(item => ({ to: item.to, label: item.label, icon: item.icon, badge: item.badge, active: current?.to === item.to }))}

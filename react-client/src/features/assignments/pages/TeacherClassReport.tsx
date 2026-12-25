@@ -1,3 +1,4 @@
+import Figures from "../../../shared/ui/Figures";
 import { useRef, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import PageActions from "../../../shared/layout/PageActions";
@@ -43,10 +44,10 @@ function Report({ classId, permitted }: Readonly<{ classId: string; permitted: b
   const exportCsv = async (format: ExportFormat) => { if (exportLock.current) { return; } exportLock.current = true; setExporting(true); setError(""); setNotice(""); try { await downloadClassReport(classId, filters, format); setNotice("Đã xuất " + format.toUpperCase() + " toàn bộ bài tập theo bộ lọc đang áp dụng."); } catch (cause) { setError(apiMessage(cause, "Không thể xuất báo cáo. Vui lòng thử lại.")); } finally { exportLock.current = false; setExporting(false); } };
   const busy = report.loading || Boolean(report.error);
   const kpis = [
-    { l: "Bài tập", v: busy ? "—" : number(summary?.assignments), h: "Theo bộ lọc ngày giao bài" },
-    { l: "Lượt nộp / lượt giao", v: busy || !summary ? "—" : number(summary.submitted) + " / " + number(summary.recipients), h: summary?.submissionRate == null ? "Chưa có lượt giao" : number(summary.submissionRate) + "% đã nộp" },
-    { l: "Bài nộp chờ chấm", v: busy ? "—" : number(summary?.awaitingGrade), h: "Gồm điểm chưa được xác nhận" },
-    { l: "Điểm trung bình /10", v: busy ? "—" : number(summary?.average10), h: "Điểm chính thức và 0 do quá hạn" },
+    { label: "Bài tập", value: busy ? null : summary?.assignments },
+    { label: "Đã nộp", value: busy || !summary ? null : number(summary.submitted) + " / " + number(summary.recipients), note: summary?.submissionRate == null ? undefined : number(summary.submissionRate) + "%" },
+    { label: "Chờ chấm", value: busy ? null : summary?.awaitingGrade, attention: Boolean(summary?.awaitingGrade) },
+    { label: "Điểm trung bình", value: busy ? null : number(summary?.average10), note: "gồm 0 điểm do quá hạn" },
   ];
   const share = summary?.recipients ? summary.submitted / summary.recipients : 0;
   const bars = (data?.items ?? []).slice(0, 8);
@@ -83,7 +84,7 @@ function Report({ classId, permitted }: Readonly<{ classId: string; permitted: b
     {permitted ? <>
       {error && <p className="badge b-danger" role="alert" style={{ alignSelf: "flex-start" }}>{error}</p>}
       <NoticeToast message={notice} onDismiss={() => setNotice("")} />
-      <section className="stats" aria-label="Tổng hợp kết quả">{kpis.map(k => <div className="stat" key={k.l}><i className="stat-ic" data-k={k.l} aria-hidden="true"></i><span className="stat-l">{k.l}</span><span className="stat-v">{k.v}</span><span className="stat-h">{k.h}</span></div>)}</section>
+      <Figures flush label="Tổng hợp kết quả" loading={report.loading} items={kpis} />
       {summary && !report.error && !report.loading && <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 380px), 1fr))", gap: 20 }}>
         <section className="card" aria-labelledby="rp-sub">
           <div className="card-h"><div><h2 className="h2" id="rp-sub">Tình hình nộp bài</h2><p className="muted" style={{ fontSize: 12, marginTop: 2 }}>Toàn bộ lượt giao theo bộ lọc.</p></div></div>

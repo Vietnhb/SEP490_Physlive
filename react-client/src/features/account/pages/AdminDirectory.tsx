@@ -1,3 +1,4 @@
+import PageArt from "../../../shared/ui/PageArt";
 import { useState } from "react";
 import { Badge, Dialog, Flex, Heading, IconButton } from "@radix-ui/themes";
 import {
@@ -17,7 +18,6 @@ import { permissionSummary, permissionsForRole } from "../../../shared/auth/perm
 import { TableLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
 import { useSessionStore } from "../../../shared/auth/sessionStore";
 import ManagerAccountActions from "../components/ManagerAccountActions";
-import UsersArt from "../components/UsersArt";
 import modal from "../../../shared/ui/ModalScroll.module.css";
 import PageActions from "../../../shared/layout/PageActions";
 import s from "./AdminDirectory.module.css";
@@ -378,7 +378,7 @@ export default function AdminDirectory() {
       <header className={s.heading}>
         <div className={s.headingText}>
           <h1 className={s.title}>Tài khoản người dùng</h1>
-          <p className={s.subtitle}>Xem mọi tài khoản theo nhóm. Chỉ tài khoản Vận hành do Quản trị hệ thống quản lý.</p>
+          <p className={s.subtitle}>Chỉ tài khoản Vận hành do Quản trị hệ thống quản lý.</p>
         </div>
         <div className={s.headingRight}>
           {canManageManagers && (
@@ -386,10 +386,7 @@ export default function AdminDirectory() {
               <ManagerAccountActions onSaved={managerSaved} />
             </PageActions>
           )}
-          <div className={s.headerArt}>
-            <UsersArt />
-          </div>
-        </div>
+        <PageArt name="users" /></div>
       </header>
 
       <NoticeToast message={notice} onDismiss={() => setNotice("")} />

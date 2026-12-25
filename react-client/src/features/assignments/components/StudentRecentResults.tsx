@@ -1,3 +1,4 @@
+import { ShimmerRows } from "../../../shared/ui/Shimmer";
 import { Badge } from "@radix-ui/themes";
 import { gradeText } from "../../../shared/lib/decimal";
 import type { Assignment } from "../../../shared/types/physlive";
@@ -13,7 +14,8 @@ type Props = { assignments: Assignment[]; loading: boolean; error: string; onSel
 /** The latest work handed in, with its score and what the teacher said about it. */
 export function StudentRecentResults({ assignments, loading, error, onSelect }: Readonly<Props>) {
   const now = useAssignmentClock();
-  if (loading || error) return null;
+  if (loading) return <section className={s.panel}><h2>Kết quả và nhận xét</h2><div className={s.waiting}><ShimmerRows rows={SHOWN} thumb={{ width: 96, height: 64 }} rowHeight={86} label="Đang tải kết quả…" /></div></section>;
+  if (error) return null;
   const results = assignments.filter(item => item.submissionCompleted && !item.retryAllowed && studentAssignmentState(item, now).key !== "expired")
     .sort((a, b) => Date.parse(b.completedAt || b.assignedAt) - Date.parse(a.completedAt || a.assignedAt)).slice(0, SHOWN);
   return <section className={s.panel} aria-labelledby="student-results-title">

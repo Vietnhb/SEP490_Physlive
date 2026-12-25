@@ -1,5 +1,6 @@
+import PageArt from "../../../shared/ui/PageArt";
+import Figures from "../../../shared/ui/Figures";
 import styles from "./UsersView.module.css";
-import UsersArt from "./UsersArt";
 import RefreshButton from "../../../shared/ui/RefreshButton";
 import { useResource } from "../../../shared/hooks/operationsData";
 import { useDebouncedValue } from "../../../shared/hooks/useDebouncedValue";
@@ -47,14 +48,6 @@ function initialsOf(fullName?: string | null, email?: string | null): string {
   return (email ?? "?").slice(0, 1).toUpperCase();
 }
 
-function LockIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="4" y="11" width="16" height="10" rx="2" />
-      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-    </svg>
-  );
-}
 
 function StatusIcon({ active }: Readonly<{ active: boolean }>) {
   if (active) {
@@ -247,61 +240,6 @@ export function UsersView({ schoolId }: Readonly<{ schoolId?: string }> = {}) {
     return "—";
   };
 
-  const schoolCount = counts.SCHOOL ?? 0;
-
-  const renderSchoolScoped3 = () => {
-    if (schoolScoped) return "Tài khoản học tập";
-    if (schoolCount > 0) return `Thuộc ${schoolCount.toLocaleString("vi-VN")} trường`;
-    return "Tài khoản học tập";
-  };
-  const renderSchoolScoped2 = () => {
-    if (schoolScoped) return "Tài khoản giảng dạy";
-    if (schoolCount > 0) return `Thuộc ${schoolCount.toLocaleString("vi-VN")} trường`;
-    return "Tài khoản giảng dạy";
-  };
-  const renderSchoolScoped = () => {
-    if (schoolScoped) {
-      if (schoolCount > 0) return `Ngoài ra có ${schoolCount.toLocaleString("vi-VN")} quản lý trường (chỉ xem)`;
-      return "Tài khoản giảng dạy & học tập";
-    }
-    return "Toàn bộ tài khoản trên nền tảng";
-  };
-  const pickSchoolScoped = () => {
-    if (schoolScoped) return (counts.STAFF ?? 0) + (counts.STUDENT ?? 0);
-    return counts.total ?? 0;
-  };
-  const renderStats = () => (
-    <section className={styles.stats} aria-label="Số liệu tài khoản">
-      <button type="button" className={`${styles.stat} ${styles.indigo}`} aria-pressed={selectedRole === "ALL"} onClick={() => selectRole("ALL")}>
-        <span className={styles.statIcon}><LearningIcon name="users" /></span>
-        <span className={styles.statLabel}>{schoolScoped ? "Giáo viên & Học sinh" : "Tổng tài khoản"}</span>
-        <strong className={styles.statValue}>{known ? (pickSchoolScoped()).toLocaleString("vi-VN") : "—"}</strong>
-        <span className={styles.statHint}>{renderSchoolScoped()}</span>
-      </button>
-
-      <button type="button" className={`${styles.stat} ${styles.mint}`} aria-pressed={selectedRole === "STAFF"} onClick={() => selectRole("STAFF")}>
-        <span className={styles.statIcon}><LearningIcon name="book" /></span>
-        <span className={styles.statLabel}>Giáo viên</span>
-        <strong className={styles.statValue}>{known ? (counts.STAFF ?? 0).toLocaleString("vi-VN") : "—"}</strong>
-        <span className={styles.statHint}>{renderSchoolScoped2()}</span>
-      </button>
-
-      <button type="button" className={`${styles.stat} ${styles.blue}`} aria-pressed={selectedRole === "STUDENT"} onClick={() => selectRole("STUDENT")}>
-        <span className={styles.statIcon}><LearningIcon name="users" /></span>
-        <span className={styles.statLabel}>Học sinh</span>
-        <strong className={styles.statValue}>{known ? (counts.STUDENT ?? 0).toLocaleString("vi-VN") : "—"}</strong>
-        <span className={styles.statHint}>{renderSchoolScoped3()}</span>
-      </button>
-
-      <article className={`${styles.stat} ${styles.red}`}>
-        <span className={styles.statIcon}><LockIcon /></span>
-        <span className={styles.statLabel}>Tạm khóa</span>
-        <strong className={styles.statValue}>{known ? (counts.suspended ?? 0).toLocaleString("vi-VN") : "—"}</strong>
-        <span className={styles.statHint}>Tài khoản đang bị tạm khóa</span>
-      </article>
-    </section>
-  );
-
   const renderAccountList = () => (
     <>
       <Table.Root className={`${styles.tableWrap} ${tableScroll.viewport}`} size="2" variant="ghost">
@@ -412,21 +350,15 @@ export function UsersView({ schoolId }: Readonly<{ schoolId?: string }> = {}) {
     <header className={styles.heading}>
       <div className={styles.headingText}>
         <h1>{schoolScoped ? "Tài khoản nhà trường" : "Quản lý người dùng"}</h1>
-        <p>{schoolScoped
-          ? "Tài khoản giáo viên, học sinh và quản lý của trường. Sửa hồ sơ, đặt lại mật khẩu hoặc tạm khóa ngay trên từng dòng."
-          : "Tài khoản của các trường và đội ngũ PhysLive. Sửa hồ sơ, đặt lại mật khẩu hoặc tạm khóa ngay trên từng dòng."}
-        </p>
       </div>
       <div className={styles.headingActions}>
-        {canCreate && <ThemeButton type="button" size="3" color="teal" className={styles.createBtn} disabled={busy} onClick={openCreate}><LearningIcon name="plus" />Tạo tài khoản</ThemeButton>}
-        <div className={styles.artWrap}><UsersArt /></div>
-      </div>
+        {canCreate && <ThemeButton type="button" size="3" className={styles.createBtn} disabled={busy} onClick={openCreate}><LearningIcon name="plus" />Tạo tài khoản</ThemeButton>}
+      <PageArt name="users" /></div>
     </header>
 
+    {(counts.suspended ?? 0) > 0 && <Figures flush label="Tài khoản cần chú ý" items={[{ label: "Đang tạm khóa", value: counts.suspended, attention: true }]} />}
     {(error || resource.error) && <ErrorNotice error={error || resource.error || ""} onRetry={() => void load()} />}
     <NoticeToast message={notice} onDismiss={() => setNotice("")} />
-
-    {renderStats()}
 
     <Dialog.Root open={showForm} onOpenChange={open => { if (!busyRef.current) setShowForm(open); }}>
       <Dialog.Content className={modal.dialog} maxWidth="620px" aria-describedby={undefined} onEscapeKeyDown={event => { if (busyRef.current) event.preventDefault(); }} onInteractOutside={event => { if (busyRef.current) event.preventDefault(); }}>

@@ -666,3 +666,10 @@ body:has(.studio-root.app) :is(.rt-SelectContent, .rt-PopperContent) { z-index: 
 .studio-root .page .personal-grading label > span { display:inline-flex; align-items:center; gap:6px; }
 .studio-root .page .personal-grading .input { width:84px; }
 .studio-root .page .personal-grading small, .studio-root .page .personal-grading .err { flex:1 1 100%; }
+
+/* On narrow screens the banner pictures are left out, and the text takes the room kept for them. */
+@media (max-width: 900px) {
+  .studio-root :is(.side,.topbar,.page) .ph-feature { padding-right: 24px; }
+  .studio-root :is(.side,.topbar,.page) .ph-spot { padding-right: 0; }
+  .studio-root :is(.side,.topbar,.page) :is(.ph-feature,.ph-spot)::after { display: none; }
+}

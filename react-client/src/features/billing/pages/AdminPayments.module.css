@@ -112,13 +112,7 @@
 .failed { background: #fee2e2; color: #991b1b; }
 .noAction { color: var(--admin-muted); }
 .mobileList { display: none; }
-.tableSkeleton { min-height: 260px; padding: 28px; background: linear-gradient(100deg, transparent 35%, rgb(255 255 255 / 45%) 50%, transparent 65%) var(--admin-surface-muted); background-size: 200% 100%; color: var(--admin-muted); animation: shimmer 1.4s infinite; }
 
-.skeletonGrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; }
-.skeletonCard { min-height: 145px; border: 1px solid var(--admin-border); border-radius: 14px; background: linear-gradient(100deg, var(--admin-surface-muted) 30%, var(--admin-surface) 50%, var(--admin-surface-muted) 70%); background-size: 200% 100%; animation: shimmer 1.4s infinite; }
-.skeletonWide { grid-column: 1 / -1; min-height: 330px; }
-.skeletonHalf { grid-column: span 2; min-height: 285px; }
-@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 
 @media (max-width: 1320px) {
   .kpiGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -172,7 +166,6 @@
   .panelHeading { align-items: flex-start; flex-direction: column; }
 }
 
-@media (prefers-reduced-motion: reduce) { .skeletonCard, .tableSkeleton { animation: none; } }
 
 .analysisGrid { display:grid; grid-template-columns:minmax(0,1.8fr) minmax(340px,1fr); gap:16px; align-items:stretch; margin-bottom:16px; }.analysisGrid .trendPanel { margin:0; display:flex; flex-direction:column; }.analysisGrid .trendChart { flex:1; display:flex; align-items:center; min-height:240px; }.analysisGrid .trendChart svg { height:auto; max-height:300px; }.analysisGrid .insightGrid { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; margin:0; }.analysisGrid .packageList,.analysisGrid .donutLayout { min-height:0; }.analysisGrid .packageList { gap:12px; }.analysisGrid .donutLayout { grid-template-columns:104px minmax(0,1fr); gap:16px; }.analysisGrid .donut { width:104px; }.analysisGrid .donut > div { width:72px; }.analysisGrid .donut strong { font-size:22px; }.analysisGrid .legend { gap:10px; }.analysisGrid .legend > div { font-size:11px; }.analysisGrid .panelHeading { margin-bottom:14px; }.analysisGrid .chartEmpty { min-height:125px; }
 @media(max-width:1100px) { .analysisGrid { grid-template-columns:minmax(0,1fr); }.analysisGrid .insightGrid { grid-template-columns:repeat(2,minmax(0,1fr)); } }

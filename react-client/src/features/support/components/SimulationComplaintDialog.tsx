@@ -1,3 +1,4 @@
+import { ShimmerRows } from "../../../shared/ui/Shimmer";
 import { useEffect, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import axios from "axios";
@@ -63,7 +64,7 @@ export default function SimulationComplaintDialog({ simulationId, simulationSnap
   };
 
   const renderHistory = () => {
-    if (history === null) return <p className="complaint-history__empty" aria-live="polite" aria-atomic="true">Đang tải…</p>;
+    if (history === null) return <ShimmerRows rows={2} label="Đang tải các khiếu nại đã gửi…" />;
     if (history.length === 0) return <p className="complaint-history__empty">Bạn chưa gửi khiếu nại nào.</p>;
     return history.map(item => <article className="complaint-item" key={item.id}>
             <div className="complaint-item__top"><strong>{item.subject}</strong><span className="complaint-status" data-status={item.status}>{COMPLAINT_STATUS[item.status]}</span></div>

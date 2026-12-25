@@ -51,20 +51,20 @@
 .reports[data-report-design="school"] .dataPanel :global(.admin-panel-heading) { margin-bottom:14px; }
 .reports[data-report-design="school"] h2 { font-size:16px; }
 .reports[data-report-design="school"] :global(.admin-panel-description) { font-size:12px; margin-top:4px; }
-.analysisGrid { display:grid; grid-template-columns:minmax(0,2fr) minmax(270px,.85fr); gap:14px; margin:0 0 18px; align-items:start; margin-bottom:0; }
-.charts { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:14px; min-width:0; }
-.charts :global(.report-chart) { padding:16px; height:100%; border-color:var(--gray-6); background:var(--gray-2); }
+.analysisGrid { display:grid; grid-template-columns:minmax(0,2fr) minmax(270px,.85fr); gap:28px; margin:0; align-items:start; }
+.charts { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:28px; min-width:0; }
+.charts :global(.report-chart) { padding:0; height:100%; border:0; background:none; box-shadow:none; }
 .charts :global(.report-chart h2) { font-size:14px; }
 .charts :global(.report-chart header p) { font-size:11px; }
 .charts :global(.report-chart-bars) { gap:14px; max-height:210px; overflow:auto; padding-right:4px; scrollbar-width:thin; }
 .charts :global(.report-chart-track) { height:8px; }
 .charts :global(.report-chart-donut) { width:100px; height:100px; }
-.charts :global(.report-chart-donut > span) { width:74px; height:74px; background:var(--gray-2); }
+.charts :global(.report-chart-donut > span) { width:74px; height:74px; background:var(--color-panel-solid); }
 .charts :global(.report-chart-donut strong) { font-size:23px; }
 .charts :global(.report-chart-donut small) { font-size:9px; }
 .charts :global(.report-chart-distribution ul) { min-width:0; gap:14px; }
 .charts :global(.report-chart-distribution li) { font-size:11px; gap:6px; }
-.reports[data-report-design="school"] .licencePanel { padding:16px; border:1px solid var(--gray-6); border-radius:10px; background:var(--gray-2); }
+.reports[data-report-design="school"] .licencePanel { padding:0; border:0; background:none; box-shadow:none; }
 .reports[data-report-design="school"] .licencePanel :global(.admin-panel-heading) { align-items:start; gap:6px; margin-bottom:12px; flex-wrap:wrap; }
 .reports[data-report-design="school"] .licencePanel h2 { font-size:14px; }
 .licencePanel .licenceGrid { grid-template-columns:minmax(0,1fr); gap:10px; }
@@ -79,7 +79,7 @@
 @media(max-width:700px) { .reports[data-report-design="school"] .dataPanel { padding:14px; } .charts { grid-template-columns:minmax(0,1fr); } .licencePanel .licenceGrid { grid-template-columns:minmax(0,1fr); } .licencePanel .licenceGrid > div + div { padding:10px 0 0; border-left:0; border-top:1px solid var(--gray-6); } .reports[data-report-design="school"] [data-kpi] { padding:12px!important; } .reports[data-report-design="school"] .dataPanel :global(.admin-panel-heading) { flex-wrap:wrap; } }
 
 .reports[data-report-design="school"] { --chart-1:#167d8d; --chart-2:#52a395; --chart-3:#d89b35; display:grid!important; gap:16px!important; }
-.classResults { display:grid; align-content:start; gap:14px; min-width:0; }
+.classResults { display:grid; align-content:start; gap:22px; min-width:0; }
 .classResults .reportPaging { padding-top:0; }
 .charts :global(.report-chart-distribution) { gap:14px; flex-wrap:nowrap; min-height:124px; }
 .charts :global(.report-chart header) { margin-bottom:14px; }

@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy } from "react";
 import { Navigate, Outlet, useNavigate, useOutletContext, useParams, useSearchParams } from "react-router-dom";
 import { Card, Heading, Text } from "@radix-ui/themes";
 import { useResource } from "../../../shared/hooks/operationsData";
@@ -70,7 +70,7 @@ export function ReviewerHomePage() {
 
 export function ReviewerModerationPage() {
   const { access } = useReviewer();
-  return access.canReview ? <Suspense fallback={<p aria-live="polite" aria-atomic="true">Đang tải…</p>}><ContentModeration /></Suspense> : <Navigate to="/reviewer" replace />;
+  return access.canReview ? <ContentModeration /> : <Navigate to="/reviewer" replace />;
 }
 
 export function ReviewerTopicsPage() {
@@ -78,26 +78,26 @@ export function ReviewerTopicsPage() {
   const { section } = useParams();
   if (!access.canEdit) return <Navigate to="/reviewer" replace />;
   if (section) return <Navigate to="/reviewer/topics" replace />;
-  return <Suspense fallback={<p aria-live="polite" aria-atomic="true">Đang tải…</p>}><TopicsWorkspace /></Suspense>;
+  return <TopicsWorkspace />;
 }
 
 export function ReviewerComplaintsPage() {
   const { access } = useReviewer();
   if (access.isManager) return <Navigate to="/manager/support?kind=COMPLAINT" replace />;
-  return access.canEdit || access.canReview ? <Suspense fallback={<p aria-live="polite" aria-atomic="true">Đang tải…</p>}><ComplaintsDesk canEdit={access.canEdit} /></Suspense> : <Navigate to="/reviewer" replace />;
+  return access.canEdit || access.canReview ? <ComplaintsDesk canEdit={access.canEdit} /> : <Navigate to="/reviewer" replace />;
 }
 
 export function ReviewerGapsPage() {
   const { access } = useReviewer();
-  return access.canEdit ? <Suspense fallback={<p aria-live="polite" aria-atomic="true">Đang tải…</p>}><LawGapsDesk /></Suspense> : <Navigate to="/reviewer" replace />;
+  return access.canEdit ? <LawGapsDesk /> : <Navigate to="/reviewer" replace />;
 }
 
 export function ReviewerAiUsagePage() {
   const { access } = useReviewer();
-  return access.canEdit || access.isManager ? <Suspense fallback={<p aria-live="polite" aria-atomic="true">Đang tải…</p>}><ReviewerAiUsageDesk /></Suspense> : <Navigate to="/reviewer" replace />;
+  return access.canEdit || access.isManager ? <ReviewerAiUsageDesk /> : <Navigate to="/reviewer" replace />;
 }
 
 export function ReviewerSandboxLibraryPage() {
   const { access } = useReviewer();
-  return access.canEdit ? <Suspense fallback={<p aria-live="polite" aria-atomic="true">Đang tải…</p>}><ReviewerSandboxLibraryDesk /></Suspense> : <Navigate to="/reviewer" replace />;
+  return access.canEdit ? <ReviewerSandboxLibraryDesk /> : <Navigate to="/reviewer" replace />;
 }

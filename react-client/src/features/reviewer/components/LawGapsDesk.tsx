@@ -1,3 +1,5 @@
+import PageArt from "../../../shared/ui/PageArt";
+import { ShimmerBars, ShimmerLines, ShimmerRows } from "../../../shared/ui/Shimmer";
 import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { Link } from "react-router-dom";
@@ -6,9 +8,7 @@ import { apiKey, queryClient } from "../../../shared/api/queryClient";
 import { useSessionStore } from "../../../shared/auth/sessionStore";
 import { useResource } from "../../../shared/hooks/operationsData";
 import { useTopicName } from "../../../shared/hooks/useTopicName";
-import { CardLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
 import { formatDate, matches, timeAgo } from "../model/reviewerUtils";
-import { LawGapsArt } from "./LawGapsArt";
 import ts from "./TopicsWorkspace.module.css";
 import s from "./LawGapsDesk.module.css";
 
@@ -407,7 +407,7 @@ export function LawGapsDesk() {
 
       {historyResource.error && <div className={s.errorBanner} style={{ margin: 16 }} role="alert">{historyResource.error}</div>}
       {historyResource.loading && historyItems.length === 0 ? (
-        <div style={{ padding: 16 }}><CardLoadingSkeleton cards={3} label="Đang tải lịch sử xử lý…" /></div>
+        <div style={{ padding: 16 }}><ShimmerRows rows={6} rowHeight={56} label="Đang tải lịch sử xử lý…" /></div>
       ) : (
         <>
           <div className={ts.scroll}>
@@ -543,7 +543,7 @@ export function LawGapsDesk() {
         <div className={s.headingCopy}>
           <h1 className={s.title}>Định luật cần rà soát</h1>
           <p className={s.sub}>
-            Các trường hợp định luật chưa kiểm được mô phỏng, gộp theo loại. Mục “Đã bổ sung” sẽ tự mở lại nếu lỗi tái diễn; mục “Không cần bổ sung” sẽ không tự mở lại.
+            Mục “Đã bổ sung” tự mở lại nếu lỗi tái diễn.
           </p>
         </div>
         <div className={s.headingRight}>
@@ -571,8 +571,7 @@ export function LawGapsDesk() {
             </svg>
             Làm mới
           </button>
-          <LawGapsArt />
-        </div>
+        <PageArt name="laws" /></div>
       </header>
 
       {viewMode === "history" ? (
@@ -697,7 +696,7 @@ export function LawGapsDesk() {
           </div>
 
           {error && <div className={s.errorBanner} role="alert">{error}</div>}
-          {loading && items.length === 0 && <CardLoadingSkeleton cards={3} label="Đang tải danh sách định luật cần rà soát…" />}
+          {loading && items.length === 0 && [0, 1].map(card => <article className={s.card} key={card} style={{ padding: 20 }}><ShimmerRows rows={1} label="Đang tải danh sách định luật cần rà soát…" /><div style={{ marginTop: 20 }}><ShimmerLines lines={3} /></div></article>)}
 
           {!loading && rows.length === 0 && (
             <div className={`${s.card} ${s.emptyCard}`}>
@@ -901,7 +900,7 @@ export function LawGapsDesk() {
                   })}
                 </div>
               ) : (
-                <p className={s.decidedMeta}>Hiện chưa có mục cần xử lý.</p>
+                loading ? <ShimmerBars rows={3} /> : <p className={s.decidedMeta}>Hiện chưa có mục cần xử lý.</p>
               )}
             </div>
           </section>
@@ -946,7 +945,7 @@ export function LawGapsDesk() {
                   })}
                 </div>
               ) : (
-                <p className={s.decidedMeta}>Hiện chưa có chủ đề nào tồn đọng mục cần xử lý.</p>
+                loading ? <ShimmerBars rows={3} /> : <p className={s.decidedMeta}>Hiện chưa có chủ đề nào tồn đọng mục cần xử lý.</p>
               )}
             </div>
           </section>

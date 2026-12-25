@@ -1,3 +1,4 @@
+import { ShimmerLines } from "../../../shared/ui/Shimmer";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Badge, Button, Callout, Checkbox, Heading, Select, Text, TextArea, TextField } from "@radix-ui/themes";
@@ -115,7 +116,7 @@ export function TeacherAssignmentForm({
         <div><Text as="p" size="2" weight="medium">{selectedLibrary.title}</Text><Text as="p" size="1" color="gray">{topicName(selectedLibrary.topic) || "Vật lý"}</Text></div>
         <Badge color="green" variant="soft">Đã kiểm định</Badge>
       </div>}
-      {simulationOptionsLoading && <Text as="p" size="1" color="gray" aria-live="polite" aria-atomic="true">Đang đọc các đại lượng và tham số của mô phỏng…</Text>}
+      {simulationOptionsLoading && <ShimmerLines lines={1} label="Đang đọc các đại lượng và tham số của mô phỏng…" />}
       {simulationOptionsError && <Callout.Root color="red" size="1" role="alert"><Callout.Text>Không mở được mô phỏng này để giao. Hãy chọn mô phỏng khác, hoặc mở lại nó ở trang Mô phỏng để kiểm tra.</Callout.Text></Callout.Root>}
 
       <Field label="Hình thức hoạt động" required>
@@ -211,8 +212,7 @@ export function TeacherAssignmentForm({
     <div className={`studio-card${workspaceLayout ? " assignment-workspace-panel" : ""}`}>
       <header className="studio-header">
         <div>
-          <Text as="p" size="1" weight="medium" color="gray" className="studio-eyebrow">Giao bài mới</Text>
-          <Heading as="h2" size="5" weight="bold">Thiết kế bài tập mô phỏng</Heading>
+          <Heading as="h2" size="5" weight="bold">Giao bài mới</Heading>
         </div>
       </header>
       {saved.length === 0 ? (

@@ -1,3 +1,6 @@
+import PageArt from "../../../shared/ui/PageArt";
+import Figures from "../../../shared/ui/Figures";
+import { ShimmerBars, ShimmerText } from "../../../shared/ui/Shimmer";
 import RowActions from "../../../shared/ui/RowActions";
 import RefreshButton from "../../../shared/ui/RefreshButton";
 import { useResource } from "../../../shared/hooks/operationsData";
@@ -10,7 +13,6 @@ import { Loading, ErrorNotice, Button, FormField } from "../../../shared/ui/Mana
 import modal from "../../../shared/ui/ModalScroll.module.css";
 import ManagerSchoolClassesDialog from "../components/ManagerSchoolClassesDialog";
 import SchoolSubscriptionDialog from "../components/SchoolSubscriptionDialog";
-import ManagerSchoolsArt from "../components/ManagerSchoolsArt";
 import { SUBSCRIPTION_STATUS } from "../model/schoolSubscription";
 import { adminPlans } from "../../billing/api/billingApi";
 import { usePlanNames } from "../../../shared/hooks/usePlanNames";
@@ -46,13 +48,12 @@ export function SchoolsView() {
   const submit=async(event:FormEvent)=>{event.preventDefault();setBusy(true);try{const payload={...form,licenseStart:form.licenseStart||null,licenseEnd:form.licenseEnd||null,monthlyTokenQuota:form.monthlyTokenQuota===""?null:Number(form.monthlyTokenQuota)};if(editing){ await updateSchool(editing,payload); }else { await createSchool(payload); }setShowForm(false);setEditing(null);setForm(blankSchool);await load();}catch(e){setError(apiMessage(e,"Không thể lưu trường học."));}finally{setBusy(false);}};
   return <div className={"admin-content "+styles.page}>
     <RefreshButton disabled={resource.refreshing} onClick={()=>void load()}/>
-    <header className={styles.heading}><div><h1>Trường học</h1><p>{known?total.toLocaleString("vi-VN")+" trường học":"Quản lý các trường trên nền tảng"}</p></div><div className={styles.headingActions}><Button primary onClick={()=>{setEditing(null);setForm(blankSchool);setShowForm(true);}}><LearningIcon name="plus"/>Thêm trường</Button><ManagerSchoolsArt/></div></header>
-    <section className={styles.stats} aria-label="Thống kê trường học">{[
-      {label:"Trường học",value:total,note:"Tất cả trường trên nền tảng",icon:"book" as const},
-      {label:"Đang hoạt động",value:active,note:(total-active)+" trường đã tắt",icon:"activity" as const},
-      {label:"Hết hạn trong 30 ngày",value:soon,note:"Các trường đang hoạt động cần gia hạn",icon:"refresh" as const},
-      {label:"Chưa có gói",value:noPlan,note:"Chưa có gói và chưa được cấp thời hạn",icon:"shield" as const}
-    ].map(item=><article key={item.label}><span>{item.label}</span><i><LearningIcon name={item.icon}/></i><strong>{known?item.value.toLocaleString("vi-VN"):"—"}</strong><small>{item.note}</small></article>)}</section>
+    <header className={styles.heading}><div><h1>Trường học</h1></div><div className={styles.headingActions}><Button primary onClick={()=>{setEditing(null);setForm(blankSchool);setShowForm(true);}}><LearningIcon name="plus"/>Thêm trường</Button><PageArt name="schools" /></div></header>
+    <Figures label="Thống kê trường học" loading={loading} items={[
+      {label:"Đang hoạt động",value:known?active:null,unit:known?"/ "+total.toLocaleString("vi-VN"):undefined},
+      {label:"Hết hạn trong 30 ngày",value:known?soon:null,attention:soon>0},
+      {label:"Chưa có gói",value:known?noPlan:null,attention:noPlan>0}
+    ]}/>
     {(error||resource.error)&&<ErrorNotice error={error||resource.error||""} onRetry={()=>void load()}/>}
     <ManagerSchoolClassesDialog key={classSchool?.id ?? "no-school"} school={classSchool} onClose={() => setClassSchool(null)} />
     <SchoolSubscriptionDialog key={subscriptionId ?? "closed"} schoolId={subscriptionId} onClose={() => setSubscriptionId(null)} />
@@ -79,8 +80,8 @@ export function SchoolsView() {
       ]}/></Table.Cell></Table.Row>)}</Table.Body></Table.Root>{visibleItems.length===0&&<p className={styles.empty}>{query?"Không tìm thấy trường phù hợp.":"Chưa có trường học."}</p>}
       <div className={styles.pagination}><span aria-live="polite">{filtered.length===0?"0 trường học":`Hiển thị ${pageStart+1}–${Math.min(pageStart+pageSize,filtered.length)} / ${filtered.length} trường học`}</span><div><Select.Root size="2" value={String(pageSize)} onValueChange={value=>{setPageSize(Number(value));setPage(1);}}><Select.Trigger aria-label="Số trường học trên mỗi trang"/><Select.Content>{SCHOOL_PAGE_SIZES.map(size=><Select.Item key={size} value={String(size)}>{size} / trang</Select.Item>)}</Select.Content></Select.Root><ThemeButton size="2" variant="surface" disabled={currentPage<=1} onClick={()=>setPage(currentPage-1)}>Trước</ThemeButton><span>Trang {currentPage}/{pageCount}</span><ThemeButton size="2" variant="surface" disabled={currentPage>=pageCount} onClick={()=>setPage(currentPage+1)}>Sau</ThemeButton></div></div></>}
     </section><aside className={styles.insights}>
-      <section className={styles.panel}><h2>Trường theo gói</h2><p>Mỗi vạch là một trường</p><div className={styles.bigNumber}><LearningIcon name="book"/><strong>{known?total:"—"}</strong></div><div className={styles.barcode} role="img" aria-label={groups.map(group=>group.name+": "+group.count+" trường").join("; ")||"Chưa có dữ liệu"}>{groups.map((group,i)=>Array.from({length:group.count},(_,n)=><i key={group.code+n} style={{background:colors[i%colors.length]}}/>))}</div><ul className={styles.groups}>{groups.map((group,i)=><li key={group.code}><i style={{background:colors[i%colors.length]}}/><div><strong>{group.name}</strong><small>{group.count} trường</small></div><span>{Math.round(group.count/Math.max(1,total)*100)}%</span></li>)}</ul>{known&&total===0&&<p>Chưa có dữ liệu trường học.</p>}</section>
-      <section className={styles.panel}><div className={styles.panelHeading}><h2>Gói sắp hết hạn</h2><span>6 tháng tới</span></div><div className={styles.expiryChart} role="img" aria-label={months.map(month=>month.key+": "+month.count+" trường").join("; ")}>{months.map(month=><div key={month.key} title={month.key+": "+month.count+" trường"}><b>{known?month.count:"—"}</b><span><i style={{height:Math.max(2,month.count/maxExpiry*96)+"px"}}/></span><small>{month.label}</small></div>)}</div><p>Ngày hết hạn của các trường đang hoạt động, từ tháng kế tiếp.</p></section>
+      <section className={styles.panel}><h2>Trường theo gói</h2><p>Mỗi vạch là một trường</p><div className={styles.bigNumber}><LearningIcon name="book"/><strong>{loading?<ShimmerText width="2em" />:known?total:"—"}</strong></div>{loading&&<ShimmerBars rows={4} label="Đang tải số trường theo gói…" />}<div className={styles.barcode} role="img" aria-label={groups.map(group=>group.name+": "+group.count+" trường").join("; ")||"Chưa có dữ liệu"}>{groups.map((group,i)=>Array.from({length:group.count},(_,n)=><i key={group.code+n} style={{background:colors[i%colors.length]}}/>))}</div><ul className={styles.groups}>{groups.map((group,i)=><li key={group.code}><i style={{background:colors[i%colors.length]}}/><div><strong>{group.name}</strong><small>{group.count} trường</small></div><span>{Math.round(group.count/Math.max(1,total)*100)}%</span></li>)}</ul>{known&&total===0&&<p>Chưa có dữ liệu trường học.</p>}</section>
+      <section className={styles.panel}><div className={styles.panelHeading}><h2>Gói sắp hết hạn</h2><span>6 tháng tới</span></div><div className={styles.expiryChart} role="img" aria-label={months.map(month=>month.key+": "+month.count+" trường").join("; ")}>{months.map(month=><div key={month.key} title={month.key+": "+month.count+" trường"}><b>{loading?<ShimmerText width="1em" />:known?month.count:"—"}</b><span><i style={{height:Math.max(2,month.count/maxExpiry*96)+"px"}}/></span><small>{month.label}</small></div>)}</div><p>Ngày hết hạn của các trường đang hoạt động, từ tháng kế tiếp.</p></section>
     </aside></div>
   </div>;
 }
