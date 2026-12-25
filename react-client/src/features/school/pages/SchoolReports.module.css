@@ -47,7 +47,7 @@
 .reports[data-report-design="school"] [data-kpi]:first-child { background:var(--teal-2)!important; }
 .reports[data-report-design="school"] [data-kpi] > span:first-child { position:static; width:auto; height:auto; padding:0; background:none; color:var(--report-muted)!important; }
 .reports[data-report-design="school"] [data-kpi] > strong { color:var(--teal-11)!important; }
-.reports[data-report-design="school"] .dataPanel { padding:18px 20px; }
+.reports[data-report-design="school"] .dataPanel { margin:0!important; padding:18px 20px; }
 .reports[data-report-design="school"] .dataPanel :global(.admin-panel-heading) { margin-bottom:14px; }
 .reports[data-report-design="school"] h2 { font-size:16px; }
 .reports[data-report-design="school"] :global(.admin-panel-description) { font-size:12px; margin-top:4px; }

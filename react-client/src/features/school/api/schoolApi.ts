@@ -35,6 +35,8 @@ export type StudentClassSummary = { id: string; name: string; gradeLevel: number
 
 export type SchoolReportSummary = { schoolId: string; schoolName: string; students: number; teachers: number; managers: number; activeClasses: number; enrolledStudents: number; usedTokens: number; tokenQuota: number | null; licenseEnd: string | null; usageMonth: string; studentQuota: number | null; planCode: string | null; licenseStart: string | null; licenseStatus: "ACTIVE" | "EXPIRED" | "UPCOMING" | "UNLICENSED" | "SUSPENDED" };
 
+export type AssignmentTotals = { assignments: number; recipients: number; submitted: number; notSubmitted: number; late: number; awaitingGrade: number; confirmed: number; missedDeadline: number; average10: number | null; submissionRate: number | null };
+export type SchoolAssignmentReport = { teachers: number; totals: AssignmentTotals; classes: { id: string; name: string; schoolYear: string; totals: AssignmentTotals }[] };
 export type SchoolReportClass = { id: string; name: string; gradeLevel: number; schoolYear: string; teachers: number; students: number };
 
 type SchoolTokenAudit = { userEmail: string; tokens: number; operation: string; usageMonth: string; recordedAt: string };

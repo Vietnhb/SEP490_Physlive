@@ -5,7 +5,7 @@ import { useDebouncedValue } from "../../../shared/hooks/useDebouncedValue";
 import { useMemo, useState } from "react";
 import { Badge, Button, Callout, Card, Progress, Select, Table, TextField } from "@radix-ui/themes";
 import { Link } from "react-router-dom";
-import { downloadSchoolClassesCsv, type SchoolReportClass, type SchoolReportSummary, type SchoolTokenOptions, type SchoolTokenPage } from "../api/schoolApi";
+import { downloadSchoolClassesCsv, type SchoolAssignmentReport, type SchoolReportClass, type SchoolReportSummary, type SchoolTokenOptions, type SchoolTokenPage } from "../api/schoolApi";
 import { apiMessage } from "../../../shared/lib/apiError";
 import LearningIcon from "../../../shared/ui/LearningIcon";
 import { useSessionStore } from "../../../shared/auth/sessionStore";
@@ -17,6 +17,7 @@ import { usePlanNames } from "../../../shared/hooks/usePlanNames";
 import RefreshButton from "../../../shared/ui/RefreshButton";
 import { NoticeToast } from "../../../shared/ui/NoticeToast";
 import type { ExportFormat } from "../../../shared/lib/spreadsheet";
+import SchoolAssignmentsPanel from "../components/SchoolAssignmentsPanel";
 import ExportMenu from "../../../shared/ui/ExportMenu";
 
 const number = (value: number) => value.toLocaleString("vi-VN");
@@ -59,6 +60,7 @@ export default function SchoolReports() {
   const base = "/schools/" + schoolId + "/reports";
   const summaryResource = useResource<SchoolReportSummary>(base + "/summary" + summaryQuery, Boolean(schoolId));
   const classesResource = useResource<SchoolReportClass[]>(base + "/classes", Boolean(schoolId));
+  const assignmentsResource = useResource<SchoolAssignmentReport>(base + "/assignments" + summaryQuery, Boolean(schoolId));
   const optionsResource = useResource<SchoolTokenOptions>(base + "/token-audit/options", Boolean(schoolId));
   const search = useDebouncedValue(tokenQuery.trim());
   const params = new URLSearchParams({ page: String(tokenPage), size: String(tokenSize) });
@@ -75,8 +77,8 @@ export default function SchoolReports() {
   const tokenLoading = tokensResource.loading;
   const error = actionError || summaryResource.error || classesResource.error || optionsResource.error || "";
   const tokenError = tokensResource.error;
-  const refreshing = summaryResource.refreshing || classesResource.refreshing || optionsResource.refreshing || tokensResource.refreshing;
-  const load = () => { setActionError(""); return Promise.all([summaryResource.refresh(), classesResource.refresh(), optionsResource.refresh()]); };
+  const refreshing = summaryResource.refreshing || classesResource.refreshing || assignmentsResource.refreshing || optionsResource.refreshing || tokensResource.refreshing;
+  const load = () => { setActionError(""); return Promise.all([summaryResource.refresh(), classesResource.refresh(), assignmentsResource.refresh(), optionsResource.refresh()]); };
 
   const reportYears = useMemo(() => {
     const set = new Set<number>([currentYear - 1, currentYear, currentYear + 1]);
@@ -185,6 +187,8 @@ export default function SchoolReports() {
 
         </div>
       </section></Card>
+
+      <SchoolAssignmentsPanel key={periodLabel} period={periodLabel} report={assignmentsResource.data} loading={assignmentsResource.loading} error={assignmentsResource.error} onRetry={() => void assignmentsResource.refresh()} teachers={summary.teachers} />
 
       {renderTokenHistory()}
     </>}
