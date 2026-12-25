@@ -1,6 +1,6 @@
 import Figures from "../../../shared/ui/Figures";
 import { ShimmerBars, ShimmerRows } from "../../../shared/ui/Shimmer";
-import { useState, type FormEvent } from "react";
+import { useCallback, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Dialog } from "radix-ui";
 import api from "../../../shared/api/client";
@@ -16,6 +16,7 @@ import type { LibraryItem } from "../../../shared/types/physlive";
 import StudioTableSkeleton from "../../assignments/components/StudioTableSkeleton";
 import { useStudioPortal } from "../../assignments/components/useStudioPortal";
 import { ModerationPreview } from "../../library/components/ModerationPreview";
+import type { SolveScene } from "../../simulation/model/sceneReview";
 import { timeAgo } from "../../reviewer/model/reviewerUtils";
 import type { SchoolClassSummary } from "../types";
 import SchoolAssignmentDialog from "../components/SchoolAssignmentDialog";
@@ -194,6 +195,9 @@ function Moderation({ schoolId, portal, onChanged }: Readonly<{ schoolId: string
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const endpoint = `/schools/${schoolId}/library`;
+  const previewId = preview?.simulationId;
+  const solve = useCallback<SolveScene>((values, signal) =>
+    api.post(`${endpoint}/simulations/${previewId}/compute`, values, { signal, timeout: 30000 }).then(response => response.data), [endpoint, previewId]);
   const resource = useResource<ModeratedItem[]>(`${endpoint}?status=${filter}`);
   const rows = (resource.data ?? []).map(schoolSide).filter(item => (item.moderationStatus || "PENDING") === filter
     && `${item.title} ${topicName(item.topic)} ${item.sharedByName ?? ""}`.toLocaleLowerCase("vi").includes(query.trim().toLocaleLowerCase("vi")));
@@ -234,7 +238,7 @@ function Moderation({ schoolId, portal, onChanged }: Readonly<{ schoolId: string
           </tr>;
         })}</tbody>
       </table></div>}</LoadedContent>
-    {preview && <ModerationPreview item={preview} onClose={() => setPreview(null)} />}
+    {preview && <ModerationPreview item={preview} solve={solve} onClose={() => setPreview(null)} />}
     <Dialog.Root open={Boolean(decision)} onOpenChange={value => { if (!value && !busy) setDecision(null); }}>
       <Dialog.Portal container={portal}><Dialog.Overlay className="scrim is-fixed" />
         <Dialog.Content className="dialog is-fixed" style={{ width: "min(520px, calc(100% - 32px))" }}>

@@ -1,10 +1,10 @@
-.review { display: grid; gap: 16px; min-width: 0; }
-.part { display: grid; gap: 10px; min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); scroll-margin-top: 72px; }
+.review { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
+.part { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); scroll-margin-top: 72px; }
 .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; }
 .head h3 { margin: 0; color: var(--ink); font-size: 15px; font-weight: 600; }
 .note { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
 .sliders { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 4px 24px; }
-.problem { margin: 0; padding: 10px 14px; border-left: 3px solid var(--accent); background: var(--surface-2); color: var(--ink); font-size: 14px; line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
+.problem { margin: 0; padding: 10px 14px; border-radius: 8px; background: var(--surface-2); color: var(--ink); font-size: 14px; line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
 .text { margin: 0; color: var(--ink); font-size: 14px; line-height: 1.65; white-space: pre-line; overflow-wrap: anywhere; }
 .error { margin: 0; color: var(--danger); font-size: 13px; }
 .end { display: block; height: 1px; }

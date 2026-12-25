@@ -28,7 +28,7 @@ function Part({ part, title, action, onRead, children }: Readonly<{ part: Review
 }
 
 /** Everything a shared simulation carries, on one page: the scene with working sliders, the problem and its explanation, the formulas with their values, the laws it was checked against. */
-export default function SceneReview({ scene, solve, onPart }: Readonly<{ scene: GeneratedSimulationResult; solve: SolveScene; onPart: (part: ReviewPart) => void }>) {
+export default function SceneReview({ scene, solve, onPart }: Readonly<{ scene: GeneratedSimulationResult; solve: SolveScene; onPart?: (part: ReviewPart) => void }>) {
   const sliders = useSceneSliders(scene, solve);
   // the tables wait below the sliders, so the picture stays in view while a slider moves
   const [tables, setTables] = useState<HTMLDivElement | null>(null);
@@ -38,7 +38,7 @@ export default function SceneReview({ scene, solve, onPart }: Readonly<{ scene: 
       action={sliders.changed && <Button type="button" size="1" variant="soft" onClick={sliders.reset}><LearningIcon name="reset" />Về giá trị giáo viên gửi</Button>}>
       <p className={s.note}>Kéo để thử giá trị khác, hình sẽ tính lại và chạy từ đầu. Bản giáo viên gửi không bị thay đổi.</p>
       <div className={s.sliders}>{scene.parameters.map(parameter => <SimulationParameterControl key={parameter.name} parameter={parameter}
-        value={sliders.values[parameter.name] ?? parameter.value} onChange={value => { sliders.update(parameter, value); onPart("sliders"); }} />)}</div>
+        value={sliders.values[parameter.name] ?? parameter.value} onChange={value => { sliders.update(parameter, value); onPart?.("sliders"); }} />)}</div>
       {sliders.error && <p className={s.error} role="alert">{sliders.error}</p>}
     </Part>}
     <section className={s.part} aria-label="Số liệu và đồ thị"><header className={s.head}><h3>Số liệu và đồ thị</h3></header><div ref={setTables} /></section>
