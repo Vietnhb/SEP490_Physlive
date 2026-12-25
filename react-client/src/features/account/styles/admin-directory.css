@@ -1,9 +1,0 @@
-.directory-content { max-width:1600px; padding:32px; margin:auto; }
-@media(max-width:1200px) { .directory-content { padding:28px 24px; } }
-@media(max-width:760px) {
-  .directory-content { padding:24px 16px; }
-}
-
-/* ---- ADMIN overview (AdminArea.tsx) ---- */
-
-/* Admin overview */

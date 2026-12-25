@@ -3,7 +3,7 @@ import { ShimmerText } from "./Shimmer";
 import s from "./Figures.module.css";
 
 /** The symbols of public/studio/figures.svg. */
-export type FigureArt = "class" | "students" | "teacher" | "paper" | "handed" | "score" | "time" | "wait" | "work" | "done" | "alert" | "fail" | "school" | "money" | "balance" | "topic" | "chapter" | "lesson" | "run" | "token" | "calls" | "unlock" | "lock" | "sim" | "law" | "share" | "calendar";
+export type FigureArt = "class" | "students" | "teacher" | "paper" | "handed" | "score" | "time" | "wait" | "work" | "done" | "alert" | "fail" | "school" | "money" | "balance" | "topic" | "chapter" | "lesson" | "run" | "token" | "calls" | "unlock" | "lock" | "sim" | "law" | "share" | "calendar" | "operator" | "grade";
 
 export type Figure = Readonly<{
   art: FigureArt;
