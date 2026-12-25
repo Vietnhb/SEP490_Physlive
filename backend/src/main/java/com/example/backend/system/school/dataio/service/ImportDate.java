@@ -38,6 +38,15 @@ final class ImportDate {
     /** Written like a date, whether or not the calendar has it. */
     static boolean looksLikeDate(String value) { return SHORT.matcher(value).matches() || ISO.matcher(value).matches(); }
 
+    /** Both orders give a real date, and not the same one. */
+    static boolean ambiguous(String value) {
+        Optional<LocalDate> monthFirst = readMonthFirst(value);
+        return monthFirst.isPresent() && read(value).isPresent() && !monthFirst.equals(read(value));
+    }
+
+    /** Written without leading zeros: 4/5/2010. */
+    static boolean unpadded(String value) { return looksLikeDate(value) && value.matches("(\\d[/. -].*)|(\\d+[/. -]\\d[/. -].*)"); }
+
     static String text(LocalDate date) { return DAY_FIRST.format(date); }
 
     /** Day first when the value is a date; otherwise as written, for the check to report. */

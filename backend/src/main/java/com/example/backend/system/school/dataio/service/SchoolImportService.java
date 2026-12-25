@@ -132,16 +132,23 @@ public class SchoolImportService {
         if (csvBytes == null || csvBytes.length == 0) throw bad("Chọn tệp CSV.");
         if (csvBytes.length > SchoolCsvParser.MAX_BYTES) throw bad("Tệp CSV tối đa 1 MB.");
         List<SchoolImport.Row> rows = SchoolCsvParser.parse(csvBytes, columns(kind), required(kind));
-        if (kind != SchoolImport.Kind.USERS || !monthFirst(rows)) return previewRequest(schoolId, new SchoolImport.Request(kind, rows));
-        Map<Integer, String> written = new HashMap<>();
+        if (kind != SchoolImport.Kind.USERS) return previewRequest(schoolId, new SchoolImport.Request(kind, rows));
+        Map<Integer, String> notes = new HashMap<>();
+        if (!monthFirst(rows)) {
+            if (orderUnknown(rows)) for (SchoolImport.Row row : rows) {
+                String value = row.data().get(DATE_OF_BIRTH);
+                if (ImportDate.ambiguous(value)) notes.put(row.row(), "Ngày sinh \"" + value + "\" được đọc là ngày " + ImportDate.dayFirst(value) + ". Nếu tệp ghi tháng trước ngày, hãy sửa lại.");
+            }
+            return withDateWarnings(previewRequest(schoolId, new SchoolImport.Request(kind, rows)), notes);
+        }
         for (SchoolImport.Row row : rows) {
             String value = row.data().get(DATE_OF_BIRTH);
             ImportDate.readMonthFirst(value).ifPresent(date -> {
-                written.put(row.row(), value);
+                notes.put(row.row(), "Tệp ghi tháng trước ngày (" + value + "); đã đọc là ngày " + ImportDate.text(date) + ".");
                 row.data().put(DATE_OF_BIRTH, ImportDate.text(date));
             });
         }
-        return withDateWarnings(previewRequest(schoolId, new SchoolImport.Request(kind, rows)), written);
+        return withDateWarnings(previewRequest(schoolId, new SchoolImport.Request(kind, rows)), notes);
     }
 
     /**
@@ -155,11 +162,22 @@ public class SchoolImportService {
                         && ImportDate.readMonthFirst(value).isEmpty() && value.indexOf('-') != 4);
     }
 
-    private static SchoolImport.Preview withDateWarnings(SchoolImport.Preview preview, Map<Integer, String> written) {
+    /**
+     * No date of the file tells whether its day or its month comes first, and it was not typed the way the template is
+     * (04/05/2010): "4/5/2010" is how Excel in English saves the fifth of April.
+     */
+    private static boolean orderUnknown(List<SchoolImport.Row> rows) {
+        List<String> dates = rows.stream().map(row -> row.data().get(DATE_OF_BIRTH)).toList();
+        return dates.stream().anyMatch(ImportDate::unpadded)
+                && dates.stream().noneMatch(value -> ImportDate.looksLikeDate(value) && ImportDate.read(value).isPresent()
+                        && ImportDate.readMonthFirst(value).isEmpty() && value.indexOf('-') != 4);
+    }
+
+    private static SchoolImport.Preview withDateWarnings(SchoolImport.Preview preview, Map<Integer, String> notes) {
         List<SchoolImport.PreviewRow> rows = preview.rows().stream().map(row -> {
-            if (!written.containsKey(row.row())) return row;
+            if (!notes.containsKey(row.row())) return row;
             List<String> warnings = new ArrayList<>(row.warnings());
-            warnings.add("Tệp ghi tháng trước ngày (" + written.get(row.row()) + "); đã đọc là ngày " + row.data().get(DATE_OF_BIRTH) + ".");
+            warnings.add(notes.get(row.row()));
             return new SchoolImport.PreviewRow(row.row(), row.data(), row.errors(), List.copyOf(warnings), row.matches());
         }).toList();
         return new SchoolImport.Preview(preview.kind(), preview.columns(), rows, preview.validRows(), preview.invalidRows(), preview.canCommit(), preview.previewToken());
