@@ -1,3 +1,5 @@
+import { failedLoads } from "../../../shared/hooks/failedLoad";
+import LoadFailed from "../../../shared/ui/LoadFailed";
 import PageArt from "../../../shared/ui/PageArt";
 import Figures from "../../../shared/ui/Figures";
 import { ShimmerBars, ShimmerRows, ShimmerText } from "../../../shared/ui/Shimmer";
@@ -126,6 +128,8 @@ export default function SchoolClasses() {
     <AlertDialog.Root open={statusTarget !== null} onOpenChange={open => { if (!open) setStatusTarget(null); }}><AlertDialog.Content maxWidth="480px"><AlertDialog.Title>{statusTarget?.active ? "Kết thúc lớp học?" : "Mở lại lớp học?"}</AlertDialog.Title><AlertDialog.Description size="2">{statusTarget?.active ? `Lớp “${statusTarget.name}” sẽ chuyển sang chế độ lịch sử chỉ đọc: phân công giáo viên và xếp lớp học sinh kết thúc, các bài đang mở được đóng lại. Giáo viên, học sinh, bài tập, bài nộp và điểm vẫn được lưu để tra cứu và xuất tệp; bạn có thể mở lại lớp.` : `Lớp “${statusTarget?.name}” sẽ hoạt động trở lại. Bạn cần phân công giáo viên và xếp học sinh lại; các phân công và bài tập đã đóng không tự động mở lại.`}</AlertDialog.Description><Flex gap="3" mt="4" justify="end"><AlertDialog.Cancel><Button variant="soft" color="gray">Hủy</Button></AlertDialog.Cancel><AlertDialog.Action><Button color={statusTarget?.active ? "red" : "green"} disabled={busy} onClick={() => void confirmStatusChange()}>{statusTarget?.active ? "Kết thúc lớp" : "Mở lại lớp"}</Button></AlertDialog.Action></Flex></AlertDialog.Content></AlertDialog.Root>
   );
 
+  const failed = failedLoads(resource, statistics);
+  if (failed.length) return <div className={`admin-content ${s.managementPage}`}><LoadFailed title="Quản lý lớp học" parts={failed} /></div>;
   return <div className={`admin-content ${s.managementPage}`}>
     <header className={s.heading}>
       <h1>Quản lý lớp học</h1>
@@ -205,7 +209,7 @@ export default function SchoolClasses() {
     </div>
 
     <Dialog.Root open={showCreate} onOpenChange={open => { if (!createLock.current) setShowCreate(open); }}>
-      <Dialog.Content className={modal.dialog} maxWidth="620px" aria-describedby={undefined} onEscapeKeyDown={event => { if (createLock.current) event.preventDefault(); }} onInteractOutside={event => { if (createLock.current) event.preventDefault(); }}>
+      <Dialog.Content className={modal.dialog} maxWidth="620px" aria-describedby={undefined} onEscapeKeyDown={event => { if (createLock.current) event.preventDefault(); }} onInteractOutside={event => event.preventDefault()}>
         <div className={modal.body}>
           <Dialog.Title mb="4">Tạo lớp học</Dialog.Title>
           {formError && <Callout.Root color="red" role="alert" mb="4"><Callout.Text>{formError}</Callout.Text></Callout.Root>}

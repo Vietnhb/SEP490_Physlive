@@ -108,7 +108,7 @@ export function StudentAssignmentsPage() {
   const opening = <ShimmerBlock height={480} label="Đang mở bài tập…" />;
   const renderWorkbench = () => {
     if (workbench) return <Suspense fallback={opening}><AssignmentWorkbench {...workbench} /></Suspense>;
-    if (wanted && !missing) return opening;
+    if (wanted && !missing && !list.error) return opening;
     return <AssignmentList {...list} onSelect={assignment => setParams({ bai: assignment.id })} />;
   };
   return <StudentPage layout="assigned">

@@ -1,3 +1,5 @@
+import { failedLoads } from "../../../shared/hooks/failedLoad";
+import LoadFailed from "../../../shared/ui/LoadFailed";
 import { useState, type ReactNode } from "react";
 import { Badge, SegmentedControl } from "@radix-ui/themes";
 import { Link } from "react-router-dom";
@@ -71,6 +73,8 @@ export default function AdminOverviewPage() {
   const problem = operators.error || analytics.error;
   const refresh = () => { void operators.refresh(); void analytics.refresh(); };
 
+  const failed = failedLoads(operators, analytics);
+  if (failed.length) return <div className={s.page}><LoadFailed title="Tổng quan hệ thống" parts={failed} /></div>;
   return <div className={s.page} data-testid="admin-dashboard">
     <RefreshButton disabled={operators.refreshing || analytics.refreshing} onClick={refresh} />
     <header className={s.heading}><h1>Tổng quan hệ thống</h1><PageArt name="system" /></header>

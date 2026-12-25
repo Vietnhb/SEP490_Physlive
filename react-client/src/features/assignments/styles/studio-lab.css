@@ -54,7 +54,7 @@
 .studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-item.active > button:first-child,
 .studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-item > button:first-child[aria-current="true"],
 .studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-item > button:first-child[aria-pressed="true"] { background: var(--subtle); color: var(--text); box-shadow: none; }
-.studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-item small { font-size: 11px; color: var(--text-3); }
+.studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-item small { font-size: 12px; color: var(--text-3); }
 
 /* ---- stage column (canvas .stage-col: 16px padding, cards with hairline) ---- */
 .studio-root.app .workspace-embed .teacher-workspace-m3 .simulation-stage-input-container,
@@ -82,7 +82,7 @@
 .studio-root.app .workspace-embed .teacher-workspace-m3 .simulation-steps > .done,
 .studio-root.app .workspace-embed .teacher-workspace-m3 .simulation-steps > [data-state="done"] { background: var(--success-soft); color: var(--success); }
 .studio-root.app .workspace-embed .teacher-workspace-m3 .simulation-step-number {
-  display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; color: inherit; font-size: 11px; background: transparent; border: 1px solid currentColor; }
+  display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; color: inherit; font-size: 12px; background: transparent; border: 1px solid currentColor; }
 
 /* buttons: canvas .btn / .btn-primary */
 .studio-root.app .workspace-embed .teacher-workspace-m3 .simulation-primary-button,
@@ -134,8 +134,8 @@
 .studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-tree .learn-library-item > button:first-child:hover { background: var(--hover); color: var(--text); }
 .studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-tree .learn-library-item > button.active:first-child,
 .studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-tree .learn-library-item > button[aria-current]:first-child { background: var(--subtle); color: var(--text); }
-.studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-tree .library-item-meta { font-size: 11px; color: var(--text-3); }
-.studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-tree .library-share-tag { padding: 0 6px; border-radius: 999px; background: var(--h-teal-bg); color: var(--brand-text); font-size: 10px; }
+.studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-tree .library-item-meta { font-size: 12px; color: var(--text-3); }
+.studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-tree .library-share-tag { padding: 0 6px; border-radius: 999px; background: var(--h-teal-bg); color: var(--brand-text); font-size: 12px; }
 .studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-tree .library-more { color: var(--text-3); background: transparent; border: 0; }
 .studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-folder-name {
   display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border: 0; border-radius: var(--r-sm); background: transparent;
@@ -157,7 +157,7 @@
 .studio-root.app .workspace-embed .teacher-workspace-m3 ol.simulation-steps > li.done { background: var(--success-soft); color: var(--success); }
 .studio-root.app .workspace-embed .teacher-workspace-m3 ol.simulation-steps .simulation-step-label strong { font: 500 12px var(--font); color: inherit; }
 .studio-root.app .workspace-embed .teacher-workspace-m3 ol.simulation-steps .simulation-step-label small { display: none; }
-.studio-root.app .workspace-embed .teacher-workspace-m3 ol.simulation-steps .simulation-step-number { width: 18px; height: 18px; border: 1px solid currentColor; border-radius: 50%; background: transparent; color: inherit; font-size: 11px; }
+.studio-root.app .workspace-embed .teacher-workspace-m3 ol.simulation-steps .simulation-step-number { width: 18px; height: 18px; border: 1px solid currentColor; border-radius: 50%; background: transparent; color: inherit; font-size: 12px; }
 
 /* ---- alignment (measured): the workspace fills the shell exactly, hairlines line up, no double padding ---- */
 .studio-root.app .side + .main:has(> .workspace-embed) > .topbar::after { left: 0; right: 0; }
@@ -280,7 +280,7 @@
 .studio-root.app .workspace-embed .learning-app ol.simulation-steps > li > .simulation-step-number.simulation-step-number {
   flex: 0 0 18px; width: 18px; height: 18px; min-width: 18px; max-width: 18px; min-height: 18px; max-height: 18px; aspect-ratio: 1;
   display: inline-grid; place-items: center; padding: 0; margin: 0; border: 1px solid currentColor; border-radius: 50%;
-  background: transparent; color: inherit; font: 600 11px/1 var(--font); box-sizing: border-box;
+  background: transparent; color: inherit; font: 600 12px/1 var(--font); box-sizing: border-box;
 }
 
 /* ---- folder menu (portalled into the shell): canvas .menu, left-aligned items ---- */
@@ -695,3 +695,4 @@ body:has(.studio-root.app) :is(.rt-SelectContent, .rt-PopperContent) { z-index: 
 @media (max-width: 640px) { .studio-root .topbar .crumbs { flex: 1 1 0; overflow: hidden; } .studio-root .topbar .crumbs > span:not(.cur) { display: none !important; } }
 .studio-root .page .err:has(> .icon) { display: flex; align-items: flex-start; gap: 6px; }
 .studio-root .page .err > .icon { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+@media (max-width: 640px) { .studio-root .page .date-range { display: flex; width: 100%; } .studio-root .page .date-range .input { width: 100%; } }

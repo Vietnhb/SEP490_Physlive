@@ -1,3 +1,4 @@
+import DateField from "../../../shared/ui/DateField";
 import { PageLoading } from "../../../shared/ui/Shimmer";
 import Figures, { type Figure } from "../../../shared/ui/Figures";
 import { useRef, useState } from "react";
@@ -76,8 +77,8 @@ function Report({ classId, permitted }: Readonly<{ classId: string; permitted: b
     <form className="card" aria-label="Bộ lọc báo cáo lớp" style={{ overflow: "visible" }} onSubmit={submit}>
       <div className="card-b" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12, alignItems: "end" }}>
         {field("Tìm bài tập", <input className="input" type="search" placeholder="Tên bài tập…" maxLength={160} value={draft.query} onChange={event => setDraft({ ...draft, query: event.target.value })} />)}
-        {field("Từ ngày giao", <input className="input" type="date" min="1900-01-01" max="9998-12-31" value={draft.from} onChange={event => setDraft({ ...draft, from: event.target.value })} />)}
-        {field("Đến ngày giao", <input className="input" type="date" min="1900-01-01" max="9998-12-31" value={draft.to} onChange={event => setDraft({ ...draft, to: event.target.value })} />)}
+        {field("Từ ngày giao", <DateField className="input" min="1900-01-01" max="9998-12-31" value={draft.from} onChange={value => setDraft({ ...draft, from: value })} />)}
+        {field("Đến ngày giao", <DateField className="input" min="1900-01-01" max="9998-12-31" value={draft.to} onChange={value => setDraft({ ...draft, to: value })} />)}
         {field("Trạng thái", <select className="input" value={draft.status} onChange={event => setDraft({ ...draft, status: event.target.value })}><option value="ALL">Tất cả</option><option value="ACTIVE">Đang mở</option><option value="CLOSED">Đã đóng</option></select>)}
         <span className="actions" style={{ gap: 8 }}><button type="submit" className="btn btn-primary">Áp dụng</button><button type="button" className="btn btn-ghost" onClick={clear}>Xóa bộ lọc</button></span>
       </div>

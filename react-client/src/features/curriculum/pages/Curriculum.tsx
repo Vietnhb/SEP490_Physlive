@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useResource } from "../../../shared/hooks/operationsData";
 import type { Curriculum as CurriculumTree } from "../../../shared/types/physlive";
-import { ErrorNotice } from "../../../shared/ui/ManagementUI";
+import LoadFailed from "../../../shared/ui/LoadFailed";
 import PageArt from "../../../shared/ui/PageArt";
 import { ShimmerBlock } from "../../../shared/ui/Shimmer";
 import { topicLabel } from "../../../shared/lib/topicLabel";
@@ -25,7 +25,7 @@ export default function Curriculum() {
   const topics = tree ? topicsOf(tree, grade) : [];
 
   const renderTopics = () => {
-    if (resource.error) return <ErrorNotice error={resource.error} onRetry={() => void resource.refresh()} />;
+    if (resource.error) return <LoadFailed parts={[resource]} />;
     if (!tree) return <div className={s.topics}>{[260, 320, 220, 280].map(height => <ShimmerBlock key={height} height={height} label="Đang tải chương trình học…" />)}</div>;
     if (!topics.length) return <p className={s.empty}>Chưa có nội dung chương trình học.</p>;
     return <div className={s.topics}>{topics.map(topic => <section key={topic.id} className={s.topic} aria-labelledby={`topic-${topic.id}`}>

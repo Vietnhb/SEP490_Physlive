@@ -57,7 +57,7 @@
   border-radius: 50%;
   color: var(--role-teacher);
   background: var(--role-teacher-subtle);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -76,7 +76,7 @@
 
 .lab-student-cell small {
   color: var(--lab-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .lab-muted-cell {
@@ -224,10 +224,10 @@
 .lab-submission-table tbody > tr > td { height: 100px; }
 .lab-submission-table .lab-student-cell strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
 .lab-answer-preview { display: grid; gap: 4px; min-width: 0; }
-.lab-answer-preview > small { margin: 0; color: var(--lab-muted); font-size: 11px; }
+.lab-answer-preview > small { margin: 0; color: var(--lab-muted); font-size: 12px; }
 .lab-answer-preview > p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
 .lab-submission-table .lab-grade-status { justify-items: start; gap: 6px; }
-.lab-submission-table .lab-status { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
+.lab-submission-table .lab-status { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
 .lab-row-actions { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
 .lab-row-actions button { width: 100%; min-height: 30px; padding: 5px 7px; text-align: center; font-size: 12px; }
 .lab-history-button { border: 0; border-radius: 6px; background: transparent; color: var(--lab-muted); cursor: pointer; font: inherit; }

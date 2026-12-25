@@ -1,3 +1,5 @@
+import { failedLoads } from "../../../shared/hooks/failedLoad";
+import LoadFailed from "../../../shared/ui/LoadFailed";
 import PageArt from "../../../shared/ui/PageArt";
 import Figures from "../../../shared/ui/Figures";
 import { useMemo, useState, type ReactNode } from "react";
@@ -516,6 +518,8 @@ export function VersionsTab() {
     ]} />
   );
 
+  const failed = failedLoads(resource);
+  if (failed.length) return <div className={s.page}><LoadFailed title="Chủ đề vật lý" parts={failed} /></div>;
   return (
     <div className={s.page}>
       {/* Page Header */}

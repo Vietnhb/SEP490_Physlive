@@ -1,3 +1,4 @@
+import LoadFailed from "../../../shared/ui/LoadFailed";
 import { ShimmerBar, ShimmerText } from "../../../shared/ui/Shimmer";
 import { gradeText } from "../../../shared/lib/decimal";
 import s from "./StudentAssignmentList.module.css";
@@ -8,7 +9,7 @@ import { compareStudentWork, studentAssignmentState, studentAssignmentSummary } 
 import { missedDeadline } from "../model/assignmentDeadline";
 import { activityLabels } from "../model/activityLabels";
 import { useState } from "react";
-import { Badge, Button, Callout, SegmentedControl, Select, TextField } from "@radix-ui/themes";
+import { Badge, Button, SegmentedControl, Select, TextField } from "@radix-ui/themes";
 import { motion, useReducedMotion } from "motion/react";
 import type { Assignment } from "../../../shared/types/physlive";
 import { useAssignmentClock } from "../hooks/useAssignmentClock";
@@ -146,8 +147,7 @@ export function AssignmentList({ assignments, loading, error, onRefresh, onSelec
             <RefreshButton disabled={loading} onClick={onRefresh} />
           </div>
         </div>
-        {error && <Callout.Root color="red" size="1"><Callout.Text>{error}</Callout.Text><Button type="button" variant="ghost" color="red" onClick={onRefresh}>Thử lại</Button></Callout.Root>}
-        {renderList()}
+        {error && !assignments.length ? <LoadFailed parts={[{ data: undefined, error, refreshing: loading, refresh: onRefresh }]} /> : renderList()}
         {!loading && !error && visible.length > PAGE_SIZES[0] && <footer className={s.pagination}><span>{(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, visible.length)} trên {visible.length} bài tập</span><div><label>Mỗi trang <select value={pageSize} onChange={event => { setPageSize(Number(event.target.value)); setPage(1); }}>{PAGE_SIZES.map(size => <option key={size} value={size}>{size}</option>)}</select></label><Button variant="soft" size="2" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Trước</Button><span>{currentPage}/{pageCount}</span><Button variant="soft" size="2" disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)}>Sau</Button></div></footer>}
       </motion.section>
       <aside className={s.aside}>

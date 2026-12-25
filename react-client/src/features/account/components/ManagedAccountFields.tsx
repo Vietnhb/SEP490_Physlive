@@ -1,3 +1,4 @@
+import DateField from "../../../shared/ui/DateField";
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { Avatar, Button, Callout, Checkbox, Dialog, Flex, Text, TextField } from "@radix-ui/themes";
 import { UploadIcon } from "@radix-ui/react-icons";
@@ -18,7 +19,7 @@ export function AccountBirthField({ value, onChange, disabled, idPrefix }: Reado
   const today = new Date();
   const maximumDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
   return <FormField label="Ngày sinh" htmlFor={`${idPrefix}-dob`}>
-    <TextField.Root id={`${idPrefix}-dob`} name="dateOfBirth" size="3" type="date" max={maximumDate} value={value.dateOfBirth} disabled={disabled} onChange={event => onChange({ dateOfBirth: event.target.value })} />
+    <DateField radix="3" id={`${idPrefix}-dob`} name="dateOfBirth" max={maximumDate} value={value.dateOfBirth} disabled={disabled} onChange={value => onChange({ dateOfBirth: value })} />
   </FormField>;
 }
 

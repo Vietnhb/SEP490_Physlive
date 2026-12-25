@@ -120,7 +120,7 @@
 .student-notebook-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
 .student-notebook-table th { text-align: left; padding: 6px 8px; color: var(--gray-11); font-weight: 600; border-bottom: 1px solid var(--gray-a6); }
 .student-notebook-table td { padding: 7px 8px; border-bottom: 1px solid var(--gray-a4); }
-.student-notebook-remove { border: 0; background: transparent; color: var(--gray-10); font-size: 18px; line-height: 1; cursor: pointer; padding: 0 4px; }
+.student-notebook-remove { border: 0; background: transparent; color: var(--gray-11); font-size: 18px; line-height: 1; cursor: pointer; padding: 0 4px; }
 .student-notebook-remove:hover { color: var(--red-11); }
 .student-notebook-trend { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--gray-a2); color: var(--gray-12); font-size: 14px; }
 .student-notebook-trend.is-done { background: var(--green-a3); color: var(--green-12); }
@@ -155,7 +155,7 @@
 .student-mystery small { display: block; color: var(--gray-11); font-size: 12.5px; line-height: 1.5; }
 .student-mystery-hit { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--amber-a3); color: var(--amber-12); font-size: 13.5px; }
 .student-param-own { position: relative; margin: 0; padding: 24px 10px 2px; border: 1px dashed var(--teal-a6); border-radius: 10px; background: var(--teal-a2); min-width: 0; }
-.student-param-own-tag { position: absolute; top: 5px; left: 10px; display: inline-flex; align-items: center; gap: 5px; color: var(--teal-11); font-size: 11.5px; font-weight: 600; }
+.student-param-own-tag { position: absolute; top: 5px; left: 10px; display: inline-flex; align-items: center; gap: 5px; color: var(--teal-11); font-size: 12px; font-weight: 600; }
 .student-mystery-answer > label { display: inline-flex !important; align-items: center; gap: 6px; justify-content: flex-start !important; }
 .student-workspace .student-missed-review { margin-top: 20px; }
 

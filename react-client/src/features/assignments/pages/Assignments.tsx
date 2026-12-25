@@ -1,3 +1,5 @@
+import { failedLoads } from "../../../shared/hooks/failedLoad";
+import LoadFailed from "../../../shared/ui/LoadFailed";
 import { useConfirm } from "../../../shared/ui/useConfirm";
 import { useResource } from "../../../shared/hooks/operationsData";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -373,7 +375,8 @@ export default function Assignments({
 
   // the workspace keeps showing its saved simulations while the assignment list reloads
   const formLoading = libraryLoading || (loading && !(workspaceLayout && saved.length > 0));
-  const renderCanvasPage = () => (
+  const notLoaded = !actionError && (libraryError && !libraryItems.length ? { data: undefined, error: libraryError, refreshing: libraryLoading, refresh: retryLibrary } : failedLoads(classesResource, studentsResource)[0]);
+  const renderCanvasPage = () => notLoaded ? <main className="page"><LoadFailed title="Giao bài mới" parts={[notLoaded]} /></main> : (
     <main className="page">
       <div className="ph"><div><h1 className="h1">Giao bài mới</h1></div>
         {queryClassId && classes.some(item => item.id === queryClassId) && <Link className="btn btn-ghost" to={"/lab/classes/" + encodeURIComponent(queryClassId)}>Quay lại lớp {classes.find(item => item.id === queryClassId)?.name}</Link>}</div>

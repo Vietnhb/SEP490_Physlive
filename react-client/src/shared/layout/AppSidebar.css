@@ -143,7 +143,7 @@
   border-radius: 999px;
   background: var(--accent);
   color: #fff;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 18px;
@@ -370,4 +370,13 @@
   display: block;
   min-height: 0;
   background: transparent;
+}
+
+/* On a phone, two or more page actions take a line of their own under the page's name instead of being cut off. */
+@media (max-width: 600px) {
+  .app-topbar:has(.app-topbar__page-actions > :nth-child(2)) { flex-wrap: wrap; height: auto; min-height: var(--topbar-h); padding-top: 9px; padding-bottom: 9px; row-gap: 8px; }
+  .app-topbar:has(.app-topbar__page-actions > :nth-child(2)) .app-topbar__title { flex: 1 1 0; }
+  .app-topbar:has(.app-topbar__page-actions > :nth-child(2)) .app-topbar__actions { display: contents; }
+  .app-topbar .app-topbar__page-actions:has(> :nth-child(2)) { order: 9; flex: 1 0 100%; flex-wrap: wrap; margin: 0; overflow: visible; }
+  .app-topbar .app-topbar__page-actions:has(> :nth-child(2)) > * { flex: 1 1 calc(50% - 8px); min-width: 0; }
 }

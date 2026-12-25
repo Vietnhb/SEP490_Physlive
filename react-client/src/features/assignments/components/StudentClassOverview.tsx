@@ -1,6 +1,6 @@
 import { ShimmerRows } from "../../../shared/ui/Shimmer";
 import type { ReactNode } from "react";
-import { Button, Callout, Text } from "@radix-ui/themes";
+import { Button, Text } from "@radix-ui/themes";
 import { motion, useReducedMotion } from "motion/react";
 import type { StudentClassSummary } from "../../school/api/schoolApi";
 import { PhysicsPoster } from "../../library/components/PhysicsPoster";
@@ -30,7 +30,7 @@ export function StudentClassOverview({ studentName, classes, loading, classesErr
   const reducedMotion = useReducedMotion();
   const renderClasses = () => {
     if (loading) return <div className={s.waiting}><ShimmerRows rows={1} thumb={{ width: 52, height: 52 }} label="Đang tải thông tin lớp…" /></div>;
-    if (classesError) return <Callout.Root color="red"><Callout.Text>{classesError}</Callout.Text><Button variant="ghost" color="red" onClick={onRetryClasses}>Thử lại</Button></Callout.Root>;
+    if (classesError) return <p role="alert" style={{ margin: 0, color: "var(--ink-2)", fontSize: 14.5 }}>Chưa tải được lớp của bạn. <Button variant="ghost" onClick={onRetryClasses}>Thử lại</Button></p>;
     if (classes.length === 0) return <p className={s.quiet}>Bạn chưa được xếp vào lớp học.</p>;
     return <ul className={s.classList}>{classes.map(item => <li key={item.id}>
       <span className={s.classBadge} aria-hidden="true">{item.gradeLevel}</span>

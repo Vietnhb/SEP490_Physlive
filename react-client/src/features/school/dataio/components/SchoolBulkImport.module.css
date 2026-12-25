@@ -1,12 +1,12 @@
 .dialog { max-height: min(92vh, 960px); overflow-y: auto; }
 .workflow { display: grid; gap: 20px; min-width: 0; }
 .stepper { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; margin: 0; padding: 0; list-style: none; }
-.stepper li { position: relative; display: flex; align-items: center; gap: 10px; min-width: 0; color: var(--gray-10); }
+.stepper li { position: relative; display: flex; align-items: center; gap: 10px; min-width: 0; color: var(--gray-11); }
 .stepper li:not(:last-child)::after { content: ""; height: 1px; flex: 1; margin-inline: 12px; background: var(--gray-6); }
 .stepper li > span { display: grid; flex: 0 0 34px; width: 34px; height: 34px; place-items: center; border: 1px solid var(--gray-6); border-radius: 50%; background: var(--color-panel-solid); font-size: 13px; font-weight: 700; }
 .stepper li > span svg { width: 18px; height: 18px; }
 .stepper li > div { display: grid; min-width: 0; }
-.stepper small { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.stepper small { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
 .stepper strong { overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .activeStep, .completedStep { color: var(--gray-12) !important; }
 .activeStep > span { border-color: var(--indigo-8) !important; box-shadow: 0 0 0 3px var(--indigo-a3); }
@@ -106,9 +106,9 @@
 .sampleScroll table { width: 100%; border-spacing: 0; text-align: left; font-size: 12px; }
 .sampleScroll th, .sampleScroll td { padding: 13px 12px; white-space: nowrap; border-bottom: 1px solid var(--gray-5); }
 .sampleScroll th { background: var(--gray-2); font-weight: 500; }
-.sampleScroll th small { display: block; font-weight: 400; color: var(--gray-11); margin-top: 4px; font-family: ui-monospace, monospace; font-size: 10px; }
+.sampleScroll th small { display: block; font-weight: 400; color: var(--gray-11); margin-top: 4px; font-family: ui-monospace, monospace; font-size: 12px; }
 .sampleScroll tr:last-child td { border-bottom: 0; }
-.sampleMuted { color: var(--gray-10); }
+.sampleMuted { color: var(--gray-11); }
 @media(max-width: 640px) { .pageWorkflow .stepContent { padding: 16px; } .pageWorkflow .sectionHeading { align-items: stretch; } }
 
 .sampleScroll table td, .sampleScroll table th { font-size: 12px; }

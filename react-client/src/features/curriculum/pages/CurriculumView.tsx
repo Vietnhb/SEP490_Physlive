@@ -1,3 +1,5 @@
+import { failedLoads } from "../../../shared/hooks/failedLoad";
+import LoadFailed from "../../../shared/ui/LoadFailed";
 import PageArt from "../../../shared/ui/PageArt";
 import Figures from "../../../shared/ui/Figures";
 import { ShimmerBars, ShimmerRows } from "../../../shared/ui/Shimmer";
@@ -250,6 +252,8 @@ export function CurriculumView() {
               {visibleTopics.map((entry, topicIndex) => renderTopic(entry, topicIndex))}
             </ul>;
   };
+  const failed = failedLoads(curriculumResource);
+  if (failed.length) return <div className={"admin-content " + s.page}><LoadFailed title="Chương trình học" parts={failed} /></div>;
   return (
     <div className={`admin-content ${s.page}`}>
       <RefreshButton onClick={() => void load()} disabled={curriculumResource.refreshing} />

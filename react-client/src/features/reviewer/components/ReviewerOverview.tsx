@@ -1,3 +1,5 @@
+import { failedLoads } from "../../../shared/hooks/failedLoad";
+import LoadFailed from "../../../shared/ui/LoadFailed";
 import PageArt from "../../../shared/ui/PageArt";
 import Figures, { type Figure } from "../../../shared/ui/Figures";
 import { ShimmerBars, ShimmerChart, ShimmerRows } from "../../../shared/ui/Shimmer";
@@ -81,7 +83,7 @@ function DonutChart({
   if (loading) return <ShimmerRows rows={1} thumb={{ width: 124, height: 124 }} rowHeight={124} />;
   const total = slices.reduce((sum, item) => sum + item.value, 0);
   if (total <= 0) {
-    return <p style={{ fontSize: 13, color: "var(--gray-10)", margin: "12px 0 0" }}>{emptyText}</p>;
+    return <p style={{ fontSize: 13, color: "var(--gray-11)", margin: "12px 0 0" }}>{emptyText}</p>;
   }
 
   const radius = 44;
@@ -135,7 +137,7 @@ function DonutChart({
           <span style={{ fontSize: 16, fontWeight: 700, fontVariantNumeric: "tabular-nums", lineHeight: 1.15 }}>
             {centerValue}
           </span>
-          <span style={{ fontSize: 11, color: "var(--gray-10)", marginTop: 2 }}>{centerLabel}</span>
+          <span style={{ fontSize: 12, color: "var(--gray-11)", marginTop: 2 }}>{centerLabel}</span>
         </div>
       </div>
 
@@ -144,7 +146,7 @@ function DonutChart({
           <div key={seg.label} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, fontSize: 12.5 }}>
             <span style={{ display: "inline-flex", alignItems: "center", gap: 7, minWidth: 0 }}>
               <span style={{ width: 9, height: 9, borderRadius: 999, background: seg.color, flexShrink: 0 }} />
-              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{seg.label}</span>
+              <span title={seg.label} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{seg.label}</span>
             </span>
             <span style={{ fontVariantNumeric: "tabular-nums", color: "var(--gray-11)", whiteSpace: "nowrap" }}>
               {number(seg.value)} ({seg.pct}%)
@@ -249,6 +251,8 @@ export function ReviewerOverview({
     ] : []),
   ];
 
+  const failed = failedLoads(usageResource, schemasResource, sandboxResource, libraryCountsResource, complaintCountsResource, gapCountsResource);
+  if (failed.length) return <div className={s.page}><LoadFailed title="Tổng quan" parts={failed} /></div>;
   return (
     <div className={s.page} data-testid="reviewer-dashboard" data-analytics="dashboard" data-dashboard-role="reviewer">
       {/* Calm Personal Hero */}
@@ -286,7 +290,7 @@ export function ReviewerOverview({
             <div className={s.cardHeader}>
               <div>
                 <h2 className={s.cardTitle} id="ov-monthly-tokens">Token AI của bạn theo tháng</h2>
-                <p style={{ fontSize: 12, color: "var(--gray-10)", margin: "2px 0 0" }}>
+                <p style={{ fontSize: 12, color: "var(--gray-11)", margin: "2px 0 0" }}>
                   {monthFull(usage?.currentMonth)}: {number(usage?.currentMonthTokens ?? 0)} token ({number(usage?.currentMonthCalls ?? 0)} lượt) · Tổng: {number(usage?.totalTokens ?? 0)}
                 </p>
               </div>
@@ -302,7 +306,7 @@ export function ReviewerOverview({
             <div style={{ padding: "12px 18px 18px" }}>
               {usageResource.loading && <ShimmerChart height={150} label="Đang tải số token theo tháng…" />}
               {!usageResource.loading && (monthlyBars.length === 0 ? (
-                <p style={{ fontSize: 13, color: "var(--gray-10)", margin: 0 }}>
+                <p style={{ fontSize: 13, color: "var(--gray-11)", margin: 0 }}>
                   Chưa có lượt gọi AI kiểm thử nào từ tài khoản của bạn.
                 </p>
               ) : (
@@ -316,7 +320,7 @@ export function ReviewerOverview({
                         style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 6, height: "100%", justifyContent: "flex-end" }}
                         title={`${monthFull(item.month)}: ${number(item.tokens)} token (${number(item.calls)} lượt)`}
                       >
-                        <span style={{ fontSize: 11, color: "var(--gray-11)", fontVariantNumeric: "tabular-nums" }}>
+                        <span style={{ fontSize: 12, color: "var(--gray-11)", fontVariantNumeric: "tabular-nums" }}>
                           {item.tokens >= 1000 ? `${(item.tokens / 1000).toFixed(1)}k` : number(item.tokens)}
                         </span>
                         <div
@@ -329,7 +333,7 @@ export function ReviewerOverview({
                             transition: "height 0.25s ease",
                           }}
                         />
-                        <span style={{ fontSize: 11.5, color: "var(--gray-10)" }}>{monthShort(item.month)}</span>
+                        <span style={{ fontSize: 12, color: "var(--gray-11)" }}>{monthShort(item.month)}</span>
                       </div>
                     );
                   })}
@@ -342,7 +346,7 @@ export function ReviewerOverview({
           <section className={s.card} aria-labelledby="ov-model-donut">
             <div className={s.cardHeader}>
               <h2 className={s.cardTitle} id="ov-model-donut">Phân bố Token theo Model của bạn</h2>
-              <span style={{ fontSize: 12, color: "var(--gray-10)" }}>{number(usage?.totalCalls ?? 0)} lượt gọi</span>
+              <span style={{ fontSize: 12, color: "var(--gray-11)" }}>{number(usage?.totalCalls ?? 0)} lượt gọi</span>
             </div>
             <div style={{ padding: "14px 18px 18px" }}>
               <DonutChart
@@ -359,7 +363,7 @@ export function ReviewerOverview({
           <section className={s.card} aria-labelledby="ov-topics-grade">
             <div className={s.cardHeader}>
               <h2 className={s.cardTitle} id="ov-topics-grade">Chủ đề vật lý theo khối lớp</h2>
-              <span style={{ fontSize: 12, color: "var(--gray-10)" }}>
+              <span style={{ fontSize: 12, color: "var(--gray-11)" }}>
                 {number(topicStats.approvedCount)} đang dùng · {number(topicStats.draftCount)} bản nháp
               </span>
             </div>
@@ -378,14 +382,14 @@ export function ReviewerOverview({
           <section className={s.card} aria-labelledby="ov-tested-topics">
             <div className={s.cardHeader}>
               <h2 className={s.cardTitle} id="ov-tested-topics">Chủ đề bạn kiểm thử gần đây</h2>
-              <span style={{ fontSize: 12, color: "var(--gray-10)" }}>
+              <span style={{ fontSize: 12, color: "var(--gray-11)" }}>
                 {number(sandboxes.length)} mô phỏng đã lưu
               </span>
             </div>
             <div style={{ padding: "14px 18px 18px", display: "flex", flexDirection: "column", gap: 10 }}>
               {usageResource.loading && <ShimmerBars rows={3} label="Đang tải chủ đề đã kiểm thử…" />}
               {!usageResource.loading && (testedTopics.length === 0 ? (
-                <p style={{ fontSize: 13, color: "var(--gray-10)", margin: 0 }}>
+                <p style={{ fontSize: 13, color: "var(--gray-11)", margin: 0 }}>
                   Chưa có chủ đề nào được chạy thử từ tài khoản của bạn.
                 </p>
               ) : (

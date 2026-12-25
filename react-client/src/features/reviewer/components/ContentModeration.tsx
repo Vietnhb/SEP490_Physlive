@@ -1,3 +1,5 @@
+import { failedLoads } from "../../../shared/hooks/failedLoad";
+import LoadFailed from "../../../shared/ui/LoadFailed";
 import PageArt from "../../../shared/ui/PageArt";
 import { SimulationTopicThumb } from "./ModerationArt";
 import { ShimmerBlock, ShimmerRows, ShimmerText } from "../../../shared/ui/Shimmer";
@@ -186,6 +188,8 @@ export function ContentModeration() {
   const nothing = !pageResource.loading && !pageResource.error && rows.length === 0;
   const hasActiveFilters = Boolean(debouncedQuery || topicFilter !== "ALL" || (filter === "PENDING" && quickFilter !== "ALL"));
 
+  const failed = failedLoads(pageResource);
+  if (failed.length) return <div className={s.page}><LoadFailed title="Mô phỏng chờ duyệt" parts={failed} /></div>;
   return (
     <div className={s.page}>
       <header className={s.heading}>

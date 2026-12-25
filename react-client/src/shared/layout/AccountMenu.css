@@ -75,7 +75,7 @@
 .account-menu__trigger-copy small,
 .account-menu__identity-copy small {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .account-menu__panel {
@@ -202,7 +202,7 @@
   min-width: 0;
   gap: 3px;
   padding-inline: 3px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .account-menu__theme-control button > svg {
@@ -262,7 +262,7 @@
 .account-menu--sidebar .account-menu__trigger-copy small {
   overflow: hidden;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

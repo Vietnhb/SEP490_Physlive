@@ -3,9 +3,9 @@
 .panel h3 { font-size: 15px; margin: 0; }
 .panel h4 { font-size: 13px; margin: 14px 0; }
 .muted, .meta { font-size: 12px; color: var(--gray-11); line-height: 1.5; }
-.meta { font-size: 11px; overflow-wrap: anywhere; margin: 7px 0; }
+.meta { font-size: 12px; overflow-wrap: anywhere; margin: 7px 0; }
 .hint { background: var(--blue-3); color: var(--blue-11); padding: 12px; border-radius: 8px; font-size: 12px; line-height: 1.5; }
-.step { font-size: 11px; color: var(--gray-11); white-space: nowrap; }
+.step { font-size: 12px; color: var(--gray-11); white-space: nowrap; }
 .editor { display: block; position: relative; padding: 16px 20px 8px; }
 .editor textarea { display: block; width: 100%; box-sizing: border-box; min-height: 220px; max-height: 420px; resize: vertical; border: 0; border-radius: 4px; padding: 4px; background: var(--color-panel-solid); color: var(--gray-12); font: inherit; font-size: 13px; line-height: 1.8; }
 .editor textarea:focus-visible { outline: 2px solid var(--accent-7); outline-offset: 4px; }

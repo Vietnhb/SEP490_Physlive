@@ -1,3 +1,5 @@
+import { failedLoads } from "../../../shared/hooks/failedLoad";
+import LoadFailed from "../../../shared/ui/LoadFailed";
 import PageArt from "../../../shared/ui/PageArt";
 import { ShimmerBars, ShimmerLines, ShimmerRows } from "../../../shared/ui/Shimmer";
 import { useEffect, useMemo, useState } from "react";
@@ -540,6 +542,8 @@ export function LawGapsDesk() {
     </section>
   );
 
+  const failed = failedLoads(resource, openResource, countsResource, ...(viewMode === "history" ? [historyResource] : []));
+  if (failed.length) return <div className={s.page}><LoadFailed title="Định luật cần rà soát" parts={failed} /></div>;
   return (
     <div className={s.page}>
       {/* Page Header */}

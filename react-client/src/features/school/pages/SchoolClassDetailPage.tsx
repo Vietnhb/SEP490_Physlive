@@ -1,3 +1,5 @@
+import { failedLoads } from "../../../shared/hooks/failedLoad";
+import LoadFailed from "../../../shared/ui/LoadFailed";
 import { useResource } from "../../../shared/hooks/operationsData";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { AlertDialog, Badge, Button, Popover, Select, TextField } from "@radix-ui/themes";
@@ -225,6 +227,8 @@ export default function SchoolClassDetailPage() {
       {!editRequested && <section className={`${layout.card} ${layout.padded}`}><h2>Bài giao gần đây</h2><ShimmerRows rows={5} rowHeight={67} /></section>}</aside>
   </div>;
 
+  const failed = failedLoads(detailResource);
+  if (failed.length) return <div className={"admin-content " + layout.page}><Link className={layout.back} to="/school/classes"><LearningIcon name="back" />Quản lý lớp học</Link><LoadFailed title="Lớp học" parts={failed} /></div>;
   return <div className={"admin-content " + layout.page}>
     {profileId !== null && <SchoolAccountProfileDialog schoolId={schoolId} userId={profileId} onClose={() => setProfileId(null)} />}
     {renderHeader()}

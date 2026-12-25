@@ -1,3 +1,6 @@
+import DateField from "../../../shared/ui/DateField";
+import { failedLoads } from "../../../shared/hooks/failedLoad";
+import LoadFailed from "../../../shared/ui/LoadFailed";
 import { ShimmerRows, ShimmerText } from "../../../shared/ui/Shimmer";
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -44,6 +47,8 @@ export default function CustomerEmailInbox(){
    }
    return <div style={{padding:16}}><ShimmerRows rows={5} rowHeight={82} label="Đang tải hộp thư…"/></div>;
  };
+ const failed = failedLoads(resource);
+ if (failed.length) return <main className={s.page}><LoadFailed title="Nhật ký email tự động" parts={failed} /></main>;
  return <main className={s.page}>
   <RefreshButton disabled={resource.refreshing} onClick={()=>void resource.refresh()}/>
   <header className={s.heading}><h1>Nhật ký email tự động</h1><PageArt name="support" /></header>
@@ -51,8 +56,8 @@ export default function CustomerEmailInbox(){
   <section className={s.filters} aria-label="Bộ lọc email">
    <label className={s.field}><span>Tìm kiếm</span><div className={s.search}><MagnifyingGlassIcon/><input value={query} placeholder="Trường, tiêu đề hoặc email…" onChange={e=>change(()=>setQuery(e.target.value))}/></div></label>
    <Choice label="Trạng thái gửi" value={delivery} onChange={value=>change(()=>setDelivery(value))} options={[["ALL","Tất cả trạng thái"],["QUEUED","Chờ gửi"],["SENDING","Đang gửi"],["ACCEPTED","Đã gửi"],["DELIVERED","Đã chuyển đến"],["UNKNOWN","Chưa xác định kết quả"],["DELAYED","Chuyển thư chậm"],["FAILED","Gửi thất bại"],["SKIPPED","Đã bỏ qua"],["BOUNCED","Bị trả lại"],["COMPLAINED","Bị báo spam"]]}/>
-   <label className={s.field}><span>Gửi từ ngày</span><input aria-label="Gửi từ ngày" type="date" value={from} onChange={e=>change(()=>setFrom(e.target.value))}/></label>
-   <label className={s.field}><span>Đến ngày</span><input aria-label="Đến ngày" type="date" min={from} value={to} onChange={e=>change(()=>setTo(e.target.value))}/></label>
+   <label className={s.field}><span>Gửi từ ngày</span><DateField aria-label="Gửi từ ngày" value={from} onChange={value =>change(()=>setFrom(value))}/></label>
+   <label className={s.field}><span>Đến ngày</span><DateField aria-label="Đến ngày" min={from} value={to} onChange={value =>change(()=>setTo(value))}/></label>
    <Button variant="ghost" onClick={reset}>Xóa bộ lọc</Button>
   </section>
   {school&&<div className={s.scope}>Đang lọc theo trường đã chọn. <Button size="1" variant="ghost" onClick={()=>{const next=new URLSearchParams(params);next.delete("school");setParams(next);setPage(0);}}>Xem tất cả trường</Button></div>}

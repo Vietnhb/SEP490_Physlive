@@ -1,3 +1,4 @@
+import DateField from "../../../shared/ui/DateField";
 import { useMemo, useState, type FormEvent } from "react";
 import { Dialog } from "radix-ui";
 import type { Assignment, AssignmentActivityType, AssignmentQuestions, LibraryItem, StudentOption } from "../../../shared/types/physlive";
@@ -116,7 +117,7 @@ export default function EditAssignmentDialog({ assignment, students, onClose, on
       <Dialog.Root open={Boolean(anchor)} onOpenChange={open => { if (!open && !busy) onClose(); }}>
         <Dialog.Portal container={portal}>
           <Dialog.Overlay className="scrim is-fixed" />
-        <Dialog.Content className="dialog is-fixed" style={{ width: "min(620px, calc(100% - 32px))" }}>
+        <Dialog.Content className="dialog is-fixed" style={{ width: "min(620px, calc(100% - 32px))" }} onInteractOutside={event => event.preventDefault()}>
           <form onSubmit={e => void handleSubmit(e)} style={{ display: "contents" }}>
             <div className="card-h">
               <div>
@@ -198,7 +199,7 @@ export default function EditAssignmentDialog({ assignment, students, onClose, on
                 </label>
                 <label className="field">
                   <span>Hạn nộp (bỏ trống = không giới hạn)</span>
-                  <input className="input" type="datetime-local" value={dueAt} disabled={busy} onChange={e => setDueAt(e.target.value)} />
+                  <DateField time className="input" value={dueAt} disabled={busy} onChange={value => setDueAt(value)} />
                 </label>
               </div>
 

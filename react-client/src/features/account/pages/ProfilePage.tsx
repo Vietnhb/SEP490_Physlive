@@ -1,3 +1,4 @@
+import DateField from "../../../shared/ui/DateField";
 import { PageLoading, ShimmerLines } from "../../../shared/ui/Shimmer";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -152,7 +153,7 @@ function ProfileContent({ user }: Readonly<{ user: User }>) {
         {errorIn("details")}
         <form onSubmit={handleProfileSubmit} className={s.form}>
           <label>Họ và tên<input value={fullName} onChange={(event) => setFullName(event.target.value)} required maxLength={120} autoComplete="name" /></label>
-          <label>Ngày sinh<input type="date" min={MINIMUM_DATE_OF_BIRTH} max={maximumDateOfBirth} value={dateOfBirth} aria-invalid={Boolean(birthDateError)} aria-describedby={birthDateError ? "profile-date-of-birth-error" : undefined} onChange={(event) => setDateOfBirth(event.target.value)} />{birthDateError && <span id="profile-date-of-birth-error" className={s.fieldError} role="alert">{birthDateError}</span>}</label>
+          <label>Ngày sinh<DateField min={MINIMUM_DATE_OF_BIRTH} max={maximumDateOfBirth} value={dateOfBirth} aria-invalid={Boolean(birthDateError)} aria-describedby={birthDateError ? "profile-date-of-birth-error" : undefined} onChange={value => setDateOfBirth(value)} />{birthDateError && <span id="profile-date-of-birth-error" className={s.fieldError} role="alert">{birthDateError}</span>}</label>
           <label>Email<input value={user.email} readOnly /></label>
           <label>Vai trò<input value={getRoleLabel(user.role)} readOnly /></label>
           <div className={s.formFoot}><p className={s.hint}>Mã người dùng #{user.id}</p><button type="submit" className={`${s.button} ${s.primary}`} disabled={savingProfile}>{savingProfile ? "Đang lưu…" : "Lưu thay đổi"}</button></div>

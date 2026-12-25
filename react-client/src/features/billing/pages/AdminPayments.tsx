@@ -1,3 +1,6 @@
+import DateField from "../../../shared/ui/DateField";
+import { failedLoads } from "../../../shared/hooks/failedLoad";
+import LoadFailed from "../../../shared/ui/LoadFailed";
 import { TableLoadingSkeleton, type TableShape } from "../../../shared/ui/LoadingSkeleton";
 import { ShimmerBar, ShimmerChart, ShimmerRing, ShimmerRows } from "../../../shared/ui/Shimmer";
 import { useResource } from "../../../shared/hooks/operationsData";
@@ -198,6 +201,8 @@ export default function AdminPayments() {
     <section className={`${styles.panel} ${styles.trendPanel}`}><div className={styles.panelHeading}><div><h2>Xu hướng doanh thu</h2><p>Doanh thu từ giao dịch đã thanh toán · {periodDescription(filter)}</p></div><span className={styles.periodBadge}>{periodGranularity(data.period)}</span></div><RevenueTrendChart key={`${period}-${date}-${year}-${month}-${quarter}`} data={data.trend} /><dl className={styles.trendSummary}><div><dt>Kỳ có doanh thu cao nhất</dt><dd>{peak && peak.revenueVnd > 0 ? peak.label : "Chưa có doanh thu"}</dd></div><div><dt>Giá trị TB / giao dịch đã thanh toán</dt><dd>{data.kpis.paidTransactions ? formatVnd(Math.round(data.kpis.grossPaidVnd / data.kpis.paidTransactions)) : "—"}</dd></div><div><dt>Tỷ lệ giao dịch đã thanh toán</dt><dd>{data.kpis.totalTransactions ? (data.kpis.paidTransactions / data.kpis.totalTransactions * 100).toLocaleString("vi-VN", { maximumFractionDigits: 1 }) + "%" : "—"}</dd></div></dl></section>
   );
 
+  const failed = failedLoads(report, transactions);
+  if (failed.length) return <div className="admin-content"><LoadFailed title="Thanh toán" parts={failed} /></div>;
   return <div className="admin-content" data-analytics="report" data-report-design="payments">
     {(loading || analytics) && <section data-kpis data-payment-kpis data-skeleton={!analytics || undefined} className={styles.kpiGrid} aria-label={`Tổng quan ${periodDescription(filter)}`}>
         <article data-kpi className={styles.kpiCard}><div className={`${styles.kpiIcon} ${styles.blue}`}><LearningIcon name="chart" /></div><span>Doanh thu đã thanh toán</span><strong title={formatVnd(kpis?.grossPaidVnd ?? 0)}>{formatVnd(kpis?.grossPaidVnd ?? 0)}</strong><small>{periodDescription(filter)}</small></article>
@@ -211,7 +216,7 @@ export default function AdminPayments() {
         <div className={styles.periodFilters} aria-label="Bộ lọc thời gian">
           <span>Phạm vi:</span>
           <Select.Root value={period} onValueChange={value => setPeriod(value as PaymentPeriod)}><Select.Trigger aria-label="Loại kỳ thống kê" /><Select.Content><Select.Item value="DAY">Theo ngày</Select.Item><Select.Item value="MONTH">Theo tháng</Select.Item><Select.Item value="QUARTER">Theo quý</Select.Item><Select.Item value="YEAR">Theo năm</Select.Item></Select.Content></Select.Root>
-          {period === "DAY" && <TextField.Root type="date" aria-label="Chọn ngày thống kê doanh thu" value={date} min="2000-01-01" max="2100-12-31" onChange={event => { const value = event.target.value; if (/^\d{4}-\d{2}-\d{2}$/.test(value) && value >= "2000-01-01" && value <= "2100-12-31") setDate(value); }} />}
+          {period === "DAY" && <DateField radix="2" aria-label="Chọn ngày thống kê doanh thu" value={date} min="2000-01-01" max="2100-12-31" onChange={value => { if (/^\d{4}-\d{2}-\d{2}$/.test(value) && value >= "2000-01-01" && value <= "2100-12-31") setDate(value); }} />}
           {period === "MONTH" && <Select.Root value={String(month)} onValueChange={value => setMonth(Number(value))}><Select.Trigger aria-label="Chọn tháng" /><Select.Content>{MONTHS.map(value => <Select.Item key={value} value={String(value)}>Tháng {value}</Select.Item>)}</Select.Content></Select.Root>}
           {period === "QUARTER" && <Select.Root value={String(quarter)} onValueChange={value => setQuarter(Number(value))}><Select.Trigger aria-label="Chọn quý" /><Select.Content>{QUARTERS.map(value => <Select.Item key={value} value={String(value)}>Quý {value}</Select.Item>)}</Select.Content></Select.Root>}
           {period !== "DAY" && <Select.Root value={String(year)} onValueChange={value => setYear(Number(value))}><Select.Trigger aria-label="Chọn năm" /><Select.Content>{years.map(value => <Select.Item key={value} value={String(value)}>{value}</Select.Item>)}</Select.Content></Select.Root>}

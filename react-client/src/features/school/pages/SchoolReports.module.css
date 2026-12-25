@@ -55,22 +55,22 @@
 .charts { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:28px; min-width:0; }
 .charts :global(.report-chart) { padding:0; height:100%; border:0; background:none; box-shadow:none; }
 .charts :global(.report-chart h2) { font-size:14px; }
-.charts :global(.report-chart header p) { font-size:11px; }
+.charts :global(.report-chart header p) { font-size:12px; }
 .charts :global(.report-chart-bars) { gap:14px; max-height:210px; overflow:auto; padding-right:4px; scrollbar-width:thin; }
 .charts :global(.report-chart-track) { height:8px; }
 .charts :global(.report-chart-donut) { width:100px; height:100px; }
 .charts :global(.report-chart-donut > span) { width:74px; height:74px; background:var(--color-panel-solid); }
 .charts :global(.report-chart-donut strong) { font-size:23px; }
-.charts :global(.report-chart-donut small) { font-size:9px; }
+.charts :global(.report-chart-donut small) { font-size:12px; }
 .charts :global(.report-chart-distribution ul) { min-width:0; gap:14px; }
-.charts :global(.report-chart-distribution li) { font-size:11px; gap:6px; }
+.charts :global(.report-chart-distribution li) { font-size:12px; gap:6px; }
 .reports[data-report-design="school"] .licencePanel { padding:0; border:0; background:none; box-shadow:none; }
 .reports[data-report-design="school"] .licencePanel :global(.admin-panel-heading) { align-items:start; gap:6px; margin-bottom:12px; flex-wrap:wrap; }
 .reports[data-report-design="school"] .licencePanel h2 { font-size:14px; }
 .licencePanel .licenceGrid { grid-template-columns:minmax(0,1fr); gap:10px; }
 .licencePanel .licenceGrid > div { gap:5px; }
 .licencePanel .licenceGrid > div + div { padding:10px 0 0; border-left:0; border-top:1px solid var(--gray-6); }
-.licencePanel .licenceGrid span,.licencePanel .licenceGrid small { font-size:11px; }
+.licencePanel .licenceGrid span,.licencePanel .licenceGrid small { font-size:12px; }
 .licencePanel .licenceGrid strong { font-size:13px; }
 .classToolbar,.tokenToolbar { margin-bottom:14px; }
 .tableScroll :global(.rt-TableCell),.tableScroll :global(.rt-TableColumnHeaderCell),.tableScroll :global(.rt-TableRowHeaderCell) { font-size:12px; padding:10px 12px; }

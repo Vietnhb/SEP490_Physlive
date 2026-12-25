@@ -1,3 +1,4 @@
+import DateField from "../../../shared/ui/DateField";
 import { gradeText } from "../../../shared/lib/decimal";
 import { useEffect, useRef, useState } from "react";
 import { Dialog } from "radix-ui";
@@ -106,8 +107,8 @@ export default function TeacherGradebook({ classId, onReviewSubmission }: Readon
     </fieldset>
     <fieldset className="toolbar gb-dates" data-ui="group" aria-label="Khoảng ngày giao" style={{ borderTop: 0, paddingTop: 0, flexWrap: "wrap" }}>
       <span className="muted" style={{ fontSize: 13 }}>Ngày giao</span>
-      <span className="date-range"><input className="input" type="date" aria-label="Ngày giao từ" value={from} max={to || undefined} onChange={event => { setFrom(event.target.value); setAssignmentId("ALL"); resetPages(); }} /><span className="muted">–</span>
-        <input className="input" type="date" aria-label="Ngày giao đến" value={to} min={from || undefined} onChange={event => { setTo(event.target.value); setAssignmentId("ALL"); resetPages(); }} /></span>
+      <span className="date-range"><DateField className="input" aria-label="Ngày giao từ" value={from} max={to || undefined} onChange={value => { setFrom(value); setAssignmentId("ALL"); resetPages(); }} /><span className="muted">–</span>
+        <DateField className="input" aria-label="Ngày giao đến" value={to} min={from || undefined} onChange={value => { setTo(value); setAssignmentId("ALL"); resetPages(); }} /></span>
       <fieldset className="seg" data-ui="group" aria-label="Chọn nhanh tháng"><button type="button" aria-pressed={false} onClick={() => month(0)}>Tháng này</button><button type="button" aria-pressed={false} onClick={() => month(-1)}>Tháng trước</button></fieldset>
       {filtered && <button type="button" className="btn btn-sm btn-ghost" onClick={clear}>{icon("x")}Xóa bộ lọc</button>}
     </fieldset>

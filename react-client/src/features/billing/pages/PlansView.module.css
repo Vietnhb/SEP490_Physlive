@@ -122,7 +122,7 @@
 
 .planMeta {
   font-size: 12px;
-  color: var(--gray-10);
+  color: var(--gray-11);
   line-height: 1.4;
 }
 
@@ -170,14 +170,14 @@
   padding: 12px 18px;
   border-top: 1px solid var(--gray-4);
   font-size: 12px;
-  color: var(--gray-10);
+  color: var(--gray-11);
   line-height: 1.5;
 }
 
 .emptyCell {
   padding: 36px 20px !important;
   text-align: center;
-  color: var(--gray-10);
+  color: var(--gray-11);
   font-size: 14px;
 }
 
@@ -207,7 +207,7 @@
 
 .panelHead span {
   font-size: 12px;
-  color: var(--gray-10);
+  color: var(--gray-11);
   white-space: nowrap;
 }
 
@@ -267,7 +267,7 @@
 .panelEmpty {
   margin: 0;
   font-size: 13px;
-  color: var(--gray-10);
+  color: var(--gray-11);
 }
 
 @media (max-width: 1120px) {

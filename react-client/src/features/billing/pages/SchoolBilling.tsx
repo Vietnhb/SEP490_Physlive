@@ -1,3 +1,5 @@
+import { failedLoads } from "../../../shared/hooks/failedLoad";
+import LoadFailed from "../../../shared/ui/LoadFailed";
 import PageArt from "../../../shared/ui/PageArt";
 import { ShimmerLines, ShimmerText } from "../../../shared/ui/Shimmer";
 import { useResource } from "../../../shared/hooks/operationsData";
@@ -163,6 +165,8 @@ export default function SchoolBilling() {
     </section></Card>
   );
 
+  const failed = failedLoads(billingResource, plansResource);
+  if (failed.length) return <div className={`admin-content ${s.billing}`}><LoadFailed title="Mua & gia hạn gói" parts={failed} /></div>;
   return <motion.div className={`admin-content ${s.billing}`} initial={reducedMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reducedMotion ? 0 : .18 }}>
     <RefreshButton onClick={() => void load()} disabled={loading || busy} />
     <header className={s.pageHeading}><h1>Mua & gia hạn gói</h1><PageArt name="billing" /></header>

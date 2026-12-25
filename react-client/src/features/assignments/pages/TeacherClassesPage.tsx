@@ -1,3 +1,5 @@
+import { failedLoads } from "../../../shared/hooks/failedLoad";
+import LoadFailed from "../../../shared/ui/LoadFailed";
 import { PageLoading, ShimmerBars } from "../../../shared/ui/Shimmer";
 import Figures from "../../../shared/ui/Figures";
 import { gradeText } from "../../../shared/lib/decimal";
@@ -42,6 +44,8 @@ export default function TeacherClassesPage() {
   const refresh = () => { void classes.refresh(); void work.refresh(); void progress.refresh(); };
   const byId = useMemo(() => new Map((progress.data ?? []).map(item => [item.assignmentId, item])), [progress.data]);
   const classroom = classes.data?.find(item => item.id === classId);
+  const failed = failedLoads(classes, work, progress);
+  if (failed.length) return <main className="page"><LoadFailed title="Lớp học" parts={failed} /></main>;
   if (classId) {
     if (classes.loading) return <PageLoading />;
     if (!classroom) return <main className="page"><section className="card"><div className="card-b" style={{ display: "flex", flexDirection: "column", gap: 8, alignItems: "flex-start" }}>

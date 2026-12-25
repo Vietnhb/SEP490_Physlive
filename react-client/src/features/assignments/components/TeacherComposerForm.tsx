@@ -1,3 +1,4 @@
+import DateField from "../../../shared/ui/DateField";
 import { ShimmerBar, ShimmerLines, ShimmerRows } from "../../../shared/ui/Shimmer";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -187,7 +188,7 @@ export default function TeacherComposerForm(props: Readonly<TeacherAssignmentFor
             {classes.length === 0 && <span className="hint">Bạn chưa được nhà trường phân công vào lớp nào.</span>}</label>
           <div className="form-row">
             <label className="field"><span>Hạn nộp</span>
-              <input {...field("assignment-due-at")} type="datetime-local" min={localDateTime(now)} value={dueAt} aria-invalid={dueInPast} onChange={event => onDueAtChange(event.target.value)} />
+              <DateField time {...field("assignment-due-at")} min={localDateTime(now)} value={dueAt} aria-invalid={dueInPast} onChange={value => onDueAtChange(value)} />
               {dueInPast ? <span className="err" role="alert"><StudioIcon name="alert" />Hạn nộp phải ở tương lai.</span> : <span className="hint">Bỏ trống nếu không giới hạn.</span>}</label>
             <label className="field"><span>Lời dặn thêm</span>
               <input {...field("assignment-description")} placeholder="Không bắt buộc" value={description} onChange={event => onDescriptionChange(event.target.value)} /></label>

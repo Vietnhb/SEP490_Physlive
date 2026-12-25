@@ -1,3 +1,5 @@
+import { failedLoads } from "../../../shared/hooks/failedLoad";
+import LoadFailed from "../../../shared/ui/LoadFailed";
 import ReportChart from "../../../shared/ui/ReportChart";
 import PageActions from "../../../shared/layout/PageActions";
 import { useResource } from "../../../shared/hooks/operationsData";
@@ -145,6 +147,8 @@ export default function SchoolReports() {
     </section>
   );
 
+  const failed = failedLoads(summaryResource, classesResource, optionsResource);
+  if (failed.length) return <div className={`admin-content ${s.reports}`}><LoadFailed title="Báo cáo" parts={failed} /></div>;
   return <div className={`admin-content ${s.reports}`} data-analytics="report" data-report-design="school">
     {summary && <section data-kpis data-skeleton={waiting || undefined} aria-busy={waiting || undefined} aria-label="Tổng hợp báo cáo trường">{[{label:"Học sinh đang hoạt động",value:summary.students,note:"Tài khoản thuộc trường"},{label:"Giáo viên",value:summary.teachers,note:"Tài khoản giảng dạy"},{label:"Lớp đang hoạt động",value:summary.activeClasses,note:"Toàn bộ năm học"},{label:periodMode === "YEAR" ? `Token AI năm ${reportYear}` : "Token AI trong tháng",value:summary.usedTokens,note:periodLabel}].map(item=><article data-kpi key={item.label}><span>{item.label}</span><strong>{number(item.value)}</strong><small>{item.note}</small></article>)}</section>}
     <PageActions>

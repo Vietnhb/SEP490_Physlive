@@ -17,7 +17,7 @@ import {
 import PhysicsMark from "../../../../shared/ui/PhysicsMark";
 import s from "./SchoolBulkImport.module.css";
 import ImportTemplateExample from "./ImportTemplateExample";
-import { tableBlob, type ExportFormat } from "../../../../shared/lib/spreadsheet";
+import { tableBlob } from "../../../../shared/lib/spreadsheet";
 import ExportMenu from "../../../../shared/ui/ExportMenu";
 import { dayFirst } from "../model/credentialsCsv";
 
@@ -189,17 +189,19 @@ export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChan
     } finally { finish(); }
   };
 
-  const template = async (format: ExportFormat) => {
+  const template = async () => {
     if (templateBusy) return;
     setTemplateBusy(true);
     setError("");
-    try { await downloadImportTemplate(schoolId, kind, format); }
+    try { await downloadImportTemplate(schoolId, kind); }
     catch (err) { setError(apiMessage(err, "Không thể tải tệp mẫu.")); }
     finally { setTemplateBusy(false); }
   };
 
   const selectOptions = (column: string, row: Record<string, string>) => { if (column === "role") { return [{ value: "STAFF", label: "Giáo viên" }, { value: "STUDENT", label: "Học sinh" }]; } if (column === "permissions" && row.role === "STAFF") { return [{ value: "TEACH", label: "Giáo viên" }, { value: "DEPARTMENT_HEAD_PHYSICS", label: "Tổ trưởng bộ môn" }, { value: "TEACH|DEPARTMENT_HEAD_PHYSICS", label: "Giáo viên + Tổ trưởng bộ môn" }]; } if (column === "gradeLevel") { return [10, 11, 12].map(value => ({ value: String(value), label: String(value) })); } return null; };
 
+  // Excel's plain "CSV" has no letters like ễ or ầ and writes a question mark in their place
+  const lostAccents = preview?.rows.some(row => row.data.fullName?.includes("?")) ?? false;
   const errorRows = preview?.rows.filter(row => row.errors.length > 0) ?? [];
   const warningRows = preview?.rows.filter(row => row.errors.length === 0 && row.warnings.length > 0) ?? [];
   const byFilter: Record<RowFilter, ImportPreview["rows"]> = { all: preview?.rows ?? [], errors: errorRows, warnings: warningRows };
@@ -251,7 +253,7 @@ export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChan
     {error && <Callout.Root color="red" role="alert"><Callout.Text>{error}</Callout.Text></Callout.Root>}
 
     {step === 1 && <section className={s.stepContent} aria-labelledby="import-step-file">
-      <div className={s.sectionHeading}><div><h2 id="import-step-file">Chọn tệp {IMPORT_LABELS[kind].toLocaleLowerCase("vi")}</h2><p>Tải lên tệp CSV hoặc Excel (.xlsx) để hệ thống kiểm tra trước khi ghi dữ liệu.</p></div><ExportMenu onSelect={format => void template(format)}><Button variant="outline" loading={templateBusy} disabled={templateBusy || busy}><DownloadIcon />Tải tệp mẫu</Button></ExportMenu></div>
+      <div className={s.sectionHeading}><div><h2 id="import-step-file">Chọn tệp {IMPORT_LABELS[kind].toLocaleLowerCase("vi")}</h2><p>Tải lên tệp CSV hoặc Excel (.xlsx) để hệ thống kiểm tra trước khi ghi dữ liệu.</p></div><Button variant="outline" onClick={() => void template()} loading={templateBusy} disabled={templateBusy || busy}><DownloadIcon />Tải tệp mẫu Excel</Button></div>
       <div className={`${s.dropzone} ${dragging ? s.dropzoneActive : ""}`} onDragEnter= /* NOSONAR: drop target; the file button inside is the keyboard way to pick a file */{event => { event.preventDefault(); setDragging(true); }} onDragOver={event => event.preventDefault()} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }} onDrop={dropFile}>
         <span className={s.uploadIcon}><UploadIcon /></span>
         <strong>{selectedFile ? selectedFile.name : "Kéo và thả tệp CSV hoặc Excel vào đây"}</strong>
@@ -267,6 +269,9 @@ export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChan
         <div className={s.fileLine}><FileTextIcon /><div><h2 id="import-step-review">{selectedFile?.name ?? "Dữ liệu nhập"}</h2>{selectedFile && <small>Lưu lúc {savedAt(selectedFile)}</small>}</div></div>
         <Button variant="outline" color="gray" disabled={busy} onClick={reset}>Chọn tệp khác</Button>
       </div>
+      {lostAccents && <Callout.Root color="amber" mb="4"><Callout.Icon><ExclamationTriangleIcon /></Callout.Icon><Callout.Text>
+        <strong>Excel đã làm mất dấu tiếng Việt khi lưu tệp CSV này.</strong> Chữ bị thay bằng dấu “?” nên không khôi phục được. Sửa tên ngay bên dưới, hoặc trong Excel lưu lại tệp gốc dạng .xlsx (hay “CSV UTF-8”) rồi chọn lại.
+      </Callout.Text></Callout.Root>}
       <div className={s.filters} role="group" aria-label="Lọc dòng">
         {([["all", "Tất cả"], ["errors", "Có lỗi"], ["warnings", "Cảnh báo"]] as const).filter(([key]) => key === "all" || byFilter[key].length > 0).map(([key, label]) =>
           <button key={key} type="button" aria-pressed={shownFilter === key} onClick={() => setFilter(key)}>{label}<b className={key === "errors" ? s.invalidCount : undefined}>{byFilter[key].length}</b></button>)}

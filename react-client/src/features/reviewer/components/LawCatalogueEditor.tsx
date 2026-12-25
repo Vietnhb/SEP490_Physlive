@@ -246,7 +246,7 @@ export function LawBook({ value, shared, onChange, autoOpenParts, changedLawKeys
               style={{
                 padding: "1px 7px",
                 borderRadius: 999,
-                fontSize: 11,
+                fontSize: 12,
                 fontWeight: 600,
                 background: "var(--amber-4)",
                 color: "var(--amber-12)",
@@ -297,7 +297,7 @@ export function LawBook({ value, shared, onChange, autoOpenParts, changedLawKeys
                   style={{
                     padding: "1px 6px",
                     borderRadius: 999,
-                    fontSize: 11,
+                    fontSize: 12,
                     fontWeight: 600,
                     background: "var(--amber-4)",
                     color: "var(--amber-12)",
@@ -685,7 +685,7 @@ function RoleDictionary({ value, allRoles, laws, changedRoleKeys, onChange }: Re
           style={{
             padding: "1px 7px",
             borderRadius: 999,
-            fontSize: 11,
+            fontSize: 12,
             fontWeight: 600,
             background: "var(--amber-4)",
             color: "var(--amber-12)",
@@ -741,7 +741,7 @@ function RoleDictionary({ value, allRoles, laws, changedRoleKeys, onChange }: Re
                     style={{
                       padding: "1px 6px",
                       borderRadius: 999,
-                      fontSize: 10,
+                      fontSize: 12,
                       fontWeight: 600,
                       background: "var(--amber-4)",
                       color: "var(--amber-12)",

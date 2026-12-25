@@ -1,3 +1,5 @@
+import { failedLoads } from "../../../shared/hooks/failedLoad";
+import LoadFailed from "../../../shared/ui/LoadFailed";
 import NoClass from "../components/NoClass";
 import { ShimmerRows, ShimmerText } from "../../../shared/ui/Shimmer";
 import { useEffect, useState } from "react";
@@ -126,6 +128,8 @@ export default function TeacherDashboard() {
             </Link></li>)}</ul>;
     return <p className="muted" style={{ padding: "12px 20px 20px" }}>Không có việc gấp: mọi bài nộp đã được chấm và chưa có bài nào sắp đến hạn.</p>;
   };
+  const failed = failedLoads(classes, work, progress);
+  if (failed.length) return <main className="page"><LoadFailed title="Tổng quan" parts={failed} /></main>;
   return <main className="page" data-analytics="dashboard" data-dashboard-role="teacher">
     <div className="ph ph-feature art-projectile"><div><p className="eyebrow">{today.charAt(0).toUpperCase() + today.slice(1)}</p><h1 className="h1">{greeting(new Date(now).getHours())}{givenName(user?.fullName) ? ", " + givenName(user?.fullName) : ""}</h1><p className="sub">{sub}</p></div><div className="actions">{noClass ? <Link className="btn btn-primary" to="/workspace"><StudioIcon name="atom" />Tạo mô phỏng</Link> : <Link className="btn btn-primary" to="/lab"><StudioIcon name="check" />Chấm bài</Link>}</div></div>
 

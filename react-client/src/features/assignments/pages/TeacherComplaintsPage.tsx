@@ -1,3 +1,6 @@
+import DateField from "../../../shared/ui/DateField";
+import { failedLoads } from "../../../shared/hooks/failedLoad";
+import LoadFailed from "../../../shared/ui/LoadFailed";
 import Figures from "../../../shared/ui/Figures";
 import { ShimmerRows } from "../../../shared/ui/Shimmer";
 import { useMemo, useRef, useState } from "react";
@@ -69,6 +72,8 @@ export default function TeacherComplaintsPage() {
           </table></div>;
     return <p className="muted" style={{ padding: 20, margin: 0 }}>{items.length === 0 && !hasFilters ? <>Bạn chưa gửi báo lỗi nào. <Link className="link" to="/workspace">Mở mô phỏng để báo lỗi</Link>.</> : "Không có báo lỗi phù hợp bộ lọc."}</p>;
   };
+  const failed = failedLoads(resource);
+  if (failed.length) return <main className="page"><LoadFailed title="Báo lỗi mô phỏng" parts={failed} /></main>;
   return <main className="page" ref={setHost}>
     <PageActions><button type="button" className="btn btn-sm btn-ghost" disabled={resource.refreshing} onClick={() => void resource.refresh()}>{icon("refresh")}Làm mới</button></PageActions>
     <div className="ph ph-spot" style={{ "--spot": "url(/studio/il-complaint.svg)" } as React.CSSProperties}>
@@ -86,8 +91,8 @@ export default function TeacherComplaintsPage() {
           <label className="search"><span className="sr">Tìm kiếm</span>{icon("search")}<input className="input" type="search" placeholder="Tìm mã hoặc tiêu đề…" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} /></label>
           <select className="input" style={{ width: 170 }} aria-label="Trạng thái báo lỗi" value={status} onChange={event => { setStatus(event.target.value); setPage(1); }}>
             <option value="ALL">Tất cả trạng thái</option>{Object.entries(COMPLAINT_STATUS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
-          <span className="date-range"><input className="input" type="date" aria-label="Báo lỗi từ ngày" value={from} max={to || undefined} onChange={event => { setFrom(event.target.value); setPage(1); }} /><span className="muted">–</span>
-            <input className="input" type="date" aria-label="Báo lỗi đến ngày" value={to} min={from || undefined} onChange={event => { setTo(event.target.value); setPage(1); }} /></span>
+          <span className="date-range"><DateField className="input" aria-label="Báo lỗi từ ngày" value={from} max={to || undefined} onChange={value => { setFrom(value); setPage(1); }} /><span className="muted">–</span>
+            <DateField className="input" aria-label="Báo lỗi đến ngày" value={to} min={from || undefined} onChange={value => { setTo(value); setPage(1); }} /></span>
           {hasFilters && <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setQuery(""); setStatus("ALL"); setFrom(""); setTo(""); setPage(1); }}>{icon("x")}Xóa bộ lọc</button>}
         </fieldset>
         {invalidDates && <p className="badge b-danger" role="alert" style={{ margin: "12px 16px 0", alignSelf: "flex-start" }}>Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.</p>}

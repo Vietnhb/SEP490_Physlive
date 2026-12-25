@@ -1,3 +1,4 @@
+import DateField from "../../../shared/ui/DateField";
 import { ShimmerLines } from "../../../shared/ui/Shimmer";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -79,7 +80,7 @@ export function TeacherAssignmentForm({
       </Field>
       <div className="studio-grid">
         <Field label="Hạn nộp" htmlFor="assignment-due-at" hint={dueInPast ? undefined : "Bỏ trống nếu không giới hạn."}>
-          <TextField.Root id="assignment-due-at" size="3" type="datetime-local" min={localDateTime(now)} value={dueAt} color={dueInPast ? "red" : undefined} onChange={event => onDueAtChange(event.target.value)} />
+          <DateField radix="3" time id="assignment-due-at" min={localDateTime(now)} value={dueAt} aria-invalid={dueInPast} onChange={value => onDueAtChange(value)} />
           {dueInPast && <Text as="p" size="1" color="red" role="alert">Hạn nộp phải ở tương lai.</Text>}
         </Field>
         <Field label="Lời dặn thêm" htmlFor="assignment-description">

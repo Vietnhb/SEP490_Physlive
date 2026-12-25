@@ -1,3 +1,5 @@
+import { failedLoads } from "../../../shared/hooks/failedLoad";
+import LoadFailed from "../../../shared/ui/LoadFailed";
 import { ShimmerBars } from "../../../shared/ui/Shimmer";
 import PageArt from "../../../shared/ui/PageArt";
 import Figures from "../../../shared/ui/Figures";
@@ -201,6 +203,8 @@ export function PlansView() {
     ]} />
   );
 
+  const failed = failedLoads(plansResource, schoolsResource, analyticsResource);
+  if (failed.length) return <div className={"admin-content " + styles.page}><LoadFailed title="Gói dịch vụ" parts={failed} /></div>;
   return (
     <div className={`admin-content ${styles.page}`}>
       <RefreshButton disabled={plansResource.refreshing || schoolsResource.refreshing || analyticsResource.refreshing} onClick={refreshAll} />
@@ -231,7 +235,7 @@ export function PlansView() {
       {renderStats()}
 
       <Dialog.Root open={form !== null} onOpenChange={open => { if (!open && !busy) { setForm(null); setFormError(""); } }}>
-        <Dialog.Content className={modal.dialog} maxWidth="680px" onEscapeKeyDown={event => { if (busy) event.preventDefault(); }} onInteractOutside={event => { if (busy) event.preventDefault(); }}>
+        <Dialog.Content className={modal.dialog} maxWidth="680px" onEscapeKeyDown={event => { if (busy) event.preventDefault(); }} onInteractOutside={event => event.preventDefault()}>
           <div className={modal.body}>
             <Dialog.Title>{editing ? "Cập nhật gói" : "Thêm gói"}</Dialog.Title>
             <Dialog.Description size="2" mb="5">Thay đổi áp dụng cho báo giá mới. Các giao dịch đã tạo giữ số tiền và hạn mức đã chốt.</Dialog.Description>

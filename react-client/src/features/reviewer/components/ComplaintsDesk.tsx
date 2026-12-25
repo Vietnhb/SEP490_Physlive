@@ -1,3 +1,6 @@
+import DateField from "../../../shared/ui/DateField";
+import { failedLoads } from "../../../shared/hooks/failedLoad";
+import LoadFailed from "../../../shared/ui/LoadFailed";
 import PageArt from "../../../shared/ui/PageArt";
 import Figures from "../../../shared/ui/Figures";
 import { ShimmerBlock, ShimmerText } from "../../../shared/ui/Shimmer";
@@ -710,6 +713,8 @@ export function ComplaintsDesk({ canEdit = false }: Readonly<{ canEdit?: boolean
     </Flex>
   );
 
+  const failed = failedLoads(resource, countsResource, sampleResource);
+  if (failed.length) return <div className={styles.desk}><LoadFailed title="Khiếu nại mô phỏng" parts={failed} /></div>;
   return (
     <div className={styles.desk}>
       {/* Page Header */}
@@ -823,23 +828,21 @@ export function ComplaintsDesk({ canEdit = false }: Readonly<{ canEdit?: boolean
               </select>
             </label>
             <label className={styles.filterField}>
-              Từ ngày<input
-                type="date"
+              Từ ngày<DateField
                 className={styles.filterInput}
                 min="2020-01-01"
                 max="2099-12-31"
                 value={from}
-                onChange={event => { setFrom(event.target.value); setPage(1); }}
+                onChange={value => { setFrom(value); setPage(1); }}
               />
             </label>
             <label className={styles.filterField}>
-              Đến ngày<input
-                type="date"
+              Đến ngày<DateField
                 className={styles.filterInput}
                 min="2020-01-01"
                 max="2099-12-31"
                 value={to}
-                onChange={event => { setTo(event.target.value); setPage(1); }}
+                onChange={value => { setTo(value); setPage(1); }}
               />
             </label>
             <button type="button" className={styles.surfaceBtn} disabled={!hasFilters} onClick={clear}>

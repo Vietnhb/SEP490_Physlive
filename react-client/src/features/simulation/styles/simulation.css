@@ -9,7 +9,7 @@
   display: block;
   margin-bottom: 7px;
   color: var(--accent);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 750;
   letter-spacing: .12em;
   text-transform: uppercase;
@@ -416,7 +416,7 @@
   justify-content: space-between;
   margin-top: -4px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 .learn-section-title button.simulation-reset,
@@ -671,7 +671,7 @@
 .sim-chart__grid { stroke: var(--sim-grid); stroke-width: 1; }
 .sim-chart__zero { stroke: var(--sim-axis); stroke-width: 1.2; }
 .sim-chart__axis { stroke: var(--sim-axis); stroke-width: 1.2; }
-.sim-chart__tick { fill: var(--sim-muted); font-size: 11px; }
+.sim-chart__tick { fill: var(--sim-muted); font-size: 12px; }
 .sim-chart__label { fill: var(--sim-ink); font-size: 12px; font-weight: 600; }
 .sim-chart__cursor { stroke: var(--sim-ink); stroke-width: 1; stroke-dasharray: 3 3; opacity: .55; }
 .sim-chart__dot { stroke: var(--sim-surface); stroke-width: 2; }

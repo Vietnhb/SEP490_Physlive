@@ -6,7 +6,7 @@
 [data-dashboard-role] [data-kpi]::after { display:none; }
 [data-dashboard-role] [data-kpi] h2,[data-dashboard-role] [data-kpi] dt,[data-dashboard-role] [data-kpi] > span { color:inherit!important; font-size:12px; font-weight:500; }
 [data-dashboard-role] [data-kpi] strong,[data-dashboard-role] [data-kpi] dd { font-size:27px; line-height:1.2; font-weight:650; letter-spacing:-.5px; margin:2px 0; }
-[data-dashboard-role] [data-kpi] small,[data-dashboard-role] [data-kpi] p { color:var(--role-muted)!important; opacity:1; font-size:11px; font-weight:400; margin:0; }
+[data-dashboard-role] [data-kpi] small,[data-dashboard-role] [data-kpi] p { color:var(--role-muted)!important; opacity:1; font-size:12px; font-weight:400; margin:0; }
 [data-dashboard-role] [data-panel],[data-dashboard-role] .report-chart { background:var(--role-surface)!important; color:var(--role-ink); border:1px solid var(--role-line); border-radius:12px!important; padding:18px 20px!important; box-shadow:0 2px 5px #15253b03!important; }
 [data-dashboard-role] [data-panel] h2,[data-dashboard-role] .report-chart h2 { font-size:16px!important; line-height:1.5; font-weight:600; }
 [data-dashboard-role] [data-panel] header,[data-dashboard-role] .report-chart header { margin-bottom:16px; }
@@ -16,7 +16,7 @@
 [data-dashboard-role] .report-chart-distribution { min-height:160px; gap:20px; }
 [data-dashboard-role] .report-chart-donut { width:136px; height:136px; }
 [data-dashboard-role] .report-chart-donut > span { width:100px; height:100px; background:var(--role-surface); }
-[data-dashboard-role] .report-chart header p { font-size:11px; }
+[data-dashboard-role] .report-chart header p { font-size:12px; }
 [data-dashboard-role] a[data-kpi]:hover { border-color:var(--role-accent)!important; transform:none; filter:none; }
 [data-dashboard-role] a:focus-visible,[data-dashboard-role] button:focus-visible { outline:2px solid var(--role-accent); outline-offset:3px; }
 /* Manager: financial overview inspired by Stripe; one highlighted total and clean supporting metrics. */
@@ -62,7 +62,7 @@
 [data-dashboard-role="teacher"] [data-kpi] strong { grid-column:1; }
 [data-teacher-tools] { padding:14px 18px!important; margin:16px 0!important; border-radius:12px!important; border:1px solid var(--role-line); background:var(--role-surface)!important; gap:12px!important; }
 [data-teacher-tools] > div:first-child { width:38px; height:38px; border-radius:10px; background:#e5f3f2; color:#076f7a; }
-[data-teacher-tools] h2 { font-size:16px!important; }[data-teacher-tools] p { font-size:11px!important; }
+[data-teacher-tools] h2 { font-size:16px!important; }[data-teacher-tools] p { font-size:12px!important; }
 [data-teacher-tools] a { min-height:36px!important; padding:8px 14px!important; border-radius:7px!important; font-size:12px!important; }
 [data-teacher-classroom] { grid-template-columns:minmax(0,1fr) minmax(0,1.1fr); gap:16px!important; align-items:start; margin-bottom:16px!important; }
 [data-dashboard-role="teacher"] .analytics-chart-grid { margin-bottom:16px; }
@@ -71,7 +71,7 @@
 [data-dashboard-role="reviewer"] [data-kpi] { min-height:134px; border-radius:7px!important; padding:14px 16px!important; border-bottom:3px solid var(--role-line)!important; }
 [data-dashboard-role="reviewer"] [data-kpi][data-pending=true] { border-bottom-color:#c99130!important; }
 [data-dashboard-role="reviewer"] [data-kpi] h2 { font-size:12px; max-width:85%; }[data-dashboard-role="reviewer"] [data-kpi] h2 svg { width:17px; height:17px; color:var(--role-accent)!important; }
-[data-dashboard-role="reviewer"] [data-kpi] strong { font-size:24px; }[data-dashboard-role="reviewer"] [data-kpi] .rt-Button { background:transparent; color:var(--role-accent); padding:4px 0; min-height:28px; font-size:11px; border-radius:4px; justify-content:flex-start; }
+[data-dashboard-role="reviewer"] [data-kpi] strong { font-size:24px; }[data-dashboard-role="reviewer"] [data-kpi] .rt-Button { background:transparent; color:var(--role-accent); padding:4px 0; min-height:28px; font-size:12px; border-radius:4px; justify-content:flex-start; }
 [data-reviewer-queue] { grid-template-columns:minmax(0,2fr) minmax(280px,1fr); gap:16px; align-items:start; }
 [data-reviewer-queue] > section { align-self:start; }[data-reviewer-queue] > section ul { margin:0; }[data-reviewer-queue] > section li { padding:16px 0; gap:12px; }
 [data-reviewer-queue] > section h3 { font-size:14px; }[data-reviewer-queue] > section li p { font-size:12px; line-height:1.6; margin:5px 0; }

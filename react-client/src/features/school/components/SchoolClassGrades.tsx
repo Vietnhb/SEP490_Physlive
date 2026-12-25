@@ -1,3 +1,4 @@
+import DateField from "../../../shared/ui/DateField";
 import { gradeText } from "../../../shared/lib/decimal";
 import GradeHistory from "../../assignments/components/GradeHistory";
 import { setFilled } from "../../../shared/lib/searchParams";
@@ -96,8 +97,8 @@ export default function SchoolClassGrades({ schoolId, classId, teacherMode = fal
     <Flex className={s.heading} justify="between" align="center" gap="3" wrap="wrap"><div><h2>Bảng điểm{!embedded && " " + (book?.className ?? "")}</h2><p>{!embedded && <>Năm học {book?.schoolYear ?? "…"} · </>}{teacherMode && "Chọn kết quả để xem bài nộp"}{embedded && assignedBy && `Giáo viên giao bài: ${assignedBy}`}</p>{!embedded && assignedBy && <p className={s.assignedBy}>Giáo viên giao bài: {assignedBy}</p>}</div><Flex gap="3"><RefreshButton onClick={() => void load()} disabled={loading || invalidDates} />{!teacherMode && <ExportMenu onSelect={format => void exportCsv(format)}><Button variant="soft" loading={exporting} disabled={!book || exporting}><DownloadIcon />Xuất bảng điểm</Button></ExportMenu>}</Flex></Flex>
     <div className={s.filters}>
       <label>Tìm bài tập<TextField.Root aria-label="Tìm bài tập trong bảng điểm" placeholder="Nhập tên bài tập…" value={title} onChange={event => { setTitle(event.target.value); setAssignmentId("ALL"); resetPages(); }} /></label>
-      <label>Ngày giao từ<input type="date" aria-label="Ngày giao từ" value={from} onChange={event => { setFrom(event.target.value); setAssignmentId("ALL"); resetPages(); }} /></label>
-      <label>Đến ngày<input type="date" aria-label="Ngày giao đến" value={to} onChange={event => { setTo(event.target.value); setAssignmentId("ALL"); resetPages(); }} /></label>
+      <label>Ngày giao từ<DateField aria-label="Ngày giao từ" value={from} onChange={value => { setFrom(value); setAssignmentId("ALL"); resetPages(); }} /></label>
+      <label>Đến ngày<DateField aria-label="Ngày giao đến" value={to} onChange={value => { setTo(value); setAssignmentId("ALL"); resetPages(); }} /></label>
       <div className={s.presets}><Button size="1" variant="soft" onClick={() => presetMonth(0)}>Tháng này</Button><Button size="1" variant="soft" onClick={() => presetMonth(-1)}>Tháng trước</Button><Button size="1" variant="ghost" onClick={clearFilters}>Xóa bộ lọc</Button></div>
       <label>Tìm học sinh<TextField.Root aria-label="Tìm học sinh trong bảng điểm" placeholder="Tên hoặc email học sinh…" value={query} onChange={event => { setQuery(event.target.value); setPage(0); setSelected(null); }} /></label>
       <label>Thành viên<Select.Root value={membership} onValueChange={value => { setMembership(value as "ALL" | "CURRENT" | "FORMER"); setPage(0); setSelected(null); }}><Select.Trigger aria-label="Thành viên lớp" /><Select.Content><Select.Item value="ALL">Tất cả học sinh</Select.Item><Select.Item value="CURRENT">Đang học trong lớp</Select.Item><Select.Item value="FORMER">Đã rời lớp</Select.Item></Select.Content></Select.Root></label>

@@ -47,7 +47,7 @@
 .pagination, .pagination > div { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .pagination { padding: 14px 20px; border-top: 1px solid var(--gray-5); font-size: 12px; color: var(--gray-11); }
 .empty { padding: 44px 20px; border-top: 1px solid var(--gray-5); text-align: center; }
-.empty > svg { width: 32px; height: 32px; color: var(--gray-9); }
+.empty > svg { width: 32px; height: 32px; color: var(--gray-11); }
 .empty h3 { font-size: 16px; margin: 14px 0 8px; }
 .empty p { font-size: 14px; color: var(--gray-11); line-height: 1.7; }
 .info, .error, .success { padding: 12px 16px; border-radius: 7px; font-size: 13px; line-height: 1.7; margin: 0 0 18px; }

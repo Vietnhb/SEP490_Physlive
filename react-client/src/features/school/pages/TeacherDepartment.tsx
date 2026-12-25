@@ -1,3 +1,5 @@
+import { failedLoads } from "../../../shared/hooks/failedLoad";
+import LoadFailed from "../../../shared/ui/LoadFailed";
 import Figures from "../../../shared/ui/Figures";
 import { ShimmerBars, ShimmerRows } from "../../../shared/ui/Shimmer";
 import { useCallback, useState, type FormEvent } from "react";
@@ -80,9 +82,9 @@ export default function TeacherDepartment() {
     <div className="ph ph-spot" style={{ "--spot": "url(/studio/il-school.svg)" } as React.CSSProperties}><div>
       <h1 className="h1">Quản lý chuyên môn</h1><p className="sub">Tổ Vật lý · {user?.schoolName || "Trường của bạn"}</p></div></div>
     <Figures flush label="Chỉ số" loading={overview.loading} items={[
-      { art: "paper", label: "Bài đang giao", value: active.length, unit: `/ ${total.toLocaleString("vi-VN")}` + (partial ? `, tính trên ${OVERVIEW} bài gần nhất` : "") },
-      { art: "teacher", label: "Giáo viên giao bài", value: teachers.length },
-      { art: "class", label: "Lớp có bài", value: new Set(active.map(item => item.classId).filter(Boolean)).size },
+      { art: "paper", label: "Bài đang giao", value: overview.data ? active.length : null, unit: overview.data && `/ ${total.toLocaleString("vi-VN")}` + (partial ? `, tính trên ${OVERVIEW} bài gần nhất` : "") },
+      { art: "teacher", label: "Giáo viên giao bài", value: overview.data ? teachers.length : null },
+      { art: "class", label: "Lớp có bài", value: overview.data ? new Set(active.map(item => item.classId).filter(Boolean)).size : null },
     ]} />
     <div className="split"><div className="col" style={{ flex: "2.4 1 560px", gap: 16 }}>
       <div className="tabs" role="tablist" aria-label="Quản lý chuyên môn">{([["classes", "Lớp & phân công"], ["assignments", "Bài tập trong trường"], ["library", "Duyệt nội dung nội bộ"]] as const).map(([value, label]) =>
@@ -92,11 +94,11 @@ export default function TeacherDepartment() {
       {tab === "library" && <Moderation schoolId={schoolId} portal={portal} onChanged={() => void pending.refresh()} />}
     </div><aside className="col insight-col" style={{ flex: "1 1 280px", gap: 16 }}>
       <section className="card"><div className="card-h"><h2 className="h2">Bài giao theo giáo viên</h2><span className="muted" style={{ fontSize: 12 }}>{partial ? `${OVERVIEW} bài gần nhất` : "Tất cả bài"}</span></div>
-        <div className="card-b form" style={{ gap: 14 }}><LoadedContent loading={Boolean(overview.loading)} empty={!teachers.length} loadingView={<ShimmerBars rows={2} />} emptyView={<span className="muted">Chưa có bài tập nào trong trường.</span>}>{() => teachers.slice(0, 6).map(([name, count], index) => <div className="hrow" key={name}>
+        <div className="card-b form" style={{ gap: 14 }}><LoadedContent loading={Boolean(overview.loading)} empty={!teachers.length} loadingView={<ShimmerBars rows={2} />} emptyView={overview.error ? <span className="muted">Chưa tải được số liệu.</span> : <span className="muted">Chưa có bài tập nào trong trường.</span>}>{() => teachers.slice(0, 6).map(([name, count], index) => <div className="hrow" key={name}>
           <span><span className="clamp-1" title={name}>{name}</span><b>{count}</b></span><span className="bar"><i style={{ width: Math.round(count / busiest * 100) + "%", animationDelay: index * 70 + "ms" }}></i></span></div>)}</LoadedContent></div></section>
       <section className="card"><div className="card-h"><h2 className="h2">Duyệt nội dung nội bộ</h2><span className="muted" style={{ fontSize: 12 }}>{pending.loading ? "…" : (pending.data?.length ?? 0) + " mô phỏng"}</span></div>
-        <div className="card-b form" style={{ gap: 14 }}><LoadedValue loading={Boolean(pending.loading)} value={pending.data} isEmpty={list => !list.length} loadingView={<ShimmerRows rows={1} thumb={{ width: 30, height: 30 }} rowHeight={92} />} emptyView={<span className="muted">Không có mô phỏng nào chờ duyệt.</span>}>{(waiting) => <>
-          <ul className="mini-list">{waiting.slice(0, 3).map(item => <li key={item.id}><span className="tile" style={{ width: 30, height: 30, fontSize: 11 }}>{initials(item.sharedByName)}</span>
+        <div className="card-b form" style={{ gap: 14 }}><LoadedValue loading={Boolean(pending.loading)} value={pending.data} isEmpty={list => !list.length} loadingView={<ShimmerRows rows={1} thumb={{ width: 30, height: 30 }} rowHeight={92} />} emptyView={pending.error ? <span className="muted">Chưa tải được danh sách.</span> : <span className="muted">Không có mô phỏng nào chờ duyệt.</span>}>{(waiting) => <>
+          <ul className="mini-list">{waiting.slice(0, 3).map(item => <li key={item.id}><span className="tile" style={{ width: 30, height: 30, fontSize: 12 }}>{initials(item.sharedByName)}</span>
             <span className="row-t"><b className="clamp-1" title={item.title}>{item.title}</b><small>{item.sharedByName || "Giáo viên"} · gửi {timeAgo(item.createdAt)}</small></span><span className="badge b-warn">Chờ duyệt</span></li>)}</ul>
           {tab !== "library" && <button type="button" className="btn btn-sm" style={{ alignSelf: "flex-start" }} onClick={() => go("library")}>Mở danh sách duyệt</button>}</>}</LoadedValue></div></section>
     </aside></div>
@@ -126,9 +128,9 @@ function Assignments({ schoolId, portal, onRefresh }: Readonly<{ schoolId: strin
     <PageActions><button type="button" className="btn btn-sm btn-ghost" disabled={resource.refreshing} onClick={() => { void resource.refresh(); onRefresh(); }}>{icon("refresh")}Làm mới</button></PageActions>
     <div className="toolbar"><label className="search"><span className="sr">Tìm bài tập trong trang</span>{icon("search")}<input className="input" type="search" placeholder="Tìm bài tập, lớp hoặc giáo viên trong trang" value={query} onChange={event => setQuery(event.target.value)} /></label>
       <select className="input" style={{ width: 220 }} aria-label="Giáo viên trong trang" value={teacher} onChange={event => setTeacher(event.target.value)}><option value="ALL">Tất cả giáo viên trong trang</option>{teachers.map(([id, name]) => <option key={id} value={String(id)}>{name}</option>)}</select></div>
-    {resource.error && <p className="badge b-danger" role="alert" style={{ margin: "12px 16px 0" }}>{resource.error}</p>}
+    {resource.error && resource.data && <p className="badge b-danger" role="alert" style={{ margin: "12px 16px 0" }}>{resource.error}</p>}
     <LoadedContent loading={resource.loading} empty={!rows.length} loadingView={<StudioTableSkeleton headers={["Bài tập", "Hạn nộp", "Trạng thái"]} label="Đang tải bài tập…" />}
-      emptyView={<p className="muted" style={{ padding: 20, margin: 0 }}>{items.length ? "Không có bài tập phù hợp trong trang này." : "Trường chưa có bài tập nào."}</p>}>{() => <div className="table-scroll"><table className="table">
+      emptyView={failedLoads(resource).length ? <LoadFailed parts={[resource]} /> : <p className="muted" style={{ padding: 20, margin: 0 }}>{items.length ? "Không có bài tập phù hợp trong trang này." : "Trường chưa có bài tập nào."}</p>}>{() => <div className="table-scroll"><table className="table">
         <thead><tr><th scope="col">Bài tập</th><th scope="col">Hạn nộp</th><th scope="col">Trạng thái</th></tr></thead>
         <tbody>{rows.map(item => <tr key={item.id} className="row-clickable" onClick={event => { if (!(event.target as HTMLElement).closest("button, a")) setOpened(item.id); }}>
           <th scope="row" style={{ whiteSpace: "normal", minWidth: 260 }}><span className="row-sub"><button type="button" className="row-link clamp-2" title={item.title} aria-haspopup="dialog" onClick={() => setOpened(item.id)}>{item.title}</button><small>{item.teacherName} · {classLabel(item)} · {item.studentCount} học sinh</small></span></th>
@@ -168,8 +170,8 @@ function Classes({ schoolId }: Readonly<{ schoolId: string }>) {
       <select className="input" style={{ width: 160 }} aria-label="Lọc theo trạng thái lớp" value={status} onChange={event => { setStatus(event.target.value); setPage(1); }}><option value="ACTIVE">Đang hoạt động</option><option value="INACTIVE">Đã xóa</option><option value="ALL">Tất cả trạng thái</option></select>
     </div>
     <p className="muted" style={{ margin: 0, padding: "10px 16px", fontSize: 13, borderBottom: "1px solid var(--border)" }}>{icon("lock")} Bạn phân công giáo viên và xếp học sinh vào lớp. Tạo, sửa, xóa hoặc mở lại lớp do tài khoản trường thực hiện.</p>
-    {resource.error && <p className="badge b-danger" role="alert" style={{ margin: "12px 16px 0" }}>{resource.error}</p>}
-    <LoadedContent loading={Boolean(resource.loading)} empty={!items.length} loadingView={<StudioTableSkeleton headers={["Lớp", "Giáo viên", "Học sinh", "Trạng thái", ""]} label="Đang tải lớp học…" />} emptyView={<p className="muted" style={{ padding: 20, margin: 0 }}>Không tìm thấy lớp phù hợp với bộ lọc.</p>}>{() => <div className="table-scroll"><table className="table">
+    {resource.error && resource.data && <p className="badge b-danger" role="alert" style={{ margin: "12px 16px 0" }}>{resource.error}</p>}
+    <LoadedContent loading={Boolean(resource.loading)} empty={!items.length} loadingView={<StudioTableSkeleton headers={["Lớp", "Giáo viên", "Học sinh", "Trạng thái", ""]} label="Đang tải lớp học…" />} emptyView={failedLoads(resource).length ? <LoadFailed parts={[resource]} /> : <p className="muted" style={{ padding: 20, margin: 0 }}>Không tìm thấy lớp phù hợp với bộ lọc.</p>}>{() => <div className="table-scroll"><table className="table">
         <thead><tr><th scope="col">Lớp</th><th scope="col">Giáo viên</th><th scope="col" className="num">Học sinh</th><th scope="col">Trạng thái</th><th scope="col"><span className="sr">Thao tác</span></th></tr></thead>
         <tbody>{items.map(item => <tr key={item.id}>
           <th scope="row"><span style={{ display: "flex", alignItems: "center", gap: 10 }}><span className="tile" style={{ width: 28, height: 28, fontSize: 12 }}>{item.gradeLevel}</span>
@@ -221,9 +223,9 @@ function Moderation({ schoolId, portal, onChanged }: Readonly<{ schoolId: string
     <div className="toolbar"><label className="search"><span className="sr">Tìm nội dung chia sẻ</span>{icon("search")}<input className="input" type="search" placeholder="Tìm tiêu đề, chủ đề hoặc người chia sẻ" value={query} onChange={event => setQuery(event.target.value)} /></label>
       <fieldset className="seg" data-ui="group" aria-label="Lọc trạng thái nội dung">{["PENDING", "APPROVED", "REJECTED", "REMOVED"].map(value => <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>{MODERATION[value]}</button>)}</fieldset></div>
     <NoticeToast message={notice} onDismiss={() => setNotice("")} />
-    {(error && !decision || resource.error) && <p className="badge b-danger" role="alert" style={{ margin: "12px 16px 0" }}>{error || resource.error}</p>}
+    {(error && !decision || resource.error && resource.data) && <p className="badge b-danger" role="alert" style={{ margin: "12px 16px 0" }}>{error || resource.error}</p>}
     <LoadedContent loading={resource.loading} empty={!rows.length} loadingView={<StudioTableSkeleton headers={["Nội dung", "Người chia sẻ", "Trạng thái", ""]} label="Đang tải nội dung…" />}
-      emptyView={<p className="muted" style={{ padding: 20, margin: 0 }}>{moderationEmpty(query, filter)}</p>}>{() => <div className="table-scroll"><table className="table">
+      emptyView={failedLoads(resource).length ? <LoadFailed parts={[resource]} /> : <p className="muted" style={{ padding: 20, margin: 0 }}>{moderationEmpty(query, filter)}</p>}>{() => <div className="table-scroll"><table className="table">
         <thead><tr><th scope="col">Nội dung</th><th scope="col">Người chia sẻ</th><th scope="col">Trạng thái</th><th scope="col"><span className="sr">Thao tác</span></th></tr></thead>
         <tbody>{rows.map(item => {
           return <tr key={item.id}>

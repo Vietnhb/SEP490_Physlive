@@ -1,3 +1,5 @@
+import { failedLoads } from "../../../shared/hooks/failedLoad";
+import LoadFailed from "../../../shared/ui/LoadFailed";
 import Figures from "../../../shared/ui/Figures";
 import { TableLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
 import { useMemo, useState } from "react";
@@ -151,7 +153,7 @@ function BarRow({ label, sub, value, max, accent = false, tag }: Readonly<{
       <div className={s.hrowTop} style={{ gap: 8 }}>
         <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
           <span title={label} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</span>
-          {sub && <span style={{ color: "var(--gray-10)", fontSize: 12, whiteSpace: "nowrap" }}>{sub}</span>}
+          {sub && <span style={{ color: "var(--gray-11)", fontSize: 12, whiteSpace: "nowrap" }}>{sub}</span>}
           {tag && <Badge color="teal" variant="soft" size="1">{tag}</Badge>}
         </span>
         <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 500, whiteSpace: "nowrap" }}>{num(value)}</span>
@@ -371,6 +373,8 @@ export function ReviewerAiUsageDesk() {
   const maxOpTokens = Math.max(1, ...opStats.map(o => o.tokens));
   const maxSchemaTokens = Math.max(1, ...(data?.bySchema ?? []).map(x => x.tokens));
 
+  const failed = failedLoads(resource);
+  if (failed.length) return <div className={s.page}><LoadFailed title="Token AI cá nhân" parts={failed} /></div>;
   return (
     <div className={s.page}>
       <header className={s.heading}>
@@ -638,7 +642,7 @@ export function ReviewerAiUsageDesk() {
                     </div>
                     <div style={{ textAlign: "right", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
                       <Badge color="teal" variant="soft" size="1">~{num(item.avgTokens)} / lượt</Badge>
-                      <div style={{ fontSize: 11, color: "var(--gray-10)", marginTop: 2 }}>{num(item.calls)} lượt</div>
+                      <div style={{ fontSize: 12, color: "var(--gray-11)", marginTop: 2 }}>{num(item.calls)} lượt</div>
                     </div>
                   </div>
                 ))}
@@ -802,7 +806,7 @@ export function ReviewerAiUsageDesk() {
             ))}
           </div>
           <details style={{ marginBottom: 10 }} open={provider === "openai_compatible"}>
-            <summary style={{ cursor: "pointer", fontSize: 12.5, color: "var(--gray-10)", fontWeight: 500 }}>
+            <summary style={{ cursor: "pointer", fontSize: 12.5, color: "var(--gray-11)", fontWeight: 500 }}>
               Tùy chọn nâng cao (Địa chỉ API / Base URL)
             </summary>
             <div style={{ marginTop: 8 }}>

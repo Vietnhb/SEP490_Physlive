@@ -6,11 +6,11 @@
 .sectionHeading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 22px; }
 .billing .sectionHeading h2 { margin: 0; font-size: 15px; font-weight: 600; color: var(--admin-heading); }
 .caption { color: var(--admin-muted); font-size: 12px; }
-.status { border-radius: 20px; font-size: 11px; }
+.status { border-radius: 20px; font-size: 12px; }
 .currentSummary { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); padding: 0; margin: 0; }
 .currentSummary > div { padding: 12px 14px; min-width: 0; }
 .currentSummary > div + div { border-left: 1px solid var(--admin-border); }
-.currentSummary dt { color: var(--admin-muted); font-size: 11px; margin-bottom: 6px; }
+.currentSummary dt { color: var(--admin-muted); font-size: 12px; margin-bottom: 6px; }
 .currentSummary dd { margin: 0; font-size: 14px; line-height: 1.5; font-weight: 500; overflow-wrap: anywhere; }
 .planOptions + .planGuide { margin-top: 12px; }
 .planGuide { font-size: 12px; line-height: 1.6; color: var(--admin-muted); margin: 0 0 16px; }
@@ -25,15 +25,15 @@
 .planCopy { min-width: 0; }
 .planName { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .planName strong { font-size: 13px; font-weight: 600; }
-.planName span { color: var(--teal-11); background: var(--teal-3); border-radius: 5px; padding: 2px 5px; font-size: 10px; }
+.planName span { color: var(--teal-11); background: var(--teal-3); border-radius: 5px; padding: 2px 5px; font-size: 12px; }
 .planCopy p { font-size: 12px; line-height: 1.6; color: var(--admin-muted); margin: 3px 0 0; }
 .planPrice { font-size: 15px; font-weight: 600; margin-top: 8px; color: var(--admin-heading); }
 .planPrice small { font-size: 12px; font-weight: 400; }
-.planCopy .choiceNote { font-size: 11px; }
+.planCopy .choiceNote { font-size: 12px; }
 .checkout { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; background: var(--gray-2); border-radius: 10px; margin-top: 16px; padding: 12px 14px; }
 .quote { min-width: 0; flex: 1; }
 .quote p { margin: 0; font-size: 13px; }
-.quote small { display: block; font-size: 11px; color: var(--admin-muted); line-height: 1.6; margin-top: 4px; }
+.quote small { display: block; font-size: 12px; color: var(--admin-muted); line-height: 1.6; margin-top: 4px; }
 .quoteHint { color: var(--admin-muted); }
 .checkoutActions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .checkoutActions :global(.rt-Button) { border-radius: 8px; font-size: 12px; }

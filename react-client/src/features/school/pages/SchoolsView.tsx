@@ -1,3 +1,6 @@
+import DateField from "../../../shared/ui/DateField";
+import { failedLoads } from "../../../shared/hooks/failedLoad";
+import LoadFailed from "../../../shared/ui/LoadFailed";
 import PageArt from "../../../shared/ui/PageArt";
 import Figures from "../../../shared/ui/Figures";
 import { ShimmerBars, ShimmerText } from "../../../shared/ui/Shimmer";
@@ -49,6 +52,8 @@ export function SchoolsView() {
   const months=Array.from({length:6},(_,i)=>{const date=new Date(day(today));date.setUTCDate(1);date.setUTCMonth(date.getUTCMonth()+i+1);const key=date.toISOString().slice(0,7);return {key,label:"T"+(date.getUTCMonth()+1),count:items.filter(item=>item.active&&item.licenseEnd?.startsWith(key)).length};});
   const maxExpiry=Math.max(1,...months.map(month=>month.count));
   const submit=async(event:FormEvent)=>{event.preventDefault();setBusy(true);try{const payload={...form,licenseStart:form.licenseStart||null,licenseEnd:form.licenseEnd||null,monthlyTokenQuota:form.monthlyTokenQuota===""?null:Number(form.monthlyTokenQuota)};if(editing){ await updateSchool(editing,payload); }else { await createSchool(payload); }setShowForm(false);setEditing(null);setForm(blankSchool);await load();}catch(e){setError(apiMessage(e,"Không thể lưu trường học."));}finally{setBusy(false);}};
+  const failed = failedLoads(resource);
+  if (failed.length) return <div className={"admin-content " + styles.page}><LoadFailed title="Trường học" parts={failed} /></div>;
   return <div className={"admin-content "+styles.page}>
     <RefreshButton disabled={resource.refreshing} onClick={()=>void load()}/>
     <header className={styles.heading}><div><h1>Trường học</h1></div><div className={styles.headingActions}><Button primary onClick={()=>{setEditing(null);setForm(blankSchool);setShowForm(true);}}><LearningIcon name="plus"/>Thêm trường</Button><PageArt name="schools" /></div></header>
@@ -60,14 +65,14 @@ export function SchoolsView() {
     {(error||resource.error)&&<ErrorNotice error={error||resource.error||""} onRetry={()=>void load()}/>}
     <ManagerSchoolClassesDialog key={classSchool?.id ?? "no-school"} school={classSchool} onClose={() => setClassSchool(null)} />
     <SchoolSubscriptionDialog key={subscriptionId ?? "closed"} schoolId={subscriptionId} onClose={() => setSubscriptionId(null)} />
-    <Dialog.Root open={showForm} onOpenChange={setShowForm}><Dialog.Content className={modal.dialog} maxWidth="620px" aria-describedby={undefined}><div className={modal.body}><Dialog.Title>{editing ? "Cập nhật trường" : "Thêm trường"}</Dialog.Title>
+    <Dialog.Root open={showForm} onOpenChange={setShowForm}><Dialog.Content className={modal.dialog} maxWidth="620px" aria-describedby={undefined} onInteractOutside={event => event.preventDefault()}><div className={modal.body}><Dialog.Title>{editing ? "Cập nhật trường" : "Thêm trường"}</Dialog.Title>
       {error && <Callout.Root color="red" size="1" mb="4" role="alert"><Callout.Text>{error}</Callout.Text></Callout.Root>}
       <form className="admin-form-grid" onSubmit={submit}>
         <FormField label="Mã trường" htmlFor="managed-school-code"><TextField.Root id="managed-school-code" size="3" required value={form.code} disabled={Boolean(editing)} onChange={event => setForm({ ...form, code: event.target.value })} /></FormField>
         <FormField label="Tên trường" htmlFor="managed-school-name"><TextField.Root id="managed-school-name" size="3" required value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} /></FormField>
         <FormField label="Địa chỉ" wide htmlFor="managed-school-address"><TextField.Root id="managed-school-address" size="3" value={form.address} onChange={event => setForm({ ...form, address: event.target.value })} /></FormField>
-        <FormField label="Ngày bắt đầu gói" htmlFor="managed-school-start"><TextField.Root id="managed-school-start" size="3" type="date" value={form.licenseStart} required={Boolean(form.licenseEnd)} onChange={event => setForm({ ...form, licenseStart: event.target.value })} /></FormField>
-        <FormField label="Ngày hết hạn gói" htmlFor="managed-school-end"><TextField.Root id="managed-school-end" size="3" type="date" min={form.licenseStart} value={form.licenseEnd} required={Boolean(form.licenseStart)} onChange={event => setForm({ ...form, licenseEnd: event.target.value })} /></FormField>
+        <FormField label="Ngày bắt đầu gói" htmlFor="managed-school-start"><DateField radix="3" id="managed-school-start" value={form.licenseStart} required={Boolean(form.licenseEnd)} onChange={value => setForm({ ...form, licenseStart: value })} /></FormField>
+        <FormField label="Ngày hết hạn gói" htmlFor="managed-school-end"><DateField radix="3" id="managed-school-end" min={form.licenseStart} value={form.licenseEnd} required={Boolean(form.licenseStart)} onChange={value => setForm({ ...form, licenseEnd: value })} /></FormField>
         <FormField label="Token AI mỗi tháng (trống = không giới hạn)" htmlFor="managed-school-quota"><TextField.Root id="managed-school-quota" size="3" type="number" min="0" step="1" value={form.monthlyTokenQuota} onChange={event => setForm({ ...form, monthlyTokenQuota: event.target.value })} /></FormField>
         <Text as="label" size="2" className="admin-checkbox" style={{ alignSelf: "end" }}><Checkbox checked={form.active} onCheckedChange={checked => setForm({ ...form, active: checked === true })} />Đang hoạt động</Text>
         <div className="admin-form-actions"><ThemeButton type="button" size="3" variant="soft" color="gray" onClick={() => setShowForm(false)}>Hủy</ThemeButton><ThemeButton type="submit" size="3" loading={busy} disabled={busy}>{busy ? "Đang lưu…" : "Lưu trường"}</ThemeButton></div>

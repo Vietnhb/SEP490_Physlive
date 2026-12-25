@@ -411,7 +411,7 @@ export function TopicSandboxModal({
             )}
           </div>
         </div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 12, fontSize: 12, color: "var(--gray-10)" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 12, fontSize: 12, color: "var(--gray-11)" }}>
           <span style={{ fontWeight: currentPhase === 1 ? 700 : 500, color: currentPhase === 1 ? "var(--accent-11)" : undefined }}>
             ① Mô tả tình huống
           </span>

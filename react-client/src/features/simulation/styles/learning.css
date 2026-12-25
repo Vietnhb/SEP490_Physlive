@@ -203,7 +203,7 @@
   border: 1px solid transparent !important;
   border-radius: 8px !important;
   color: var(--muted) !important;
-  font-size: 11px !important;
+  font-size: 12px !important;
   font-weight: 650 !important;
 }
 .learn-view-switch button .learn-icon {
@@ -288,7 +288,7 @@
   background: var(--accent);
   color: var(--surface);
   box-shadow: 0 4px 10px rgb(37 99 235 / 20%);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 650;
   text-decoration: none;
 }
@@ -388,7 +388,7 @@
 .learn-library-heading strong {
   overflow: hidden;
   color: var(--learn-ink);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
@@ -494,7 +494,7 @@
   min-width: 0;
   height: 34px;
   padding: 6px 9px;
-  font-size: 11px;
+  font-size: 12px;
 }
 .learn-folder-popover > div {
   display: flex;
@@ -558,7 +558,7 @@
 }
 .learn-library-folder-name strong {
   overflow: hidden;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 650;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -622,7 +622,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--muted);
-  font-size: 8px;
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -645,7 +645,7 @@
 .learn-library-empty strong {
   display: block;
   color: var(--ink-2);
-  font-size: 11px;
+  font-size: 12px;
 }
 .learn-library-empty p {
   margin-top: 4px;
@@ -716,7 +716,7 @@
   flex: 0 0 auto;
   min-height: 28px;
   padding: 4px 9px;
-  font-size: 11px;
+  font-size: 12px;
   white-space: nowrap;
 }
 .learn-tabs button[aria-selected="true"] {
@@ -819,7 +819,7 @@
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
 }
 .simulation-shortcut strong { font-size: 12px; line-height: 1.6; }
-.simulation-shortcut small { margin-top: 4px; font-size: 11px; line-height: 1.6; color: var(--muted); }
+.simulation-shortcut small { margin-top: 4px; font-size: 12px; line-height: 1.6; color: var(--muted); }
 .simulation-shortcut:hover:not(:disabled), .simulation-shortcut[aria-current="true"] { border-color: var(--learn-blue); }
 .simulation-shortcut:focus-visible { outline: 2px solid var(--learn-blue); outline-offset: 2px; }
 .simulation-shortcut:disabled { opacity: .6; cursor: wait; }
@@ -997,7 +997,7 @@
 }
 @media (max-width: 420px) {
   .learn-back {
-    font-size: 11px;
+    font-size: 12px;
   }
   
   
@@ -1232,7 +1232,7 @@
   background: var(--surface);
   color: var(--muted);
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
 }
 .learn-library-item > select:disabled {
   opacity: 0.6;

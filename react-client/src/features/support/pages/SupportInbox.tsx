@@ -1,3 +1,6 @@
+import DateField from "../../../shared/ui/DateField";
+import { failedLoads } from "../../../shared/hooks/failedLoad";
+import LoadFailed from "../../../shared/ui/LoadFailed";
 import { ShimmerText } from "../../../shared/ui/Shimmer";
 import PageArt from "../../../shared/ui/PageArt";
 import Figures from "../../../shared/ui/Figures";
@@ -335,8 +338,8 @@ export default function SupportInbox({ schoolOnly = false }: Readonly<{ schoolOn
           <fieldset className={filters.filters} data-ui="group" aria-label="Bộ lọc yêu cầu">
             <label className={filters.field + " " + filters.search}>Tìm kiếm<TextField.Root type="search" aria-label="Tìm yêu cầu" placeholder="Tìm tên, email, tiêu đề…" value={query} onChange={e => { setQuery(e.target.value); resetPage(); }}><TextField.Slot><MagnifyingGlassIcon /></TextField.Slot></TextField.Root></label>
             <label className={filters.field}>Trạng thái<Select.Root value={status} onValueChange={value => { setStatus(value); resetPage(); }}><Select.Trigger aria-label="Trạng thái" /><Select.Content><Select.Item value="ALL">Tất cả trạng thái</Select.Item><Select.Item value="TODO">Chưa hoàn tất</Select.Item><Select.Item value="DONE">Đã hoàn tất</Select.Item></Select.Content></Select.Root></label>
-            <label className={filters.field}>Từ ngày<input type="date" aria-label="Yêu cầu từ ngày" value={from} max={to || undefined} onChange={event => { setFrom(event.target.value); resetPage(); }} /></label>
-            <label className={filters.field}>Đến ngày<input type="date" aria-label="Yêu cầu đến ngày" value={to} min={from || undefined} onChange={event => { setTo(event.target.value); resetPage(); }} /></label>
+            <label className={filters.field}>Từ ngày<DateField aria-label="Yêu cầu từ ngày" value={from} max={to || undefined} onChange={value => { setFrom(value); resetPage(); }} /></label>
+            <label className={filters.field}>Đến ngày<DateField aria-label="Yêu cầu đến ngày" value={to} min={from || undefined} onChange={value => { setTo(value); resetPage(); }} /></label>
             <Button variant="outline" disabled={!hasFilters} onClick={clearFilters}>Xóa bộ lọc</Button>
           </fieldset>
           {invalidDates && <p role="alert" className="admin-error-banner">Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.</p>}
@@ -375,6 +378,8 @@ export default function SupportInbox({ schoolOnly = false }: Readonly<{ schoolOn
     </main>
   );
 
+  const failed = failedLoads(resource, ...(schoolOnly ? [statistics] : [overviewResource]));
+  if (failed.length) return <main className={"admin-content " + ms.page}><LoadFailed title={schoolOnly ? "Yêu cầu mở khóa" : "Yêu cầu hỗ trợ"} parts={failed} /></main>;
   if (schoolOnly) return renderSchoolInbox();
 
   const pickWeekDelta = () => {
@@ -509,11 +514,11 @@ export default function SupportInbox({ schoolOnly = false }: Readonly<{ schoolOn
               </label>
 
               <label className={ms.filterField}>
-                Từ ngày<input className={ms.dateInput} type="date" aria-label="Yêu cầu từ ngày" value={from} max={to || undefined} onChange={event => { setFrom(event.target.value); resetPage(); }} />
+                Từ ngày<DateField className={ms.dateInput} aria-label="Yêu cầu từ ngày" value={from} max={to || undefined} onChange={value => { setFrom(value); resetPage(); }} />
               </label>
 
               <label className={ms.filterField}>
-                Đến ngày<input className={ms.dateInput} type="date" aria-label="Yêu cầu đến ngày" value={to} min={from || undefined} onChange={event => { setTo(event.target.value); resetPage(); }} />
+                Đến ngày<DateField className={ms.dateInput} aria-label="Yêu cầu đến ngày" value={to} min={from || undefined} onChange={value => { setTo(value); resetPage(); }} />
               </label>
 
               <Button type="button" size="2" variant="outline" color="gray" disabled={!hasFilters} onClick={clearFilters}>Xóa bộ lọc</Button>

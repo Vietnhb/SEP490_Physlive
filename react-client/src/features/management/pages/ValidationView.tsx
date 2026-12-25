@@ -1,3 +1,6 @@
+import DateField from "../../../shared/ui/DateField";
+import { failedLoads } from "../../../shared/hooks/failedLoad";
+import LoadFailed from "../../../shared/ui/LoadFailed";
 import PageArt from "../../../shared/ui/PageArt";
 import Figures from "../../../shared/ui/Figures";
 import { ShimmerBars } from "../../../shared/ui/Shimmer";
@@ -225,6 +228,8 @@ export function ValidationView() {
     </Table.Root>
   );
 
+  const failed = failedLoads(resource, metricsResource, failedSampleResource);
+  if (failed.length) return <div className={"admin-content " + styles.page}><LoadFailed title="Kiểm định mô phỏng" parts={failed} /></div>;
   return (
     <div className={`admin-content ${styles.page}`}>
       <RefreshButton onClick={() => void load()} disabled={resource.refreshing || metricsResource.refreshing} />
@@ -271,11 +276,11 @@ export function ValidationView() {
               </label>
 
               <label className={styles.filterField}>
-                Từ ngày<input className={styles.dateInput} type="date" aria-label="Kiểm định từ ngày" value={from} max={to || undefined} onChange={event => { setFrom(event.target.value); resetPage(); }} />
+                Từ ngày<DateField className={styles.dateInput} aria-label="Kiểm định từ ngày" value={from} max={to || undefined} onChange={value => { setFrom(value); resetPage(); }} />
               </label>
 
               <label className={styles.filterField}>
-                Đến ngày<input className={styles.dateInput} type="date" aria-label="Kiểm định đến ngày" value={to} min={from || undefined} onChange={event => { setTo(event.target.value); resetPage(); }} />
+                Đến ngày<DateField className={styles.dateInput} aria-label="Kiểm định đến ngày" value={to} min={from || undefined} onChange={value => { setTo(value); resetPage(); }} />
               </label>
 
               <ThemeButton type="button" size="2" variant="outline" color="gray" disabled={!filtered} onClick={() => { setTopic("ALL"); setStatus("ALL"); setFrom(""); setTo(""); resetPage(); }}>

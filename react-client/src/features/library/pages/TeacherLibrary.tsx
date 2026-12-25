@@ -1,3 +1,5 @@
+import { failedLoads } from "../../../shared/hooks/failedLoad";
+import LoadFailed from "../../../shared/ui/LoadFailed";
 import Figures, { type Figure } from "../../../shared/ui/Figures";
 import { ShimmerBars } from "../../../shared/ui/Shimmer";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -92,7 +94,7 @@ export default function TeacherLibrary() {
                 <th scope="row" style={{ width: "50%", minWidth: 260 }}><span style={{ display: "flex", alignItems: "center", gap: 10 }}><img src={picture(item.topic)} alt="" style={{ width: 40, height: 30, objectFit: "contain", border: "1px solid var(--border)", borderRadius: 6, background: "var(--surface)", flex: "none" }} />
                   <span style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-start", minWidth: 0 }}>
                     {tab === "mine" ? <Link className="clamp-2" title={item.title} to={`/workspace?simulationId=${encodeURIComponent(item.simulationId)}`}>{item.title}</Link> : <span className="clamp-2" title={item.title}>{item.title}</span>}
-                    <span style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 10px" }}><small className="muted" style={{ fontWeight: 400 }}>{topicName(item.topic) || "Chưa gắn chủ đề"}</small><span className={"badge " + v.tone} title={v.hint} style={{ fontSize: 11 }}>{v.label}</span></span></span></span></th>
+                    <span style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 10px" }}><small className="muted" style={{ fontWeight: 400 }}>{topicName(item.topic) || "Chưa gắn chủ đề"}</small><span className={"badge " + v.tone} title={v.hint} style={{ fontSize: 12 }}>{v.label}</span></span></span></span></th>
                 <td><span style={{ display: "inline-flex", flexWrap: "wrap", gap: 4 }}>{s.map(badge => <span key={badge.label} className={"badge " + badge.tone}>{badge.label}</span>)}</span></td>
                 {tab === "shared" && <td>{item.sharedByName || "—"}{item.schoolName && <small className="muted" style={{ display: "block" }}>{item.schoolName}</small>}</td>}
                 <td className="muted">{new Date(item.createdAt).toLocaleDateString("vi-VN")}</td>
@@ -107,6 +109,8 @@ export default function TeacherLibrary() {
     if (!byTopic.length) return <span className="muted">Chưa có mô phỏng.</span>;
     return byTopic.map(([label, value], index) => hrow(label, value, byTopic[0][1], index));
   };
+  const failed = failedLoads(mineResource, accessibleResource, work);
+  if (failed.length) return <main className="page"><LoadFailed title="Mô phỏng của tôi" parts={failed} /></main>;
   return <main className="page">
     <div className="ph ph-spot" style={{ "--spot": "url(/studio/il-library.svg)" } as React.CSSProperties}><div><h1 className="h1">Mô phỏng của tôi</h1></div><Link className="btn" to="/workspace">{icon("atom")}Tạo mô phỏng</Link></div>
     <Figures flush label="Chỉ số" loading={mineResource.loading || work.loading} items={stats} />

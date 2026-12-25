@@ -1,3 +1,5 @@
+import { failedLoads } from "../../../shared/hooks/failedLoad";
+import LoadFailed from "../../../shared/ui/LoadFailed";
 import PageArt from "../../../shared/ui/PageArt";
 import Figures from "../../../shared/ui/Figures";
 import styles from "./UsersView.module.css";
@@ -348,6 +350,8 @@ export function UsersView({ schoolId, schoolName }: Readonly<{ schoolId?: string
     </>
   );
 
+  const failed = failedLoads(resource);
+  if (failed.length) return <div className={"admin-content " + styles.page}><LoadFailed title={schoolName ?? (schoolScoped ? "Tài khoản nhà trường" : "Quản lý người dùng")} parts={failed} /></div>;
   return <div className={"admin-content " + styles.page}>
     <RefreshButton disabled={resource.refreshing} onClick={() => void load()} />
     {schoolId && profileId !== null && <SchoolAccountProfileDialog schoolId={schoolId} userId={profileId} onClose={() => setProfileId(null)} />}
@@ -367,7 +371,7 @@ export function UsersView({ schoolId, schoolName }: Readonly<{ schoolId?: string
     <NoticeToast message={notice} onDismiss={() => setNotice("")} />
 
     <Dialog.Root open={showForm} onOpenChange={open => { if (!busyRef.current) setShowForm(open); }}>
-      <Dialog.Content className={modal.dialog} maxWidth="620px" aria-describedby={undefined} onEscapeKeyDown={event => { if (busyRef.current) event.preventDefault(); }} onInteractOutside={event => { if (busyRef.current) event.preventDefault(); }}>
+      <Dialog.Content className={modal.dialog} maxWidth="620px" aria-describedby={undefined} onEscapeKeyDown={event => { if (busyRef.current) event.preventDefault(); }} onInteractOutside={event => event.preventDefault()}>
         <div className={modal.body}>
           <Dialog.Title>{editing === null ? "Tạo tài khoản" : "Cập nhật tài khoản"}</Dialog.Title>
           {error && <Callout.Root color="red" size="1" mb="4" role="alert"><Callout.Text>{error}</Callout.Text></Callout.Root>}

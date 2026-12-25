@@ -57,7 +57,7 @@ export default function ManagerAccountActions({ user, onSaved }: Readonly<{ user
       <Button variant="soft" color={user.active === false ? "green" : "red"} disabled={busy} onClick={() => { setError(""); setMode("status"); }}>{user.active === false ? "Mở khóa" : "Tạm khóa"}</Button>
     </Flex> : <Button disabled={busy} onClick={startForm}><PlusIcon />Tạo tài khoản vận hành</Button>}
     <Dialog.Root open={mode === "form"} onOpenChange={open => { if (!open && !lock.current) setMode(null); }}>
-      <Dialog.Content className={modal.dialog} maxWidth="620px" onEscapeKeyDown={event => { if (lock.current) event.preventDefault(); }} onInteractOutside={event => { if (lock.current) event.preventDefault(); }}><div className={modal.body}>
+      <Dialog.Content className={modal.dialog} maxWidth="620px" onEscapeKeyDown={event => { if (lock.current) event.preventDefault(); }} onInteractOutside={event => event.preventDefault()}><div className={modal.body}>
         <Dialog.Title>{user ? "Cập nhật tài khoản vận hành" : "Tạo tài khoản vận hành"}</Dialog.Title>
         <Dialog.Description size="2" mb="4">Tài khoản quản lý vận hành nền tảng, không thuộc trường học.</Dialog.Description>
         {error && <Callout.Root color="red" role="alert" mb="4"><Callout.Text>{error}</Callout.Text></Callout.Root>}

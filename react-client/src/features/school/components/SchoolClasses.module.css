@@ -131,11 +131,11 @@
 .gradeSize:first-of-type .barTrack > span { background: var(--teal-9); }
 .attentionItem { display: flex; align-items: center; gap: 10px; padding: 16px 0; border-bottom: 1px solid var(--admin-border); }
 .attentionItem:last-of-type { border-bottom: 0; padding-bottom: 0; }
-.gradeTag { display: grid; place-items: center; width: 28px; height: 30px; flex: 0 0 28px; border-radius: 9px; background: var(--gray-3); font-size: 11px; }
+.gradeTag { display: grid; place-items: center; width: 28px; height: 30px; flex: 0 0 28px; border-radius: 9px; background: var(--gray-3); font-size: 12px; }
 .attentionItem > div { min-width: 0; flex: 1; display: grid; gap: 4px; }
 .attentionItem strong { font-size: 12px; font-weight: 500; overflow-wrap: anywhere; }
-.attentionItem span, .attentionItem small { font-size: 11px; color: var(--admin-muted); }
-.attentionItem button { flex-shrink: 0; border-radius: 20px; font-size: 11px; }
+.attentionItem span, .attentionItem small { font-size: 12px; color: var(--admin-muted); }
+.attentionItem button { flex-shrink: 0; border-radius: 20px; font-size: 12px; }
 .insightEmpty { display: flex; gap: 8px; padding-top: 18px; color: var(--admin-muted); font-size: 12px; line-height: 1.6; }
 .insightEmpty svg { flex-shrink: 0; margin-top: 2px; color: var(--teal-10); }
 @media (max-width: 1150px) { .directoryLayout { grid-template-columns: minmax(0,1fr); } .insights { grid-template-columns: 1fr 1fr; } }

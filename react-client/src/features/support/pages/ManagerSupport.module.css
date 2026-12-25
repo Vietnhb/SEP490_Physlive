@@ -80,7 +80,7 @@
   border-radius: 999px;
   background: var(--teal-3);
   color: var(--teal-11);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -190,12 +190,12 @@
 .rowMeta {
   overflow-wrap: anywhere;
   font-size: 12px;
-  color: var(--gray-10);
+  color: var(--gray-11);
 }
 
 .dateCell {
   font-size: 13px;
-  color: var(--gray-10);
+  color: var(--gray-11);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -253,7 +253,7 @@
 .emptyCell {
   padding: 36px 20px !important;
   text-align: center !important;
-  color: var(--gray-10);
+  color: var(--gray-11);
   font-size: 14px;
 }
 
@@ -312,7 +312,7 @@
 
 .panelHead span {
   font-size: 12px;
-  color: var(--gray-10);
+  color: var(--gray-11);
   white-space: nowrap;
 }
 
@@ -388,7 +388,7 @@
   margin: 2px 0 0;
   font-size: 12px;
   line-height: 1.5;
-  color: var(--gray-10);
+  color: var(--gray-11);
 }
 
 @media (max-width: 1120px) {

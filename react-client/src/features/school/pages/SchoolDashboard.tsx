@@ -1,3 +1,5 @@
+import { failedLoads } from "../../../shared/hooks/failedLoad";
+import LoadFailed from "../../../shared/ui/LoadFailed";
 import { ShimmerChart, ShimmerText } from "../../../shared/ui/Shimmer";
 import RefreshButton from "../../../shared/ui/RefreshButton";
 import ReportChart from "../../../shared/ui/ReportChart";
@@ -128,6 +130,8 @@ export default function SchoolDashboard() {
                 return <tr key={item.id}><th scope="row"><Link className={s.className} to={"/school/classes/" + item.id} title={item.name}>{item.name}</Link><span className={s.classMeta}>Khối {item.gradeLevel} · {item.schoolYear}</span></th><td><span className={s.teacherName} title={teachers}>{teachers}</span></td><td className={s.studentCount}>{number(item.studentCount)}</td><td><Button asChild variant="ghost" className={s.viewClass}><Link to={"/school/classes/" + item.id} aria-label={"Xem lớp " + item.name}><LearningIcon name="arrow" /></Link></Button></td></tr>;
               })}</tbody></table></div>;
   };
+  const failed = failedLoads(report);
+  if (failed.length) return <div className="admin-content"><LoadFailed title="Tổng quan" parts={failed} /></div>;
   return <div className="admin-content"><div className={s.dashboard} data-testid="school-dashboard" data-analytics="dashboard" data-dashboard-role="school">
 
     {!summary && dashboardActions}

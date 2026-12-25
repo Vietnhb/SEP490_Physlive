@@ -1,3 +1,5 @@
+import { failedLoads } from "../../../shared/hooks/failedLoad";
+import LoadFailed from "../../../shared/ui/LoadFailed";
 import { TableLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
 import { ShimmerBlock } from "../../../shared/ui/Shimmer";
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
@@ -164,6 +166,8 @@ export function ReviewerSandboxLibraryDesk() {
     }
   };
 
+  const failed = failedLoads(resource);
+  if (failed.length) return <div className={s.page}><LoadFailed title="Mô phỏng thử nghiệm của tôi" parts={failed} /></div>;
   return (
     <div className={s.page}>
       <header className={s.heading}>

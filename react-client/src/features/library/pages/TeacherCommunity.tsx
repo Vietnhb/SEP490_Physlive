@@ -95,11 +95,11 @@ export default function TeacherCommunity() {
   return <main className="page">
     <PageActions><button type="button" className="btn btn-sm btn-ghost" disabled={library.loading} onClick={() => void library.load()}>{icon("refresh")}Làm mới</button></PageActions>
     <div className="ph ph-spot" style={{ "--spot": "url(/studio/il-community.svg)" } as React.CSSProperties}><div><h1 className="h1">Kho cộng đồng</h1></div></div>
-    <Figures flush label="Chỉ số kho cộng đồng" loading={library.loading} items={[
+    {!(library.error && !library.items.length) && <Figures flush label="Chỉ số kho cộng đồng" loading={library.loading} items={[
       { art: "sim", label: "Mô phỏng", value: library.items.length },
       { art: "teacher", label: "Giáo viên chia sẻ", value: new Set(library.items.map(item => item.sharedById ?? item.sharedByName).filter(Boolean)).size },
       { art: "lesson", label: "Bài học có mô phỏng", value: new Set(library.items.map(item => item.lessonId).filter(Boolean)).size },
-    ]} />
+    ]} />}
     <div className="disc">
       {library.loading && !catalog.length && <div className="card toc"><div className="card-h"><h2 className="h2">Mục lục</h2></div><div className="card-b"><ShimmerLines lines={9} label="Đang tải mục lục…" /></div></div>}
       {catalog.length > 0 && <nav className="card toc" aria-label="Mục lục tài nguyên">

@@ -52,7 +52,7 @@
 .auth-figure__best circle { fill: var(--stage-glow-2); }
 .auth-figure__drop { stroke: var(--stage-glow-1); stroke-width: 1; stroke-dasharray: 3 4; opacity: .5; }
 .auth-figure__label { fill: var(--stage-glow-1); font: 600 13px var(--font-sans); }
-.auth-figure__tick { fill: var(--stage-muted); font: 11px var(--font-mono); }
+.auth-figure__tick { fill: var(--stage-muted); font: 12px var(--font-mono); }
 .auth-figure__control { display: grid; grid-template-columns: auto minmax(0, 1fr) 40px; align-items: center; gap: 14px; margin-top: 14px; color: var(--stage-ink); font-size: 14px; font-weight: 500; }
 .auth-figure__control output { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
 .auth-figure__control input[type="range"] { --fill: 50%; width: 100%; height: 24px; min-height: 0; margin: 0; padding: 0; border: 0; background: transparent; cursor: pointer; appearance: none; -webkit-appearance: none; }
@@ -123,7 +123,7 @@
 .school-signup-wide { grid-column: 1 / -1; }
 .school-signup-fields input { width: 100%; min-width: 0; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 10px 12px; background: var(--surface); color: var(--ink); font-weight: 400; }
 .school-signup-fields input::placeholder { color: var(--subtle); }
-.school-signup-fields small { font-size: 11px; font-weight: 400; color: var(--muted); }
+.school-signup-fields small { font-size: 12px; font-weight: 400; color: var(--muted); }
 .school-signup-form-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid var(--line); padding-top: 22px; margin-top: 28px; }
 .school-signup-summary { position: sticky; top: 24px; padding: 24px; }
 .school-signup-summary h2 { margin-bottom: 22px; }
@@ -153,7 +153,7 @@
 .school-signup-recovery { margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--line-strong); }
 .school-signup-recovery form > button { margin-top: 20px; }
 @media (max-width: 850px) { .school-signup-plans { grid-template-columns: 1fr; }  .school-signup-layout { grid-template-columns: minmax(0, 1fr); } .school-signup-summary { position: static; grid-row: 1; } }
-@media (max-width: 540px) { .school-signup-header { padding: 16px; } .school-signup-brand small { display: none; } .school-signup-header > span { font-size: 11px; } .school-signup-body { padding: 32px 16px 20px; padding-top: 40px; } .school-signup-steps { gap: 14px; margin-bottom: 32px; } .school-signup-steps li { gap: 6px; font-size: 11px; } .school-signup-steps li > span { width: 22px; height: 22px; } .school-signup-card { padding: 20px; } .school-signup-fields { grid-template-columns: 1fr; } .school-signup-bottom { align-items: stretch; flex-direction: column; } .school-signup-review > div { grid-template-columns: 100px minmax(0, 1fr); } .school-signup-form-footer { flex-wrap: wrap; } }
+@media (max-width: 540px) { .school-signup-header { padding: 16px; } .school-signup-brand small { display: none; } .school-signup-header > span { font-size: 12px; } .school-signup-body { padding: 32px 16px 20px; padding-top: 40px; } .school-signup-steps { gap: 14px; margin-bottom: 32px; } .school-signup-steps li { gap: 6px; font-size: 12px; } .school-signup-steps li > span { width: 22px; height: 22px; } .school-signup-card { padding: 20px; } .school-signup-fields { grid-template-columns: 1fr; } .school-signup-bottom { align-items: stretch; flex-direction: column; } .school-signup-review > div { grid-template-columns: 100px minmax(0, 1fr); } .school-signup-form-footer { flex-wrap: wrap; } }
 
 /* Signup hero band (night). */
 .school-signup-hero { position: relative; isolation: isolate; overflow: hidden; background: radial-gradient(45% 70% at 80% 20%, rgb(37 99 235 / 32%), transparent 70%), radial-gradient(30% 50% at 10% 90%, rgb(34 211 238 / 12%), transparent 70%), var(--night); color: var(--night-ink); }

@@ -1,3 +1,5 @@
+import { failedLoads } from "../../../shared/hooks/failedLoad";
+import LoadFailed from "../../../shared/ui/LoadFailed";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Button, Dialog, IconButton, Select, TextArea, TextField } from "@radix-ui/themes";
 import api from "../../../shared/api/client";
@@ -54,7 +56,7 @@ function ExampleDialog({ example, topics, onClose, onSaved }: Readonly<{ example
   };
   const ownImage = Boolean(file) || keepsImage;
   return <Dialog.Root open onOpenChange={open => { if (!open && !busy) onClose(); }}>
-    <Dialog.Content className={modal.dialog} maxWidth="600px" aria-describedby={undefined}><div className={modal.body}>
+    <Dialog.Content className={modal.dialog} maxWidth="600px" aria-describedby={undefined} onInteractOutside={event => event.preventDefault()}><div className={modal.body}>
       <Dialog.Title mb="0">{example ? "Sửa ví dụ" : "Thêm ví dụ"}</Dialog.Title>
       <form className={s.form} onSubmit={event => void save(event)}>
         {error && <p className={s.problem} role="alert">{error}</p>}
@@ -108,6 +110,8 @@ export default function AdminQuickExamples() {
   };
   const add = <Button size="3" disabled={list.length >= MAX || examples.loading} onClick={() => setEditing("new")}><LearningIcon name="plus" />Thêm ví dụ</Button>;
 
+  const failed = failedLoads(examples);
+  if (failed.length) return <div className={s.page}><LoadFailed title="Ví dụ mô tả nhanh" parts={failed} /></div>;
   return <div className={s.page}>
     <header className={s.heading}>
       <div><h1>Ví dụ mô tả nhanh</h1><p>Giáo viên thấy các ví dụ này khi tạo mô phỏng mới, theo đúng thứ tự dưới đây. Tối đa {MAX} ví dụ.</p></div>
