@@ -188,7 +188,7 @@ export default function SchoolReports() {
         </div>
       </section></Card>
 
-      <SchoolAssignmentsPanel key={periodLabel} period={periodLabel} report={assignmentsResource.data} loading={assignmentsResource.loading} error={assignmentsResource.error} onRetry={() => void assignmentsResource.refresh()} teachers={summary.teachers} />
+      <SchoolAssignmentsPanel key={periodLabel} schoolId={schoolId} periodQuery={summaryQuery} yearly={periodMode === "YEAR"} period={periodLabel} report={assignmentsResource.data} loading={assignmentsResource.loading} error={assignmentsResource.error} onRetry={() => void assignmentsResource.refresh()} teachers={summary.teachers} />
 
       {renderTokenHistory()}
     </>}

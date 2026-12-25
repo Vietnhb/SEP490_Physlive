@@ -1,55 +1,103 @@
 import { useState } from "react";
 import { Button } from "@radix-ui/themes";
+import type { ExportFormat } from "../../../shared/lib/spreadsheet";
+import { apiMessage } from "../../../shared/lib/apiError";
+import ExportMenu from "../../../shared/ui/ExportMenu";
 import Figures from "../../../shared/ui/Figures";
+import LearningIcon from "../../../shared/ui/LearningIcon";
 import { TableLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
 import { ErrorNotice } from "../../../shared/ui/ManagementUI";
-import type { SchoolAssignmentReport } from "../api/schoolApi";
+import { ShimmerChart } from "../../../shared/ui/Shimmer";
+import { downloadSchoolAssignments, type AssignmentTotals, type SchoolAssignmentReport } from "../api/schoolApi";
+import SchoolAssignmentLessonsDialog, { type LessonScope } from "./SchoolAssignmentLessonsDialog";
 import s from "./SchoolAssignmentsPanel.module.css";
 
 const PAGE_SIZE = 10;
-const HEADERS = ["Lớp", "Bài đã giao", "Lượt nộp", "Nộp trễ", "Chờ chấm", "Điểm TB"];
 const number = (value: number) => value.toLocaleString("vi-VN", { maximumFractionDigits: 1 });
-/** A count that says nothing where the class was given nothing. */
+/** A count that says nothing where nothing was given. */
 const count = (value: number, given: number) => given ? number(value) : "—";
+const shortDay = (iso: string) => Number(iso.slice(8, 10)) + "/" + Number(iso.slice(5, 7));
+const spanLabel = (span: { from: string; to: string }, yearly: boolean) => {
+  if (yearly) return "T" + Number(span.from.slice(5, 7));
+  return span.from === span.to ? shortDay(span.from) : Number(span.from.slice(8, 10)) + "–" + shortDay(span.to);
+};
 
-/** What the school's classes were given in the chosen period and how it was handed in; classes given the most come first. */
-export default function SchoolAssignmentsPanel({ period, report, loading, error, onRetry, teachers }: Readonly<{
-  period: string; report?: SchoolAssignmentReport; loading: boolean; error?: string; onRetry: () => void; teachers: number;
-}>) {
+/** How much was given in each week of the month or month of the year, and the share handed in. */
+function Timeline({ spans, yearly }: Readonly<{ spans: SchoolAssignmentReport["timeline"]; yearly: boolean }>) {
+  const most = Math.max(1, ...spans.map(span => span.totals.assignments));
+  const rate = (totals: AssignmentTotals) => totals.submissionRate == null ? "" : number(totals.submissionRate) + "% nộp";
+  return <figure className={s.timeline} role="img" /* NOSONAR: figure drawn from data, an <img> cannot hold it */ aria-label={spans.map(span => `${spanLabel(span, yearly)}: ${number(span.totals.assignments)} bài ${rate(span.totals)}`).join("; ")}>
+    {spans.map(span => <div key={span.from}>
+      <b>{span.totals.assignments ? number(span.totals.assignments) : ""}</b>
+      <span className={s.column}><i style={{ height: span.totals.assignments / most * 100 + "%" }} /></span>
+      <span>{spanLabel(span, yearly)}</span><small>{rate(span.totals)}</small>
+    </div>)}
+  </figure>;
+}
+
+type Group = { key: string | number; name: string; note?: string; totals: AssignmentTotals; scope: LessonScope };
+
+/** The same counts for each class or each teacher, most given first; a row with assignments opens them. */
+function GroupTable({ title, head, groups, onOpen }: Readonly<{ title: string; head: string; groups: Group[]; onOpen: (scope: LessonScope) => void }>) {
   const [page, setPage] = useState(0);
-  const totals = report?.totals;
-  const given = totals?.assignments ?? 0;
-  const classes = [...(report?.classes ?? [])].sort((a, b) => b.totals.assignments - a.totals.assignments || a.name.localeCompare(b.name, "vi", { numeric: true }));
-  const pages = Math.max(1, Math.ceil(classes.length / PAGE_SIZE));
-  const years = new Set(classes.map(item => item.schoolYear));
-  const table = () => {
-    if (loading && !report) return <TableLoadingSkeleton headers={HEADERS} rows={3} label="Đang tải thống kê giao bài…" />;
-    if (!classes.length) return <p className={s.empty}>Trường chưa có lớp nào.</p>;
-    return <div className={s.scroll}><table className={s.table}>
-      <thead><tr>{HEADERS.map(header => <th key={header} scope="col">{header}</th>)}</tr></thead>
-      <tbody>{classes.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(({ id, name, schoolYear, totals: row }) => <tr key={id}>
-        <th scope="row">{name}{years.size > 1 && <small>{schoolYear}</small>}</th>
-        <td>{row.assignments ? number(row.assignments) : <span className={s.none}>Chưa giao</span>}</td>
-        <td>{row.recipients ? <span className={s.handed}><span>{number(row.submitted)} / {number(row.recipients)}</span><span className={s.track}><i style={{ width: (row.submissionRate ?? 0) + "%" }} /></span><span>{number(row.submissionRate ?? 0)}%</span></span> : "—"}</td>
-        <td>{count(row.late, row.assignments)}</td><td>{count(row.awaitingGrade, row.assignments)}</td><td>{row.average10 == null ? "—" : number(row.average10)}</td>
+  const sorted = [...groups].sort((a, b) => b.totals.assignments - a.totals.assignments || a.name.localeCompare(b.name, "vi", { numeric: true }));
+  const pages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
+  if (!sorted.length) return null;
+  return <section className={s.group}><h3>{title}</h3>
+    <div className={s.scroll}><table className={s.table}>
+      <thead><tr>{[head, "Bài đã giao", "Lượt nộp", "Nộp trễ", "Chờ chấm", "Điểm TB"].map(header => <th key={header} scope="col">{header}</th>)}</tr></thead>
+      <tbody>{sorted.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(({ key, name, note, totals, scope }) => <tr key={key}>
+        <th scope="row">{totals.assignments ? <button type="button" onClick={() => onOpen(scope)}>{name}</button> : name}{note && <small>{note}</small>}</th>
+        <td>{totals.assignments ? number(totals.assignments) : <span className={s.none}>Chưa giao</span>}</td>
+        <td>{totals.recipients ? <span className={s.handed}><span>{number(totals.submitted)} / {number(totals.recipients)}</span><span className={s.track}><i style={{ width: (totals.submissionRate ?? 0) + "%" }} /></span><span>{number(totals.submissionRate ?? 0)}%</span></span> : "—"}</td>
+        <td>{count(totals.late, totals.assignments)}</td><td>{count(totals.awaitingGrade, totals.assignments)}</td><td>{totals.average10 == null ? "—" : number(totals.average10)}</td>
       </tr>)}</tbody>
-    </table></div>;
+    </table></div>
+    {pages > 1 && <div className={s.paging}><Button size="1" variant="soft" color="gray" disabled={page === 0} onClick={() => setPage(page - 1)}>Trước</Button><span>Trang {page + 1}/{pages}</span><Button size="1" variant="soft" color="gray" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>Sau</Button></div>}
+  </section>;
+}
+
+/** What the school's classes were given in the chosen period: when, to which class, by which teacher, and how it was handed in. */
+export default function SchoolAssignmentsPanel({ schoolId, period, periodQuery, yearly, report, loading, error, onRetry, teachers }: Readonly<{
+  schoolId: string; period: string; periodQuery: string; yearly: boolean; report?: SchoolAssignmentReport; loading: boolean; error?: string; onRetry: () => void; teachers: number;
+}>) {
+  const [scope, setScope] = useState<LessonScope | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState("");
+  const totals = report?.totals;
+  const waiting = loading && !report;
+  const years = new Set(report?.classes.map(item => item.schoolYear));
+  const save = async (format: ExportFormat) => {
+    setExporting(true); setExportError("");
+    try { await downloadSchoolAssignments(schoolId, periodQuery, format); }
+    catch (cause) { setExportError(apiMessage(cause, "Không thể xuất danh sách bài tập.")); }
+    finally { setExporting(false); }
+  };
+  const details = () => {
+    if (waiting) return <><ShimmerChart height={190} columns={yearly ? 12 : 5} label="Đang tải thống kê giao bài…" /><TableLoadingSkeleton headers={["Lớp", "Bài đã giao", "Lượt nộp", "Nộp trễ", "Chờ chấm", "Điểm TB"]} rows={3} label="Đang tải thống kê giao bài…" /></>;
+    if (!report || !totals?.assignments) return <p className={s.empty}>Chưa có bài nào được giao trong {period.toLocaleLowerCase("vi")}.</p>;
+    return <>
+      <section><h3>{yearly ? "Bài giao theo tháng" : "Bài giao theo tuần"}</h3><Timeline spans={report.timeline} yearly={yearly} /></section>
+      <GroupTable title="Theo lớp" head="Lớp" onOpen={setScope} groups={report.classes.map(item => ({ key: item.id, name: item.name, note: years.size > 1 ? item.schoolYear : undefined, totals: item.totals, scope: { classId: item.id, title: "Lớp " + item.name } }))} />
+      <GroupTable title="Theo giáo viên" head="Giáo viên" onOpen={setScope} groups={report.teacherList.map(item => ({ key: item.id, name: item.name || "Giáo viên", note: item.classes ? number(item.classes) + " lớp" : undefined, totals: item.totals, scope: { teacherId: item.id, title: item.name || "Giáo viên" } }))} />
+      {totals.missedDeadline > 0 && <p className={s.note}>Điểm trung bình tính cả {number(totals.missedDeadline)} lượt 0 điểm vì quá hạn không nộp.</p>}
+    </>;
   };
   return <section className={s.panel} aria-labelledby="report-assignments">
-    <header><h2 id="report-assignments">Giao bài tập</h2><p>{period} · tính theo ngày giao</p></header>
+    <header><div><h2 id="report-assignments">Giao bài tập</h2><p>{period} · tính theo ngày giao</p></div>
+      <ExportMenu onSelect={format => void save(format)}><Button variant="soft" loading={exporting} disabled={exporting || !totals?.assignments}><LearningIcon name="download" />Xuất danh sách bài</Button></ExportMenu></header>
     {error && <ErrorNotice error={error} onRetry={onRetry} />}
+    {exportError && <ErrorNotice error={exportError} />}
     {(!error || report) && <>
-      <Figures label={"Giao bài tập " + period} loading={loading && !report} items={[
+      <Figures label={"Giao bài tập " + period} loading={waiting} items={[
         { art: "paper", label: "Bài đã giao", value: totals?.assignments },
         { art: "teacher", label: "Giáo viên đã giao", value: report?.teachers, unit: report && report.teachers <= teachers ? "/ " + number(teachers) : undefined },
         { art: "handed", label: "Lượt nộp", value: totals?.submitted, unit: totals && "/ " + number(totals.recipients), note: totals?.submissionRate == null ? undefined : number(totals.submissionRate) + "%" },
         { art: "wait", label: "Chờ chấm", value: totals?.awaitingGrade, attention: Boolean(totals?.awaitingGrade) },
         { art: "score", label: "Điểm trung bình", value: totals?.average10 },
       ]} />
-      {report && !given && <p className={s.empty}>Chưa có bài nào được giao trong {period.toLocaleLowerCase("vi")}.</p>}
-      {(given > 0 || !report) && table()}
-      {Boolean(totals?.missedDeadline) && <p className={s.note}>Điểm trung bình tính cả {number(totals!.missedDeadline)} lượt 0 điểm vì quá hạn không nộp.</p>}
-      {given > 0 && pages > 1 && <div className={s.paging}><Button size="1" variant="soft" color="gray" disabled={page === 0} onClick={() => setPage(page - 1)}>Trước</Button><span>Trang {page + 1}/{pages}</span><Button size="1" variant="soft" color="gray" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>Sau</Button></div>}
+      <div className={s.details}>{details()}</div>
     </>}
+    {scope && <SchoolAssignmentLessonsDialog schoolId={schoolId} period={period} periodQuery={periodQuery} scope={scope} onClose={() => setScope(null)} />}
   </section>;
 }

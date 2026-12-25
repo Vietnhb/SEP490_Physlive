@@ -36,7 +36,16 @@ export type StudentClassSummary = { id: string; name: string; gradeLevel: number
 export type SchoolReportSummary = { schoolId: string; schoolName: string; students: number; teachers: number; managers: number; activeClasses: number; enrolledStudents: number; usedTokens: number; tokenQuota: number | null; licenseEnd: string | null; usageMonth: string; studentQuota: number | null; planCode: string | null; licenseStart: string | null; licenseStatus: "ACTIVE" | "EXPIRED" | "UPCOMING" | "UNLICENSED" | "SUSPENDED" };
 
 export type AssignmentTotals = { assignments: number; recipients: number; submitted: number; notSubmitted: number; late: number; awaitingGrade: number; confirmed: number; missedDeadline: number; average10: number | null; submissionRate: number | null };
-export type SchoolAssignmentReport = { teachers: number; totals: AssignmentTotals; classes: { id: string; name: string; schoolYear: string; totals: AssignmentTotals }[] };
+export type SchoolAssignmentReport = {
+  teachers: number; totals: AssignmentTotals;
+  timeline: { from: string; to: string; totals: AssignmentTotals }[];
+  classes: { id: string; name: string; schoolYear: string; totals: AssignmentTotals }[];
+  teacherList: { id: number; name: string; classes: number; totals: AssignmentTotals }[];
+};
+export type SchoolAssignmentLessons = {
+  items: { className: string; row: { id: string; title: string; assignedBy: string; status: string; assignedAt: string; dueAt: string | null; recipients: number; submitted: number; late: number; awaitingGrade: number; average10: number | null } }[];
+  page: number; totalPages: number;
+};
 export type SchoolReportClass = { id: string; name: string; gradeLevel: number; schoolYear: string; teachers: number; students: number };
 
 type SchoolTokenAudit = { userEmail: string; tokens: number; operation: string; usageMonth: string; recordedAt: string };
@@ -49,6 +58,11 @@ export type SchoolTokenOptions = { operations: string[]; months: string[] };
 export const downloadSchoolClassesCsv = async (schoolId: string, params?: { grade?: number; year?: string; query?: string }, format: ExportFormat = "csv") => {
   const response = await axiosClient.get<Blob>(`${reportPath(schoolId)}/classes.csv`, { responseType: "blob", params: { ...params, format } });
   saveFile("danh-sach-lop." + format, response.data);
+};
+
+export const downloadSchoolAssignments = async (schoolId: string, period: string, format: ExportFormat) => {
+  const response = await axiosClient.get<Blob>(`${reportPath(schoolId)}/assignments/file${period}`, { responseType: "blob", params: { format } });
+  saveFile("giao-bai-tap." + format, response.data);
 };
 
 export type ManagedSchool = { id: string; code: string; name: string; address?: string | null; active: boolean; licenseStart?: string | null; licenseEnd?: string | null; monthlyTokenQuota?: number | null; studentQuota?: number | null; planCode?: string | null; annualPriceVnd?: number | null; nextPlanCode?: string | null; subscriptionStatus?: "ACTIVE" | "UPCOMING" | "EXPIRED" | "UNLICENSED" | "SUSPENDED" };
