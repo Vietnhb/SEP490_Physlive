@@ -93,10 +93,10 @@ function ClassList({ classes, loading, error, work, workLoading, progress, onRef
     <PageActions><button type="button" className="btn btn-sm btn-ghost" onClick={onRefresh}>{icon("refresh")}Làm mới</button></PageActions>
     <div className="ph ph-spot" style={{ "--spot": "url(/studio/il-classes.svg)" } as React.CSSProperties}><div><h1 className="h1">Lớp học</h1></div><Link className="btn btn-primary" to="/assignments/workspace">{icon("plus")}Giao bài mới</Link></div>
     <Figures flush label="Chỉ số" loading={loading} items={[
-      { label: "Lớp phụ trách", value: classes.length },
-      { label: "Học sinh", value: students },
-      { label: "Bài đang mở", value: workLoading ? null : open.length, unit: workLoading ? undefined : `/ ${work.length}` },
-      { label: "Đã nộp ở các bài đang mở", value: workLoading || !openDone.r ? null : pct(openDone.s, openDone.r) + "%" },
+      { art: "class", label: "Lớp phụ trách", value: classes.length },
+      { art: "students", label: "Học sinh", value: students },
+      { art: "paper", label: "Bài đang mở", value: workLoading ? null : open.length, unit: workLoading ? undefined : `/ ${work.length}` },
+      { art: "handed", label: "Đã nộp ở các bài đang mở", value: workLoading || !openDone.r ? null : pct(openDone.s, openDone.r) + "%" },
     ]} />
     {error && <p className="badge b-danger" role="alert" style={{ alignSelf: "flex-start" }}>{error}</p>}
     <div className="split"><div className="col" style={{ flex: "2.4 1 560px", gap: 16 }}>
@@ -269,10 +269,10 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
     </div>
     {/* the report tab has its own figures, filtered by date and status: the class ones would repeat them */}
     {tab !== "report" && <Figures flush label={"Chỉ số lớp " + classroom.name} items={[
-      { label: "Học sinh", value: classroom.students.length },
-      { label: "Bài đang mở", value: assignmentsLoading ? null : open, unit: assignmentsLoading ? undefined : `/ ${assignments.length}` },
-      { label: "Tỉ lệ nộp", value: recent.length ? recentRate + "%" : null, note: recent.length ? `${recent.length} bài gần nhất` : undefined },
-      { label: "Điểm trung bình", value: gradeText(report.data?.summary.average10) },
+      { art: "students", label: "Học sinh", value: classroom.students.length },
+      { art: "paper", label: "Bài đang mở", value: assignmentsLoading ? null : open, unit: assignmentsLoading ? undefined : `/ ${assignments.length}` },
+      { art: "handed", label: "Tỉ lệ nộp", value: recent.length ? recentRate + "%" : null, note: recent.length ? `${recent.length} bài gần nhất` : undefined },
+      { art: "score", label: "Điểm trung bình", value: gradeText(report.data?.summary.average10) },
     ]} />}
     <div className="tabs" role="tablist">{tabs.map(([value, label]) => <button key={value} role="tab" type="button" aria-selected={tab === value} onClick={() => { navigateTab(value); setSubmissionQuery(""); }}>{label}</button>)}</div>
 

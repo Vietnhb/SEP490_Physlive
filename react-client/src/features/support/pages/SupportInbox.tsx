@@ -414,10 +414,10 @@ export default function SupportInbox({ schoolOnly = false }: Readonly<{ schoolOn
 
   const renderStats = () => (
     <Figures label="Chỉ số yêu cầu hỗ trợ" loading={overviewResource.loading} items={[
-      { label: "Chờ xử lý", value: overviewKnown ? pendingEntries.length : null, note: pendingManager ? `${pendingManager.toLocaleString("vi-VN")} do vận hành phụ trách` : undefined, attention: pendingManager > 0 },
-      { label: "Đang xử lý", value: overviewKnown ? inProgressEntries.length : null },
-      { label: "Hoàn tất tuần này", value: overviewKnown ? completedThisWeek.length : null, note: weekDelta ? `${pickWeekDelta()}${weekDelta.toLocaleString("vi-VN")} so với tuần trước` : undefined },
-      { label: "Phản hồi trung bình", value: overviewKnown ? formatAvgResponse(avgHours) : null },
+      { art: "wait", label: "Chờ xử lý", value: overviewKnown ? pendingEntries.length : null, note: pendingManager ? `${pendingManager.toLocaleString("vi-VN")} do vận hành phụ trách` : undefined, attention: pendingManager > 0 },
+      { art: "work", label: "Đang xử lý", value: overviewKnown ? inProgressEntries.length : null },
+      { art: "done", label: "Hoàn tất tuần này", value: overviewKnown ? completedThisWeek.length : null, note: weekDelta ? `${pickWeekDelta()}${weekDelta.toLocaleString("vi-VN")} so với tuần trước` : undefined },
+      { art: "time", label: "Phản hồi trung bình", value: overviewKnown ? formatAvgResponse(avgHours) : null },
     ]} />
   );
 

@@ -1,4 +1,4 @@
-import Figures from "../../../shared/ui/Figures";
+import Figures, { type Figure } from "../../../shared/ui/Figures";
 import { ShimmerBars } from "../../../shared/ui/Shimmer";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -68,10 +68,10 @@ export default function TeacherLibrary() {
   const given = (work.data ?? []).filter(item => mineIds.has(item.libraryItemId));
   const classes = new Set(given.map(item => item.classId).filter(Boolean)).size;
   // saved simulations over the last 10 weeks, as the canvas's sparkline
-  const stats = [
-    { label: "Lưu trong tháng này", value: thisMonth },
-    { label: "Trong kho cộng đồng", value: community.length, note: pending ? `${pending} đang chờ duyệt` : undefined },
-    { label: "Đã giao", value: given.length, unit: "lần", note: given.length ? `cho ${classes} lớp` : undefined },
+  const stats: Figure[] = [
+    { art: "calendar", label: "Lưu trong tháng này", value: thisMonth },
+    { art: "share", label: "Trong kho cộng đồng", value: community.length, note: pending ? `${pending} đang chờ duyệt` : undefined },
+    { art: "paper", label: "Đã giao", value: given.length, unit: "lần", note: given.length ? `cho ${classes} lớp` : undefined },
   ];
   const byTopic = Object.entries(mine.reduce<Record<string, number>>((acc, item) => { const name = topicName(item.topic) || "Khác"; acc[name] = (acc[name] ?? 0) + 1; return acc; }, {}))
     .sort((a, b) => b[1] - a[1]).slice(0, 5);

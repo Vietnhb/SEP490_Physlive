@@ -423,9 +423,9 @@ export function ReviewerAiUsageDesk() {
       )}
 
       <Figures label="Tổng quan token theo bộ lọc" loading={resource.loading} items={[
-        { label: hasActiveFilter ? "Token theo bộ lọc" : "Tổng token", value: filteredTotalTokens },
-        { label: "Lượt gọi", value: filteredTotalCalls },
-        { label: "Trung bình mỗi lượt", value: filteredTotalCalls > 0 ? Math.round(avgTokensPerCall) : null },
+        { art: "token", label: hasActiveFilter ? "Token theo bộ lọc" : "Tổng token", value: filteredTotalTokens },
+        { art: "calls", label: "Lượt gọi", value: filteredTotalCalls },
+        { art: "balance", label: "Trung bình mỗi lượt", value: filteredTotalCalls > 0 ? Math.round(avgTokensPerCall) : null },
       ]} />
 
       {/* Clean View Switcher: Lịch sử vs Phân tích & Biểu đồ */}

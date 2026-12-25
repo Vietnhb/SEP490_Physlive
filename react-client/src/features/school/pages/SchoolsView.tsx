@@ -50,9 +50,9 @@ export function SchoolsView() {
     <RefreshButton disabled={resource.refreshing} onClick={()=>void load()}/>
     <header className={styles.heading}><div><h1>Trường học</h1></div><div className={styles.headingActions}><Button primary onClick={()=>{setEditing(null);setForm(blankSchool);setShowForm(true);}}><LearningIcon name="plus"/>Thêm trường</Button><PageArt name="schools" /></div></header>
     <Figures label="Thống kê trường học" loading={loading} items={[
-      {label:"Đang hoạt động",value:known?active:null,unit:known?"/ "+total.toLocaleString("vi-VN"):undefined},
-      {label:"Hết hạn trong 30 ngày",value:known?soon:null,attention:soon>0},
-      {label:"Chưa có gói",value:known?noPlan:null,attention:noPlan>0}
+      {art: "school", label:"Đang hoạt động",value:known?active:null,unit:known?"/ "+total.toLocaleString("vi-VN"):undefined},
+      {art: "wait", label:"Hết hạn trong 30 ngày",value:known?soon:null,attention:soon>0},
+      {art: "alert", label:"Chưa có gói",value:known?noPlan:null,attention:noPlan>0}
     ]}/>
     {(error||resource.error)&&<ErrorNotice error={error||resource.error||""} onRetry={()=>void load()}/>}
     <ManagerSchoolClassesDialog key={classSchool?.id ?? "no-school"} school={classSchool} onClose={() => setClassSchool(null)} />

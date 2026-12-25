@@ -508,9 +508,9 @@ export function VersionsTab() {
 
   const renderStats = () => (
     <Figures label="Chỉ số chủ đề vật lý" loading={resource.loading} items={[
-      ...gradeBreakdown.map(item => ({ label: item.label, value: item.count, unit: "chủ đề" })),
-      { label: "Duyệt trong 30 ngày", value: recentApprovedCount },
-      { label: "Định luật cần rà soát", value: openGaps, attention: openGaps > 0, to: "/reviewer/gaps" },
+      ...gradeBreakdown.map(item => ({ art: "chapter" as const, label: item.label, value: item.count, unit: "chủ đề" })),
+      { art: "done", label: "Duyệt trong 30 ngày", value: recentApprovedCount },
+      { art: "law", label: "Định luật cần rà soát", value: openGaps, attention: openGaps > 0, to: "/reviewer/gaps" },
     ]} />
   );
 

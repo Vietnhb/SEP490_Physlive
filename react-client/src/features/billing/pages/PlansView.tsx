@@ -192,9 +192,9 @@ export function PlansView() {
 
   const renderStats = () => (
     <Figures label="Chỉ số gói dịch vụ" loading={plansResource.loading || schoolsResource.loading || analyticsResource.loading} items={[
-      { label: "Trường đang dùng", value: knownSchools ? schoolsUsingPlan : null, unit: knownSchools ? `/ ${totalSchools.toLocaleString("vi-VN")}` : undefined },
-      { label: `Doanh thu ${currentYear}`, value: knownAnalytics ? formatCompactVnd(grossPaidVnd) : null },
-      { label: "Trung bình mỗi trường", value: knownAnalytics && knownSchools ? formatCompactVnd(avgValuePerSchool) : null },
+      { art: "school", label: "Trường đang dùng", value: knownSchools ? schoolsUsingPlan : null, unit: knownSchools ? `/ ${totalSchools.toLocaleString("vi-VN")}` : undefined },
+      { art: "money", label: `Doanh thu ${currentYear}`, value: knownAnalytics ? formatCompactVnd(grossPaidVnd) : null },
+      { art: "balance", label: "Trung bình mỗi trường", value: knownAnalytics && knownSchools ? formatCompactVnd(avgValuePerSchool) : null },
     ]} />
   );
 

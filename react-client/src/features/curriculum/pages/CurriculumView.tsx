@@ -263,9 +263,9 @@ export function CurriculumView() {
       {error && <ErrorNotice error={error} onRetry={() => void load()} />}
 
       <Figures label="Chỉ số chương trình học" loading={loading} items={[
-        { label: "Chủ đề", value: known ? totalTopics : null, note: hiddenTopics ? `${hiddenTopics.toLocaleString("vi-VN")} đang ẩn` : undefined },
-        { label: "Chương", value: known ? totalModules : null },
-        { label: "Bài học", value: known ? totalLessons : null, note: activeLessons < totalLessons ? `${activeLessons.toLocaleString("vi-VN")} đang áp dụng` : undefined },
+        { art: "topic", label: "Chủ đề", value: known ? totalTopics : null, note: hiddenTopics ? `${hiddenTopics.toLocaleString("vi-VN")} đang ẩn` : undefined },
+        { art: "chapter", label: "Chương", value: known ? totalModules : null },
+        { art: "lesson", label: "Bài học", value: known ? totalLessons : null, note: activeLessons < totalLessons ? `${activeLessons.toLocaleString("vi-VN")} đang áp dụng` : undefined },
       ]} />
 
       <div className={s.split}>

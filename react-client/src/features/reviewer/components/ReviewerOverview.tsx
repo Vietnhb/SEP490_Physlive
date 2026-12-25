@@ -241,11 +241,11 @@ export function ReviewerOverview({
 
   const known = (loading: boolean, value: number) => loading ? null : value;
   const waitingWork: Figure[] = [
-    ...(access.canReview ? [{ label: "Mô phỏng chờ duyệt", value: pendingModeration, attention: pendingModeration > 0, to: "/reviewer/moderation" }] : []),
-    ...(canHandleComplaints ? [{ label: "Khiếu nại đang mở", value: openComplaints, attention: openComplaints > 0, to: "/reviewer/complaints" }] : []),
+    ...(access.canReview ? [{ art: "sim" as const, label: "Mô phỏng chờ duyệt", value: pendingModeration, attention: pendingModeration > 0, to: "/reviewer/moderation" }] : []),
+    ...(canHandleComplaints ? [{ art: "work" as const, label: "Khiếu nại đang mở", value: openComplaints, attention: openComplaints > 0, to: "/reviewer/complaints" }] : []),
     ...(access.canEdit ? [
-      { label: "Định luật cần rà soát", value: openGaps, attention: openGaps > 0, to: "/reviewer/gaps" },
-      { label: "Chủ đề còn nháp", value: known(schemasResource.loading, topicStats.draftCount), attention: topicStats.draftCount > 0, to: "/reviewer/topics" },
+      { art: "law" as const, label: "Định luật cần rà soát", value: openGaps, attention: openGaps > 0, to: "/reviewer/gaps" },
+      { art: "topic" as const, label: "Chủ đề còn nháp", value: known(schemasResource.loading, topicStats.draftCount), attention: topicStats.draftCount > 0, to: "/reviewer/topics" },
     ] : []),
   ];
 

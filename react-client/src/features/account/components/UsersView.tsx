@@ -356,7 +356,7 @@ export function UsersView({ schoolId }: Readonly<{ schoolId?: string }> = {}) {
       <PageArt name="users" /></div>
     </header>
 
-    {(counts.suspended ?? 0) > 0 && <Figures flush label="Tài khoản cần chú ý" items={[{ label: "Đang tạm khóa", value: counts.suspended, attention: true }]} />}
+    {(counts.suspended ?? 0) > 0 && <Figures flush label="Tài khoản cần chú ý" items={[{ art: "lock", label: "Đang tạm khóa", value: counts.suspended, attention: true }]} />}
     {(error || resource.error) && <ErrorNotice error={error || resource.error || ""} onRetry={() => void load()} />}
     <NoticeToast message={notice} onDismiss={() => setNotice("")} />
 

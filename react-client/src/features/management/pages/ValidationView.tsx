@@ -178,10 +178,10 @@ export function ValidationView() {
 
   const renderStats = () => (
     <Figures label="Chỉ số kiểm định" loading={metricsResource.loading || failedSampleResource.loading} items={[
-      { label: "Lượt chạy", value: knownMetrics ? totalRuns : null },
-      { label: "Tỉ lệ đạt", value: renderKnownMetrics() },
-      { label: "Không đạt", value: knownMetrics ? failedRuns : null, attention: failedRuns > 0 },
-      ...(weekFailedTopicNames.length ? [{ label: "Chủ đề có lỗi tuần này", value: weekFailedTopicNames.length, note: weekFailedTopicNames.slice(0, 2).join(", "), attention: true }] : []),
+      { art: "run", label: "Lượt chạy", value: knownMetrics ? totalRuns : null },
+      { art: "done", label: "Tỉ lệ đạt", value: renderKnownMetrics() },
+      { art: "fail", label: "Không đạt", value: knownMetrics ? failedRuns : null, attention: failedRuns > 0 },
+      ...(weekFailedTopicNames.length ? [{ art: "alert" as const, label: "Chủ đề có lỗi tuần này", value: weekFailedTopicNames.length, note: weekFailedTopicNames.slice(0, 2).join(", "), attention: true }] : []),
     ]} />
   );
 

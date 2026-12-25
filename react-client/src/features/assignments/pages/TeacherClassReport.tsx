@@ -1,4 +1,4 @@
-import Figures from "../../../shared/ui/Figures";
+import Figures, { type Figure } from "../../../shared/ui/Figures";
 import { useRef, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import PageActions from "../../../shared/layout/PageActions";
@@ -43,11 +43,11 @@ function Report({ classId, permitted }: Readonly<{ classId: string; permitted: b
   const clear = () => { setDraft(defaults); setFilters(defaults); setPage(0); setError(""); setNotice(""); };
   const exportCsv = async (format: ExportFormat) => { if (exportLock.current) { return; } exportLock.current = true; setExporting(true); setError(""); setNotice(""); try { await downloadClassReport(classId, filters, format); setNotice("Đã xuất " + format.toUpperCase() + " toàn bộ bài tập theo bộ lọc đang áp dụng."); } catch (cause) { setError(apiMessage(cause, "Không thể xuất báo cáo. Vui lòng thử lại.")); } finally { exportLock.current = false; setExporting(false); } };
   const busy = report.loading || Boolean(report.error);
-  const kpis = [
-    { label: "Bài tập", value: busy ? null : summary?.assignments },
-    { label: "Đã nộp", value: busy || !summary ? null : number(summary.submitted) + " / " + number(summary.recipients), note: summary?.submissionRate == null ? undefined : number(summary.submissionRate) + "%" },
-    { label: "Chờ chấm", value: busy ? null : summary?.awaitingGrade, attention: Boolean(summary?.awaitingGrade) },
-    { label: "Điểm trung bình", value: busy ? null : number(summary?.average10), note: "gồm 0 điểm do quá hạn" },
+  const kpis: Figure[] = [
+    { art: "paper", label: "Bài tập", value: busy ? null : summary?.assignments },
+    { art: "handed", label: "Đã nộp", value: busy || !summary ? null : number(summary.submitted) + " / " + number(summary.recipients), note: summary?.submissionRate == null ? undefined : number(summary.submissionRate) + "%" },
+    { art: "wait", label: "Chờ chấm", value: busy ? null : summary?.awaitingGrade, attention: Boolean(summary?.awaitingGrade) },
+    { art: "score", label: "Điểm trung bình", value: busy ? null : number(summary?.average10), note: "gồm 0 điểm do quá hạn" },
   ];
   const share = summary?.recipients ? summary.submitted / summary.recipients : 0;
   const bars = (data?.items ?? []).slice(0, 8);

@@ -258,9 +258,9 @@ function ComplaintOverview({ waiting, counts, allCount, avgHours, simBugCount, r
   return (
     <>
       <Figures label="Chỉ số khiếu nại" loading={waiting} items={[
-        { label: "Đã giải quyết", value: doneCount, unit: `/ ${number(allCount)}` },
-        { label: "Xử lý trung bình", value: avgHours === null ? null : formatAvgDuration(avgHours) },
-        { label: "Kèm mô phỏng", value: simBugCount, note: `trong ${number(counted)} khiếu nại gần nhất` },
+        { art: "done", label: "Đã giải quyết", value: doneCount, unit: `/ ${number(allCount)}` },
+        { art: "time", label: "Xử lý trung bình", value: avgHours === null ? null : formatAvgDuration(avgHours) },
+        { art: "sim", label: "Kèm mô phỏng", value: simBugCount, note: `trong ${number(counted)} khiếu nại gần nhất` },
       ]} />
 
       {/* 2-Column Insights */}

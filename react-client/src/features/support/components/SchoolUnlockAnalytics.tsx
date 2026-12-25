@@ -9,10 +9,10 @@ const fmt = (n: number) => n.toLocaleString("vi-VN", { maximumFractionDigits: 1 
 export function UnlockStatistics({ data, loading }: Readonly<{ data?: SchoolAppealStatistics; loading: boolean }>) {
   const oldest = data?.oldestPendingDays;
   return <Figures label="Thống kê yêu cầu mở khóa toàn trường" loading={loading} items={[
-    { label: "Chờ xử lý", value: data?.pending, note: oldest != null && oldest >= 1 ? `cũ nhất ${fmt(oldest)} ngày` : undefined, attention: Boolean(data?.pending) },
-    { label: "Đã mở khóa trong 30 ngày", value: data?.approved30Days },
-    { label: "Từ chối trong 30 ngày", value: data?.rejected30Days },
-    ...(data?.averageResolutionDays == null ? [] : [{ label: "Xử lý trung bình", value: `${fmt(data.averageResolutionDays)} ngày` }]),
+    { art: "wait", label: "Chờ xử lý", value: data?.pending, note: oldest != null && oldest >= 1 ? `cũ nhất ${fmt(oldest)} ngày` : undefined, attention: Boolean(data?.pending) },
+    { art: "unlock", label: "Đã mở khóa trong 30 ngày", value: data?.approved30Days },
+    { art: "lock", label: "Từ chối trong 30 ngày", value: data?.rejected30Days },
+    ...(data?.averageResolutionDays == null ? [] : [{ art: "time" as const, label: "Xử lý trung bình", value: `${fmt(data.averageResolutionDays)} ngày` }]),
   ]} />;
 }
 export function UnlockMonthlyChart({ data, loading }: Readonly<{ data?: SchoolAppealStatistics; loading: boolean }>) {

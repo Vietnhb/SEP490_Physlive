@@ -79,9 +79,9 @@ export default function TeacherDepartment() {
     <div className="ph ph-spot" style={{ "--spot": "url(/studio/il-school.svg)" } as React.CSSProperties}><div>
       <h1 className="h1">Quản lý chuyên môn</h1><p className="sub">Tổ Vật lý · {user?.schoolName || "Trường của bạn"}</p></div></div>
     <Figures flush label="Chỉ số" loading={overview.loading} items={[
-      { label: "Bài đang giao", value: active.length, unit: `/ ${total.toLocaleString("vi-VN")}` + (partial ? `, tính trên ${OVERVIEW} bài gần nhất` : "") },
-      { label: "Giáo viên giao bài", value: teachers.length },
-      { label: "Lớp có bài", value: new Set(active.map(item => item.classId).filter(Boolean)).size },
+      { art: "paper", label: "Bài đang giao", value: active.length, unit: `/ ${total.toLocaleString("vi-VN")}` + (partial ? `, tính trên ${OVERVIEW} bài gần nhất` : "") },
+      { art: "teacher", label: "Giáo viên giao bài", value: teachers.length },
+      { art: "class", label: "Lớp có bài", value: new Set(active.map(item => item.classId).filter(Boolean)).size },
     ]} />
     <div className="split"><div className="col" style={{ flex: "2.4 1 560px", gap: 16 }}>
       <div className="tabs" role="tablist" aria-label="Quản lý chuyên môn">{([["classes", "Lớp & phân công"], ["assignments", "Bài tập trong trường"], ["library", "Duyệt nội dung nội bộ"]] as const).map(([value, label]) =>

@@ -75,9 +75,9 @@ export default function TeacherComplaintsPage() {
       <div><h1 className="h1">Báo lỗi mô phỏng</h1></div>
     </div>
     <Figures flush label="Chỉ số" loading={resource.loading} items={[
-      { label: "Đang xử lý", value: count("OPEN") + count("READ") },
-      { label: "Đã phản hồi", value: answered.length, unit: `/ ${items.length}` },
-      ...(averageDays == null ? [] : [{ label: "Phản hồi trung bình", value: averageDays.toLocaleString("vi-VN", { maximumFractionDigits: 1 }) + " ngày" }]),
+      { art: "work", label: "Đang xử lý", value: count("OPEN") + count("READ") },
+      { art: "done", label: "Đã phản hồi", value: answered.length, unit: `/ ${items.length}` },
+      ...(averageDays == null ? [] : [{ art: "time" as const, label: "Phản hồi trung bình", value: averageDays.toLocaleString("vi-VN", { maximumFractionDigits: 1 }) + " ngày" }]),
     ]} />
     {resource.error && <p className="badge b-danger" role="alert" style={{ alignSelf: "flex-start" }}>{resource.error}</p>}
     <div className="split"><div className="col" style={{ flex: "2.4 1 560px", gap: 16 }}>
