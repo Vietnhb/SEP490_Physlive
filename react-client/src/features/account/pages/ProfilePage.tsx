@@ -5,11 +5,12 @@ import axios from "axios";
 import { changePassword, updateAvatar, updateProfile } from "../api/userApi";
 import type { User } from "../../../shared/auth/types";
 import { useSessionStore } from "../../../shared/auth/sessionStore";
+import BackHome from "../../../shared/ui/BackHome";
 import LearningIcon from "../../../shared/ui/LearningIcon";
 import { shrinkAvatar } from "../../../shared/lib/avatarImage";
 import { NoticeToast } from "../../../shared/ui/NoticeToast";
 import { clearToken } from "../../../shared/lib/token";
-import { canUseSupport, userHome } from "../../../shared/auth/permissions";
+import { canUseSupport } from "../../../shared/auth/permissions";
 import { STRONG_PASSWORD_HINT, strongPasswordError } from "../../../shared/lib/passwordRules";
 import s from "./Profile.module.css";
 import { getRoleLabel } from "../../../shared/auth/roles";
@@ -124,6 +125,7 @@ function ProfileContent({ user }: Readonly<{ user: User }>) {
   const errorIn = (area: Area) => failure?.area === area && <p className={s.error} role="alert">{failure.text}</p>;
 
   return <main className={s.page}>
+    <BackHome user={user} />
     <aside className={s.sidebar} aria-label="Tài khoản và lối tắt">
       <div className={s.identity}>
         <button type="button" className={s.avatar} onClick={() => fileInputRef.current?.click()} disabled={uploading} aria-label="Đổi ảnh đại diện" title="Đổi ảnh đại diện">
@@ -138,7 +140,6 @@ function ProfileContent({ user }: Readonly<{ user: User }>) {
         <a href="#profile-security"><LearningIcon name="shield" />Đổi mật khẩu</a>
         <a href="#profile-links"><LearningIcon name="settings" />Liên kết đăng nhập</a>
         {canUseSupport(user) && <Link to="/support"><LearningIcon name="message" />Hỗ trợ & khiếu nại</Link>}
-        <Link to={userHome(user)} className={s.separated}><LearningIcon name="back" />Quay lại trang chính</Link>
         <button type="button" className={`${s.separated} ${s.logout}`} onClick={logout}><LearningIcon name="logout" />Đăng xuất</button>
       </nav>
     </aside>

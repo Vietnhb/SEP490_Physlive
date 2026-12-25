@@ -8,9 +8,10 @@ import { createAppeal, appealErrorMessage, type Appeal } from "../../account/api
 import { AppealEvidencePicker, AppealEvidenceGallery } from "../../account/components/AppealEvidence";
 import { submitSupportRequest, type SupportItem } from "../api/supportApi";
 import { useSessionStore } from "../../../shared/auth/sessionStore";
-import { isAccountSuspended, userHome } from "../../../shared/auth/permissions";
+import { isAccountSuspended } from "../../../shared/auth/permissions";
 import { getRoleLabel } from "../../../shared/auth/roles";
 import { clearToken } from "../../../shared/lib/token";
+import BackHome from "../../../shared/ui/BackHome";
 import LearningIcon from "../../../shared/ui/LearningIcon";
 import s from "./MySupport.module.css";
 import RefreshButton from "../../../shared/ui/RefreshButton";
@@ -135,12 +136,12 @@ export default function MySupport() {
       <button type="button" aria-current={category === "ALL" ? "page" : undefined} onClick={() => changeCategory("ALL")}><LearningIcon name="file" />Tất cả yêu cầu<span>{loading ? "—" : cases.length}</span></button>
       <button type="button" aria-current={category === "ACCOUNT" ? "page" : undefined} onClick={() => changeCategory("ACCOUNT")}><LearningIcon name="shield" />Khiếu nại tài khoản<span>{loading ? "—" : appeals.length}</span></button>
       <button type="button" aria-current={category === "SUPPORT" ? "page" : undefined} onClick={() => changeCategory("SUPPORT")}><LearningIcon name="message" />Hỗ trợ & góp ý<span>{loading ? "—" : items.length}</span></button>
-      {!suspended && <Link to={userHome(user)} className={s.backLink}><LearningIcon name="back" />Quay lại trang chính</Link>}
       <button type="button" className={s.logout} onClick={logout}><ExitIcon />Đăng xuất</button>
     </nav>
   );
 
   return <main className={s.page}>
+    {!suspended && <BackHome user={user} />}
     <aside className={s.sidebar} aria-label="Thông tin và danh mục yêu cầu">
       <div className={s.identity}><span className={s.avatar}>{user?.avatarUrl ? <img src={user.avatarUrl} alt="" /> : user?.fullName?.trim().charAt(0).toLocaleUpperCase("vi") || "U"}</span><strong>{user?.fullName}</strong><span>{getRoleLabel(user?.role ?? "")}</span><small>{user?.email}</small></div>
       <div className={s.stats} aria-label="Thống kê yêu cầu" data-skeleton={loading || undefined}><div><strong className={s.completed}>{loading ? "—" : completed}</strong><span>Đã hoàn tất</span></div><div><strong className={s.pending}>{loading ? "—" : cases.length - completed}</strong><span>Chưa hoàn tất</span></div></div>
