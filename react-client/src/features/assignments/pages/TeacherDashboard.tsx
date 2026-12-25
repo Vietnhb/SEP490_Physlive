@@ -1,3 +1,4 @@
+import NoClass from "../components/NoClass";
 import { ShimmerRows, ShimmerText } from "../../../shared/ui/Shimmer";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -99,6 +100,8 @@ export default function TeacherDashboard() {
   ].sort((a, b) => a.rank - b.rank).slice(0, 5);
   const tone = { danger: "b-danger", warn: "b-warn", info: "b-info", brand: "b-brand" };
 
+  const noClass = !loading && !classes.loading && !classes.error && !rows.length && !assignments.length;
+
   const days = Array.from({ length: DAYS }, (_, i) => { const d = new Date(now); d.setHours(0, 0, 0, 0); return d.getTime() - (DAYS - 1 - i) * DAY; });
   const flow = handIns ?? Array.from({ length: DAYS }, () => 0);
   const flowMax = Math.max(1, ...flow);
@@ -124,14 +127,14 @@ export default function TeacherDashboard() {
     return <p className="muted" style={{ padding: "12px 20px 20px" }}>Không có việc gấp: mọi bài nộp đã được chấm và chưa có bài nào sắp đến hạn.</p>;
   };
   return <main className="page" data-analytics="dashboard" data-dashboard-role="teacher">
-    <div className="ph ph-feature art-projectile"><div><p className="eyebrow">{today.charAt(0).toUpperCase() + today.slice(1)}</p><h1 className="h1">{greeting(new Date(now).getHours())}{givenName(user?.fullName) ? ", " + givenName(user?.fullName) : ""}</h1><p className="sub">{sub}</p></div><div className="actions"><Link className="btn btn-primary" to="/lab"><StudioIcon name="check" />Chấm bài</Link></div></div>
+    <div className="ph ph-feature art-projectile"><div><p className="eyebrow">{today.charAt(0).toUpperCase() + today.slice(1)}</p><h1 className="h1">{greeting(new Date(now).getHours())}{givenName(user?.fullName) ? ", " + givenName(user?.fullName) : ""}</h1><p className="sub">{sub}</p></div><div className="actions">{noClass ? <Link className="btn btn-primary" to="/workspace"><StudioIcon name="atom" />Tạo mô phỏng</Link> : <Link className="btn btn-primary" to="/lab"><StudioIcon name="check" />Chấm bài</Link>}</div></div>
 
     <section className="stats" aria-label="Số liệu tổng quan" data-skeleton={(loading || classes.loading) || undefined}>{stats.map(s => <Link className="stat" to={s.href} key={s.label}>
       <i className="stat-ic" data-k={s.label} aria-hidden="true"></i><span className="stat-l">{s.label}</span><span className="stat-v">{s.value}</span><span className="stat-h">{s.hint}</span>
       <svg className="spark" viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true" style={{ display: s.spark ? "block" : "none" }}><path className="spark-area" d={s.spark?.ad} /><path className="spark-line" d={s.spark?.d} /></svg>
     </Link>)}</section>
 
-    <div className="split">
+    {noClass && !todo.length ? <NoClass /> : <div className="split">
       <section className="card" style={{ flex: "1.3 1 460px", minWidth: 0 }} aria-labelledby="todo">
         <div className="card-h"><h2 className="h2" id="todo">Việc cần làm</h2><span className="muted" style={{ fontSize: 12 }}>Xếp theo mức gấp</span></div>
         {renderError()}
@@ -151,6 +154,6 @@ export default function TeacherDashboard() {
           })}{classes.loading && <li style={{ padding: "8px 12px" }}><ShimmerRows rows={2} thumb={{ width: 32, height: 32 }} label="Đang tải lớp phụ trách…" /></li>}{!classes.loading && !rows.length && <li className="muted" style={{ padding: "8px 12px" }}>Bạn chưa được phân công lớp nào.</li>}</ul>
         </section>
       </div>
-    </div>
+    </div>}
   </main>;
 }

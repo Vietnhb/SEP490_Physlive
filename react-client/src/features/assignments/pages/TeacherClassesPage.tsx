@@ -11,6 +11,7 @@ import { byGivenName, initialsOf } from "../../../shared/lib/personName";
 import PageActions from "../../../shared/layout/PageActions";
 import type { Assignment, AssignmentSubmission, StudentOption, TeacherClassOption } from "../../../shared/types/physlive";
 import { TeacherSubmissionTable } from "../components/TeacherSubmissionTable";
+import NoClass from "../components/NoClass";
 import StudioTableSkeleton from "../components/StudioTableSkeleton";
 import { downloadAssignmentGrades, gradeAssignmentSubmission, reopenAssignmentSubmission, setAssignmentOpen } from "../api/assignmentApi";
 import { classReportUrl, type ClassReport } from "../api/classReportApi";
@@ -58,12 +59,6 @@ function ClassAverage({ classroom, max }: Readonly<{ classroom: TeacherClassOpti
   const value = report.data?.summary.average10;
   return <div className="hrow"><span><span>{classroom.name}</span><b>{gradeText(value)}</b></span>
     <span className="bar"><i style={{ width: value == null ? "0%" : Math.round(value / max * 100) + "%" }}></i></span></div>;
-}
-
-/** A teacher the school has not given a class to yet. */
-function NoClass() {
-  return <section className="card empty-state"><img src="/studio/il-school.svg" alt="" width={180} height={120} />
-    <h2 className="h2">Chưa có lớp được phân công</h2><p className="muted">Lớp do nhà trường phân công sẽ xuất hiện ở đây.</p></section>;
 }
 
 function ClassList({ classes, loading, error, work, workLoading, progress, onRefresh }: Readonly<{ classes: TeacherClassOption[]; loading: boolean; error: string; work: Assignment[]; workLoading: boolean; progress: Map<string, Progress>; onRefresh: () => void }>) {

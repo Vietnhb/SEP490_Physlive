@@ -116,7 +116,7 @@ export default function TeacherAreaLayout({ children, mini = false }: Readonly<{
       { to: "/lab/complaints", label: "Báo lỗi mô phỏng", icon: "message", count: answered },
     ] },
   ] : [
-    { label: "Quản lý chuyên môn", items: [{ to: "/department", label: "Tổ bộ môn", icon: "shield" }] },
+    { label: "Quản lý chuyên môn", items: [{ to: "/department", label: "Tổ bộ môn", icon: "shield" }, { to: "/community", label: "Cộng đồng", icon: "star" }] },
   ];
   const matches = (item: NavItem) => item.end ? pathname === item.to : pathname === item.to || pathname.startsWith(`${item.to}/`);
   const group = nav.find(entry => entry.items.some(matches));

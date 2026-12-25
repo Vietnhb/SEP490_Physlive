@@ -173,10 +173,11 @@ export default function SimulationInspector({ experiment, explanation, save, lib
         {!saveOpen && inspectorTab === "understand" && (
           <div>
             <h3>Giải thích hiện tượng vật lý</h3>
-            {intent?.explanation ? (
+            {intent ? (
               <div style={{ marginTop: 10 }}>
-                <p className="simulation-explanation">{intent.explanation}</p>
-                <FormulaReview intent={intent} />
+                {intent.explanation && <p className="simulation-explanation">{intent.explanation}</p>}
+                {(!simulation || Boolean(intent.formulas?.length)) && <FormulaReview intent={intent} />}
+                {simulation && !intent.explanation && !intent.formulas?.length && <p className="simulation-muted">Mô phỏng này được lưu không kèm lời giải thích và công thức.</p>}
               </div>
             ) : (
               <p className="simulation-muted" style={{ padding: "12px 0" }}>
@@ -207,20 +208,19 @@ export default function SimulationInspector({ experiment, explanation, save, lib
           <div>
             <h3>Chi tiết mô hình</h3>
 
+            {simulation?.description && <section className="simulation-facts"><h4>Đề bài</h4><p>{simulation.description}</p></section>}
             {intent?.simulationSpec?.requiredObjects?.length ? (
-              <div className="simulation-requirement-review" style={{ marginTop: 12 }}>
-                <h4>Thành phần AI nhận diện ({intent.simulationSpec.requiredObjects.length})</h4>
+              <section className="simulation-facts">
+                <h4>Thành phần trong hình</h4>
                 <ul>
                   {intent.simulationSpec.requiredObjects.map((object, index) => (
                     <li key={index} /* NOSONAR: read-only list rebuilt from the same data on every render and never reordered; its position is its identity */>
-                      <strong>
-                        {object.count} × {object.label}
-                      </strong>
+                      {object.label}{(object.count ?? 1) > 1 && <strong> × {object.count}</strong>}
                       {object.shape && object.shape !== "unspecified" && <span> ({object.shape})</span>}
                     </li>
                   ))}
                 </ul>
-              </div>
+              </section>
             ) : (
               !simulation && (
                 <p className="simulation-muted" style={{ padding: "12px 0" }}>

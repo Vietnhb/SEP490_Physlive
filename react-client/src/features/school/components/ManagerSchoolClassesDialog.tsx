@@ -7,6 +7,7 @@ import { Badge, Button, Dialog, Flex, IconButton, Select, Table, TextField } fro
 import { ArrowLeftIcon, Cross2Icon, MagnifyingGlassIcon } from "@radix-ui/react-icons";
 import type { SchoolClassOverview, SchoolClassSummary } from "../types";
 import { TableLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
+import { initialsOf } from "../../../shared/lib/personName";
 import modal from "../../../shared/ui/ModalScroll.module.css";
 import tableScroll from "../../../shared/ui/TableScroll.module.css";
 import s from "./ManagerSchoolClassesDialog.module.css";
@@ -58,8 +59,8 @@ export default function ManagerSchoolClassesDialog({ school, onClose }: Readonly
     return detail && <>
             <Flex justify="between" align="center" gap="3" wrap="wrap" mb="4"><h3 className={s.className}>{detail.name}</h3><Badge color={detail.active ? "green" : "gray"}>{detail.active ? "Hoạt động" : "Đã tắt"}</Badge></Flex>
             <dl className={s.facts}><div><dt>Khối</dt><dd>{detail.gradeLevel}</dd></div><div><dt>Năm học</dt><dd>{detail.schoolYear}</dd></div><div><dt>Môn học</dt><dd>{detail.subject || "Chưa cập nhật"}</dd></div><div><dt>Học sinh đang xếp lớp</dt><dd>{detail.studentCount.toLocaleString("vi-VN")} học sinh</dd></div></dl>
-            <section aria-labelledby="manager-class-teachers"><h3 id="manager-class-teachers" className={s.sectionTitle}>Giáo viên phụ trách <Badge color="gray">{detail.teachers.length}</Badge></h3>
-              {detail.teachers.length === 0 ? <p className={s.empty}>Chưa có giáo viên đang được phân công.</p> : <ul className={s.teachers}>{detail.teachers.map(teacher => <li key={teacher.id}><span className={s.avatar} aria-hidden="true">{teacher.fullName.trim().charAt(0).toLocaleUpperCase("vi") || "G"}</span><div><strong>{teacher.fullName}</strong><span>{teacher.email}</span></div></li>)}</ul>}
+            <section aria-labelledby="manager-class-teachers"><h3 id="manager-class-teachers" className={s.sectionTitle}>Giáo viên phụ trách</h3>
+              {detail.teachers.length === 0 ? <p className={s.empty}>Chưa có giáo viên đang được phân công.</p> : <ul className={s.teachers}>{detail.teachers.map(teacher => <li key={teacher.id}><span className={s.avatar} aria-hidden="true">{initialsOf(teacher.fullName) || "?"}</span><div><strong>{teacher.fullName}</strong><span>{teacher.email}</span></div></li>)}</ul>}
             </section>
           </>;
   };

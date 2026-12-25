@@ -128,7 +128,7 @@ export default function MySupport() {
   const renderInternalAdmin = () => {
     if (internalAdmin) return "Tài khoản đã bị tạm khóa. Vui lòng liên hệ quản trị viên hệ thống để được mở lại; không gửi yêu cầu trong ứng dụng.";
     if (pendingAppeal) return "Bạn đã có đơn khiếu nại tài khoản đang chờ xử lý. Vui lòng theo dõi kết quả bên dưới.";
-    return "Tài khoản đang tạm khóa. Bạn có thể gửi khiếu nại và theo dõi kết quả xử lý tại đây.";
+    return "";
   };
   const renderNavigation = () => (
     <nav className={s.navigation}>
@@ -152,7 +152,7 @@ export default function MySupport() {
         <div><h1>Hỗ trợ & khiếu nại</h1><p>Gửi yêu cầu và theo dõi phản hồi từ bộ phận hỗ trợ.</p></div>
         <div className={s.actions}><RefreshButton onClick={() => void load()} disabled={loading} />{!internalAdmin && <Button size="2" disabled={loading || (suspended && pendingAppeal)} onClick={() => { setFormError(""); setCreateOpen(true); }}><PlusIcon />{suspended ? "Gửi khiếu nại" : "Gửi yêu cầu"}</Button>}</div>
       </header>
-      {suspended && <p className={s.info}>{renderInternalAdmin()}</p>}
+      {suspended && renderInternalAdmin() && <p className={s.info}>{renderInternalAdmin()}</p>}
       {error && <p className={s.error} role="alert">{error}</p>}<NoticeToast message={notice} onDismiss={() => setNotice("")} />
       <section className={s.panel} aria-label="Danh sách yêu cầu" aria-busy={loading}>
         <div className={s.panelHead}><h2>{renderCategory()}</h2><span aria-live="polite">{loading ? <ShimmerText width="5em" /> : `${filtered.length} yêu cầu`}</span></div>

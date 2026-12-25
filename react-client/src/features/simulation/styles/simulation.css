@@ -443,69 +443,6 @@
   height: 14px;
 }
 
-.simulation-requirement-review {
-  margin: 18px 0;
-  padding: 16px 18px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface-2);
-}
-
-.simulation-requirement-review h3 {
-  margin: 0 0 8px;
-  font-size: 15px;
-}
-
-.simulation-requirement-review h4 {
-  margin: 14px 0 6px;
-  font-size: 13px;
-}
-
-.simulation-requirement-review p {
-  margin: 0 0 10px;
-  font-size: 13px;
-}
-
-.simulation-requirement-review ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 8px 0;
-  padding: 0;
-  list-style: none;
-}
-
-.simulation-requirement-review li {
-  display: grid;
-  gap: 3px;
-  max-width: 100%;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: var(--accent-soft);
-  font-size: 12px;
-}
-
-.simulation-requirement-review .simulation-warning ul {
-  display: block;
-  padding-left: 20px;
-  list-style: disc;
-}
-
-.simulation-requirement-review .simulation-warning li {
-  display: list-item;
-  padding: 2px 0;
-  background: transparent;
-}
-
-:root[data-theme-effective="dark"] .simulation-requirement-review {
-  border-color: #36475c;
-  background: #263448;
-}
-
-:root[data-theme-effective="dark"] .simulation-requirement-review li {
-  background: #33465c;
-}
-
 :root[data-theme-effective="dark"] .simulation-card,
 :root[data-theme-effective="dark"] .simulation-steps li {
   border-color: #36475c;
@@ -916,3 +853,11 @@
 :root[data-theme-effective="dark"] .sim-status--partial { background: #102c31; border-color: #1d4a52; color: #6cc9d2; }
 :root[data-theme-effective="dark"] :is(.sim-status--info, .sim-status--pending) { background: #1c2632; border-color: #2c3a4a; color: #a9b7c6; }
 :root[data-theme-effective="dark"] .sim-status--warn { background: #33240f; border-color: #57401c; color: #f0b866; }
+
+/* What an opened simulation was made from: the problem and the things it shows. */
+.simulation-facts { padding: 14px 0; border-top: 1px solid var(--line); }
+.simulation-facts:first-of-type { border-top: 0; }
+.simulation-facts h4 { margin: 0 0 6px; color: var(--muted); font-size: 13px; font-weight: 500; }
+.simulation-facts p { margin: 0; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.simulation-facts ul { display: grid; gap: 6px; margin: 0; padding: 0; font-size: 14px; list-style: none; }
+.simulation-facts li strong { font-weight: 600; }

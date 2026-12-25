@@ -765,3 +765,6 @@ button:where(:not(.rt-reset)):active:not(:disabled),
 [data-skeleton] .rt-ProgressIndicator { visibility: hidden; }
 @keyframes skeleton-sweep { to { background-position: 0 0; } }
 @media (prefers-reduced-motion: reduce) { [data-skeleton] * { animation: none !important; } }
+
+/* Dialogs and menus are drawn on the body: nothing of the app, its sticky bars included, may stand above them. */
+#root { isolation: isolate; }

@@ -690,3 +690,8 @@ body:has(.studio-root.app) :is(.rt-SelectContent, .rt-PopperContent) { z-index: 
 .studio-root .page .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 340px; padding: 40px 20px; text-align: center; }
 .studio-root .page .empty-state img { flex: none; width: 180px; height: auto; margin-bottom: 10px; }
 .studio-root .page .empty-state p { margin: 0; }
+.studio-root .page .btn.btn-danger:disabled { background: var(--subtle); border-color: var(--border); color: var(--text-3) !important; }
+/* on a phone the top bar names the page only; the sections before it are one tap away in the menu */
+@media (max-width: 640px) { .studio-root .topbar .crumbs { flex: 1 1 0; overflow: hidden; } .studio-root .topbar .crumbs > span:not(.cur) { display: none !important; } }
+.studio-root .page .err:has(> .icon) { display: flex; align-items: flex-start; gap: 6px; }
+.studio-root .page .err > .icon { flex: none; width: 16px; height: 16px; margin-top: 2px; }

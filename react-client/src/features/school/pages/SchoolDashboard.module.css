@@ -130,7 +130,7 @@
  .stat { padding: 16px; }
  .stat h2 { min-height: 40px; font-size: 11px; gap: 8px; align-items: start; }
  .stat h2 :global(.learn-icon) { width: 18px; height: 18px; }
- .stat > strong { font-size: 28px; line-height: 36px; }
+ .stat > strong { font-size: clamp(20px, 6vw, 28px); line-height: 36px; white-space: nowrap; }
  .stat > p { font-size: 11px; }
  .content, .main, .aside { gap: 20px; }
  .aside { grid-template-columns: minmax(0, 1fr); }

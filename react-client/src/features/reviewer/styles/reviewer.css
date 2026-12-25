@@ -159,3 +159,5 @@
 .reviewer-academic .reviewer-diff { margin: 12px 0 0; padding: 12px 14px; border-radius: var(--radius); background: var(--accent-soft); border: 1px solid var(--accent-line); }
 .reviewer-academic .reviewer-diff-list { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; color: var(--ink-2); }
 @media (max-width: 700px) { .reviewer-academic.reviewer-page { padding: 16px 14px 32px; } }
+/* on a phone the topic's name gets a line of its own, and the bar scrolls away with the page */
+@media (max-width: 640px) { .reviewer-academic .reviewer-sticky-header { position: static; } .reviewer-academic .reviewer-sticky-header .rt-Heading { flex: 1 1 100% !important; } }
