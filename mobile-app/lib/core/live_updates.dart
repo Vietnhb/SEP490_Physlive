@@ -11,3 +11,20 @@ void invalidateData() {
     () => dataRevision.value++,
   );
 }
+
+/// A student opened work or recorded a run: the class timeline is the only screen that shows it, so nothing else
+/// reloads for it. A whole class at work sends these by the dozen; one reload every few seconds keeps up with them.
+final activityRevision = ValueNotifier<int>(0);
+Timer? _activity;
+
+/// Something changed at this address of the server, by this phone or by anyone else.
+void announceChange(String path) {
+  if (!path.startsWith('/api/student/action-logs')) {
+    invalidateData();
+    return;
+  }
+  _activity ??= Timer(const Duration(seconds: 3), () {
+    _activity = null;
+    activityRevision.value++;
+  });
+}

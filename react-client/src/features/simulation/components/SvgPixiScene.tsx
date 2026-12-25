@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import pixiBundle from "../../../../node_modules/pixi.js/dist/webworker.min.js?raw"; // NOSONAR: pixi.js does not export its prebuilt worker bundle, which the sandbox must inline as text
 import Icon from "../../../shared/ui/LearningIcon";
 import { sampleTimeline, type SolverTimeline, type PixiVisualProgram } from "../model/svgScene";
-import { describeScene, formatNumber, formatReading, prettyUnit, formatTime, sentenceCase, seriesColor,
+import { describeScene, formatNumber, formatReading, prettyUnit, formatTime, sentenceCase, seriesColor, stripTrailingUnit,
   type BackendFieldMeta, type SceneDescriptor, type SceneObservable, type SimulationModelRef } from "../model/sceneModel";
 import { PIXI_WORKER, PIXI_BRIDGE } from "../engine/pixiRuntime";
 import SimulationCharts from "./SimulationCharts";
@@ -16,6 +16,16 @@ const SPEEDS = [0.25, 0.5, 1, 2];
 const formatRate = (value: number) => formatNumber(value >= 100 ? value : Math.round(value * 10) / 10, 3);
 
 const authoredRate = (rate?: number) => (rate !== undefined && Number.isFinite(rate) && rate > 0 ? rate : 1);
+
+/** Keeps screen playback comfortable when parameters change duration dramatically (e.g. 10 h → 24 h or 100 h). */
+function adaptivePlaybackRate(baseRate: number, durationSeconds: number, initialDuration: number) {
+  if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) return baseRate;
+  const screenSeconds = durationSeconds / baseRate;
+  if (screenSeconds > 16) return durationSeconds / 12;
+  const durationChanged = initialDuration > 0 && Math.abs(durationSeconds - initialDuration) / initialDuration > 0.15;
+  if (screenSeconds < 1.5 || (durationChanged && screenSeconds < 3)) return durationSeconds / 5;
+  return baseRate;
+}
 
 /** Says how far playback is from real time, once it is more than half again faster or slower. */
 function rateNoteOf(effectiveRate: number) {
@@ -48,17 +58,21 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
   const theme = useWorkspaceTheme();
   const verification = readVerification(verificationStatus);
   const code = program.code ?? "";
-  const [failure, setFailure] = useState<{ code: string; message: string } | null>(null);
+  const [failure, setFailure] = useState<{ code: string; message: string; technical?: string } | null>(null);
   const error = failure?.code === code ? failure.message : "";
-  const setError = useCallback((message: string) => setFailure({ code, message }), [code]);
+  const setError = useCallback((message: string, technical?: string) => setFailure({ code, message, technical }), [code]);
   const [ready, setReady] = useState(false);
   const [time, setTime] = useState(0);
   const [receivedSample, setReceivedSample] = useState<{ contract: TeacherPresentation | undefined; sample: TeacherPresentation["initialFrame"] }>();
   const backendSample = receivedSample?.contract === presentation ? receivedSample?.sample ?? presentation?.initialFrame : presentation?.initialFrame;
   const [playing, setPlaying] = useState(!cover);
   const [speed, setSpeed] = useState(1);
-  // The author chooses the time scale; the transport never infers a replay speed from physical quantities.
-  const rate = authoredRate(program.playbackRate);
+  const [initialDurationState, setInitialDurationState] = useState(() => ({ code, duration: timeline.durationSeconds }));
+  if (initialDurationState.code !== code) {
+    setInitialDurationState({ code, duration: timeline.durationSeconds });
+  }
+  const baseRate = authoredRate(program.playbackRate);
+  const rate = adaptivePlaybackRate(baseRate, timeline.durationSeconds, initialDurationState.duration);
   const effectiveRate = rate * speed;
   const rateNote = rateNoteOf(effectiveRate);
   const [loop, setLoop] = useState(cover);
@@ -101,12 +115,14 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
     }
   }, [timeline, parameters, verificationStatus, fieldMeta, models, observables, parameterInfo, presentation, send, cover]);
   useEffect(() => { send({ type: "theme", theme }); }, [theme, send]);
+  useEffect(() => { if (ready) send({ type: "speed", speed: effectiveRate }); }, [effectiveRate, ready, send]);
   useEffect(() => {
     const receive = (event: MessageEvent) => {
       if (event.source !== iframe.current?.contentWindow || event.data?.channel !== "pixi-runtime") return;
       if (event.data.type === "error") {
         const message = String(event.data.message);
-        setError(message); setReady(false);
+        // the program's own words are for whoever repairs it, not for a class
+        setError("Hình minh họa chưa chạy được. Số liệu vật lý không bị ảnh hưởng.", message); setReady(false);
         callbackRef.current?.(message);
       }
       if (event.data.type === "ready") setReady(true);
@@ -197,7 +213,10 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
       {!error && <iframe key={code} ref={iframe} className="sim-stage__frame"
         title={program.description || "Mô phỏng vật lý"} sandbox="allow-scripts" referrerPolicy="no-referrer"
         srcDoc={html} onLoad={start} />}
-      {error && <p role="alert" className="simulation-error">{error}</p>}
+      {error && <div role="alert" className="simulation-error">
+        <p>{error}</p>
+        {failure?.technical && <details><summary>Chi tiết kỹ thuật</summary><code>{failure.technical}</code></details>}
+      </div>}
       {!error && !ready && <div className="sim-stage__loading" aria-live="polite" aria-atomic="true"><span className="sim-spinner" /> Đang dựng cảnh…</div>}
     </div>
     {renderReadoutsTarget()}
@@ -231,7 +250,10 @@ function SceneReadouts({ scene, values, theme, exact = false }: Readonly<{
   scene: SceneDescriptor; values: Record<string, number>; theme: "LIGHT" | "DARK"; exact?: boolean;
 }>) {
   if (!scene.participants.length) return null;
-  const focus = scene.observables.map(key => ({ key, label: scene.fields[key].caption ?? scene.fields[key].label }));
+  const focus = scene.observables.map(key => {
+    const meta = scene.fields[key];
+    return { key, label: stripTrailingUnit(meta.caption ?? meta.label, meta.unit) };
+  });
   const reading = (key: string, significant: number) => {
     const meta = scene.fields[key];
     const unit = prettyUnit(meta.unit);

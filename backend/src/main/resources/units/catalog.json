@@ -1660,5 +1660,315 @@
       "L": 1,
       "T": -1
     }
+  },
+  {
+    "canonical": "rad/s2",
+    "factor": 1,
+    "aliases": [
+      "rad/s2",
+      "rad/s^2",
+      "rad/s²"
+    ],
+    "dimensions": {
+      "T": -2
+    }
+  },
+  {
+    "canonical": "rad/s2",
+    "factor": 0.017453292519943295,
+    "aliases": [
+      "độ/s2",
+      "độ/s²",
+      "deg/s2",
+      "deg/s^2"
+    ],
+    "dimensions": {
+      "T": -2
+    }
+  },
+  {
+    "canonical": "rad/m",
+    "factor": 1,
+    "aliases": [
+      "rad/m"
+    ],
+    "dimensions": {
+      "L": -1
+    }
+  },
+  {
+    "canonical": "s2",
+    "factor": 1,
+    "aliases": [
+      "s2",
+      "s^2",
+      "s²"
+    ],
+    "dimensions": {
+      "T": 2
+    }
+  },
+  {
+    "canonical": "1/s2",
+    "factor": 1,
+    "aliases": [
+      "1/s2",
+      "1/s^2",
+      "s^-2"
+    ],
+    "dimensions": {
+      "T": -2
+    }
+  },
+  {
+    "canonical": "m2/s2",
+    "factor": 1,
+    "aliases": [
+      "m2/s2",
+      "m^2/s^2",
+      "m²/s²"
+    ],
+    "dimensions": {
+      "L": 2,
+      "T": -2
+    }
+  },
+  {
+    "canonical": "kg/m",
+    "factor": 1,
+    "aliases": [
+      "kg/m"
+    ],
+    "dimensions": {
+      "M": 1,
+      "L": -1
+    }
+  },
+  {
+    "canonical": "ohm*m",
+    "factor": 1,
+    "aliases": [
+      "ohm*m",
+      "Ω*m",
+      "Ω·m"
+    ],
+    "dimensions": {
+      "M": 1,
+      "L": 3,
+      "T": -3,
+      "I": -2
+    }
+  },
+  {
+    "canonical": "C/kg",
+    "factor": 1,
+    "aliases": [
+      "C/kg"
+    ],
+    "dimensions": {
+      "I": 1,
+      "T": 1,
+      "M": -1
+    }
+  },
+  {
+    "canonical": "1/mol",
+    "factor": 1,
+    "aliases": [
+      "1/mol",
+      "mol^-1"
+    ],
+    "dimensions": {
+      "N": -1
+    }
+  },
+  {
+    "canonical": "Gy",
+    "factor": 1,
+    "aliases": [
+      "Gy"
+    ],
+    "dimensions": {
+      "L": 2,
+      "T": -2
+    }
+  },
+  {
+    "canonical": "Sv",
+    "factor": 1,
+    "aliases": [
+      "Sv"
+    ],
+    "dimensions": {
+      "L": 2,
+      "T": -2
+    }
+  },
+  {
+    "canonical": "Sv",
+    "factor": 0.001,
+    "aliases": [
+      "mSv"
+    ],
+    "dimensions": {
+      "L": 2,
+      "T": -2
+    }
+  },
+  {
+    "canonical": "m",
+    "factor": 1e-12,
+    "aliases": [
+      "pm"
+    ],
+    "dimensions": {
+      "L": 1
+    }
+  },
+  {
+    "canonical": "kg",
+    "factor": 1.78266192e-30,
+    "aliases": [
+      "MeV/c2",
+      "MeV/c^2",
+      "MeV/c²"
+    ],
+    "dimensions": {
+      "M": 1
+    }
+  },
+  {
+    "canonical": "N",
+    "factor": 1,
+    "aliases": [
+      "kg*m/s2",
+      "kg*m/s^2"
+    ],
+    "dimensions": {
+      "M": 1,
+      "L": 1,
+      "T": -2
+    }
+  },
+  {
+    "canonical": "Pa",
+    "factor": 1,
+    "aliases": [
+      "N/m2",
+      "N/m^2",
+      "N/m²"
+    ],
+    "dimensions": {
+      "M": 1,
+      "L": -1,
+      "T": -2
+    }
+  },
+  {
+    "canonical": "Pa",
+    "factor": 100,
+    "aliases": [
+      "hPa"
+    ],
+    "dimensions": {
+      "M": 1,
+      "L": -1,
+      "T": -2
+    }
+  },
+  {
+    "canonical": "J",
+    "factor": 3600,
+    "aliases": [
+      "Wh"
+    ],
+    "dimensions": {
+      "M": 1,
+      "L": 2,
+      "T": -2
+    }
+  },
+  {
+    "canonical": "W",
+    "factor": 1,
+    "aliases": [
+      "J/s"
+    ],
+    "dimensions": {
+      "M": 1,
+      "L": 2,
+      "T": -3
+    }
+  },
+  {
+    "canonical": "V",
+    "factor": 1,
+    "aliases": [
+      "J/C"
+    ],
+    "dimensions": {
+      "M": 1,
+      "L": 2,
+      "T": -3,
+      "I": -1
+    }
+  },
+  {
+    "canonical": "A",
+    "factor": 1,
+    "aliases": [
+      "C/s"
+    ],
+    "dimensions": {
+      "I": 1
+    }
+  },
+  {
+    "canonical": "C",
+    "factor": 1,
+    "aliases": [
+      "A*s"
+    ],
+    "dimensions": {
+      "I": 1,
+      "T": 1
+    }
+  },
+  {
+    "canonical": "C",
+    "factor": 3600,
+    "aliases": [
+      "Ah"
+    ],
+    "dimensions": {
+      "I": 1,
+      "T": 1
+    }
+  },
+  {
+    "canonical": "C",
+    "factor": 3.6,
+    "aliases": [
+      "mAh"
+    ],
+    "dimensions": {
+      "I": 1,
+      "T": 1
+    }
+  },
+  {
+    "canonical": "Wb",
+    "factor": 1,
+    "aliases": [
+      "V*s",
+      "T*m2",
+      "T*m^2"
+    ],
+    "dimensions": {
+      "M": 1,
+      "L": 2,
+      "T": -2,
+      "I": -1
+    }
   }
 ]

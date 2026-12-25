@@ -11,7 +11,6 @@
 .student-overlay-dot.velocity { background: var(--accent); }
 .student-overlay-dot.acceleration { background: var(--danger); }
 
-.student-class-card { display: flex; overflow: hidden; min-height: 158px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); box-shadow: 0 4px 18px #0f172a08; }
 
 @media (max-width: 640px) {
   .assignment-workspace-container { padding: 16px; }

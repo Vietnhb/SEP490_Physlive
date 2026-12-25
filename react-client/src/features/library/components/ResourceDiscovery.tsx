@@ -1,4 +1,5 @@
-import { CommunityArt } from "./CommunityArt";
+import { PhysicsPoster } from "./PhysicsPoster";
+import { physicsKind } from "../model/physicsTopic";
 import SimulationThumb from "./SimulationThumb";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Avatar, Badge, Button, Dialog, IconButton, SegmentedControl, Select, Spinner, TextField, Theme } from "@radix-ui/themes";
@@ -216,7 +217,7 @@ export function ResourceDiscovery({ items, headingLevel = "h1", titleHidden = fa
           const featured = item.moderationStatus === "FEATURED";
           return <motion.article layout className={styles.resourceMotion} key={item.id} initial={reducedMotion ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: reducedMotion ? 1 : .97 }} whileHover={reducedMotion ? undefined : { y: -4 }} transition={reducedMotion ? transition : { duration: .28, delay: Math.min(index, 8) * .035 }}>
             <SpotlightCard className={styles.resource}>
-              <div className={styles.cover} data-accent={accent}>{studentDesign ? <CommunityArt topic={item.topic || path?.topic} title={item.title} /> : <SimulationThumb simulationId={item.simulationId} />}{featured && <span className={styles.featured}><StarFilledIcon /> Nổi bật</span>}</div>
+              <div className={styles.cover} data-accent={accent}>{studentDesign ? <PhysicsPoster kind={physicsKind(item.title, path?.lesson, path?.module, item.topic)} /> : <SimulationThumb simulationId={item.simulationId} />}{featured && <span className={styles.featured}><StarFilledIcon /> Nổi bật</span>}</div>
               <div className={styles.resourceBody}>
                 <p className={styles.eyebrow}>{[path?.grade, path?.module].filter(Boolean).join(" · ") || "Mô phỏng vật lý"}</p>
                 <h2 title={item.title}>{studentDesign ? <button type="button" className={styles.studentTitle} onClick={event => { returnFocusRef.current = event.currentTarget; onOpen(item); }}>{item.title}</button> : item.title}</h2>
@@ -231,7 +232,7 @@ export function ResourceDiscovery({ items, headingLevel = "h1", titleHidden = fa
         })}</AnimatePresence></motion.div>;
   };
   return <Theme asChild accentColor="indigo" grayColor="slate" radius="large" scaling="100%" hasBackground={false}><motion.section className={styles.discovery + (studentDesign ? " " + styles.studentCommunity : "")} aria-label="Kho cộng đồng" initial={reducedMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={transition}>
-    <header className={titleHidden && !studentDesign ? "sr-only" : styles.pageHeading}><div>{headingLevel === "h1" ? <h1>Kho cộng đồng</h1> : <h2>Kho cộng đồng</h2>}<p>Mô phỏng giáo viên chia sẻ, đã được duyệt. Mở ra là chạy được ngay.</p></div>{studentDesign && <CommunityArt hero />}{!studentDesign && !titleHidden && !loading && !error && <Badge size="2" variant="soft">{scopedItems.length} mô phỏng</Badge>}</header>
+    <header className={titleHidden && !studentDesign ? "sr-only" : styles.pageHeading}><div>{headingLevel === "h1" ? <h1>Kho cộng đồng</h1> : <h2>Kho cộng đồng</h2>}<p>Mô phỏng giáo viên chia sẻ, đã được duyệt. Mở ra là chạy được ngay.</p></div>{!studentDesign && !titleHidden && !loading && !error && <Badge size="2" variant="soft">{scopedItems.length} mô phỏng</Badge>}</header>
     <div className={`${styles.layout} ${curriculum ? "" : styles.withoutCatalog}`}>
       {studentDesign && <nav className={styles.studentCatalog} aria-label="Mục lục mô phỏng"><h2>Mục lục</h2><button type="button" aria-pressed={!selection.subjectId} onClick={() => setSelection({})}><span>Tất cả mô phỏng</span><small>{loading ? "—" : scopedItems.length}</small></button>{catalog.map(subject => <div key={subject.id}>{catalog.length > 1 && <h3>{subject.name}</h3>}{subject.grades.map(grade => <StudentGradeNav key={grade.name} subject={subject} grade={grade} selection={selection} counts={counts} loading={loading} onSelect={setSelection} />)}</div>)}{!loading && !catalog.length && <p>Chưa có mục lục chương trình học.</p>}</nav>}
       <div className={styles.results}>

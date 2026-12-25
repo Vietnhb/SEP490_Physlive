@@ -1,52 +1,61 @@
-import { compareStudentWork, studentAssignmentState } from "../model/studentAssignmentState";
-import { Badge, Button, Card, Heading, Text } from "@radix-ui/themes";
+import { Button, Callout } from "@radix-ui/themes";
 import type { Assignment } from "../../../shared/types/physlive";
-import { useAssignmentClock } from "../hooks/useAssignmentClock";
+import { PhysicsPoster } from "../../library/components/PhysicsPoster";
 import LearningIcon from "../../../shared/ui/LearningIcon";
 import { CardLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
+import { useAssignmentClock } from "../hooks/useAssignmentClock";
+import { activityLabels } from "../model/activityLabels";
+import { activityOf, assignmentKind, dueDistance, dueMoment } from "../model/assignmentPresentation";
+import { compareStudentWork, studentAssignmentState } from "../model/studentAssignmentState";
+import { physicsField } from "../../library/model/physicsTopic";
+import s from "./StudentHome.module.css";
 
 type Props = {
   assignments: Assignment[];
   loading: boolean;
   error: string;
+  onRefresh: () => void;
   onSelect: (item: Assignment) => void;
   onAll: () => void;
+  onExplore: () => void;
 };
 
-const SHOWN = 3;
+const FOLLOWING = 3;
 
-/** The home page's short "what to do next": the nearest few assignments still open, the full list lives on its own page. */
-export function StudentUpNext({ assignments, loading, error, onSelect, onAll }: Readonly<Props>) {
+/** The one assignment to open now, then the next few; the full list lives on its own page. */
+export function StudentUpNext({ assignments, loading, error, onRefresh, onSelect, onAll, onExplore }: Readonly<Props>) {
   const now = useAssignmentClock();
-  const open = assignments.filter(item => studentAssignmentState(item, now).actionable)
-    .sort((a, b) => compareStudentWork(a, b, now));
-  const shown = open.slice(0, SHOWN);
-
-  const renderLoading = () => {
-    if (loading) return <CardLoadingSkeleton cards={1} label="Đang tải bài tập…" />;
-    if (error) return <Card className="student-quiet-state"><Text color="gray">Chưa tải được bài tập. Mở trang "Bài tập được giao" để thử lại.</Text></Card>;
-    if (shown.length === 0) return <Card className="student-quiet-state"><Text color="gray">{assignments.length ? "Không còn bài tập đang mở cần hoàn thành. Xem tất cả để kiểm tra kết quả và bài đã hết hạn." : "Chưa có bài tập được giao."}</Text></Card>;
-    return <Card size="1" className="student-up-next__list"><ul>{shown.map(item => {
-          const { label: status, action, color } = studentAssignmentState(item, now);
-          const due = item.dueAt ? `Hạn ${new Date(item.dueAt).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" })}` : "Không giới hạn";
-          return <li key={item.id}>
-            <span className="student-dashboard-row-icon" aria-hidden="true"><LearningIcon name={item.retryAllowed ? "reset" : "file"} /></span>
-            <span className="student-up-next__text">
-              <strong title={item.title}>{item.title}</strong>
-              <small>{item.className && <>{item.className} · </>}{due}</small>
-              <Badge color={color}>{status}</Badge>
-            </span>
-            <Button onClick={() => onSelect(item)} aria-label={`${action}: ${item.title}`}>{action}<LearningIcon name="arrow" /></Button>
-          </li>;
-        })}</ul>
-        {open.length > SHOWN && <Text as="p" size="2" color="gray" className="student-up-next__more">Còn {open.length - SHOWN} bài cần làm khác.</Text>}
-      </Card>;
-  };
-  return <section className="student-up-next" aria-labelledby="student-up-next-title">
-    <div className="student-section-title">
-      <div><Heading as="h2" size="4" id="student-up-next-title">Cần làm tiếp</Heading><Text as="p" size="2" className="student-dashboard-section-description">Ưu tiên bài cần làm lại và sắp đến hạn.</Text></div>
-      {assignments.length > 0 && <Button variant="ghost" onClick={onAll}>Tất cả bài tập ({assignments.length})<LearningIcon name="arrow" /></Button>}
+  if (loading) return <CardLoadingSkeleton cards={1} label="Đang tải bài tập…" />;
+  if (error) return <Callout.Root color="red"><Callout.Text>{error}</Callout.Text><Button variant="ghost" color="red" onClick={onRefresh}>Thử lại</Button></Callout.Root>;
+  const open = assignments.filter(item => studentAssignmentState(item, now).actionable).sort((a, b) => compareStudentWork(a, b, now));
+  const [first, ...rest] = open;
+  if (!first) return <section className={s.hero} data-field="general" aria-label="Bài cần làm">
+    <div className={s.heroText}>
+      <h2>{assignments.length ? "Bạn không còn bài nào cần làm" : "Chưa có bài tập được giao"}</h2>
+      <p className={s.heroMeta}>{assignments.length ? "Xem lại kết quả, hoặc mở thử một hiện tượng mới trong kho cộng đồng." : "Bài giáo viên giao sẽ hiện ở đây. Trong lúc chờ, hãy mở thử kho cộng đồng."}</p>
+      <div className={s.heroActions}><Button size="3" className={s.heroButton} onClick={onExplore}>Mở kho cộng đồng<LearningIcon name="arrow" /></Button>
+        {assignments.length > 0 && <Button size="3" className={s.heroSecond} onClick={onAll}>Xem bài đã làm</Button>}</div>
     </div>
-    {renderLoading()}
+    <div className={s.heroPoster}><PhysicsPoster kind="general" tone="solid" animated /></div>
   </section>;
+  const state = studentAssignmentState(first, now);
+  const kind = assignmentKind(first);
+  return <>
+    <section className={s.hero} data-field={physicsField(kind)} aria-label="Bài cần làm tiếp theo">
+      <div className={s.heroText}>
+        <p className={s.heroStatus}><strong>{state.label}</strong>{state.key !== "late" && <span>{dueDistance(first.dueAt, now)}</span>}</p>
+        <h2 title={first.title}>{first.title}</h2>
+        <p className={s.heroMeta}>{[first.className, activityLabels[activityOf(first)], first.dueAt && `Hạn ${dueMoment(first.dueAt)}`].filter(Boolean).join(" · ")}</p>
+        <div className={s.heroActions}><Button size="3" className={s.heroButton} onClick={() => onSelect(first)} aria-label={`${state.action}: ${first.title}`}>{state.action}<LearningIcon name="arrow" /></Button></div>
+      </div>
+      <div className={s.heroPoster}><PhysicsPoster kind={kind} tone="solid" animated /></div>
+    </section>
+    {rest.length > 0 && <section className={s.following} aria-labelledby="student-following-title">
+      <div className={s.sectionHead}><h2 id="student-following-title">Tiếp theo</h2>{rest.length > FOLLOWING && <Button variant="ghost" onClick={onAll}>Còn {rest.length - FOLLOWING} bài nữa<LearningIcon name="arrow" /></Button>}</div>
+      <ul>{rest.slice(0, FOLLOWING).map(item => <li key={item.id}><button type="button" className={s.nextCard} onClick={() => onSelect(item)}>
+        <span className={s.nextPoster}><PhysicsPoster kind={assignmentKind(item)} /></span>
+        <span className={s.nextText}><strong title={item.title}>{item.title}</strong><small>{studentAssignmentState(item, now).label} · {dueDistance(item.dueAt, now)}</small></span>
+      </button></li>)}</ul>
+    </section>}
+  </>;
 }

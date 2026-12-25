@@ -94,6 +94,96 @@ public class AIService {
     private final UploadProperties upload;
     private final byte[] signingKey;
     private final int maxProgramCharacters;
+    private final ThreadLocal<ObjectNode> pinnedCatalogue = new ThreadLocal<>();
+    private final ThreadLocal<AIClient> pinnedClient = new ThreadLocal<>();
+    private com.example.backend.system.school.service.AiQuotaService quotaService;
+    private com.example.backend.system.reviewer.repository.ReviewerAiSettingRepository reviewerAiSettings;
+    private com.example.backend.system.account.service.CurrentUserService currentUserService;
+    private com.example.backend.system.reviewer.service.ReviewerApiKeyCipher reviewerApiKeyCipher;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setQuotaService(com.example.backend.system.school.service.AiQuotaService quotaService) {
+        this.quotaService = quotaService;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setReviewerAiSettings(
+            com.example.backend.system.reviewer.repository.ReviewerAiSettingRepository reviewerAiSettings,
+            com.example.backend.system.account.service.CurrentUserService currentUserService,
+            com.example.backend.system.reviewer.service.ReviewerApiKeyCipher reviewerApiKeyCipher) {
+        this.reviewerAiSettings = reviewerAiSettings;
+        this.currentUserService = currentUserService;
+        this.reviewerApiKeyCipher = reviewerApiKeyCipher;
+    }
+
+    private AIClient activeClient() {
+        AIClient custom = pinnedClient.get();
+        return custom != null ? custom : client;
+    }
+
+    private record ByokResolution(AIClient client, AIProperties props) { }
+
+    private ByokResolution requireReviewerByok() {
+        ByokResolution byok = resolveReviewerByok();
+        if (byok == null) {
+            throw ApiException.badRequest("Bạn chưa cấu hình API Key cá nhân cho Sandbox. Vui lòng vào mục “Token AI nội bộ” để nhập API Key và Model trước khi thử tạo mô phỏng.");
+        }
+        return byok;
+    }
+
+    private ByokResolution resolveReviewerByok() {
+        if (reviewerAiSettings == null || currentUserService == null) return null;
+        var user = currentUserService.currentUserOrNull();
+        if (user == null) return null;
+        var settingOpt = reviewerAiSettings.findByUserId(user.getId());
+        if (settingOpt.isEmpty()) return null;
+        var s = settingOpt.get();
+        String rawKey = reviewerApiKeyCipher != null ? reviewerApiKeyCipher.decrypt(s.getApiKey()) : s.getApiKey();
+        if (rawKey == null || rawKey.isBlank()) return null;
+        try {
+            java.net.URI base = java.net.URI.create(s.getBaseUrl().trim());
+            AIProperties.Provider p = new AIProperties.Provider(
+                    rawKey.trim(),
+                    base,
+                    s.getTextModel().trim(),
+                    s.getTextModel().trim(),
+                    ai.provider().ocrPromptResource(),
+                    ai.provider().connectTimeout(),
+                    ai.provider().readTimeout(),
+                    ai.provider().understandingTemperature());
+            AIProperties.Visual v = new AIProperties.Visual(
+                    rawKey.trim(),
+                    s.getProvider(),
+                    base,
+                    s.getVisualModel().trim(),
+                    ai.visual().temperature(),
+                    ai.visual().readTimeout(),
+                    ai.visual().strictStructuredOutput(),
+                    ai.visual().supportsResponseFormat(),
+                    ai.visual().maxCompletionTokens(),
+                    ai.visual().reasoningEffort());
+            AIProperties customProps = new AIProperties(p, v);
+            AIClient custom = new AIClient(customProps, jev, json);
+            if (quotaService != null) custom.setUsageMeter(quotaService);
+            return new ByokResolution(custom, customProps);
+        } catch (IllegalArgumentException ex) {
+            throw ApiException.badRequest("Cấu hình API Key / Model cá nhân không hợp lệ: " + ex.getMessage());
+        }
+    }
+
+    private static String inferProviderName(java.net.URI baseUrl, String visualProvider) {
+        if (visualProvider != null && !visualProvider.isBlank()) {
+            String vp = visualProvider.trim().toLowerCase(java.util.Locale.ROOT);
+            if (vp.startsWith("gemini")) return "gemini";
+            if (vp.equals("anthropic") || vp.equals("openrouter")) return vp;
+        }
+        String host = baseUrl == null || baseUrl.getHost() == null ? "" : baseUrl.getHost().toLowerCase(java.util.Locale.ROOT);
+        if (host.contains("googleapis.com")) return "gemini";
+        if (host.contains("anthropic.com")) return "anthropic";
+        if (host.contains("openrouter.ai")) return "openrouter";
+        if (host.contains("groq.com")) return "groq";
+        return "openai_compatible";
+    }
 
     public AIService(SchemaDefinitionService schemas, SchemaEquationRuntime equations,
             GeneratedSimulationStorage storage, JevProperties jev, ObjectMapper json,
@@ -170,6 +260,524 @@ public class AIService {
         SchemaVersion schema = request.has(RENDER_DIAGNOSTICS)
                 ? schemas.requireRecordedVersion(request.path(SCHEMA_ID).asText(), request.path(SCHEMA_VERSION).asText())
                 : selectedSchema(request);
+        return generateForSchema(request, schema);
+    }
+
+    private static java.util.List<String> parseModelChain(String spec) {
+        java.util.List<String> models = new java.util.ArrayList<>();
+        if (spec != null) {
+            for (String part : spec.split(",")) {
+                String trimmed = part.trim();
+                if (!trimmed.isEmpty()) models.add(trimmed);
+            }
+        }
+        return models;
+    }
+
+    private ByokResolution buildSingleModelByok(ByokResolution base, String textModel, String visualModel) {
+        AIProperties bp = base.props();
+        AIProperties.Provider p = new AIProperties.Provider(
+                bp.provider().apiKey(),
+                bp.provider().baseUrl(),
+                textModel,
+                textModel,
+                bp.provider().ocrPromptResource(),
+                bp.provider().connectTimeout(),
+                bp.provider().readTimeout(),
+                bp.provider().understandingTemperature());
+        int visualMaxTokens = "gemini".equalsIgnoreCase(bp.visual().provider())
+                ? Math.max(bp.visual().maxCompletionTokens(), 65536)
+                : bp.visual().maxCompletionTokens();
+        AIProperties.Visual v = new AIProperties.Visual(
+                bp.visual().apiKey(),
+                bp.visual().provider(),
+                bp.visual().baseUrl(),
+                visualModel,
+                bp.visual().temperature(),
+                bp.visual().readTimeout(),
+                bp.visual().strictStructuredOutput(),
+                bp.visual().supportsResponseFormat(),
+                visualMaxTokens,
+                bp.visual().reasoningEffort());
+        AIProperties singleProps = new AIProperties(p, v);
+        AIClient singleClient = new AIClient(singleProps, jev, json);
+        if (quotaService != null) singleClient.setUsageMeter(quotaService);
+        return new ByokResolution(singleClient, singleProps);
+    }
+
+    private static boolean shouldFallbackSandboxModel(ApiException ex) {
+        String msg = String.valueOf(ex.getMessage());
+        if (msg.contains("HTTP 401") || msg.contains("HTTP 403")) return false;
+        return msg.contains("HTTP 404") || msg.contains("HTTP 400") || msg.contains("HTTP 429")
+                || msg.contains("HTTP 500") || msg.contains("HTTP 502")
+                || msg.contains("HTTP 503") || msg.contains("HTTP 504")
+                || msg.contains("Không thể hoàn tất yêu cầu AI")
+                || msg.contains("Dữ liệu cảnh minh họa của AI không hợp lệ")
+                || msg.contains("Cảnh minh họa AI chưa được tạo đầy đủ")
+                || (msg.contains("Kết quả phân tích") && msg.contains("không hợp lệ"));
+    }
+
+    /** Reviewer sandbox: analyze a description strictly within a single pinned topic (draft or approved), without routing or recording production law gaps. */
+    public ObjectNode sandboxUnderstand(SchemaVersion pinned, String description) {
+        if (description == null || description.isBlank()) {
+            throw ApiException.badRequest("Vui lòng nhập mô tả mô phỏng để thử nghiệm");
+        }
+        if (description.length() > jev.maximumQueryCharacters()) {
+            throw ApiException.badRequest("Mô tả mô phỏng vượt quá giới hạn độ dài");
+        }
+        String sessionId = UUID.randomUUID().toString();
+        ByokResolution baseByok = requireReviewerByok();
+        java.util.List<String> models = parseModelChain(baseByok.props().provider().textModel());
+        String visualPrimary = parseModelChain(baseByok.props().visual().model()).stream().findFirst().orElse(baseByok.props().visual().model());
+        String providerName = inferProviderName(baseByok.props().provider().baseUrl(), baseByok.props().visual().provider());
+
+        ApiException lastError = null;
+        java.util.List<String> attemptReasons = new java.util.ArrayList<>();
+        for (int i = 0; i < models.size(); i++) {
+            String candidateModel = models.get(i);
+            ByokResolution single = buildSingleModelByok(baseByok, candidateModel, visualPrimary);
+            pinnedCatalogue.set(singleTopicCatalogue(pinned));
+            pinnedClient.set(single.client());
+            if (quotaService != null) {
+                quotaService.beginInternalScope(pinned.getSchemaId(), pinned.getVersion(), "SANDBOX_", providerName, candidateModel);
+            }
+            try {
+                JsonNode answer0 = askModel(description, pinned, null);
+                ObjectNode response = answer0.deepCopy();
+                if (!response.hasNonNull(STAGE))
+                    response.set(STAGE, response.path(STATUS).deepCopy());
+                response.put(SESSION_ID, sessionId);
+                response.put(SCHEMA_ID, pinned.getSchemaId());
+                response.put(TOPIC, pinned.getTopic());
+                response.put(SCHEMA_VERSION, pinned.getVersion());
+                response.put(DESCRIPTION, description);
+                response.put("sandbox", true);
+                response.put("usedModel", candidateModel);
+                if (!EXPLAIN_STAGE.equals(stageOf(response))) {
+                    return attachSandboxUsage(response);
+                }
+                if (!response.path(SIMULATION_SPEC).isObject())
+                    throw ApiException.upstream("Kết quả phân tích mô phỏng của AI không hợp lệ");
+                ObjectNode computed = settleModel(description, pinned, response);
+                ObjectNode spec = (ObjectNode) response.path(SIMULATION_SPEC);
+                spec.put(SCHEMA_ID, pinned.getSchemaId());
+                spec.put(TOPIC, pinned.getTopic());
+                spec.put(TOPIC_VERSION, pinned.getVersion());
+                String status = computed.path(VALIDATION).path(STATUS).asText();
+                String coverage = switch (status) {
+                    case FreeModel.VERIFIED -> "COMPLETE";
+                    case FreeModel.ILLUSTRATIVE -> "NONE";
+                    default -> "PARTIAL";
+                };
+                spec.put("physicsCoverage", coverage);
+                ((ObjectNode) computed.path(VALIDATION)).put(TOPIC_VERSION, pinned.getVersion());
+                response.set(VALIDATION, computed.path(VALIDATION));
+                response.put(PLAN_SIGNATURE, signPlan(response, true));
+                response.set("formulas", this.models.formulas(spec));
+                return attachSandboxUsage(response);
+            } catch (ApiException ex) {
+                attemptReasons.add(candidateModel + ": " + shortSandboxReason(ex));
+                lastError = translateSandboxAiError(ex, candidateModel, "phân tích đề");
+                if (i + 1 < models.size() && shouldFallbackSandboxModel(ex)) {
+                    log.warn("Sandbox understand model {} failed ({}); falling back to {}", candidateModel, ex.getMessage(), models.get(i + 1));
+                    continue;
+                }
+                if (attemptReasons.size() > 1) {
+                    throw ApiException.upstream("Đã thử lần lượt từ trái sang phải nhưng tất cả model đọc đề đều lỗi: "
+                            + String.join(" → ", attemptReasons) + ". Hãy thử lại hoặc kiểm tra lại danh sách model trong mục “Token AI nội bộ”.");
+                }
+                throw lastError;
+            } catch (RuntimeException ex) {
+                log.warn("Sandbox understand unexpected failure on model {}: {}", candidateModel, ex.toString());
+                attemptReasons.add(candidateModel + ": lỗi xử lý nội bộ");
+                lastError = ApiException.upstream("Model “" + candidateModel + "” gặp lỗi khi phân tích đề. Hãy thử lại hoặc đổi model khác trong mục “Token AI nội bộ”.");
+                if (i + 1 < models.size()) continue;
+                if (attemptReasons.size() > 1) {
+                    throw ApiException.upstream("Đã thử lần lượt từ trái sang phải nhưng tất cả model đọc đề đều lỗi: "
+                            + String.join(" → ", attemptReasons) + ".");
+                }
+                throw lastError;
+            } finally {
+                pinnedCatalogue.remove();
+                pinnedClient.remove();
+                if (quotaService != null) {
+                    quotaService.endInternalScope();
+                }
+            }
+        }
+        throw lastError != null ? lastError : ApiException.badRequest("Chưa cấu hình model đọc đề");
+    }
+
+    /** Reviewer sandbox: generate a preview simulation strictly within a single pinned topic (draft or approved). */
+    public ObjectNode sandboxGenerate(SchemaVersion pinned, JsonNode request) {
+        requireSignedPlan(request);
+        ByokResolution baseByok = requireReviewerByok();
+        java.util.List<String> models = parseModelChain(baseByok.props().visual().model());
+        String textPrimary = parseModelChain(baseByok.props().provider().textModel()).stream().findFirst().orElse(baseByok.props().provider().textModel());
+        String providerName = inferProviderName(baseByok.props().visual().baseUrl(), baseByok.props().visual().provider());
+
+        ApiException lastError = null;
+        java.util.List<String> attemptReasons = new java.util.ArrayList<>();
+        for (int i = 0; i < models.size(); i++) {
+            String candidateModel = models.get(i);
+            ByokResolution single = buildSingleModelByok(baseByok, textPrimary, candidateModel);
+            pinnedCatalogue.set(singleTopicCatalogue(pinned));
+            pinnedClient.set(single.client());
+            if (quotaService != null) {
+                quotaService.beginInternalScope(pinned.getSchemaId(), pinned.getVersion(), "SANDBOX_", providerName, candidateModel);
+            }
+            try {
+                ObjectNode response = generateForSchema(request, pinned);
+                response.put("sandbox", true);
+                response.put("usedModel", candidateModel);
+                return attachSandboxUsage(response);
+            } catch (ApiException ex) {
+                attemptReasons.add(candidateModel + ": " + shortSandboxReason(ex));
+                lastError = translateSandboxAiError(ex, candidateModel, "dựng mô phỏng");
+                if (i + 1 < models.size() && shouldFallbackSandboxModel(ex)) {
+                    log.warn("Sandbox generate model {} failed ({}); falling back to {}", candidateModel, ex.getMessage(), models.get(i + 1));
+                    continue;
+                }
+                if (attemptReasons.size() > 1) {
+                    throw ApiException.upstream("Đã thử lần lượt từ trái sang phải nhưng tất cả model dựng mô phỏng đều lỗi: "
+                            + String.join(" → ", attemptReasons) + ". Hãy thử lại hoặc kiểm tra lại danh sách model trong mục “Token AI nội bộ”.");
+                }
+                throw lastError;
+            } catch (RuntimeException ex) {
+                log.warn("Sandbox generate unexpected failure on model {}: {}", candidateModel, ex.toString());
+                attemptReasons.add(candidateModel + ": lỗi xử lý nội bộ");
+                lastError = ApiException.upstream("Model “" + candidateModel + "” gặp lỗi khi dựng mô phỏng. Hãy thử lại hoặc đổi model khác trong mục “Token AI nội bộ”.");
+                if (i + 1 < models.size()) continue;
+                if (attemptReasons.size() > 1) {
+                    throw ApiException.upstream("Đã thử lần lượt từ trái sang phải nhưng tất cả model dựng mô phỏng đều lỗi: "
+                            + String.join(" → ", attemptReasons) + ".");
+                }
+                throw lastError;
+            } finally {
+                pinnedCatalogue.remove();
+                pinnedClient.remove();
+                if (quotaService != null) {
+                    quotaService.endInternalScope();
+                }
+            }
+        }
+        throw lastError != null ? lastError : ApiException.badRequest("Chưa cấu hình model dựng mô phỏng");
+    }
+
+    private static final String TOPIC_EXTRACT_PROMPT = """
+            You are a Vietnamese high-school physics curriculum expert assisting a reviewer in authoring a PhysLive topic pack.
+            Given source material (notes, textbook excerpt, syllabus, or OCR text) and optionally the current topic state,
+            extract ONLY NEW or complementary physics topic metadata, objects, quantities, roles, laws, and limitations.
+            Do NOT repeat items that already exist in currentState.
+            Return ONLY a valid JSON object matching this exact structure (omit or leave arrays empty if not mentioned):
+            {
+              "name": "Vietnamese topic name (only if currentState.name is empty)",
+              "topic": "UPPER_SNAKE_CASE group (only if currentState.topic is empty)",
+              "grade": "10 or 11 or 12 (only if clear from source and currentState.grade is empty)",
+              "description": "Concise Vietnamese summary of phenomena in this topic (only if currentState.description is empty)",
+              "objectTypes": [
+                { "label": "Vietnamese display name", "description": "Short examples", "type": "snake_case_code" }
+              ],
+              "quantityDefinitions": [
+                { "label": "Vietnamese name", "symbol": "v0", "allowedUnits": ["m/s", "km/h"], "description": "Short Vietnamese meaning", "key": "snake_case_key" }
+              ],
+              "roles": {
+                "snake_case_role": "Vietnamese description (of, axis)"
+              },
+              "laws": [
+                {
+                  "id": "snake_case_law_id",
+                  "title": "Vietnamese law title",
+                  "curriculum": "Lesson or section name in Vietnamese",
+                  "scope": ["of"],
+                  "formula": "Plain ASCII algebraic equation using =, +, -, *, /, ^, sqrt(), sin(), cos(), abs() e.g. F = m * a",
+                  "bind": {
+                    "F": { "role": "force" },
+                    "m": { "role": "mass" },
+                    "a": { "role": "acceleration" }
+                  }
+                }
+              ],
+              "limitations": ["Vietnamese limitation line"]
+            }
+            Rules:
+            - "roles" is the topic's "Danh mục đại lượng của chủ đề" (the canonical quantity catalogue used for law verification and shown in the topic's quantity list).
+            - Whenever the source material or user request mentions/adds a physics quantity (e.g. "quãng đường đi được", "tốc độ trung bình", "chu kì", ...) that does NOT already exist with that exact physical meaning in currentState.roles, ALWAYS add a new entry in "roles" with a clear snake_case key and Vietnamese description (e.g. "path_length": "quãng đường đi được của vật, luôn không âm (of)"), AND bind the law symbol to that new role instead of reusing an unrelated existing role (for example, do NOT reuse "distance" — distance between two interacting bodies — for "quãng đường đi được").
+            - Every symbol used in a law's "formula" MUST be declared in its "bind" map (except pure numeric constants).
+            - Every role referenced in "bind" MUST either already exist in currentState.roles with the same meaning OR be declared in "roles".
+            - Use plain ASCII identifiers for "type", "key", "id", "role", and "formula" symbols.
+            - Keep descriptions concise and accurate to Vietnamese THPT Physics curriculum.
+            """;
+
+    private static final String TOPIC_BATCH_EXTRACT_PROMPT = """
+            You are a Vietnamese high-school physics curriculum expert assisting a reviewer in creating PhysLive topic packs from a book, textbook chapter, or document.
+            Analyze the source material and extract ALL distinct physics topics/chapters found in it (1 topic if the material covers 1 topic, or multiple topics if it covers multiple chapters/lessons).
+            Return ONLY a valid JSON object matching this exact structure:
+            {
+              "topics": [
+                {
+                  "name": "Vietnamese topic name (e.g. Động học, Dao động điều hòa)",
+                  "topic": "UPPER_SNAKE_CASE group (e.g. KINEMATICS, OSCILLATIONS)",
+                  "grade": "10 or 11 or 12 (if clear from source, else empty string)",
+                  "description": "Concise Vietnamese summary of phenomena in this topic",
+                  "objectTypes": [
+                    { "label": "Vietnamese display name", "description": "Short examples", "type": "snake_case_code" }
+                  ],
+                  "quantityDefinitions": [
+                    { "label": "Vietnamese name", "symbol": "v0", "allowedUnits": ["m/s", "km/h"], "description": "Short Vietnamese meaning", "key": "snake_case_key" }
+                  ],
+                  "roles": {
+                    "snake_case_role": "Vietnamese description (of, axis)"
+                  },
+                  "laws": [
+                    {
+                      "id": "snake_case_law_id",
+                      "title": "Vietnamese law title",
+                      "curriculum": "Lesson or section name in Vietnamese",
+                      "scope": ["of"],
+                      "formula": "Plain ASCII algebraic equation using =, +, -, *, /, ^, sqrt(), sin(), cos(), abs() e.g. F = m * a",
+                      "bind": {
+                        "F": { "role": "force" },
+                        "m": { "role": "mass" },
+                        "a": { "role": "acceleration" }
+                      }
+                    }
+                  ],
+                  "limitations": ["Vietnamese limitation line"]
+                }
+              ]
+            }
+            Rules:
+            - "roles" is each topic's "Danh mục đại lượng của chủ đề". Declare every physics quantity used in the topic's laws in "roles" with clear Vietnamese descriptions.
+            - Every symbol used in a law's "formula" MUST be declared in its "bind" map (except pure numeric constants).
+            - Use plain ASCII identifiers for "type", "key", "id", "role", and "formula" symbols.
+            - Keep descriptions concise and accurate to Vietnamese THPT Physics curriculum.
+            """;
+
+    /** Reviewer AI assistant: extract topic metadata, objects, quantities, roles, and laws from uploaded file/text using personal BYOK key. */
+    public ObjectNode sandboxExtractTopic(
+            String schemaId, String schemaVersion, String documentText,
+            byte[] imageBytes, String imageMediaType, JsonNode currentState) {
+        return sandboxExtractTopic(schemaId, schemaVersion, documentText, imageBytes, imageMediaType, currentState, false);
+    }
+
+    public ObjectNode sandboxExtractTopic(
+            String schemaId, String schemaVersion, String documentText,
+            byte[] imageBytes, String imageMediaType, JsonNode currentState, boolean multiTopic) {
+        boolean hasText = documentText != null && !documentText.isBlank();
+        boolean hasImage = imageBytes != null && imageBytes.length > 0;
+        if (!hasText && !hasImage) {
+            throw ApiException.badRequest("Vui lòng tải lên tệp tài liệu/ảnh hoặc nhập nội dung vật lý để AI trích xuất.");
+        }
+        ByokResolution baseByok = requireReviewerByok();
+        java.util.List<String> models = parseModelChain(baseByok.props().provider().textModel());
+        String visualPrimary = parseModelChain(baseByok.props().visual().model()).stream().findFirst().orElse(baseByok.props().visual().model());
+        String providerName = inferProviderName(baseByok.props().provider().baseUrl(), baseByok.props().visual().provider());
+        String sid = schemaId == null || schemaId.isBlank() ? "draft_topic" : schemaId.trim();
+        String ver = schemaVersion == null || schemaVersion.isBlank() ? "draft" : schemaVersion.trim();
+
+        ApiException lastError = null;
+        java.util.List<String> attemptReasons = new java.util.ArrayList<>();
+        for (int i = 0; i < models.size(); i++) {
+            String candidateModel = models.get(i);
+            ByokResolution single = buildSingleModelByok(baseByok, candidateModel, visualPrimary);
+            pinnedClient.set(single.client());
+            if (quotaService != null) {
+                quotaService.beginInternalScope(sid, ver, "SANDBOX_EXTRACT_", providerName, candidateModel);
+            }
+            try {
+                StringBuilder combined = new StringBuilder();
+                if (hasText) combined.append(documentText.trim());
+                if (hasImage) {
+                    JsonNode ocr = activeClient().transcribe(imageBytes, imageMediaType,
+                            "Trích xuất toàn bộ nội dung kiến thức vật lý, đại lượng, đơn vị, đối tượng và công thức định luật từ ảnh này.",
+                            () -> "Transcribe all Vietnamese physics text, quantities, units, and formulas from the image accurately. Return JSON: {\"text\": \"...\"}");
+                    String ocrText = ocr.path("text").asText("").trim();
+                    if (!ocrText.isEmpty()) {
+                        if (!combined.isEmpty()) combined.append("\n\n--- Nội dung đọc từ ảnh ---\n");
+                        combined.append(ocrText);
+                    }
+                }
+                String source = combined.toString().trim();
+                if (source.isEmpty()) {
+                    throw ApiException.badRequest("Không đọc được nội dung văn bản từ tệp/ảnh đã tải lên.");
+                }
+                if (source.length() > 30000) {
+                    source = source.substring(0, 30000);
+                }
+                ObjectNode input = json.createObjectNode();
+                input.put("sourceContent", source);
+                if (currentState != null && currentState.isObject()) {
+                    input.set("currentState", currentState);
+                }
+                JsonNode extracted = activeClient().text(input, () -> multiTopic ? TOPIC_BATCH_EXTRACT_PROMPT : TOPIC_EXTRACT_PROMPT);
+                if (extracted == null || !extracted.isObject()) {
+                    throw ApiException.upstream("Kết quả phân tích tài liệu của AI không hợp lệ");
+                }
+                ObjectNode response = json.createObjectNode();
+                response.set("extracted", extracted);
+                response.put("usedModel", candidateModel);
+                return attachSandboxUsage(response);
+            } catch (ApiException ex) {
+                attemptReasons.add(candidateModel + ": " + shortSandboxReason(ex));
+                lastError = translateSandboxAiError(ex, candidateModel, "trích xuất tài liệu");
+                if (i + 1 < models.size() && shouldFallbackSandboxModel(ex)) {
+                    log.warn("Sandbox extract model {} failed ({}); falling back to {}", candidateModel, ex.getMessage(), models.get(i + 1));
+                    continue;
+                }
+                if (attemptReasons.size() > 1) {
+                    throw ApiException.upstream("Đã thử lần lượt từ trái sang phải nhưng tất cả model trích xuất đều lỗi: "
+                            + String.join(" → ", attemptReasons) + ".");
+                }
+                throw lastError;
+            } catch (RuntimeException ex) {
+                log.warn("Sandbox extract unexpected failure on model {}: {}", candidateModel, ex.toString());
+                attemptReasons.add(candidateModel + ": lỗi xử lý nội bộ");
+                lastError = ApiException.upstream("Model “" + candidateModel + "” gặp lỗi khi trích xuất tài liệu. Hãy thử lại hoặc đổi model khác.");
+                if (i + 1 < models.size()) continue;
+                throw lastError;
+            } finally {
+                pinnedClient.remove();
+                if (quotaService != null) {
+                    quotaService.endInternalScope();
+                }
+            }
+        }
+        throw lastError != null ? lastError : ApiException.badRequest("Chưa cấu hình model đọc đề");
+    }
+
+    private static String shortSandboxReason(ApiException ex) {
+        String msg = String.valueOf(ex.getMessage());
+        if (msg.contains("HTTP 503")) return "quá tải (503)";
+        if (msg.contains("HTTP 429")) return "hết lượt gọi (429)";
+        if (msg.contains("HTTP 404")) return "không tồn tại (404)";
+        if (msg.contains("HTTP 401") || msg.contains("HTTP 403")) return "sai API key/quyền (401/403)";
+        if (msg.contains("HTTP 400")) return "không hỗ trợ (400)";
+        if (msg.contains("Dữ liệu cảnh minh họa của AI không hợp lệ")) return "JSON mô phỏng không hợp lệ";
+        if (msg.contains("Cảnh minh họa AI chưa được tạo đầy đủ")) return "bị cắt giữa chừng (MAX_TOKENS)";
+        if (msg.contains("Không thể hoàn tất yêu cầu AI")) return "timeout/lỗi mạng";
+        return msg;
+    }
+
+    private static ApiException translateSandboxAiError(ApiException ex, String model, String stepLabel) {
+        String msg = String.valueOf(ex.getMessage());
+        String primaryModel = model == null ? "" : model.split(",")[0].trim();
+        if (msg.contains("HTTP 404")) {
+            return ApiException.badRequest("Model “" + primaryModel + "” không tồn tại hoặc không hỗ trợ " + stepLabel + " trên nhà cung cấp đã chọn. Vui lòng vào mục “Token AI nội bộ” để đổi sang model phù hợp.");
+        }
+        if (msg.contains("HTTP 401") || msg.contains("HTTP 403")) {
+            return ApiException.badRequest("API Key cá nhân không hợp lệ, đã hết hạn hoặc không có quyền dùng model “" + primaryModel + "”. Vui lòng kiểm tra lại API Key trong mục “Token AI nội bộ”.");
+        }
+        if (msg.contains("HTTP 400")) {
+            return ApiException.badRequest("Model “" + primaryModel + "” không phù hợp với yêu cầu " + stepLabel + " (HTTP 400). Vui lòng đổi sang model văn bản/đa phương thức khác trong mục “Token AI nội bộ”.");
+        }
+        if (msg.contains("HTTP 429")) {
+            return ApiException.unavailable("API Key cá nhân đã vượt giới hạn lượt gọi (HTTP 429) với model “" + primaryModel + "”. Hãy đợi ít phút hoặc cấu hình thêm model dự phòng cách nhau bằng dấu phẩy.");
+        }
+        if (msg.contains("HTTP 503")) {
+            return ApiException.unavailable("Model “" + primaryModel + "” đang tạm quá tải trên máy chủ nhà cung cấp (HTTP 503). Hãy thử lại sau hoặc thêm model dự phòng trong mục “Token AI nội bộ”.");
+        }
+        if (msg.contains("Dữ liệu cảnh minh họa của AI không hợp lệ")) {
+            return ApiException.upstream("AI đã đọc được đề nhưng ở bước dựng đồ họa, model “" + primaryModel + "” trả về JSON không đúng cấu trúc mô phỏng (hoặc bị cắt giữa chừng). Hãy bấm “Dựng mô phỏng” thử lại, hoặc đổi sang model khác trong mục “Token AI nội bộ”.");
+        }
+        if (msg.contains("Kết quả phân tích") && msg.contains("không hợp lệ")) {
+            return ApiException.upstream("Model “" + primaryModel + "” trả về kết quả phân tích đề không đúng định dạng JSON yêu cầu. Hãy bấm “Tiếp tục” thử lại hoặc đổi Model đọc đề trong mục “Token AI nội bộ”.");
+        }
+        if (msg.contains("Cảnh minh họa AI chưa được tạo đầy đủ")) {
+            return ApiException.upstream("Model “" + primaryModel + "” dựng mô phỏng bị cắt giữa chừng do hết giới hạn token đầu ra. Hãy rút gọn đề bài hoặc thử lại.");
+        }
+        return ex;
+    }
+
+    /** Reviewer sandbox: recompute physics timeline & validation for adjusted slider values within a single pinned topic (zero AI calls). */
+    public ObjectNode sandboxCompute(SchemaVersion pinned, JsonNode simulationRequest, JsonNode sliderParameters) {
+        pinnedCatalogue.set(singleTopicCatalogue(pinned));
+        try {
+            JsonNode sliders = sliderParameters != null && sliderParameters.isObject() ? sliderParameters : json.createObjectNode();
+            ObjectNode reqCopy = simulationRequest.deepCopy();
+            ObjectNode spec = reqCopy.path(SIMULATION_SPEC).isObject() ? (ObjectNode) reqCopy.path(SIMULATION_SPEC) : null;
+            if (spec != null) {
+                if (!spec.hasNonNull(DURATION_PARAMETER)) {
+                    double baseDuration = spec.path(DURATION_SECONDS).asDouble(0);
+                    if (baseDuration <= 0) {
+                        baseDuration = spec.path(SOLVER_TIMELINE).path(DURATION_SECONDS).asDouble(0);
+                    }
+                    if (baseDuration > 0) {
+                        for (JsonNode p : spec.path(PARAMETERS)) {
+                            String pName = p.path("name").asText("");
+                            String unit = p.path("unit").asText("");
+                            if (pName.isEmpty() || !equations.sameQuantity(unit, "s")) continue;
+                            double defaultSec = equations.convert(p.path(VALUE).asDouble(0), unit, "s");
+                            if (Math.abs(defaultSec - baseDuration) <= Math.max(1.0, baseDuration * 0.01)) {
+                                spec.put(DURATION_PARAMETER, pName);
+                                break;
+                            }
+                        }
+                    }
+                }
+                String durParam = spec.path(DURATION_PARAMETER).asText("");
+                // Validate and selectively widen parameter bounds for reviewer manual inputs:
+                // - Duration parameter must be strictly > 0.
+                // - Non-negative physical parameters (min >= 0) cannot be widened below 0.
+                // - Upper bound (max) is widened freely for stress-testing, within physical limits.
+                for (JsonNode p : spec.path(PARAMETERS)) {
+                    if (!(p instanceof ObjectNode pNode)) continue;
+                    String pName = pNode.path("name").asText("");
+                    if (pName.isEmpty() || !sliders.has(pName)) continue;
+                    double sliderVal = sliders.path(pName).asDouble(Double.NaN);
+                    String pLabel = pNode.path(LABEL).asText(pName);
+                    String pUnit = pNode.path("unit").asText("");
+                    String unitSuffix = pUnit.isBlank() ? "" : " " + pUnit;
+                    if (!Double.isFinite(sliderVal)) {
+                        throw ApiException.unprocessable("Giá trị của “" + pLabel + "” không hợp lệ.");
+                    }
+                    if (!durParam.isEmpty() && durParam.equals(pName) && sliderVal <= 0) {
+                        throw ApiException.unprocessable("“" + pLabel + "” phải lớn hơn 0" + unitSuffix + ".");
+                    }
+                    double origMin = pNode.has("min") ? pNode.path("min").asDouble(-Double.MAX_VALUE) : -Double.MAX_VALUE;
+                    if (origMin >= 0 && sliderVal < 0) {
+                        throw ApiException.unprocessable("“" + pLabel + "” không được âm (tối thiểu " + origMin + unitSuffix + ").");
+                    }
+                    if (pNode.has("min") && sliderVal < origMin) {
+                        pNode.put("min", sliderVal);
+                    }
+                    if (pNode.has("max") && sliderVal > pNode.path("max").asDouble()) {
+                        pNode.put("max", sliderVal);
+                    }
+                }
+            }
+            ObjectNode computed = solve(reqCopy, pinned, sliders);
+            JsonNode effectiveSpec = reqCopy.path(SIMULATION_SPEC);
+            ObjectNode fieldMeta = written(effectiveSpec) ? models.fieldMeta(effectiveSpec) : solverFieldMeta(definition(reqCopy, pinned), effectiveSpec);
+            ObjectNode result = json.createObjectNode();
+            result.set(SOLVER_TIMELINE, computed.path(SOLVER_TIMELINE));
+            result.set(VALIDATION, computed.path(VALIDATION));
+            result.set(PRESENTATION, TeacherSimulationPresentation.create((ObjectNode) computed.path(SOLVER_TIMELINE), effectiveSpec, perMember(fieldMeta), sliders));
+            return result;
+        } finally {
+            pinnedCatalogue.remove();
+        }
+    }
+
+    private ObjectNode attachSandboxUsage(ObjectNode response) {
+        if (quotaService != null) {
+            var usage = quotaService.endInternalScope();
+            ObjectNode u = response.putObject("sandboxUsage");
+            u.put("tokens", usage.tokens());
+            u.put("calls", usage.calls());
+        }
+        return response;
+    }
+
+    private ObjectNode singleTopicCatalogue(SchemaVersion schema) {
+        java.util.List<JsonNode> one = new java.util.ArrayList<>();
+        if (schema.getDefinition() != null && schema.getDefinition().path(LAW_CATALOGUE).isObject()) {
+            one.add(schema.getDefinition().path(LAW_CATALOGUE));
+        }
+        return LawChecks.merge(json, one);
+    }
+
+    private ObjectNode generateForSchema(JsonNode request, SchemaVersion schema) {
         JsonNode brief = request.path(SIMULATION_SPEC);
         boolean written = written(brief);
         JsonNode definition = written ? context(schema) : definition(request, schema);
@@ -184,9 +792,10 @@ public class AIService {
                 throw ApiException.badRequest("Thông tin chẩn đoán hiển thị không hợp lệ");
             input.set(RENDER_DIAGNOSTICS, diagnostics);
         }
-        JsonNode program = client.visual(input, resource("prompts/simulation-visual-system.txt"),
+        JsonNode program = activeClient().visual(input, resource("prompts/simulation-visual-system.txt"),
                 jsonResource("prompts/simulation-response-schema.json")).path(VISUAL_PROGRAM);
         asExpression(program);
+        setPlaybackRate(program, computed.path(SOLVER_TIMELINE).path(DURATION_SECONDS).asDouble());
         // The LLM owns the presentation. The frontend executes its lifecycle without assembling or correcting a scene.
         requireVisualProgram(program, maxProgramCharacters);
         // A drawing that breaks a rule it was given goes back to its author once, with the rule named; what comes
@@ -197,9 +806,10 @@ public class AIService {
             try {
                 ObjectNode again = input.deepCopy();
                 again.putObject(RENDER_DIAGNOSTICS).put("code", program.path("code").asText()).put(MESSAGE, String.join(" ", slips));
-                JsonNode repaired = client.visual(again, resource("prompts/simulation-visual-system.txt"),
+                JsonNode repaired = activeClient().visual(again, resource("prompts/simulation-visual-system.txt"),
                         jsonResource("prompts/simulation-response-schema.json")).path(VISUAL_PROGRAM);
                 asExpression(repaired);
+                setPlaybackRate(repaired, computed.path(SOLVER_TIMELINE).path(DURATION_SECONDS).asDouble());
                 requireVisualProgram(repaired, maxProgramCharacters);
                 if (drawingSlips(repaired.path("code").asText(), brief, computed.path(SOLVER_TIMELINE)).size() < slips.size())
                     program = repaired;
@@ -229,6 +839,8 @@ public class AIService {
         return response;
     }
 
+    private static final String LAW_CHECKS = "lawChecks";
+    private static final String SCREEN_SECONDS = "screenSeconds";
     private static final java.util.regex.Pattern LEGACY_DRAWING = java.util.regex.Pattern.compile("\\.(beginFill|endFill|drawCircle|drawRect|drawRoundedRect|drawEllipse|drawPolygon|lineStyle)\\s*\\(");
     private static final java.util.regex.Pattern BUILT_KEY = java.util.regex.Pattern.compile("\\$\\{[^}]*\\}\\.|[\"'`]\\s*\\+[^;\\n]*\\+\\s*[\"'`]\\.");
 
@@ -251,16 +863,23 @@ public class AIService {
         return slips;
     }
 
-    /** Every object of the plan has values of its own; a drawing that never reads them shows it with another's motion. */
+    /**
+     * Whatever changes along the run has values of its own; a drawing that never reads them shows it with another's
+     * motion. What stays as it is (a resistor, a track) may be drawn without reading anything.
+     */
     private static String unreadObjectsSlip(String code, JsonNode plan, JsonNode timeline) {
-        java.util.Set<String> reported = new java.util.LinkedHashSet<>();
-        timeline.path(FRAMES).path(0).path(VALUES).fieldNames().forEachRemaining(key -> { int dot = key.indexOf('.'); if (dot > 0) reported.add(key.substring(0, dot)); });
+        java.util.Set<String> changing = new java.util.LinkedHashSet<>();
+        JsonNode start = timeline.path(FRAMES).path(0).path(VALUES);
+        for (JsonNode frame : timeline.path(FRAMES)) frame.path(VALUES).fields().forEachRemaining(value -> {
+            int dot = value.getKey().indexOf('.');
+            if (dot > 0 && !value.getValue().equals(start.path(value.getKey()))) changing.add(value.getKey().substring(0, dot));
+        });
         java.util.List<String> unread = new java.util.ArrayList<>();
         for (JsonNode object : plan.path(OBJECTS)) {
             String id = object.path("id").asText();
-            if (reported.contains(id) && !code.contains(id + ".")) unread.add(id + " (" + object.path(LABEL).asText(id) + ")");
+            if (changing.contains(id) && !code.contains(id + ".")) unread.add(id + " (" + object.path(LABEL).asText(id) + ")");
         }
-        if (unread.isEmpty() || unread.size() >= Math.max(1, reported.size())) return null;
+        if (unread.isEmpty() || unread.size() >= Math.max(1, changing.size())) return null;
         return "The code never reads the backend values of " + String.join(", ", unread)
                 + ": each object must be drawn from its own fields in frame.fields (keys begin with its id and a dot) and its own sliders, never from another object's values.";
     }
@@ -275,8 +894,20 @@ public class AIService {
         if (code.startsWith("```")) code = com.example.backend.common.text.CodeText.withoutClosingFence(
                 com.example.backend.common.text.CodeText.withoutOpeningFence(code, c -> c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z')).strip();
         if (code.startsWith("export default ")) code = code.substring("export default ".length()).strip();
-        while (code.endsWith(";")) code = code.substring(0, code.length() - 1).stripTrailing();
+        // the program is one function: what follows its last bracket is no part of it
+        code = code.substring(0, Math.max(code.lastIndexOf('}'), code.lastIndexOf(')')) + 1);
         holder.put("code", code);
+    }
+
+    /**
+     * The author says how long the run lasts on screen; the rate of play follows from how long it really lasts. A rate
+     * asked for directly is a ratio of two times that may be fifteen orders of magnitude apart, and comes back as 1.
+     */
+    static void setPlaybackRate(JsonNode program, double duration) {
+        if (!(program instanceof ObjectNode holder)) return;
+        double onScreen = program.path(SCREEN_SECONDS).asDouble(Double.NaN);
+        holder.remove(SCREEN_SECONDS);
+        if (onScreen > 0) holder.put("playbackRate", duration / onScreen); else holder.remove("playbackRate");
     }
 
     static void requireVisualProgram(JsonNode program, int maxCharacters) {
@@ -352,6 +983,8 @@ public class AIService {
     private record Rules(Approved approved, ObjectNode catalogue, java.util.Set<String> waived) {}
 
     private Rules rules() {
+        ObjectNode pinned = pinnedCatalogue.get();
+        if (pinned != null) return new Rules(null, pinned, java.util.Set.of());
         Approved now = current();
         return new Rules(now, now == null ? mergedCatalogue() : now.catalogue(), waived());
     }
@@ -405,7 +1038,7 @@ public class AIService {
         ObjectNode opened = storage.open(id);
         JsonNode spec = opened.path(SIMULATION_SPEC);
         // runs saved before checks carried their formula get it from today's catalogue, so every saved run shows its evidence
-        JsonNode checks = opened.path(VALIDATION).path("lawChecks");
+        JsonNode checks = opened.path(VALIDATION).path(LAW_CHECKS);
         if (checks.isArray() && !checks.isEmpty() && !checks.get(0).has("relation"))
             LawChecks.explain(checks, catalogue(), spec.path(MODEL).path("quantities"));
         if (spec.path(SOLVER_TIMELINE).path(FRAMES).isArray() && !spec.path(SOLVER_TIMELINE).path(FRAMES).isEmpty())
@@ -449,6 +1082,8 @@ public class AIService {
      * topic for its curriculum context, but nothing it describes is outside the reach of another topic's laws.
      */
     private ObjectNode catalogue() {
+        ObjectNode pinned = pinnedCatalogue.get();
+        if (pinned != null) return pinned;
         Approved now = current();
         return now == null ? mergedCatalogue() : now.catalogue();
     }
@@ -689,6 +1324,10 @@ public class AIService {
 
     /** One attempt at a model: what the solver computed, and what the solver or the laws object to. */
     private record Attempt(ObjectNode spec, ObjectNode computed, java.util.List<String> problems) {
+        /** How many quantities no law reached: one objection names them all, so its count alone hides an improvement. */
+        int unchecked() {
+            return computed.path(VALIDATION).path("uncheckedQuantities").size();
+        }
     }
 
     private Attempt attempt(ObjectNode spec) {
@@ -698,12 +1337,14 @@ public class AIService {
             models.tidy(spec, catalogue());
             models.project(spec);
             ObjectNode computed = models.compute(catalogue(), spec, json.createObjectNode());
+            requireStarted(computed);
             if (computed.path(VALIDATION).path(STATUS).asText().equals(FreeModel.FLAGGED))
                 computed.path(VALIDATION).path("flags").forEach(flag -> problems.add(flag.asText()));
             reportIdleObjects(spec, problems);
             reportStillMotion(spec, computed, problems);
             reportUnevenKinds(spec, problems);
             reportUncheckedChange(spec, computed, catalogue(), problems);
+            reportStaticDistanceWhileMoving(spec, computed, problems);
             return new Attempt(spec, computed, problems);
         } catch (ApiException error) {
             problems.add(String.valueOf(error.getMessage()));
@@ -712,18 +1353,74 @@ public class AIService {
     }
 
     /**
+     * An end that has already come when the run begins freezes its object where it starts (pendulums let go from rest
+     * that stop "when their speed has fallen to almost nothing"), and no law is asked of what has stopped: there is no
+     * run to show.
+     */
+    private static void requireStarted(JsonNode computed) {
+        computed.path(SOLVER_TIMELINE).path("phases").fields().forEachRemaining(phase -> {
+            if (phase.getValue().path("end").isNumber() && phase.getValue().path("end").asDouble() == 0)
+                throw ApiException.unprocessable("Điều kiện dừng (until) của " + phase.getKey() + " đã thoả ngay lúc bắt đầu nên nó đứng yên suốt lần chạy. "
+                        + "Điều kiện dừng phải là điều chỉ xảy ra sau khi vật đã chuyển động; chuyển động không có điểm dừng thì bỏ điều kiện này");
+        });
+    }
+
+    /** Catches static distance formulas caused by multiplying SI velocity by an unconverted non-SI number. */
+    private static void reportStaticDistanceWhileMoving(ObjectNode spec, ObjectNode computed, java.util.List<String> problems) {
+        JsonNode frames = computed.path(SOLVER_TIMELINE).path(FRAMES);
+        if (frames.size() < 2) return;
+        java.util.Set<String> movingObjects = new java.util.HashSet<>();
+        for (JsonNode q : spec.path(MODEL).path(QUANTITIES)) {
+            String role = q.path("role").asText("");
+            if (!"velocity".equals(role) && !"speed".equals(role)) continue;
+            String key = FreeModel.key(q);
+            double v0 = frames.get(0).path(VALUES).path(key).asDouble(0);
+            double vEnd = frames.get(frames.size() - 1).path(VALUES).path(key).asDouble(0);
+            if (Math.abs(v0) > 1e-9 || Math.abs(vEnd) > 1e-9) {
+                movingObjects.add(q.path("of").asText(""));
+            }
+        }
+        if (movingObjects.isEmpty()) return;
+        java.util.List<String> staticDist = new java.util.ArrayList<>();
+        for (JsonNode q : spec.path(MODEL).path(QUANTITIES)) {
+            if (!movingObjects.contains(q.path("of").asText(""))) continue;
+            String role = q.path("role").asText("").toLowerCase(java.util.Locale.ROOT);
+            if (!"distance".equals(role) && !"displacement".equals(role)) continue;
+            String label = q.path(LABEL).asText(q.path("id").asText(""));
+            String key = FreeModel.key(q);
+            double first = frames.get(0).path(VALUES).path(key).asDouble(Double.NaN);
+            double last = frames.get(frames.size() - 1).path(VALUES).path(key).asDouble(Double.NaN);
+            if (Double.isFinite(first) && Double.isFinite(last) && Math.abs(last - first) <= 1e-9) {
+                staticDist.add("«" + label + "»");
+            }
+        }
+        if (!staticDist.isEmpty()) {
+            problems.add("Đại lượng quãng đường/độ dịch chuyển " + String.join(", ", staticDist)
+                    + " đang là hằng số không đổi theo thời gian dù vật đang chuyển động (thường do nhân nhầm vận tốc SI với con số chưa đổi đơn vị như 10 giờ thay vì 36000 s). "
+                    + "Hãy viết đại lượng này thay đổi theo thời gian t (hệ SI, tính bằng giây), ví dụ initial=0 và rate=abs(vận tốc) hoặc tích phân tốc độ theo t.");
+        }
+    }
+
+    /**
      * A thing the learner can set but of which nothing is computed is a model left unfinished: the drawing would then
-     * have to invent its motion. The author is told; the model stands if nothing better comes.
+     * have to invent its motion. The author is told; the model stands if nothing better comes. A field or a medium,
+     * whose settings the equations of other things read, has done its part.
      */
     private static void reportIdleObjects(ObjectNode spec, java.util.List<String> problems) {
         java.util.Set<String> computedFor = new java.util.LinkedHashSet<>();
         spec.path(MODEL).path(QUANTITIES).forEach(quantity -> computedFor.add(quantity.path("of").asText("")));
+        java.util.Set<String> read = FreeModel.namesRead(spec);
         java.util.List<String> idle = new java.util.ArrayList<>();
         for (JsonNode object : spec.path(OBJECTS)) {
             String id = object.path("id").asText();
             boolean set = false;
-            for (JsonNode parameter : spec.path(PARAMETERS)) set |= parameter.path("of").asText("").equals(id);
-            if (set && !computedFor.contains(id)) idle.add(id + " (" + object.path(LABEL).asText(id) + ")");
+            boolean used = false;
+            for (JsonNode parameter : spec.path(PARAMETERS)) {
+                boolean own = parameter.path("of").asText("").equals(id);
+                set |= own;
+                used |= own && read.contains(parameter.path("name").asText());
+            }
+            if (set && !used && !computedFor.contains(id)) idle.add(id + " (" + object.path(LABEL).asText(id) + ")");
         }
         if (!idle.isEmpty()) problems.add("Mô hình chưa tính đại lượng nào cho " + String.join(", ", idle)
                 + ": mỗi đối tượng cần các đại lượng của riêng nó (of = id của nó), tính từ thanh trượt của chính nó — ít nhất là vị trí hoặc góc theo thời gian và những gì mô tả muốn xem. Phần vẽ chỉ được dùng số liệu đã tính ở đây, không tự tính chuyển động.");
@@ -759,65 +1456,64 @@ public class AIService {
     }
 
     /**
-     * Things of one kind (their names differ only by a number) are modelled alike: the same sliders and the same
-     * quantities for each. One written in full and the others in part is a model left unfinished.
+     * Things of one kind (their names differ only by a number) are modelled alike: the same sliders for each, and for
+     * each what the learner watches or sees move on any of them. One written in full and the others in part is a model
+     * left unfinished; a side result worked out for one alone (the charge through the first resistor) is not.
      */
     private static void reportUnevenKinds(ObjectNode spec, java.util.List<String> problems) {
+        java.util.Set<String> watched = new java.util.HashSet<>();
+        spec.path(OBSERVABLES).forEach(observable -> watched.add(observable.path("quantity").asText()));
         java.util.Map<String, java.util.List<JsonNode>> kinds = new java.util.LinkedHashMap<>();
         for (JsonNode object : spec.path(OBJECTS))
             kinds.computeIfAbsent(object.path(LABEL).asText(object.path("id").asText()).replaceAll("\\d", "").trim().toLowerCase(), kind -> new java.util.ArrayList<>()).add(object);
         for (java.util.List<JsonNode> alike : kinds.values()) {
             if (alike.size() < 2) continue;
-            java.util.Map<String, int[]> size = new java.util.LinkedHashMap<>();
-            int[] most = {0, 0};
+            int sliders = 0;
+            java.util.Map<String, String> wanted = new java.util.LinkedHashMap<>();
             for (JsonNode object : alike) {
                 String id = object.path("id").asText();
-                int[] own = ownCounts(spec, id);
-                size.put(object.path(LABEL).asText(id), own);
-                most[0] = Math.max(most[0], own[0]);
-                most[1] = Math.max(most[1], own[1]);
+                sliders = Math.max(sliders, ownSliders(spec, id));
+                for (JsonNode quantity : spec.path(MODEL).path(QUANTITIES)) {
+                    boolean shown = watched.contains(quantity.path("id").asText()) || PLACES.contains(quantity.path("role").asText());
+                    if (shown && quantity.path("of").asText("").equals(id)) wanted.putIfAbsent(sort(quantity), quantity.path(LABEL).asText(quantity.path("id").asText()));
+                }
             }
             java.util.List<String> less = new java.util.ArrayList<>();
-            for (var entry : size.entrySet()) {
-                if (entry.getValue()[0] < most[0] || entry.getValue()[1] < most[1])
-                    less.add(entry.getKey() + " (" + entry.getValue()[0] + " thanh trượt, " + entry.getValue()[1] + " đại lượng)");
+            for (JsonNode object : alike) {
+                String id = object.path("id").asText();
+                java.util.Map<String, String> missing = new java.util.LinkedHashMap<>(wanted);
+                for (JsonNode quantity : spec.path(MODEL).path(QUANTITIES)) if (quantity.path("of").asText("").equals(id)) missing.remove(sort(quantity));
+                java.util.List<String> lacks = new java.util.ArrayList<>();
+                if (ownSliders(spec, id) < sliders) lacks.add(ownSliders(spec, id) + "/" + sliders + " thanh trượt");
+                if (!missing.isEmpty()) lacks.add("đại lượng như «" + String.join("», «", missing.values()) + "»");
+                if (!lacks.isEmpty()) less.add(object.path(LABEL).asText(id) + " (" + String.join(", ", lacks) + ")");
             }
-            if (!less.isEmpty()) problems.add("Các đối tượng cùng loại phải được viết như nhau, mỗi cái có đủ thanh trượt riêng và đủ đại lượng riêng (đầy đủ nhất hiện có "
-                    + most[0] + " thanh trượt, " + most[1] + " đại lượng). Còn thiếu ở: " + String.join("; ", less)
-                    + ". Viết lại đầy đủ cho từng đối tượng, mỗi đại lượng tính từ thanh trượt của chính đối tượng đó.");
+            if (!less.isEmpty()) problems.add("Các đối tượng cùng loại phải được viết như nhau, mỗi cái có đủ thanh trượt riêng và đủ đại lượng riêng. Còn thiếu ở: "
+                    + String.join("; ", less) + ". Viết lại đầy đủ cho từng đối tượng, mỗi đại lượng tính từ thanh trượt của chính đối tượng đó.");
         }
+    }
+
+    /** Roles that say where a thing is: the drawing needs them of every thing it moves. */
+    private static final java.util.Set<String> PLACES = java.util.Set.of("position", "displacement", "swing_angle", "angular_position");
+
+    /** What a quantity is, whichever of the like things it belongs to: its role, or its name without the number. */
+    private static String sort(JsonNode quantity) {
+        String role = quantity.path("role").asText(KEY_OTHER);
+        return role.equals(KEY_OTHER) ? quantity.path("id").asText().replaceAll("\\d", "") + " " + quantity.path("unit").asText()
+                : role + " " + quantity.path("kind").asText("") + " " + quantity.path("axis").asText("");
     }
 
     /**
      * A model the laws cannot reach is a model left unfinished, not a verified one: a position with no velocity beside
-     * it, a motion along one axis only, a starting value dressed up as a quantity. Two signs of it, both read from the
-     * catalogue and never from the kind of situation:
-     * a quantity with a role that no law could check, while the catalogue has laws for that role that need roles the
-     * model does not declare for the same object (the author is told which laws and which roles are missing); and a
-     * slider or constant carrying a role that laws take the rate of — it only sets where something starts, so a law
-     * bound to it checks a fixed number, which proves nothing.
+     * it, a motion along one axis only. Two signs of it, both read from the catalogue and never from the kind of
+     * situation: a quantity with a role that no law could check, while the catalogue has laws for that role that need
+     * roles the model does not declare for the same object (the author is told which laws and which roles are missing);
+     * and a law bound to nothing but settings, which compares fixed numbers and says nothing of the run.
      */
     private static void reportUncheckedChange(ObjectNode spec, ObjectNode computed, JsonNode catalogue, java.util.List<String> problems) {
         JsonNode model = spec.path(MODEL);
-        java.util.Set<String> evolving = LawChecks.evolvingRoles(catalogue);
-        reportSettingRoles(spec, model, evolving, problems);
         reportIdleLaws(model, computed, problems);
         reportMissingPartners(spec, model, computed, catalogue, problems);
-    }
-
-    /** A slider or constant only sets a starting value, so it must not carry the role of a quantity that changes. */
-    private static void reportSettingRoles(ObjectNode spec, JsonNode model, java.util.Set<String> evolving, java.util.List<String> problems) {
-        java.util.List<String> settings = new java.util.ArrayList<>();
-        java.util.List<JsonNode> fixed = new java.util.ArrayList<>();
-        spec.path(PARAMETERS).forEach(fixed::add);
-        model.path(KEY_CONSTANTS).forEach(fixed::add);
-        for (JsonNode node : fixed) {
-            String role = node.path("role").asText("");
-            if (!role.isEmpty() && evolving.contains(role))
-                settings.add(node.path("id").asText() + " (role " + role + ")");
-        }
-        if (!settings.isEmpty()) problems.add("Thanh trượt hoặc hằng số chỉ đặt giá trị ban đầu nhưng lại mang role của đại lượng thay đổi theo thời gian: "
-                + String.join(", ", settings) + ". Bỏ role của chúng; dùng chúng trong \"initial\" của đại lượng tương ứng (role đó, of và axis của vật), để định luật kiểm đại lượng thay đổi chứ không kiểm một con số cố định.");
     }
 
     private static void reportIdleLaws(JsonNode model, ObjectNode computed, java.util.List<String> problems) {
@@ -825,26 +1521,28 @@ public class AIService {
         java.util.Set<String> computedIds = new java.util.HashSet<>();
         model.path(QUANTITIES).forEach(quantity -> computedIds.add(quantity.path("id").asText()));
         java.util.Set<String> idle = new java.util.LinkedHashSet<>();
-        for (JsonNode check : computed.path(VALIDATION).path("lawChecks")) {
+        java.util.Set<String> repeated = new java.util.LinkedHashSet<>();
+        for (JsonNode check : computed.path(VALIDATION).path(LAW_CHECKS)) {
             boolean touchesRun = false;
             java.util.List<String> used = new java.util.ArrayList<>();
             for (JsonNode id : check.path(QUANTITIES)) { used.add(id.asText()); touchesRun |= computedIds.contains(id.asText()); }
-            if (!touchesRun && !used.isEmpty()) idle.add("«" + check.path("title").asText(check.path("law").asText()) + "» chỉ gắn với " + String.join(", ", used));
+            // a bound on one setting (a resistance is not negative) is all that law has to say: nothing is missing
+            if (touchesRun || used.size() < 2) continue;
+            boolean unclear = check.path(STATUS).asText().equals("AMBIGUOUS");
+            (unclear ? repeated : idle).add("«" + check.path("title").asText(check.path("law").asText()) + "»" + (unclear ? ": " : " chỉ gắn với ") + String.join(", ", used));
         }
+        if (!repeated.isEmpty()) problems.add("Có định luật không áp được vì không biết dùng giá trị nào trong nhiều thanh trượt, hằng số cùng role: "
+                + String.join("; ", repeated) + ". Giá trị dùng chung chỉ khai báo một lần; giá trị riêng của từng vật thì ghi of.");
         if (!idle.isEmpty()) problems.add("Có định luật chỉ được đối chiếu với thanh trượt hoặc hằng số cố định, nên phép kiểm không nói gì về chuyển động: "
                 + String.join("; ", idle) + ". Thanh trượt chỉ đặt giá trị ban đầu thì không mang role; đại lượng mà định luật nói tới phải là đại lượng tính theo thời gian trong quantities.");
     }
 
     /** For each unchecked quantity with a role, the laws about that role and what the model still lacks for them. */
     private static void reportMissingPartners(ObjectNode spec, JsonNode model, ObjectNode computed, JsonNode catalogue, java.util.List<String> problems) {
-        // the roles each object has, over sliders, constants and quantities alike
-        java.util.Map<String, java.util.Set<String>> rolesOf = new java.util.HashMap<>();
         java.util.List<JsonNode> everything = new java.util.ArrayList<>();
         spec.path(PARAMETERS).forEach(everything::add);
         model.path(KEY_CONSTANTS).forEach(everything::add);
         model.path(QUANTITIES).forEach(everything::add);
-        for (JsonNode node : everything)
-            rolesOf.computeIfAbsent(node.path("of").asText(""), of -> new java.util.LinkedHashSet<>()).add(node.path("role").asText(KEY_OTHER));
         java.util.Set<String> unchecked = new java.util.LinkedHashSet<>();
         computed.path(VALIDATION).path("uncheckedQuantities").forEach(id -> unchecked.add(id.asText()));
         java.util.List<String> hints = new java.util.ArrayList<>();
@@ -853,40 +1551,76 @@ public class AIService {
             String role = quantity.path("role").asText(KEY_OTHER);
             if (!unchecked.contains(id) || role.equals(KEY_OTHER)) continue;
             String of = quantity.path("of").asText("");
-            java.util.Set<String> present = rolesOf.getOrDefault(of, java.util.Set.of());
-            java.util.List<String> wanted = lawsWanting(role, present, catalogue);
+            // what belongs to the object, and what belongs to none and so is shared by all
+            java.util.List<JsonNode> present = everything.stream().filter(node -> !node.hasNonNull("of") || node.path("of").asText().equals(of)).toList();
+            java.util.List<String> wanted = lawsWanting(quantity, present, unclearLaws(computed, of), catalogue);
             if (!wanted.isEmpty())
                 hints.add(id + " (" + quantity.path(LABEL).asText(id) + ", role " + role + (of.isEmpty() ? "" : ", of " + of) + "): " + String.join("; ", wanted));
         }
-        if (!hints.isEmpty()) problems.add("Không định luật nào kiểm được các đại lượng sau vì mô hình thiếu các đại lượng mà định luật liên hệ với chúng — "
-                + String.join(" | ", hints) + ". Khai báo các đại lượng đó cho cùng vật (cùng of, cùng axis), tính từ mô tả, để định luật có đủ hai vế; "
+        if (!hints.isEmpty()) problems.add("Không định luật nào kiểm được các đại lượng sau — " + String.join(" | ", hints)
+                + ". Trong ngoặc là thuộc tính đại lượng đó phải ghi (with), không được ghi (no) hoặc phải ghi đúng giá trị. Đại lượng còn thiếu thì khai báo cho cùng vật (cùng of, cùng axis), tính từ mô tả, để định luật có đủ hai vế; "
                 + "với vật chuyển động, viết vị trí bằng initial + rate = vận tốc trên từng trục mà nó chuyển động, và vận tốc bằng initial + rate = gia tốc từ các lực.");
     }
 
-    /** Up to three laws about the role, each with the roles the object still has to declare for it. */
-    private static java.util.List<String> lawsWanting(String role, java.util.Set<String> present, JsonNode catalogue) {
-        java.util.List<String> wanted = new java.util.ArrayList<>();
-        for (JsonNode law : catalogue.path("laws")) {
-            java.util.Set<String> needs = new java.util.LinkedHashSet<>();
-            law.path("bind").forEach(variable -> needs.add(variable.path("role").asText()));
-            if (!needs.contains(role)) continue;
-            needs.removeAll(present);
-            needs.remove("");
-            if (!needs.isEmpty() && wanted.size() < 3)
-                wanted.add("«" + law.path("title").asText(law.path("id").asText()) + "» cần thêm " + String.join(", ", needs));
+    /** The laws that found more than one quantity of a role on the object, each with those quantities. */
+    private static java.util.Map<String, String> unclearLaws(ObjectNode computed, String of) {
+        java.util.Map<String, String> unclear = new java.util.HashMap<>();
+        for (JsonNode law : computed.path(VALIDATION).path("ambiguousLaws")) {
+            java.util.List<String> several = new java.util.ArrayList<>();
+            law.path(QUANTITIES).forEach(id -> several.add(id.asText()));
+            if (law.path("scope").path("of").asText(of).equals(of)) unclear.put(law.path("law").asText(), String.join(", ", several));
         }
-        return wanted;
+        return unclear;
     }
 
-    /** How many sliders and how many quantities are written as an object's own. */
-    private static int[] ownCounts(ObjectNode spec, String id) {
-        int[] own = {0, 0};
-        for (JsonNode parameter : spec.path(PARAMETERS)) {
-            if (parameter.path("of").asText("").equals(id)) own[0]++;
+    /**
+     * Up to three laws about the quantity, each with what keeps it from being checked: what is not declared, or is
+     * declared with other attributes than the law asks for; first those that lack the least. An attribute too many
+     * lacks nothing: the law is there as soon as it is dropped.
+     */
+    private static java.util.List<String> lawsWanting(JsonNode quantity, java.util.List<JsonNode> present, java.util.Map<String, String> unclear, JsonNode catalogue) {
+        java.util.Map<String, Integer> wanted = new java.util.LinkedHashMap<>();
+        for (JsonNode law : catalogue.path("laws")) {
+            java.util.List<JsonNode> variables = needed(law);
+            if (variables.stream().noneMatch(variable -> standsFor(quantity, variable, true))) continue;
+            java.util.Set<String> needs = new java.util.LinkedHashSet<>();
+            int absent = 0;
+            for (JsonNode variable : variables) {
+                // a velocity along the slope is no partner of a position along x: what the law shares has to agree
+                java.util.List<JsonNode> partners = present.stream().filter(node -> clash(law, variable, quantity, node).isEmpty()).toList();
+                if (partners.stream().anyMatch(node -> standsFor(node, variable, false))) continue;
+                String elsewhere = present.stream().filter(node -> standsFor(node, variable, false)).map(node -> clash(law, variable, quantity, node)).findFirst().orElse("");
+                needs.add(asked(variable) + elsewhere);
+                if (partners.stream().noneMatch(node -> standsFor(node, variable, true))) absent++;
+            }
+            for (JsonNode shared : law.path("scope")) {
+                boolean written = present.stream().anyMatch(node -> node.hasNonNull(shared.asText()) && variables.stream().anyMatch(variable -> standsFor(node, variable, true)));
+                if (!written) needs.add("cùng ghi " + shared.asText());
+            }
+            String several = unclear.get(law.path("id").asText());
+            String name = "«" + law.path("title").asText(law.path("id").asText()) + "» ";
+            if (!needs.isEmpty()) wanted.put(name + "cần " + String.join(", ", needs), absent);
+            else if (several != null) wanted.put(name + "không biết dùng đại lượng nào trong " + several + " vì cùng role, cùng vật: mỗi vật chỉ giữ một đại lượng cho role đó", 0);
         }
-        for (JsonNode quantity : spec.path(MODEL).path(QUANTITIES)) {
-            if (quantity.path("of").asText("").equals(id)) own[1]++;
+        return wanted.entrySet().stream().sorted(java.util.Map.Entry.comparingByValue()).limit(3).map(java.util.Map.Entry::getKey).toList();
+    }
+
+    /** The attributes a law wants the same on both that the two write differently, as the quantity has them; empty when they agree. */
+    private static String clash(JsonNode law, JsonNode variable, JsonNode quantity, JsonNode node) {
+        if (!variable.path("scope").asBoolean(true)) return "";
+        StringBuilder differing = new StringBuilder();
+        for (JsonNode shared : law.path("scope")) {
+            String own = quantity.path(shared.asText()).asText("");
+            String other = node.path(shared.asText()).asText("");
+            if (!own.isEmpty() && !other.isEmpty() && !own.equals(other)) differing.append(" cùng ").append(shared.asText()).append(' ').append(own);
         }
+        return differing.toString();
+    }
+
+    /** How many sliders are written as an object's own. */
+    private static int ownSliders(ObjectNode spec, String id) {
+        int own = 0;
+        for (JsonNode parameter : spec.path(PARAMETERS)) if (parameter.path("of").asText("").equals(id)) own++;
         return own;
     }
 
@@ -897,7 +1631,9 @@ public class AIService {
     private java.util.Optional<JsonNode> correctedAnswer(String description, SchemaVersion selected, Attempt latest) {
         ObjectNode feedback = json.createObjectNode();
         feedback.put("error", String.join(" ", latest.problems()));
-        feedback.set("previousModel", latest.spec());
+        ObjectNode previous = FreeModel.asWritten(latest.spec());
+        previous.path("observables").forEach(watched -> ((ObjectNode) watched).remove(java.util.List.of("field", "object")));
+        feedback.set("previousModel", previous);
         JsonNode retry;
         try {
             retry = askModel(description, selected, feedback);
@@ -934,7 +1670,11 @@ public class AIService {
     private Attempts repair(String description, SchemaVersion selected, ObjectNode response, Attempt first) {
         Attempt best = first;
         Attempt latest = first;
+        java.util.List<String> told = java.util.List.of();
         for (int round = 0; round < MAX_MODEL_REPAIRS && !latest.problems().isEmpty(); round++) {
+            // the same objections again: its author has no better answer, and another call would only cost
+            if (latest.problems().equals(told)) break;
+            told = latest.problems();
             log.info("MODEL_REPAIR round={} problems={}", round + 1, latest.problems());
             java.util.Optional<JsonNode> answer = correctedAnswer(description, selected, latest);
             if (answer.isEmpty())
@@ -942,7 +1682,8 @@ public class AIService {
             JsonNode retry = answer.get();
             latest = attempt((ObjectNode) retry.path(SIMULATION_SPEC).deepCopy());
             boolean better = latest.computed() != null
-                    && (best.computed() == null || latest.problems().size() < best.problems().size());
+                    && (best.computed() == null || latest.problems().size() < best.problems().size()
+                            || latest.problems().size() == best.problems().size() && latest.unchecked() < best.unchecked());
             if (better) {
                 best = latest;
                 adopt(response, latest, retry);
@@ -1034,13 +1775,13 @@ public class AIService {
     }
 
     /**
-     * Asks for the model of a description. The author is told the roles of every approved topic (a quantity of any
-     * of them can be declared and will be checked), the laws and curriculum of the routed topic, worked examples of
-     * that topic, and how units may be written.
+     * Asks for the model of a description. What is the same for every description stands in the instructions: the
+     * roles of every approved topic (a quantity of any of them can be declared and will be checked) and how units may
+     * be written. Then come the curriculum, laws and worked examples of the routed topic, and last the description:
+     * a provider that caches reads back the first for any topic, and the second for a correction round.
      */
     private JsonNode askModel(String description, SchemaVersion selected, JsonNode planFeedback) {
         ObjectNode input = json.createObjectNode();
-        input.put(DESCRIPTION, description);
         JsonNode definition = selected.getDefinition();
         ObjectNode topic = input.putObject(TOPIC).put("name", selected.getName());
         for (String field : java.util.List.of(GRADE, DESCRIPTION))
@@ -1049,26 +1790,93 @@ public class AIService {
         JsonNode own = definition.path(LAW_CATALOGUE);
         if (own.path(CONTENTS).isArray())
             topic.set(CONTENTS, own.path(CONTENTS));
-        ObjectNode all = catalogue();
-        ObjectNode laws = input.putObject("laws");
-        for (String part : java.util.List.of("axes", "roles", "kinds", "forceKinds", KEY_CONSTANTS))
-            if (all.has(part))
-                laws.set(part, all.get(part));
-        own.path("laws").forEach(law -> laws.withArray("laws").add(law.path(TITLE).asText() + " [" + law.path(CURRICULUM).asText() + "]"));
+        ArrayNode laws = input.putArray("laws");
+        own.path("laws").forEach(law -> laws.add(stated(law)));
         for (JsonNode capability : definition.path(CAPABILITIES)) {
             ObjectNode example = input.withArray("examples").addObject().put(TITLE, capability.path(TITLE).asText());
             example.set("equations", capability.path("equationSet").path("canonical"));
             example.set("assumptions", capability.path("assumptions"));
         }
-        ObjectNode units = input.putObject("units");
-        equations.unitSpellings().forEach((unit, spellings) -> spellings.forEach(units.withArray(unit)::add));
+        input.put(DESCRIPTION, description);
+        input.put("siUnitRule",
+                "All parameters and formulas in model.quantities are evaluated strictly in SI units (m, s, m/s, kg, N). "
+                        + "Always reference parameter names or time t (in seconds); never hardcode unconverted numbers from non-SI units (e.g. 10 h is 36000 s, not 10). "
+                        + "Use canonical roles from VOCABULARY instead of 'other' whenever one matches. "
+                        + "Never create a duplicate quantity with role 'other' just to convert an already-computed SI quantity into another unit (e.g., do not add a separate km copy alongside the m quantity); compute each physical quantity once in SI units.");
         if (planFeedback != null)
             input.set("planFeedback", planFeedback);
-        JsonNode result = client.text(input, () -> resource("prompts/simulation-model-system.txt")
-                + resource("prompts/simulation-model-response-schema.json"));
+        JsonNode result = activeClient().text(input, () -> resource("prompts/simulation-model-system.txt")
+                + "\n" + jsonResource("prompts/simulation-model-response-schema.json") + "\n\nVOCABULARY\n" + vocabulary());
         if (result == null || !result.isObject() || !result.path(STATUS).isTextual())
             throw ApiException.upstream("Kết quả phân tích mô phỏng của AI không hợp lệ");
         return result;
+    }
+
+    /** What a model may be written with, whatever its topic. */
+    private ObjectNode vocabulary() {
+        ObjectNode all = catalogue();
+        ObjectNode vocabulary = json.createObjectNode();
+        for (String part : java.util.List.of("axes", "roles", "kinds", "forceKinds", KEY_CONSTANTS))
+            if (all.has(part))
+                vocabulary.set(part, all.get(part));
+        ObjectNode units = vocabulary.putObject("units");
+        equations.unitSpellings().forEach((unit, spellings) -> spellings.forEach(units.withArray(unit)::add));
+        return vocabulary;
+    }
+
+    /**
+     * A law as whoever writes a model has to know it: what it says, the roles it relates, and what the quantities with
+     * those roles must have in common. Only its title would leave the author to guess which of the roles it means.
+     */
+    private ObjectNode stated(JsonNode law) {
+        ObjectNode stated = json.createObjectNode().put("law", law.path(TITLE).asText());
+        ArrayNode roles = stated.putArray("roles");
+        needed(law).forEach(variable -> roles.add(asked(variable)));
+        stated.set("same", law.path("scope"));
+        return stated;
+    }
+
+    /** The variables a law cannot do without; what it takes any number of, none included, is not among them. */
+    private static java.util.List<JsonNode> needed(JsonNode law) {
+        java.util.List<JsonNode> variables = new java.util.ArrayList<>();
+        for (JsonNode variable : law.path("bind"))
+            if (variable.hasNonNull("role") && (!variable.path("many").asBoolean() || variable.path("min").asInt(0) > 0)) variables.add(variable);
+        return variables;
+    }
+
+    /** A variable of a law the way a quantity has to be declared to stand for it: its role and the attributes the law asks for. */
+    private static String asked(JsonNode variable) {
+        java.util.List<String> terms = new java.util.ArrayList<>();
+        variable.path("where").fields().forEachRemaining(term -> {
+            JsonNode value = term.getValue();
+            if (value.isNull()) terms.add("no " + term.getKey());
+            else if (value.asText().equals("*")) terms.add("with " + term.getKey());
+            else if (!value.asText().startsWith("$")) terms.add(term.getKey() + " " + String.join(" | ", options(value)));
+        });
+        return variable.path("role").asText() + (terms.isEmpty() ? "" : " (" + String.join(", ", terms) + ")");
+    }
+
+    private static java.util.List<String> options(JsonNode value) {
+        java.util.List<String> options = new java.util.ArrayList<>();
+        if (value.isArray()) value.forEach(option -> options.add(option.asText())); else options.add(value.asText());
+        return options;
+    }
+
+    /** Whether a declared quantity has the role of a law's variable and the attributes the law asks for; with spare, also when it carries one the law does without. */
+    private static boolean standsFor(JsonNode quantity, JsonNode variable, boolean spare) {
+        if (!quantity.path("role").asText(KEY_OTHER).equals(variable.path("role").asText())) return false;
+        var terms = variable.path("where").fields();
+        while (terms.hasNext()) {
+            var term = terms.next();
+            String own = quantity.path(term.getKey()).asText("");
+            String value = term.getValue().asText("");
+            boolean met;
+            if (term.getValue().isNull()) met = spare || own.isEmpty();
+            else if (value.equals("*")) met = !own.isEmpty();
+            else met = value.startsWith("$") || options(term.getValue()).contains(own);
+            if (!met) return false;
+        }
+        return true;
     }
 
     private String resource(String path) {
@@ -1152,29 +1960,50 @@ public class AIService {
         });
     }
 
-    /** Preserve the signed plan and solver data without field filtering, rounding or resampling. */
+    /** What the server and an earlier drawing added to a plan that was drawn before: solved and sent anew each time. */
+    private static final java.util.List<String> DRAWN_FIELDS = java.util.List.of(SOLVER_TIMELINE, SOLVER_FIELD_META, VISUAL_PROGRAM, "visualDesign", "runtimeKind");
+    /** What a drawing can use of the checks: how far the numbers may be trusted. The evidence itself is for the page. */
+    private static final java.util.List<String> VERDICT_FIELDS = java.util.List.of(STATUS, "flags", "assumptions", "verificationScope", "uncheckedQuantities");
+
+    /**
+     * What the drawing model is given: the signed plan with its equations in ordinary notation, a preview of the run and the outcome of the checks.
+     * A saved simulation comes back with its whole run and its old drawing inside the plan; those are left out.
+     */
     static ObjectNode completeVisualInput(ObjectMapper json, JsonNode request, JsonNode schemaDefinition,
             JsonNode fieldMeta, JsonNode computed) {
         ObjectNode input = json.createObjectNode();
         input.set(DESCRIPTION, request.path(DESCRIPTION).deepCopy());
         if (request.has(EXPLANATION))
             input.set("planExplanation", request.get(EXPLANATION).deepCopy());
-        input.set("confirmedPlan", request.path(SIMULATION_SPEC).deepCopy());
+        JsonNode plan = request.path(SIMULATION_SPEC);
+        ObjectNode bound = plan instanceof ObjectNode spec && !written(spec) ? without(json, spec, DRAWN_FIELDS) : null;
+        input.set("confirmedPlan", bound == null ? FreeModel.asWritten(plan) : bound);
         input.set("physicsSchema", schemaDefinition.deepCopy());
         input.set(SOLVER_FIELD_META, fieldMeta.deepCopy());
         input.set(SOLVER_TIMELINE, timelinePreview(json, computed.path(SOLVER_TIMELINE)));
-        input.set("solverValidation", computed.path(VALIDATION).deepCopy());
+        ObjectNode validation = input.putObject("solverValidation");
+        for (String field : VERDICT_FIELDS)
+            if (computed.path(VALIDATION).has(field)) validation.set(field, computed.path(VALIDATION).get(field));
         return input;
     }
 
-    private static final int PREVIEW_FRAMES = 160;
+    private static ObjectNode without(ObjectMapper json, ObjectNode node, java.util.List<String> left) {
+        ObjectNode kept = json.createObjectNode();
+        node.properties().forEach(field -> { if (!left.contains(field.getKey())) kept.set(field.getKey(), field.getValue()); });
+        return kept;
+    }
+
+    private static final int PREVIEW_FRAMES = 16;
+    private static final java.math.MathContext PREVIEW_DIGITS = new java.math.MathContext(5);
     private static final int PREVIEW_MEMBERS = 3;
     private static final int PREVIEW_CELLS = 400;
 
     /**
-     * What the drawing model studies of a run: an even sample of the frames, the frames at every stage
-     * boundary and the exact extremes of every field. The page still receives every frame; sending them all
-     * to the model only multiplies its input (thousands of frames for a refined run) without telling it more.
+     * What the drawing model studies of a run: a few rounded frames, the frames at every stage boundary and the
+     * extremes of every field; one that never changes is given in the first frame alone. The page still receives
+     * every frame; sending them all to the model only fills its input with digits without telling it more. The few
+     * are closer together at the start: at even distances a motion that repeats can be met at the same point each
+     * time and look still.
      */
     static ObjectNode timelinePreview(ObjectMapper json, JsonNode timeline) {
         ObjectNode preview = (ObjectNode) timeline.deepCopy();
@@ -1183,22 +2012,37 @@ public class AIService {
         // a group is studied through its first members and the extremes over all of them; a quantity over space
         // through its axes, its extremes and one instant
         java.util.Set<String> beyond = foldLaterMembers(ranges);
-        if (!beyond.isEmpty()) for (JsonNode frame : preview.path(FRAMES)) ((ObjectNode) frame.path(VALUES)).remove(beyond);
         for (JsonNode space : preview.path("fields")) keepFirstInstant((ObjectNode) space);
+        java.util.Set<String> constant = new java.util.HashSet<>();
+        ranges.properties().forEach(field -> {
+            double min = rounded(field.getValue().path("min"));
+            double max = rounded(field.getValue().path("max"));
+            if (field.getValue().path("min").asDouble() == field.getValue().path("max").asDouble()) constant.add(field.getKey());
+            // a change too small for the rounding is still a change: its ends stay as they are
+            else if (min == max) return;
+            ((ObjectNode) field.getValue()).put("min", min).put("max", max);
+        });
         preview.set("fieldRanges", ranges);
         preview.put("frameCount", frames.size());
-        if (frames.size() <= PREVIEW_FRAMES)
-            return preview;
         java.util.TreeSet<Integer> kept = new java.util.TreeSet<>();
         for (int i = 0; i < PREVIEW_FRAMES; i++)
-            kept.add((int) Math.round(i * (frames.size() - 1) / (double) (PREVIEW_FRAMES - 1)));
+            kept.add((int) Math.round(Math.pow(i / (PREVIEW_FRAMES - 1.0), 2) * (frames.size() - 1)));
         for (JsonNode phase : timeline.path("phases"))
             for (String edge : java.util.List.of("start", "end")) {
                 if (phase.path(edge).isNumber()) keepAround(kept, nearestFrame(frames, phase.path(edge).asDouble()), frames.size());
             }
         com.fasterxml.jackson.databind.node.ArrayNode sample = preview.putArray(FRAMES);
-        kept.forEach(index -> sample.add(frames.get(index)));
+        kept.forEach(index -> {
+            ObjectNode frame = sample.addObject().put("t", rounded(frames.get(index).path("t")));
+            ObjectNode values = frame.putObject(VALUES);
+            frames.get(index).path(VALUES).fields().forEachRemaining(value -> { if (!beyond.contains(value.getKey()) && (index == 0 || !constant.contains(value.getKey()))) values.put(value.getKey(), rounded(value.getValue())); });
+        });
         return preview;
+    }
+
+    private static double rounded(JsonNode number) {
+        double value = number.asDouble();
+        return Double.isFinite(value) ? new java.math.BigDecimal(value).round(PREVIEW_DIGITS).doubleValue() : value;
     }
 
     /** The exact extremes of every field over all frames. */
@@ -1234,12 +2078,20 @@ public class AIService {
         return beyond;
     }
 
-    /** A quantity over space keeps one instant, and none when that instant alone is too large. */
+    /** A quantity over space keeps its axes by their ends, and one instant, or none when that instant alone is too large. */
     private static void keepFirstInstant(ObjectNode space) {
         com.fasterxml.jackson.databind.node.ArrayNode instants = (com.fasterxml.jackson.databind.node.ArrayNode) space.path(FRAMES);
         space.put("instants", instants.size());
         while (instants.size() > 1) instants.remove(1);
         if (instants.size() == 1 && instants.get(0).size() > PREVIEW_CELLS) space.remove(FRAMES);
+        for (JsonNode instant : space.path(FRAMES))
+            for (int i = 0; i < instant.size(); i++)
+                if (instant.get(i).isNumber()) ((ArrayNode) instant).set(i, rounded(instant.get(i)));
+        for (JsonNode axis : space.path("axes")) {
+            JsonNode points = ((ObjectNode) axis).remove("values");
+            if (points != null && !points.isEmpty())
+                ((ObjectNode) axis).put("from", rounded(points.get(0))).put("to", rounded(points.get(points.size() - 1))).put("points", points.size());
+        }
     }
 
     /** The first frame closest in time. */

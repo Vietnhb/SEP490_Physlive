@@ -452,7 +452,10 @@ public final class LawChecks {
      */
     private static List<Symbol> withoutStartingValues(List<Symbol> found, boolean many, Set<String> evolving) {
         List<Symbol> computed = found.stream().filter(symbol -> !symbol.given()).toList();
-        if (!many) return found.size() > 1 && computed.size() == 1 ? computed : found;
+        if (!many) {
+            List<Symbol> apart = withoutRepeats(computed);
+            return apart.size() == 1 ? apart : withoutRepeats(found);
+        }
         return found.stream().filter(symbol -> {
             if (!symbol.given()) return true;
             List<Symbol> beside = computed.stream().filter(other -> other.attributes().entrySet().containsAll(symbol.attributes().entrySet())).toList();
@@ -463,10 +466,25 @@ public final class LawChecks {
         }).toList();
     }
 
+    /**
+     * One quantity written more than once (g for each of three pendulums, one current under two names, an energy in
+     * joules and in electronvolts) is one quantity: equal at every instant, whichever a law reads it says the same.
+     */
+    private static List<Symbol> withoutRepeats(List<Symbol> found) {
+        List<Symbol> apart = new ArrayList<>();
+        for (Symbol symbol : found) {
+            if (apart.stream().noneMatch(other -> java.util.Objects.equals(other.get("kind"), symbol.get("kind")) && sameSeries(other.values(), symbol.values())))
+                apart.add(symbol);
+        }
+        return apart;
+    }
+
+    /** Whether two quantities are equal at every instant, to within the rounding of numbers of their size. */
     private static boolean sameSeries(double[] a, double[] b) {
         if (a.length != b.length) return false;
+        double rounding = 1e-9 * Math.max(largest(a), largest(b));
         for (int i = 0; i < a.length; i++)
-            if (Math.abs(a[i] - b[i]) > 1e-9 * Math.max(1, Math.max(Math.abs(a[i]), Math.abs(b[i])))) return false;
+            if (Double.isNaN(a[i]) != Double.isNaN(b[i]) || Math.abs(a[i] - b[i]) > rounding) return false;
         return true;
     }
 
@@ -814,7 +832,7 @@ public final class LawChecks {
         double[] out = new double[count];
         double[] doubt = new double[count];
         String primary = lists.get(0);
-        for (Symbol item : bound.get(primary)) {
+        for (Symbol item : oncePerVector(bound.get(primary), lists.subList(1, lists.size()).stream().flatMap(other -> bound.get(other).stream()).toList())) {
             Map<String, double[][]> inner = new LinkedHashMap<>(current);
             inner.put(primary, new double[][]{item.values(), noiseOf(item, count)});
             for (String other : lists.subList(1, lists.size())) inner.put(other, new double[][]{partnerOf(item, bound.get(other), count), new double[count]});
@@ -822,6 +840,59 @@ public final class LawChecks {
             for (int i = 0; i < count; i++) { out[i] += term[0][i]; doubt[i] += term[1][i]; }
         }
         return new double[][]{out, doubt};
+    }
+
+    /** The ground's axes, by the catalogue's convention; any other name is an axis the model chose (s along a slope). */
+    private static final Set<String> GROUND_AXES = Set.of("x", "y", "z");
+    /** How closely two sets of components have to give one size to be the same vector; each may be integrated on its own. */
+    private static final double SAME_VECTOR = 1e-4;
+
+    /**
+     * A vector the model tells twice, by its parts along the ground's axes and by its parts along axes of its own (the
+     * velocity down a slope beside its horizontal and vertical parts), is one vector: its parts are added up over one of
+     * the two sets, the one the partners of the sum are written along. Two sets that differ in size are not one vector.
+     */
+    private static List<Symbol> oncePerVector(List<Symbol> items, List<Symbol> partners) {
+        Map<Map<String, String>, List<Symbol>> vectors = new LinkedHashMap<>();
+        for (Symbol item : items) {
+            Map<String, String> what = new HashMap<>(item.attributes());
+            what.remove("axis");
+            vectors.computeIfAbsent(what, key -> new ArrayList<>()).add(item);
+        }
+        Set<Symbol> spare = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (List<Symbol> vector : vectors.values()) {
+            List<Symbol> ground = vector.stream().filter(part -> part.get("axis") != null && GROUND_AXES.contains(part.get("axis"))).toList();
+            List<Symbol> own = vector.stream().filter(part -> part.get("axis") != null && !GROUND_AXES.contains(part.get("axis"))).toList();
+            if (ground.isEmpty() || own.isEmpty() || !sameSize(ground, own)) continue;
+            spare.addAll(paired(ground, partners) > paired(own, partners) ? own : ground);
+        }
+        return spare.isEmpty() ? items : items.stream().filter(item -> !spare.contains(item)).toList();
+    }
+
+    /** How many of the partners lie along an axis of these parts. */
+    private static long paired(List<Symbol> parts, List<Symbol> partners) {
+        return partners.stream().filter(partner -> parts.stream().anyMatch(part -> part.get("axis").equals(partner.get("axis")))).count();
+    }
+
+    /** Whether two sets of components give a vector of one size at every instant. */
+    private static boolean sameSize(List<Symbol> first, List<Symbol> second) {
+        double[] a = sizes(first);
+        double[] b = sizes(second);
+        double allowed = SAME_VECTOR * Math.max(largest(a), largest(b));
+        for (int i = 0; i < a.length; i++)
+            if (Double.isNaN(a[i]) != Double.isNaN(b[i]) || Math.abs(a[i] - b[i]) > allowed) return false;
+        return true;
+    }
+
+    private static double[] sizes(List<Symbol> parts) {
+        Map<String, double[]> along = new LinkedHashMap<>();
+        for (Symbol part : parts) {
+            double[] total = along.computeIfAbsent(part.get("axis"), axis -> new double[part.values().length]);
+            for (int i = 0; i < total.length; i++) total[i] += part.values()[i];
+        }
+        double[] size = new double[parts.get(0).values().length];
+        for (double[] component : along.values()) for (int i = 0; i < size.length; i++) size[i] = Math.hypot(size[i], component[i]);
+        return size;
     }
 
     /**

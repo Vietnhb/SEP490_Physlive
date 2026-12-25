@@ -237,7 +237,7 @@ class ApiClient {
       if (response.request != null &&
           response.request!.method != 'GET' &&
           !response.request!.url.path.endsWith('/read'))
-        invalidateData();
+        announceChange(response.request!.url.path);
       return data;
     }
     final status = response.statusCode;

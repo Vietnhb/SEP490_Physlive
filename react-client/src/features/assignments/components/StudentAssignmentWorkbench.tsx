@@ -1,6 +1,6 @@
 import { missedDeadline } from "../model/assignmentDeadline";
 import { useAssignmentClock } from "../hooks/useAssignmentClock";
-import { Badge, Button, Callout, Card, Heading, IconButton, Progress, Spinner, Text, TextArea } from "@radix-ui/themes";
+import { Badge, Button, Callout, Card, Heading, IconButton, Spinner, Text, TextArea } from "@radix-ui/themes";
 import { motion, useReducedMotion } from "motion/react";
 import PhysicsScene from "../../simulation/components/BackendSimulationView";
 import LearningIcon from "../../../shared/ui/LearningIcon";
@@ -16,6 +16,9 @@ import { interpolateAtTime, learningSeries, numberLabel, type LearningControl } 
 import { StudentParameterPanel } from "./StudentParameterPanel";
 import { StudentSlider } from "./StudentSlider";
 import type { VectorVisibility } from "../model/studentTypes";
+import { PhysicsPoster } from "../../library/components/PhysicsPoster";
+import { physicsField } from "../../library/model/physicsTopic";
+import { assignmentKind } from "../model/assignmentPresentation";
 import { activityLabels } from "../model/activityLabels";
 import { studentVersion, viNumber } from "../model/personalVersions";
 import { PersonalTicket } from "./PersonalTicket";
@@ -182,6 +185,7 @@ export function AssignmentWorkbench({
     : [];
 
   const reducedMotion = useReducedMotion();
+  const kind = assignmentKind(assignment);
   const steps = activityType === "PREDICT_OBSERVE_EXPLAIN"
     ? ["Dự đoán", "Quan sát", "Giải thích & nộp bài"]
     : ["Đọc nhiệm vụ", activityType === "MEASUREMENT" ? "Đo lường" : "Khảo sát", "Kết luận & nộp bài"];
@@ -346,14 +350,18 @@ export function AssignmentWorkbench({
 
   return <motion.section className="student-workbench" initial={reducedMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .18 }}>
     <Button type="button" variant="ghost" className="student-back-button" onClick={onBack}><LearningIcon name="back" />Bài tập được giao</Button>
-    <Card asChild className="student-hero" size="3"><header>
-      <div className="student-workbench-heading">
-        <div className="student-hero-title"><div className="student-hero-tags"><Badge variant="soft" size="2">{assignment.className || "Bài tập mô phỏng"}</Badge><Badge variant="surface" color="gray" size="2">{activityLabels[activityType]}</Badge></div><Heading as="h1" size="6">{assignment.title}</Heading></div>
-        <dl className="student-workbench-meta"><div><dt>Hạn nộp</dt><dd>{assignment.dueAt ? new Date(assignment.dueAt).toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "Không giới hạn"}</dd></div><div><dt>Thang điểm</dt><dd>{assignment.maxScore ?? 10}</dd></div></dl>
+    <header className="student-brief" data-field={physicsField(kind)}>
+      <div className="student-brief-band">
+        <div className="student-brief-title">
+          <p className="student-brief-tags">{[assignment.className || "Bài tập mô phỏng", activityLabels[activityType]].join(" · ")}</p>
+          <h1>{assignment.title}</h1>
+          <dl className="student-brief-meta"><div><dt>Hạn nộp</dt><dd>{assignment.dueAt ? new Date(assignment.dueAt).toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "Không giới hạn"}</dd></div><div><dt>Thang điểm</dt><dd>{gradeText(assignment.maxScore ?? 10)}</dd></div></dl>
+        </div>
+        <div className="student-brief-poster"><PhysicsPoster kind={kind} tone="solid" /></div>
       </div>
-      {promptParagraphs.length > 0 && <section className="student-task-prompt" aria-label="Yêu cầu bài tập"><span className="student-task-icon" aria-hidden="true"><LearningIcon name="book" /></span><div><Text as="p" size="1" weight="bold" color="gray" className="student-task-label">Yêu cầu</Text>{promptParagraphs.map(text => <Text as="p" size="3" key={text}>{text}</Text>)}</div></section>}
-      <div className="student-progress-wrap"><ol className="student-progress" aria-label="Tiến trình bài tập">{steps.map((step, index) => <li key={step} className={stepClass(index, activeStep)} aria-current={index === activeStep ? "step" : undefined}><span className="student-step-marker" aria-hidden="true">{index < activeStep ? <LearningIcon name="check" /> : index + 1}</span><Text size="2" weight={index === activeStep ? "bold" : "medium"}>{step}</Text></li>)}</ol><Progress size="1" value={activeStep / 3 * 100} aria-label="Hoàn thành bài tập" /></div>
-    </header></Card>
+      <ol className="student-progress" aria-label="Tiến trình bài tập">{steps.map((step, index) => <li key={step} className={stepClass(index, activeStep)} aria-current={index === activeStep ? "step" : undefined}><span className="student-step-marker" aria-hidden="true">{index < activeStep ? <LearningIcon name="check" /> : index + 1}</span><span>{step}</span></li>)}</ol>
+      {promptParagraphs.length > 0 && <section className="student-task-prompt" aria-label="Yêu cầu bài tập"><h2>Đề bài</h2>{promptParagraphs.map(text => <p key={text}>{text}</p>)}</section>}
+    </header>
     {assignment.retryAllowed && <Callout.Root color="amber" size="1" className="student-inline-alert"><Callout.Icon><LearningIcon name="message" /></Callout.Icon><Callout.Text>Bài được trả lại để làm lại.{assignment.returnReason ? <> Lý do của giáo viên: <strong>{assignment.returnReason}</strong></> : " Xem nhận xét và gửi lại bài làm."}</Callout.Text></Callout.Root>}
     {!missed && (assignment.feedback || (assignment.score != null && !assignment.retryAllowed)) && <AssignmentResult assignment={assignment} />}
     {renderStage()}

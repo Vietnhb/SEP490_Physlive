@@ -18,9 +18,13 @@ import static com.example.backend.system.physics.model.SpecKeys.VALUE;
  * Quantities no law of the curriculum speaks of, that the run itself still confirms:
  * <ul>
  *   <li>another name for a checked quantity or a setting (the stopping distance written as the position, {@code s = x});</li>
+ *   <li>what a checked quantity is written from: its very value ({@code T1 = T}), or its rate of change (the heat passed each
+ *       second, {@code dQ/dt = q}); and what a checked quantity adds up to over the run ({@code dq/dt = I});</li>
  *   <li>a sum or difference of checked quantities and settings of its own unit (the mass of two bodies, {@code m1 + m2});</li>
  *   <li>the direction (sign) of a checked quantity, written without a unit (the direction of an alternating current,
  *       {@code sign(i)}): it holds no physics of its own, so it is right whenever the quantity is;</li>
+ *   <li>how much a checked quantity has changed since the start (the kinetic energy a collision has turned into other
+ *       forms, {@code ½·m·v0² − Wđ}), the same at every instant;</li>
  *   <li>an instant at which a checked motion stops or turns, or a stage of it ends (the time to the top, {@code v0·sinθ/g},
  *       where the vertical velocity is zero);</li>
  *   <li>a value a checked quantity of its unit reaches at the end of the run, at the end of a stage or at its
@@ -85,6 +89,7 @@ final class DerivedQuantities {
                 String id = quantity.path("id").asText();
                 if (confirmed.contains(id) || quantity.has("bookkeeping") || quantity.has("unsampled")) continue;
                 String how = quantity.has(VALUE) ? how(id, quantity.path(VALUE)) : still(id, quantity);
+                if (how == null) how = built(id, quantity);
                 if (how == null) continue;
                 trusted.add(id);
                 confirmed.add(id);
@@ -104,9 +109,56 @@ final class DerivedQuantities {
                 && value.get(1).isTextual() && trusted.contains(value.get(1).asText()))
             return "là chiều (dấu) của " + labelOf.getOrDefault(value.get(1).asText(), value.get(1).asText()) + " (" + value.get(1).asText() + ") đã đối chiếu";
         LawChecks.Symbol own = computed.get(id);
-        if (own == null || own.values().length < 2 || !steady(own.values())) return null;
+        if (own == null || own.values().length < 2) return null;
+        if (!steady(own.values())) return changed(own);
         double level = own.values()[0];
         return unit.equals(timeUnit) ? instant(level) : reached(own, level);
+    }
+
+    /**
+     * The value or the rate a checked quantity is written with, up to its sign, is as right as that quantity; so is what
+     * a checked rate adds up to from a start that is zero or a trusted input.
+     */
+    private String built(String id, JsonNode quantity) {
+        for (JsonNode other : model.path(QUANTITIES)) {
+            String name = other.path("id").asText();
+            if (!confirmed.contains(name) || elsewhere(quantity, other)) continue;
+            if (same(other.path(VALUE), id) && unitOf.get(id).equals(unitOf.get(name))) return "chính là " + labelOf.get(name) + " (" + name + ")";
+            if (same(other.path("rate"), id)) return "là tốc độ biến thiên của " + labelOf.get(name) + " (" + name + ") đã đối chiếu";
+            JsonNode start = quantity.path("initial");
+            if (same(quantity.path("rate"), name) && quantity.path("jumps").isEmpty()
+                    && (start.isNumber() || start.isTextual() && trusted.contains(start.asText())))
+                return "là phần cộng dồn theo thời gian của " + labelOf.get(name) + " (" + name + ") đã đối chiếu";
+        }
+        return null;
+    }
+
+    /** Whether an equation is just this quantity, or its opposite. */
+    private static boolean same(JsonNode ast, String id) {
+        if (ast.isArray() && ast.size() == 2 && "neg".equals(ast.get(0).asText())) return same(ast.get(1), id);
+        return ast.isTextual() && ast.asText().equals(id);
+    }
+
+    private static boolean elsewhere(JsonNode one, JsonNode other) {
+        return one.hasNonNull("of") && other.hasNonNull("of") && !one.path("of").equals(other.path("of"));
+    }
+
+    /** The gain or the loss of a checked quantity of the same unit, on the same object, since the start of the run. */
+    private String changed(LawChecks.Symbol own) {
+        for (LawChecks.Symbol other : computed.values()) {
+            if (other == own || !confirmed.contains(other.id()) || !unitOf.get(own.id()).equals(unitOf.get(other.id()))) continue;
+            if (own.get("of") != null && other.get("of") != null && !own.get("of").equals(other.get("of"))) continue;
+            String name = labelOf.getOrDefault(other.id(), other.id());
+            if (follows(own.values(), other.values(), 1)) return "là độ tăng của " + name + " từ lúc bắt đầu";
+            if (follows(own.values(), other.values(), -1)) return "là độ giảm của " + name + " từ lúc bắt đầu";
+        }
+        return null;
+    }
+
+    private static boolean follows(double[] own, double[] other, int sign) {
+        double near = 1e-6 * largest(other);
+        for (int i = 0; i < own.length; i++) if (!(Math.abs(own[i] - sign * (other[i] - other[0])) <= near)) return false;
+        return true;
     }
 
     /**

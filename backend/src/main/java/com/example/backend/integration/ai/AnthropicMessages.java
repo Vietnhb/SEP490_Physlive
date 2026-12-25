@@ -15,9 +15,11 @@ import com.anthropic.models.messages.ImageBlockParam;
 import com.anthropic.models.messages.Message;
 import com.anthropic.models.messages.MessageCreateParams;
 import com.anthropic.models.messages.OutputConfig;
+import com.anthropic.models.messages.OutputTokensDetails;
 import com.anthropic.models.messages.RawMessageStreamEvent;
 import com.anthropic.models.messages.StopReason;
 import com.anthropic.models.messages.TextBlockParam;
+import com.anthropic.models.messages.Usage;
 import com.example.backend.exception.ApiException;
 import java.time.Duration;
 import java.util.Base64;
@@ -39,10 +41,14 @@ final class AnthropicMessages {
     private static final Set<String> SERVER_FALLBACK_MODELS = Set.of(
             "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-fable-5-1", "claude-fable-5-2");
     private static final Set<String> EFFORTS = Set.of("low", "medium", "high", "xhigh", "max");
-    private static final long DEFAULT_MAX_TOKENS = 16_000;
+    /** Room for the longest model and the thinking before it; a provider left to its own default may allow far less. */
+    static final long DEFAULT_MAX_TOKENS = 16_000;
 
     /** One client per key and timeout: clients hold connection pools and are meant to be reused. */
     private final Map<String, AnthropicClient> clients = new ConcurrentHashMap<>();
+
+    /** What a call is for (named in the usage log), and how it reaches which model. */
+    record Access(String operation, String apiKey, Duration timeout, String model) { }
 
     /** The usage a call reported, for the caller's allowance. */
     record Answer(String text, long tokens) { }
@@ -51,23 +57,38 @@ final class AnthropicMessages {
         return baseUrl != null && HOST.equalsIgnoreCase(baseUrl.getHost());
     }
 
-    Answer text(String apiKey, Duration timeout, String model, String system, String user, String effort, long maxTokens) {
-        MessageCreateParams.Builder params = base(model, system, effort, maxTokens).addUserMessage(user);
-        return send(apiKey, timeout, params.build());
+    /**
+     * The user message is shared + own, read by the model as one text. What is shared is the same for other calls
+     * soon after (a correction round, another description of the topic), which read it back from the cache.
+     */
+    Answer text(Access access, String system, String shared, String own, String effort, long maxTokens) {
+        return send(access, textParams(access.model(), system, shared, own, effort, maxTokens));
     }
 
-    Answer image(String apiKey, Duration timeout, String model, String system, String instruction, byte[] bytes, String mediaType) {
+    static MessageCreateParams textParams(String model, String system, String shared, String own, String effort, long maxTokens) {
+        MessageCreateParams.Builder params = base(model, system, effort, maxTokens);
+        if (shared.isEmpty()) return params.addUserMessage(own).build();
+        return params.addUserMessageOfContentBlockParams(List.of(
+                ContentBlockParam.ofText(cached(shared)),
+                ContentBlockParam.ofText(TextBlockParam.builder().text(own).build()))).build();
+    }
+
+    private static TextBlockParam cached(String text) {
+        return TextBlockParam.builder().text(text).cacheControl(CacheControlEphemeral.builder().build()).build();
+    }
+
+    Answer image(Access access, String system, String instruction, byte[] bytes, String mediaType) {
         ImageBlockParam image = ImageBlockParam.builder()
                 .source(Base64ImageSource.builder()
                         .data(Base64.getEncoder().encodeToString(bytes))
                         .mediaType(Base64ImageSource.MediaType.of(mediaType.toLowerCase(Locale.ROOT)))
                         .build())
                 .build();
-        MessageCreateParams.Builder params = base(model, system, "", DEFAULT_MAX_TOKENS)
+        MessageCreateParams.Builder params = base(access.model(), system, "", DEFAULT_MAX_TOKENS)
                 .addUserMessageOfContentBlockParams(List.of(
                         ContentBlockParam.ofImage(image),
                         ContentBlockParam.ofText(TextBlockParam.builder().text(instruction).build())));
-        return send(apiKey, timeout, params.build());
+        return send(access, params.build());
     }
 
     private static MessageCreateParams.Builder base(String model, String system, String effort, long maxTokens) {
@@ -76,10 +97,7 @@ final class AnthropicMessages {
                 .maxTokens(maxTokens > 0 ? maxTokens : DEFAULT_MAX_TOKENS)
                 // The system prompt (law catalogue, response contract) is the same on every call of a job, and a
                 // correction round or the next teacher within five minutes reads it back at a fraction of the price.
-                .systemOfTextBlockParams(List.of(TextBlockParam.builder()
-                        .text(system)
-                        .cacheControl(CacheControlEphemeral.builder().build())
-                        .build()));
+                .systemOfTextBlockParams(List.of(cached(system)));
         String level = effort == null ? "" : effort.trim().toLowerCase(Locale.ROOT);
         if (EFFORTS.contains(level))
             params.outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.of(level)).build());
@@ -90,9 +108,9 @@ final class AnthropicMessages {
     }
 
     /** Streams the answer so a long one never runs into an HTTP timeout, then reads the finished message. */
-    private Answer send(String apiKey, Duration timeout, MessageCreateParams params) {
-        AnthropicClient client = clients.computeIfAbsent(apiKey + "|" + timeout,
-                ignored -> AnthropicOkHttpClient.builder().apiKey(apiKey).timeout(timeout).maxRetries(2).build());
+    private Answer send(Access access, MessageCreateParams params) {
+        AnthropicClient client = clients.computeIfAbsent(access.apiKey() + "|" + access.timeout(),
+                ignored -> AnthropicOkHttpClient.builder().apiKey(access.apiKey()).timeout(access.timeout()).maxRetries(2).build());
         MessageAccumulator accumulator = MessageAccumulator.create();
         try (StreamResponse<RawMessageStreamEvent> stream = client.messages().createStreaming(params)) {
             stream.stream().forEach(accumulator::accumulate);
@@ -101,10 +119,14 @@ final class AnthropicMessages {
         } catch (AnthropicServiceException ex) {
             throw ApiException.upstream("Yêu cầu đến dịch vụ AI thất bại với mã HTTP " + ex.statusCode() + ". Vui lòng thử lại.");
         } catch (AnthropicException ex) {
+            // broken off while answering: what was read and written so far is billed, but never reported
+            log.warn("ANTHROPIC_INTERRUPTED operation={} model={} cause={}", access.operation(), access.model(), ex.getClass().getSimpleName());
             throw ApiException.upstream("Không thể hoàn tất yêu cầu AI. Vui lòng thử lại");
         }
         Message message = accumulator.message();
         StopReason stop = message.stopReason().orElse(null);
+        // before an unusable answer is refused below: it is billed like any other
+        logUsage(access.operation(), message, stop);
         if (StopReason.REFUSAL.equals(stop))
             throw ApiException.unprocessable("Dịch vụ AI từ chối xử lý nội dung này. Vui lòng diễn đạt lại đề bài");
         if (StopReason.MAX_TOKENS.equals(stop))
@@ -114,9 +136,15 @@ final class AnthropicMessages {
         // input_tokens leaves out what was written to or read from the cache; the school's allowance counts all of it
         long tokens = message.usage().inputTokens() + message.usage().cacheCreationInputTokens().orElse(0L)
                 + message.usage().cacheReadInputTokens().orElse(0L) + message.usage().outputTokens();
-        log.info("ANTHROPIC_USAGE model={} input={} cacheWrite={} cacheRead={} output={} stop={}", message.model().asString(),
-                message.usage().inputTokens(), message.usage().cacheCreationInputTokens().orElse(0L),
-                message.usage().cacheReadInputTokens().orElse(0L), message.usage().outputTokens(), stop);
         return new Answer(text.toString(), tokens);
+    }
+
+    /** Each kind of token has its own price, so a call's cost can only be worked out from all of them. */
+    private static void logUsage(String operation, Message message, StopReason stop) {
+        Usage usage = message.usage();
+        log.info("ANTHROPIC_USAGE operation={} model={} input={} cacheWrite={} cacheRead={} output={} thinking={} stop={}", operation,
+                message.model().asString(), usage.inputTokens(), usage.cacheCreationInputTokens().orElse(0L),
+                usage.cacheReadInputTokens().orElse(0L), usage.outputTokens(),
+                usage.outputTokensDetails().map(OutputTokensDetails::thinkingTokens).orElse(0L), stop);
     }
 }

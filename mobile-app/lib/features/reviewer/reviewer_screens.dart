@@ -19,15 +19,17 @@ class _ReviewerOverviewData {
     this.gaps,
     this.draftSchemas,
     this.openComplaints,
+    this.aiUsage,
   );
   final Json library;
   final Json complaints;
   final Json gaps;
   final int draftSchemas;
   final List<SupportItem> openComplaints;
+  final Json aiUsage;
 }
 
-/// MReviewer — Việc cần làm (ẩn/hiện KPI theo quyền CONTENT_REVIEW và CONTENT_EDIT).
+/// MReviewer — Tổng quan (ẩn/hiện KPI theo quyền CONTENT_REVIEW và CONTENT_EDIT).
 class ReviewerHomeScreen extends StatelessWidget {
   const ReviewerHomeScreen({
     super.key,
@@ -68,6 +70,10 @@ class ReviewerHomeScreen extends StatelessWidget {
         safeList('/support/complaints/review')
       else
         Future.value(const <Json>[]),
+      if (user.canEditContent)
+        safeObj('/reviewer/ai-usage?month=ALL')
+      else
+        Future.value(<String, dynamic>{}),
     ]);
     final schemas = results[3] as List<Json>;
     final draftCount = schemas
@@ -92,6 +98,7 @@ class ReviewerHomeScreen extends StatelessWidget {
       results[2] as Json,
       draftCount,
       complaintsList,
+      results[5] as Json,
     );
   }
 
@@ -227,7 +234,7 @@ class ReviewerHomeScreen extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Việc cần làm',
+                            'Tổng quan',
                             style: Theme.of(context).textTheme.headlineSmall
                                 ?.copyWith(
                                   fontSize: 22,
@@ -238,7 +245,7 @@ class ReviewerHomeScreen extends StatelessWidget {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'Ưu tiên nội dung chờ duyệt và khiếu nại mô phỏng.',
+                            'Không gian cá nhân — theo dõi kiểm duyệt, biên soạn và mức dùng AI của bạn.',
                             style: TextStyle(color: p.muted, fontSize: 13),
                           ),
                         ],
@@ -270,6 +277,19 @@ class ReviewerHomeScreen extends StatelessWidget {
                     kpiTiles[i],
                 ],
                 const SizedBox(height: 14),
+
+                // Thống kê Token AI cá nhân theo tháng (chỉ đọc, không nhập key trên Mobile)
+                if (user.canEditContent) ...[
+                  ReviewerPersonalAiTokenCard(
+                    usage: data.aiUsage,
+                    onOpenDetail: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const ReviewerAiUsageScreen(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                ],
 
                 // Ưu tiên xử lý
                 Card(

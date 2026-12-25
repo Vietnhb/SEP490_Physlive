@@ -99,6 +99,21 @@ String formatDateTime(DateTime? value) {
   return '${_two(value.day)}/${_two(value.month)}$year · ${_two(value.hour)}:${_two(value.minute)}';
 }
 
+/// 14:30.
+String formatClock(DateTime value) => '${_two(value.hour)}:${_two(value.minute)}';
+
+const _weekdays = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ nhật'];
+
+/// "Hôm nay", "Hôm qua", "Thứ Ba, 15/12" (the year only when it is not this year).
+String formatDay(DateTime value, {DateTime? today}) {
+  final now = today ?? DateTime.now();
+  final ago = DateTime.utc(now.year, now.month, now.day).difference(DateTime.utc(value.year, value.month, value.day)).inDays;
+  if (ago == 0) return 'Hôm nay';
+  if (ago == 1) return 'Hôm qua';
+  final year = value.year == now.year ? '' : '/${value.year}';
+  return '${_weekdays[value.weekday - 1]}, ${_two(value.day)}/${_two(value.month)}$year';
+}
+
 /// "còn 2 ngày", "còn 5 giờ", "quá hạn 1 ngày".
 String formatDue(DateTime due) {
   final difference = due.difference(DateTime.now());

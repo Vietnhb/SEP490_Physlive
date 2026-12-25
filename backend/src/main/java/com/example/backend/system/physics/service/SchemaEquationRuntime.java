@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -101,6 +102,11 @@ public class SchemaEquationRuntime {
     /** A value written in one unit, expressed in another unit of the same quantity. */
     public double convert(double value, String from, String to) {
         return value * unitFactor.getOrDefault(from, 1.0) / unitFactor.getOrDefault(to, 1.0);
+    }
+
+    /** Whether a number is what turns some unit of the catalog into SI. */
+    boolean isFactor(double number) {
+        return unitFactor.values().stream().anyMatch(factor -> Math.abs(factor / number - 1) < 1e-3);
     }
 
     /** The unit the catalog computes in for the quantity this spelling measures (cm → m, km/h → m/s); null when unknown. */
@@ -207,23 +213,29 @@ public class SchemaEquationRuntime {
         require(steps > 0 && (long) (steps * 2 + 1) * Math.max(1, bindings.size()) <= maxSamples,
                 "Dữ liệu diễn tiến vượt quá giới hạn số mẫu. Vui lòng giảm thời lượng mô phỏng");
         boolean coverage = spec.path("physicsCoverage").asText().equals("COMPLETE");
-        ObjectNode result = run(coverage, bindings, duration, steps);
-        while (FLAGGED.equals(result.path(VALIDATION).path(STATUS).asText()) && steps * 2L <= budgetSteps) {
+        ObjectNode result = null;
+        ApiException refused = null;
+        while (true) {
+            // a step too long for a fast change can run away beyond any number: a shorter one may still follow it
+            try { result = run(coverage, bindings, duration, steps); }
+            catch (ApiException undefined) { refused = refused == null ? undefined : refused; }
+            boolean unsettled = result == null || FLAGGED.equals(result.path(VALIDATION).path(STATUS).asText());
+            if (!unsettled || steps * 2L > budgetSteps) break;
             steps *= 2;
-            result = run(coverage, bindings, duration, steps);
         }
+        if (result == null) throw refused;
         // A result that swings faster than the samples can follow would be drawn as a false, jagged curve
         // whatever the law is; sample it finer while the budget allows.
         // (not for a large group whose members each switch at their own instant: its totals are staircases at any step)
         boolean staircase = bindings.stream().anyMatch(SchemaEquationRuntime::staircase);
-        while (!staircase && underSampled(result.path("solverTimeline").path("frames")) && steps * 2L <= Math.min(budgetSteps, MAX_DETAIL_STEPS)) {
+        while (!staircase && (underSampled(result.path("solverTimeline").path("frames")) || missedSwings(bindings, duration, steps, result.path("solverTimeline").path("frames"))) && steps * 2L <= Math.min(budgetSteps, MAX_DETAIL_STEPS)) {
             steps *= 2;
             result = run(coverage, bindings, duration, steps);
         }
         return result;
     }
 
-    private static final int MAX_DETAIL_STEPS = 2048;
+    private static final int MAX_DETAIL_STEPS = 4096;
 
     /** A slider's value (or the teacher's override) within its range, under a name used once. */
     private static void readParameter(JsonNode parameter, JsonNode overrides, Map<String, Double> parameters, Map<String, String> parameterUnits) {
@@ -258,11 +270,53 @@ public class SchemaEquationRuntime {
     }
 
     /**
+     * True when the samples keep step with an oscillation (one sample each whole period of a carrier wave) and so show
+     * it as something slow or still: samples taken at another spacing do not lie on the curve through these.
+     */
+    private boolean missedSwings(List<Bound> bindings, double duration, int steps, JsonNode frames) {
+        if (frames.size() < 5 || bindings.stream().noneMatch(bound -> swings(bound.math()))) return false;
+        Trajectory other = integrate(bindings, duration, steps + (int) (0.382 * steps) + 1);
+        for (Bound bound : bindings) {
+            List<Map<String, Double>> samples = other.outputs.get(bound.id);
+            for (String key : samples.get(0).keySet()) if (offTheCurve(frames, bound.id + "." + key, key, samples, other.times)) return true;
+        }
+        return false;
+    }
+
+    private static boolean swings(JsonNode ast) {
+        if (ast.isTextual()) return ast.asText().equals("sin") || ast.asText().equals("cos");
+        for (JsonNode part : ast) if (swings(part)) return true;
+        return false;
+    }
+
+    private static boolean offTheCurve(JsonNode frames, String name, String key, List<Map<String, Double>> samples, List<Double> times) {
+        double min = Double.POSITIVE_INFINITY;
+        double max = Double.NEGATIVE_INFINITY;
+        for (Map<String, Double> sample : samples) { min = Math.min(min, sample.get(key)); max = Math.max(max, sample.get(key)); }
+        double range = max - min;
+        boolean moves = range > 1e-9 * Math.max(Math.abs(min), Math.abs(max));
+        if (!moves) return false;
+        int off = 0;
+        int at = 1;
+        for (int i = 0; i < samples.size(); i++) {
+            double t = times.get(i);
+            while (at < frames.size() - 1 && frames.get(at).path("t").asDouble() < t) at++;
+            double from = frames.get(at - 1).path("t").asDouble();
+            double to = frames.get(at).path("t").asDouble();
+            double before = frames.get(at - 1).path(VALUES).path(name).asDouble();
+            double after = frames.get(at).path(VALUES).path(name).asDouble();
+            double line = to > from ? before + (after - before) * (t - from) / (to - from) : after;
+            if (Math.abs(samples.get(i).get(key) - line) > 0.25 * range) off++;
+        }
+        return off > 0.08 * samples.size();
+    }
+
+    /**
      * True when straight lines between the samples misrepresent some result: at more than a few of its samples
      * the value is far (against that result's whole range) from the line joining its two neighbours. A single
      * jump or kink touches only a few samples and does not count.
      */
-    private static boolean underSampled(JsonNode frames) {
+    static boolean underSampled(JsonNode frames) {
         int count = frames.size();
         if (count < 5) return false;
         var keys = frames.get(0).path(VALUES).fieldNames();
@@ -471,7 +525,8 @@ public class SchemaEquationRuntime {
         final Map<String, Map<String, Double>> finished = new LinkedHashMap<>();
         final Map<String, Double> started = new LinkedHashMap<>();
         double time;
-        private final Map<String, Double> memo = new LinkedHashMap<>();
+        /** What is already worked out at this instant: participant, phase, name. */
+        private final Map<String, Map<String, Map<String, Double>>> memo = new HashMap<>();
         private final Set<String> resolving = new LinkedHashSet<>();
 
         Simulation(List<Bound> bounds) {
@@ -482,8 +537,10 @@ public class SchemaEquationRuntime {
         void at(Map<String, Map<String, Double>> states, double time) {
             this.states = states;
             this.time = time;
-            memo.clear();
+            forget();
         }
+
+        private void forget() { memo.values().forEach(phases -> phases.values().forEach(Map::clear)); }
 
         boolean running(String id) { return states.containsKey(id); }
 
@@ -491,9 +548,10 @@ public class SchemaEquationRuntime {
 
         /** A named expression of one participant, evaluated once per instant; expressions that need each other in a circle are rejected. */
         double named(Bound bound, String phase, String key) {
-            String slot = phase + "\u0000" + bound.id + "\u0000" + key;
-            Double known = memo.get(slot);
+            Map<String, Double> worked = memo.computeIfAbsent(bound.id, id -> new HashMap<>()).computeIfAbsent(phase, name -> new HashMap<>());
+            Double known = worked.get(key);
             if (known != null) return known;
+            String slot = phase + "\u0000" + bound.id + "\u0000" + key;
             JsonNode expressions = bound.math().path(phase);
             require(expressions.has(key), "Đại lượng trong phương trình không xác định: " + key);
             require(resolving.add(slot) && resolving.size() <= maxDepth * 8, "Các phương trình phụ thuộc vòng hoặc vượt quá độ sâu cho phép");
@@ -506,7 +564,7 @@ public class SchemaEquationRuntime {
                 throw ApiException.unprocessable(error.getMessage() + AT_PARTICIPANT + bound.id + ", đại lượng " + key + ")");
             }
             resolving.remove(slot);
-            memo.put(slot, value);
+            worked.put(key, value);
             return value;
         }
 
@@ -563,6 +621,15 @@ public class SchemaEquationRuntime {
             next.put(bound.id, state);
             started.put(bound.id, time);
             at(next, time);
+            for (JsonNode node : conditions.computeIfAbsent(bound.id, id -> located(bound)))
+                if (node.get(0).asText().equals(OP_LATCHED) && holds(bound, node.get(1)))
+                    notYetLeft.computeIfAbsent(bound.id, id -> new java.util.IdentityHashMap<>()).put(node.get(1), 1);
+            forget();
+        }
+
+        private boolean holds(Bound bound, JsonNode condition) {
+            try { return evaluate(condition, scope(bound, OUTPUTS), 0, new int[]{0}) > 0; }
+            catch (ApiException undefined) { return false; }
         }
 
         void finish(Bound bound) {
@@ -588,6 +655,11 @@ public class SchemaEquationRuntime {
         Map<String, java.util.IdentityHashMap<JsonNode, Integer>> lock;
         final Map<String, java.util.IdentityHashMap<JsonNode, Integer>> latched = new LinkedHashMap<>();
         private static final java.util.IdentityHashMap<JsonNode, Integer> NONE = new java.util.IdentityHashMap<>();
+        /**
+         * Ends that already hold when their participant begins (a speed that is to fall to almost nothing, of a body let
+         * go from rest). An end is a crossing: such a condition counts only after it has once ceased to hold.
+         */
+        final Map<String, java.util.IdentityHashMap<JsonNode, Integer>> notYetLeft = new LinkedHashMap<>();
 
         /** Names and locked conditions of one participant, for evaluating its equations. */
         Scope scope(Bound bound, String phase) {
@@ -595,6 +667,7 @@ public class SchemaEquationRuntime {
                 public double applyAsDouble(String name) { return symbol(bound, phase, name); }
                 public Integer side(JsonNode condition) {
                     if (latched.getOrDefault(bound.id, NONE).containsKey(condition)) return 1;
+                    if (notYetLeft.getOrDefault(bound.id, NONE).containsKey(condition)) return 0;
                     return lock == null || !lock.containsKey(bound.id) ? null : lock.get(bound.id).get(condition);
                 }
             };
@@ -610,7 +683,8 @@ public class SchemaEquationRuntime {
                     double value;
                     try { value = evaluate(node.get(1), scope(bound, OUTPUTS), 0, new int[]{0}); }
                     catch (ApiException undefined) { value = Double.NaN; }
-                    boolean on = value > 0 || latched.getOrDefault(bound.id, NONE).containsKey(node.get(1));
+                    boolean ahead = notYetLeft.getOrDefault(bound.id, NONE).containsKey(node.get(1));
+                    boolean on = value > 0 && !ahead || latched.getOrDefault(bound.id, NONE).containsKey(node.get(1));
                     own.put(node.get(1), sideOf(node.get(0).asText(), value, on));
                 }
                 all.put(bound.id, own);
@@ -719,8 +793,11 @@ public class SchemaEquationRuntime {
         /** Holds every condition on the side it is on now (true), or lets conditions evaluate as they are (false). */
         void hold(boolean on) {
             lock = null;
-            memo.clear();
+            forget();
             if (on) {
+                for (Bound bound : bounds)
+                    if (running(bound.id) && notYetLeft.containsKey(bound.id)) notYetLeft.get(bound.id).keySet().removeIf(condition -> !holds(bound, condition));
+                forget();
                 lock = sides();
                 // "latched" remembers: once its condition has held at an instant the run has reached, it holds for good
                 for (Bound bound : bounds) {
@@ -729,7 +806,7 @@ public class SchemaEquationRuntime {
                             latched.computeIfAbsent(bound.id, id -> new java.util.IdentityHashMap<>()).put(node.get(1), 1);
                     }
                 }
-                memo.clear();
+                forget();
             }
         }
 
@@ -807,7 +884,69 @@ public class SchemaEquationRuntime {
         for (int i = 1; i < ast.size(); i++) collectConditions(ast.get(i), into);
     }
 
-    private Trajectory integrate(List<Bound> bounds, double duration, int steps) {
+    /**
+     * The same equations with every part that cannot change during the run already worked out (a decay instant drawn
+     * for each of a thousand nuclei), so that it is not worked out again at every instant. Conditions stay conditions.
+     */
+    private Bound withFixedPartsWorkedOut(Bound bound) {
+        if (!(bound.math() instanceof ObjectNode written)) return bound;
+        FixedParts fixed = new FixedParts(bound);
+        ObjectNode math = json.createObjectNode().setAll(written);
+        for (String phase : List.of(RATES, OUTPUTS)) {
+            if (!written.path(phase).isObject()) continue;
+            ObjectNode equations = math.putObject(phase);
+            written.path(phase).fields().forEachRemaining(equation -> equations.set(equation.getKey(), fixed.fold(equation.getValue())));
+        }
+        ObjectNode execution = json.createObjectNode().setAll((ObjectNode) bound.capability.path(EXECUTION));
+        ObjectNode capability = json.createObjectNode().setAll((ObjectNode) bound.capability);
+        capability.set(EXECUTION, execution.set("math", math));
+        return new Bound(bound.id, capability, bound.constants, bound.references, bound.referenceFactor, bound.changing, bound.after, bound.until);
+    }
+
+    /** What in one participant's equations is the same number throughout a run. */
+    private final class FixedParts {
+        private final Bound bound;
+        /** The number a result keeps, or null for one that may change (also while it is being looked at). */
+        private final Map<String, Double> results = new HashMap<>();
+
+        FixedParts(Bound bound) { this.bound = bound; }
+
+        private Double valueOf(String name) {
+            JsonNode math = bound.math();
+            if (name.equals("t") || math.path(INITIAL).has(name) || math.path(RATES).has(name)) return null;
+            if (bound.constants.containsKey(name)) return bound.constants.get(name);
+            if (bound.references.containsKey(name) || !math.path(OUTPUTS).has(name)) return null;
+            if (!results.containsKey(name)) {
+                results.put(name, null);
+                JsonNode folded = fold(math.path(OUTPUTS).get(name));
+                if (folded.isNumber()) results.put(name, folded.asDouble());
+            }
+            return results.get(name);
+        }
+
+        JsonNode fold(JsonNode ast) {
+            if (ast.isTextual()) {
+                Double value = valueOf(ast.asText());
+                return value == null ? ast : json.getNodeFactory().numberNode(value);
+            }
+            if (!ast.isArray() || ast.size() < 2) return ast;
+            var folded = json.createArrayNode().add(ast.get(0));
+            boolean numbers = true;
+            for (int i = 1; i < ast.size(); i++) {
+                JsonNode part = fold(ast.get(i));
+                numbers &= part.isNumber();
+                folded.add(part);
+            }
+            String op = ast.get(0).asText();
+            if (!numbers || op.equals("if") || op.equals("sign") || op.equals(OP_LATCHED)) return folded;
+            // what has no value is left as written: it is refused, or never needed, when the run gets there
+            try { return json.getNodeFactory().numberNode(evaluate(folded, name -> Double.NaN, 0, new int[]{0})); }
+            catch (ApiException undefined) { return ast; }
+        }
+    }
+
+    private Trajectory integrate(List<Bound> plan, double duration, int steps) {
+        List<Bound> bounds = plan.stream().map(this::withFixedPartsWorkedOut).toList();
         Simulation sim = new Simulation(bounds);
         Trajectory out = new Trajectory();
         for (Bound bound : bounds) {
@@ -1020,7 +1159,7 @@ public class SchemaEquationRuntime {
         // A law with no reference solution may ask to be judged by step refinement alone, each result against
         // its own size over the run (a result that passes through zero has no size of its own there).
         boolean byRefinement = bound.capability.path(VALIDATION).path("strategy").asText().equals("step_refinement");
-        Map<String, Double> size = byRefinement ? refinementSizes(bound, samples) : new LinkedHashMap<>();
+        Map<String, Double> size = byRefinement ? refinementSizes(bound, runs.fine().outputs.get(bound.id)) : new LinkedHashMap<>();
         Map<String, Double> startInputs = coarse.startInputs.get(bound.id);
         double start = coarse.start.getOrDefault(bound.id, Double.NaN);
         int[] span = liveSpan(liveInputs, samples.size());
@@ -1029,6 +1168,8 @@ public class SchemaEquationRuntime {
         boolean driven = driven(bound, runs.bindings(), liveInputs, startInputs, first, last);
         boolean hasReference = math.path(CLOSED_FORM).isObject() && !math.path(CLOSED_FORM).isEmpty() && !driven;
         verdict.allReference &= hasReference;
+        // a run that goes on where the finer one has ended has not settled, however well the common part agrees
+        verdict.passed &= Math.abs(coarse.endTime - runs.fine().endTime) <= 2 * runs.duration() / runs.steps();
         Checked checked = new Checked(bound, absTolerance, relTolerance, startInputs, start, size, byRefinement, hasReference, driven, first, last);
         Map<String, Double> initialInvariants = new LinkedHashMap<>();
         for (int i = first; first >= 0 && i <= last; i++) {
@@ -1080,7 +1221,10 @@ public class SchemaEquationRuntime {
                 + (checked.hasReference() ? "independent approved closed-form AST" : "step refinement h -> h/2 and declared invariants"));
     }
 
-    /** Results of the same unit share one yardstick, so a sum that cancels to zero is still judged fairly. */
+    /**
+     * Results of the same unit share one yardstick, so a sum that cancels to zero is still judged fairly. It is read from
+     * the finer run: a coarse one that runs away would excuse its own errors.
+     */
     private Map<String, Double> refinementSizes(Bound bound, List<Map<String, Double>> samples) {
         Map<String, Double> size = new LinkedHashMap<>();
         Map<String, Double> worth = new LinkedHashMap<>();
@@ -1195,17 +1339,32 @@ public class SchemaEquationRuntime {
 
     /** The grid samples in time order, with each event instant between them (an event at a grid time is that sample). */
     private void writeFrames(com.fasterxml.jackson.databind.node.ArrayNode frames, Trajectory coarse, List<Bound> bindings) {
+        Map<String, Map<String, Double>> noise = roundingNoise(coarse, bindings);
         int event = 0;
         for (int i = 0; i < coarse.times.size(); i++) {
             double t = coarse.times.get(i);
             for (; event < coarse.events.size() && coarse.events.get(event).getKey() < t; event++)
-                frame(frames, coarse.events.get(event).getKey(), bindings, coarse.events.get(event).getValue());
+                frame(frames, coarse.events.get(event).getKey(), bindings, coarse.events.get(event).getValue(), noise);
             if (event < coarse.events.size() && coarse.events.get(event).getKey() == t) event++;
             Map<String, Map<String, Double>> values = new LinkedHashMap<>();
             for (Bound bound : bindings) values.put(bound.id, coarse.outputs.get(bound.id).get(i));
-            frame(frames, t, bindings, values);
+            frame(frames, t, bindings, values, noise);
         }
-        for (; event < coarse.events.size(); event++) frame(frames, coarse.events.get(event).getKey(), bindings, coarse.events.get(event).getValue());
+        for (; event < coarse.events.size(); event++) frame(frames, coarse.events.get(event).getKey(), bindings, coarse.events.get(event).getValue(), noise);
+    }
+
+    /**
+     * What double arithmetic leaves where a result is zero: ice melting at 0 °C comes out as 8.6e-16 °C. Anything that
+     * small beside the result's own size over the run is written as zero.
+     */
+    private static Map<String, Map<String, Double>> roundingNoise(Trajectory coarse, List<Bound> bindings) {
+        Map<String, Map<String, Double>> noise = new LinkedHashMap<>();
+        for (Bound bound : bindings) {
+            Map<String, Double> own = noise.computeIfAbsent(bound.id, id -> new LinkedHashMap<>());
+            for (Map<String, Double> sample : coarse.outputs.get(bound.id))
+                if (sample != null) sample.forEach((key, value) -> { if (value != null) own.merge(key, 1e-13 * Math.abs(value), Math::max); });
+        }
+        return noise;
     }
 
     private static void writePhases(ObjectNode phases, Trajectory coarse, List<Bound> bindings) {
@@ -1232,14 +1391,14 @@ public class SchemaEquationRuntime {
     }
 
     private void frame(com.fasterxml.jackson.databind.node.ArrayNode frames, double t, List<Bound> bindings,
-            Map<String, Map<String, Double>> values) {
+            Map<String, Map<String, Double>> values, Map<String, Map<String, Double>> noise) {
         ObjectNode frame = frames.addObject();
         frame.put("t", t);
         ObjectNode fields = frame.putObject(VALUES);
         fields.put("t", t);
         for (Bound bound : bindings) {
             String prefix = bound.id + ".";
-            values.get(bound.id).forEach((key, value) -> { if (!key.equals("t")) fields.put(prefix + key, value); });
+            values.get(bound.id).forEach((key, value) -> { if (!key.equals("t")) fields.put(prefix + key, value != null && Math.abs(value) <= noise.get(bound.id).getOrDefault(key, 0.0) ? 0.0 : value); });
         }
     }
 
@@ -1256,13 +1415,20 @@ public class SchemaEquationRuntime {
             symbols.put(quantity.path("key").asText(), unitDimensions.get(unit));
         }
         JsonNode math = capability.path(EXECUTION).path("math");
-        for (String phase : List.of(INITIAL, RATES, OUTPUTS, CLOSED_FORM, INVARIANTS)) {
-            var equations = math.path(phase).fields();
-            while (equations.hasNext()) {
-                var equation = equations.next();
-                checkEquation(phase, equation.getKey(), equation.getValue(), symbols);
-            }
-        }
+        List<String> wrong = new ArrayList<>();
+        for (String phase : List.of(INITIAL, RATES, OUTPUTS, CLOSED_FORM, INVARIANTS))
+            math.path(phase).fields().forEachRemaining(equation -> noting(wrong, () -> checkEquation(phase, equation.getKey(), equation.getValue(), symbols)));
+        reportAll(wrong);
+    }
+
+    /** Takes a step of a check and notes what it objects to, so that the steps after it are still taken. */
+    static void noting(List<String> wrong, Runnable step) {
+        try { step.run(); } catch (ApiException objection) { wrong.add(objection.getMessage()); }
+    }
+
+    /** Everything that is wrong at once: whoever wrote it corrects it in one go instead of meeting the next slip each time. */
+    static void reportAll(List<String> wrong) {
+        if (!wrong.isEmpty()) throw ApiException.unprocessable(String.join(". ", wrong));
     }
 
     /** The value after a jump has the dimension of the quantity it replaces. */
@@ -1295,7 +1461,8 @@ public class SchemaEquationRuntime {
         if (phase.equals(RATES)) expected = combine(expected, Map.of("T", 1.0), -1);
         require(actual == null || actual.equals(expected), "Hai vế không cùng thứ nguyên trong phương trình của " + key
                 + phaseNote(phase, " (tốc độ biến thiên phải có đơn vị của đại lượng chia cho giây)", " (giá trị ban đầu)")
-                + ": đơn vị khai báo không khớp với biểu thức");
+                + ": đơn vị khai báo không khớp với biểu thức, cần [" + baseUnits(expected) + "] nhưng biểu thức cho [" + baseUnits(actual)
+                + "]. Trong phương trình mọi giá trị đã ở đơn vị SI (kể cả thanh trượt ghi eV, km/h, độ…), nên không phương trình nào tự đổi đơn vị");
     }
 
     private static final Set<String> UNARY = Set.of("neg", "sin", "cos", "tan", "sqrt", "exp", "abs", "log", "asin", "acos", "atan", "sign", OP_FLOOR, OP_LATCHED);
@@ -1319,18 +1486,34 @@ public class SchemaEquationRuntime {
         Map<String, Double> a = dimension(ast.get(1), symbols, depth + 1, nodes);
         Map<String, Double> b = ast.size() > 2 ? dimension(ast.get(2), symbols, depth + 1, nodes) : Map.of();
         return switch (op) {
-            case "add", "sub", "min", "max", "mod" -> { require(a == null || b == null || a.equals(b), "Không thể cộng các đại lượng khác thứ nguyên"); yield a == null ? b : a; }
+            case "add", "sub", "min", "max", "mod" -> {
+                if (a != null && b != null && !a.equals(b)) throw ApiException.unprocessable("Không thể cộng các đại lượng khác thứ nguyên: " + measured(ast.get(1), a) + " với " + measured(ast.get(2), b));
+                yield a == null ? b : a; }
             case "mul" -> a == null || b == null ? null : combine(a, b, 1);
             case "div" -> a == null ? null : combine(a, java.util.Objects.requireNonNullElse(b, Map.of()), -1);
             case "neg", "abs" -> a;
             case "sqrt", "pow" -> powerDimension(op.equals("sqrt") ? 0.5 : ast.path(2).asDouble(Double.NaN), a, b);
             case "sin", "cos", "tan", "exp", "log", "asin", "acos", "atan", OP_FLOOR -> {
-                require(a == null || a.isEmpty(), "Đầu vào hàm siêu việt phải không có thứ nguyên; góc dùng đơn vị radian"); yield Map.of(); }
+                if (a != null && !a.isEmpty()) throw ApiException.unprocessable("Đầu vào hàm siêu việt phải không có thứ nguyên, góc dùng đơn vị radian: " + op + " nhận " + measured(ast.get(1), a));
+                yield Map.of(); }
             case "sign", OP_LATCHED -> Map.of();
             case OP_ATAN2 -> { require(a == null || b == null || a.equals(b), "Hai thành phần của atan2 phải cùng thứ nguyên"); yield Map.of(); }
             case "if" -> branchDimension(b, dimension(ast.get(3), symbols, depth + 1, nodes));
             default -> throw ApiException.unprocessable("Phép toán thứ nguyên không xác định: " + op);
         };
+    }
+
+    /** A term with its unit, so that whoever wrote the equation sees which one is out of place. */
+    private static String measured(JsonNode term, Map<String, Double> dimension) { return FreeModel.text(term) + " [" + baseUnits(dimension) + "]"; }
+
+    private static final Map<String, String> BASE_UNITS = Map.of("M", "kg", "L", "m", "T", "s", "I", "A", "K", "K", "N", "mol");
+
+    private static String baseUnits(Map<String, Double> dimension) {
+        if (dimension == null || dimension.isEmpty()) return "số không có đơn vị";
+        StringBuilder units = new StringBuilder();
+        new java.util.TreeMap<>(dimension).forEach((base, power) -> units.append(units.isEmpty() ? "" : "·").append(BASE_UNITS.getOrDefault(base, base))
+                .append(power == 1 ? "" : "^" + (power == Math.rint(power) ? String.valueOf(power.intValue()) : power)));
+        return units.toString();
     }
 
     /** A power needs a constant exponent; each dimension is multiplied by it. */

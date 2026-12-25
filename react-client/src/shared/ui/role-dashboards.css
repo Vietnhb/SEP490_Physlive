@@ -79,20 +79,6 @@
 [data-teacher-tools] a { min-height:36px!important; padding:8px 14px!important; border-radius:7px!important; font-size:12px!important; }
 [data-teacher-classroom] { grid-template-columns:minmax(0,1fr) minmax(0,1.1fr); gap:16px!important; align-items:start; margin-bottom:16px!important; }
 [data-dashboard-role="teacher"] .analytics-chart-grid { margin-bottom:16px; }
-/* Student: a focused personal study desk with a warm task accent and calm green progress. */
-[data-dashboard-role="student"] { --role-accent:#287c60; --chart-1:#2a9974; --chart-2:#e5ad46; --chart-3:#97a4b3; --chart-4:#7488b7; }
-.student-workspace [data-dashboard-role="student"] .student-hero { margin-bottom:16px; }
-[data-dashboard-role="student"] [data-kpi] { min-height:100px; border:1px solid var(--role-line)!important; border-radius:14px!important; padding:14px 18px!important; }
-[data-dashboard-role="student"] [data-kpi]:first-child { background:color-mix(in srgb,#f4bc58 13%,var(--role-surface))!important; border-color:color-mix(in srgb,#e8a32c 35%,var(--role-line))!important; }
-[data-dashboard-role="student"] [data-kpi] dt { display:flex; align-items:center; gap:8px; font-size:11px; }[data-dashboard-role="student"] [data-kpi] dt > span { width:26px; height:26px; border-radius:8px; background:var(--role-bg)!important; color:var(--role-accent)!important; }
-.student-workspace [data-dashboard-role="student"] .student-dashboard-grid { grid-template-columns:minmax(0,1.9fr) minmax(280px,1fr); gap:18px; align-items:start; }
-[data-dashboard-role="student"] .student-dashboard-main,[data-dashboard-role="student"] .student-dashboard-aside { gap:16px; }
-[data-dashboard-role="student"] .student-dashboard-main > section,[data-dashboard-role="student"] .student-classes { padding:18px 20px; border-radius:14px; background:var(--role-surface); border-color:var(--role-line); }
-[data-dashboard-role="student"] .student-class-card { border-radius:10px; padding:14px; }.student-workspace [data-dashboard-role="student"] .student-class-card h3 { font-size:16px; }
-[data-dashboard-role="student"] .student-dashboard-explore { background:color-mix(in srgb,#2a9974 9%,var(--role-surface)); padding:18px 20px; border-radius:14px; }
-[data-dashboard-role="student"] .student-dashboard-explore h2 { font-size:16px; }.student-workspace [data-dashboard-role="student"] .student-dashboard-explore > p { font-size:12px; }
-[data-dashboard-role="student"] .student-dashboard-aside .report-chart-distribution { flex-direction:column; gap:16px; }
-[data-dashboard-role="student"] .student-dashboard-aside .report-chart-distribution ul { width:100%; }
 /* Reviewer: an operational queue inspired by Jira; counts are navigation and the oldest work leads. */
 [data-dashboard-role="reviewer"] { --role-accent:#4a58a5; --chart-1:#6070bf; --chart-2:#d09b45; --chart-3:#4e9f92; --chart-4:#9785bc; }
 [data-dashboard-role="reviewer"] [data-kpi] { min-height:134px; border-radius:7px!important; padding:14px 16px!important; border-bottom:3px solid var(--role-line)!important; }
@@ -109,7 +95,7 @@
 .dark [data-dashboard-role="manager"] { --primary:#a79eff; --blue-ink:#b9b1ff; }
 .dark [data-dashboard-role="teacher"] [data-teacher-tools] > div:first-child { background:#24413f; color:#b4e6de; }
 @media(max-width:1100px) { [data-dashboard-role="manager"] [data-role-main],[data-dashboard-role="school"] [data-school-campus],[data-reviewer-queue] { grid-template-columns:minmax(0,1fr); }[data-dashboard-role="school"] [data-school-campus] > aside { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }[data-reviewer-queue] > aside { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; } }
-@media(max-width:800px) { [data-dashboard-role="manager"] { padding:20px 16px!important; }[data-dashboard-role="manager"] [data-role-secondary],[data-dashboard-role="admin"] [data-admin-identity],[data-teacher-classroom],.student-workspace [data-dashboard-role="student"] .student-dashboard-grid { grid-template-columns:minmax(0,1fr); }[data-dashboard-role] [data-kpis] { gap:10px; }[data-dashboard-role="manager"] [data-kpis],[data-dashboard-role="teacher"] [data-kpis] { gap:0; }[data-dashboard-role] [data-kpi] { padding:14px 16px!important; min-height:100px; }[data-dashboard-role] [data-kpi] strong,[data-dashboard-role] [data-kpi] dd { font-size:25px; }[data-dashboard-role] [data-panel], [data-dashboard-role] .report-chart { padding:16px!important; }[data-dashboard-role="school"] [data-school-campus] > aside,[data-reviewer-queue] > aside { grid-template-columns:minmax(0,1fr); }[data-teacher-tools] > div:nth-child(2) { flex-basis:100%; }.admin-activity-summary { grid-template-columns:minmax(0,1fr); }.admin-platform-details > summary > span { display:none; } }
+@media(max-width:800px) { [data-dashboard-role="manager"] { padding:20px 16px!important; }[data-dashboard-role="manager"] [data-role-secondary],[data-dashboard-role="admin"] [data-admin-identity],[data-teacher-classroom] { grid-template-columns:minmax(0,1fr); }[data-dashboard-role] [data-kpis] { gap:10px; }[data-dashboard-role="manager"] [data-kpis],[data-dashboard-role="teacher"] [data-kpis] { gap:0; }[data-dashboard-role] [data-kpi] { padding:14px 16px!important; min-height:100px; }[data-dashboard-role] [data-kpi] strong,[data-dashboard-role] [data-kpi] dd { font-size:25px; }[data-dashboard-role] [data-panel], [data-dashboard-role] .report-chart { padding:16px!important; }[data-dashboard-role="school"] [data-school-campus] > aside,[data-reviewer-queue] > aside { grid-template-columns:minmax(0,1fr); }[data-teacher-tools] > div:nth-child(2) { flex-basis:100%; }.admin-activity-summary { grid-template-columns:minmax(0,1fr); }.admin-platform-details > summary > span { display:none; } }
 @media(prefers-reduced-motion:reduce) { [data-dashboard-role] * { scroll-behavior:auto; } }
 
 /* Keep related teaching summaries in the same column without blank grid cells. */

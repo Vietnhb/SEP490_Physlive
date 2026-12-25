@@ -8,7 +8,7 @@ import LawCheckList from "./LawCheckList";
 import SavedToast from "./SavedToast";
 import { InspectorSkeleton } from "./BuildingProgress";
 import SaveSimulationPanel from "../../library/components/SaveSimulationPanel";
-import { FormulaReview, SimulationParameterControl } from "./SimulationReview";
+import { ChosenValues, FormulaReview, SimulationParameterControl } from "./SimulationReview";
 import type { SimulationWorkspaceModel } from "../hooks/useSimulationWorkspace";
 import type { SimulationParameter } from "../api/simulationUnderstandingApi";
 
@@ -203,7 +203,8 @@ export default function SimulationInspector({ experiment, explanation, save, lib
               )}
             </div>
             </>}
-            {!hasTabs && (busy || library.openingId) && <InspectorSkeleton />}
+            {!simulation && (busy || library.openingId) && <InspectorSkeleton />}
+            {hasTabs && !simulation && !busy && <p className="simulation-muted">Thanh trượt và kết quả đối chiếu định luật sẽ hiện ở đây sau khi dựng mô phỏng.</p>}
             {!hasTabs && !busy && !library.openingId && quickExamples.length > 0 && <section className="simulation-shortcuts" aria-labelledby="simulation-examples-heading">
               <h3 id="simulation-examples-heading">Ví dụ mô tả nhanh</h3>
               <p className="simulation-muted">Chọn một ví dụ để điền sẵn mô tả, rồi chỉnh sửa theo ý bạn.</p>
@@ -238,16 +239,7 @@ export default function SimulationInspector({ experiment, explanation, save, lib
               </p>
             )}
 
-            {!!intent?.defaults?.length && (
-              <div className="simulation-defaults" style={{ marginTop: 14 }}>
-                <strong>Giả định mặc định</strong>
-                <ul>
-                  {intent.defaults.map((item, index) => (
-                    <li key={index} /* NOSONAR: read-only list rebuilt from the same data on every render and never reordered; its position is its identity */>{item}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
+            <ChosenValues values={intent?.defaults} />
 
             {intent && (
               <form className="simulation-revision-form" onSubmit={handleRevision}>

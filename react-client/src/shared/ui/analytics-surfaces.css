@@ -45,7 +45,6 @@
 /* Summary cards lead each page; actions follow without an empty banner. */
 [data-analytics] > [data-kpis]:first-child { margin-top:0; }
 [data-analytics="dashboard"] [data-dashboard-heading] { justify-content:flex-end; min-height:0; padding:0!important; margin:0 0 14px!important; }
-.student-workspace .student-dashboard .student-hero-stats { margin-top:0!important; }
 
 .page-refresh-actions { display:flex; align-items:center; justify-content:flex-end; gap:8px; min-width:0; }.page-refresh-actions:empty { display:none; }
 [data-page-actions-target] [data-page-refresh] { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:32px!important; height:32px!important; padding:0 12px!important; border-radius:7px!important; font-size:12px!important; white-space:nowrap; background:var(--gray-3)!important; color:var(--gray-12)!important; box-shadow:none!important; }

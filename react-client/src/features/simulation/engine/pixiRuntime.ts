@@ -45,8 +45,8 @@ function strictFields(values) {
   }});
 }
 function frame(dt = 0) {
-  const state = data.resolveFrame ? data.resolveFrame(data.timeline, t) : {t, dt, fields: sampleTimeline(data.timeline, t)};
-  return Object.freeze({...state, fields: strictFields(state.fields), parameters: data.parameters,
+  // the drawing moves between the backend's instants; only the readings (sample in send) stay on them
+  return Object.freeze({t, dt, fields: strictFields(sampleTimeline(data.timeline, t)), parameters: data.parameters,
     width: app.screen.width, height: app.screen.height, theme: data.theme, verificationStatus: data.verificationStatus});
 }
 function render(dt = 0) { lifecycle.update(frame(dt)); app.render(); }
@@ -89,7 +89,7 @@ async function start(message) {
     get observables() {return data.observables;}, get parameterInfo() {return data.parameterInfo;},
     get timeline() {return data.timeline;},
     getFrame: () => frame(), getFieldRanges: () => data.ranges,
-    sample: time => strictFields(data.resolveFrame ? data.resolveFrame(data.timeline, time).fields : sampleTimeline(data.timeline, time)),
+    sample: time => strictFields(sampleTimeline(data.timeline, time)),
     svgTexture, releaseTexture,
   });
   const AsyncFunction = Object.getPrototypeOf(async function() {}).constructor;

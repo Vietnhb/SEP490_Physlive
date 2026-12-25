@@ -35,6 +35,8 @@ const ReviewerModeration = lazy(() => reviewerModule().then(module => ({ default
 const ReviewerTopics = lazy(() => reviewerModule().then(module => ({ default: module.ReviewerTopicsPage })));
 const ReviewerComplaints = lazy(() => reviewerModule().then(module => ({ default: module.ReviewerComplaintsPage })));
 const ReviewerGaps = lazy(() => reviewerModule().then(module => ({ default: module.ReviewerGapsPage })));
+const ReviewerAiUsage = lazy(() => reviewerModule().then(module => ({ default: module.ReviewerAiUsagePage })));
+const ReviewerSandboxLibrary = lazy(() => reviewerModule().then(module => ({ default: module.ReviewerSandboxLibraryPage })));
 const adminAreaModule = () => import("../features/account/pages/AdminArea");
 const AdminQuickExamples = lazy(() => import("../features/account/pages/AdminQuickExamples"));
 const AdminArea = lazy(adminAreaModule);
@@ -247,6 +249,8 @@ export default function AppRoutes({ authReady }: Readonly<{ authReady: boolean }
             <Route path="moderation" element={<ReviewerModeration />} />
             <Route path="topics/:section?" element={<ReviewerTopics />} />
             <Route path="gaps" element={<ReviewerGaps />} />
+            <Route path="sandbox-simulations" element={<ReviewerSandboxLibrary />} />
+            <Route path="ai-usage" element={<ReviewerAiUsage />} />
             <Route path="history" element={<Navigate to="/reviewer/topics?mode=history" replace />} />
             <Route path="complaints" element={<ReviewerComplaints />} />
             <Route path="*" element={<NotFoundPage home="/reviewer" />} />
