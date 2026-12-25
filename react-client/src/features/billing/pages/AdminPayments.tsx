@@ -1,4 +1,5 @@
-import { DashboardLoadingSkeleton, TableLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
+import { TableLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
+import { ShimmerChart, ShimmerRing, ShimmerRows } from "../../../shared/ui/Shimmer";
 import { useResource } from "../../../shared/hooks/operationsData";
 import { useDebouncedValue } from "../../../shared/hooks/useDebouncedValue";
 import type { DataPage } from "../../../shared/api/page";
@@ -124,6 +125,24 @@ function StatusDonut({ data }: Readonly<{ data: PaymentAnalytics["statuses"] }>)
   </div>;
 }
 
+const TRANSACTION_COLUMNS = ["Trường học", "Người đại diện", "Gói dịch vụ", "Số tiền", "Trạng thái", "Thời gian", "Thao tác"];
+
+/** The page's own panels, titled as they will be, until the figures arrive. */
+function AnalysisLoading({ period, rows }: Readonly<{ period: string; rows: number }>) {
+  const heading = (title: string, note: string) => <div className={styles.panelHeading}><div><h2>{title}</h2><p>{note}</p></div></div>;
+  return <>
+    <div className={styles.analysisGrid} data-payment-analysis>
+      <section className={`${styles.panel} ${styles.trendPanel}`}>{heading("Xu hướng doanh thu", "Doanh thu từ giao dịch đã thanh toán · " + period)}<ShimmerChart height={330} label="Đang tải biểu đồ doanh thu…" /></section>
+      <aside className={styles.insightGrid} data-payment-breakdowns>
+        <section data-panel className={styles.panel}>{heading("Doanh thu theo gói", "Sắp xếp theo doanh thu giảm dần")}<ShimmerRows rows={3} rowHeight={52} /></section>
+        <section data-panel className={styles.panel}>{heading("Trạng thái giao dịch", "Phân bổ trong cùng phạm vi thời gian")}<ShimmerRing size={104} rows={4} /></section>
+      </aside>
+    </div>
+    <section className={`${styles.panel} ${styles.transactionsPanel}`}>{heading("Danh sách giao dịch", period + " · Doanh thu chỉ tính giao dịch đã thanh toán")}
+      <TableLoadingSkeleton headers={TRANSACTION_COLUMNS} rows={rows} rowHeight={96} label="Đang tải danh sách giao dịch…" /></section>
+  </>;
+}
+
 export default function AdminPayments() {
   const planName = usePlanNames(adminPlans);
   const [initialNow] = useState(() => new Date());
@@ -200,7 +219,7 @@ export default function AdminPayments() {
     </header>
 
     {(error || report.error || transactions.error) && <ErrorNotice error={error || report.error || transactions.error || ""} onRetry={load} />}
-    {loading && !analytics && <DashboardLoadingSkeleton cards={0} panelHeight={520} label="Đang tải biểu đồ doanh thu…" />}
+    {loading && !analytics && <AnalysisLoading period={periodDescription(filter)} rows={pageSize} />}
     {analytics && <>
 
 
@@ -221,7 +240,7 @@ export default function AdminPayments() {
           <TextField.Root className={styles.search} type="search" size="3" aria-label="Tìm giao dịch" placeholder="Tìm trường, email, gói hoặc mã giao dịch…" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }}><TextField.Slot><LearningIcon name="search" /></TextField.Slot></TextField.Root>
         </div>
 
-        {loading ? <TableLoadingSkeleton headers={["Trường học", "Người đại diện", "Gói dịch vụ", "Số tiền", "Trạng thái", "Thời gian", "Thao tác"]} rows={10} label="Đang cập nhật danh sách giao dịch…" /> : <>
+        {loading ? <TableLoadingSkeleton headers={TRANSACTION_COLUMNS} rows={pageSize} rowHeight={96} label="Đang cập nhật danh sách giao dịch…" /> : <>
           <div className={`${styles.desktopTable} admin-table-scroll`}><table className={`${styles.table} admin-table`}><thead><tr><th>Trường học</th><th>Người đại diện</th><th>Gói dịch vụ</th><th className={styles.amountColumn}>Số tiền</th><th>Trạng thái</th><th>Thời gian</th><th>Thao tác</th></tr></thead><tbody>
             {visibleItems.length === 0 ? <tr><td colSpan={7} className="admin-empty-table">Không có giao dịch phù hợp với bộ lọc hiện tại.</td></tr> : visibleItems.map(item => {
               const status = normalizeStatus(item.status); const config = STATUS_CONFIG[status]; const relevantTime = status === "PAID" && item.paidAt ? item.paidAt : item.createdAt;

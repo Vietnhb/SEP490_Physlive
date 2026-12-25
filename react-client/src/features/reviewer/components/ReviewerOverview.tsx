@@ -1,6 +1,6 @@
 import PageArt from "../../../shared/ui/PageArt";
 import Figures, { type Figure } from "../../../shared/ui/Figures";
-import { ShimmerBars, ShimmerBlock, ShimmerRows } from "../../../shared/ui/Shimmer";
+import { ShimmerBars, ShimmerChart, ShimmerRows } from "../../../shared/ui/Shimmer";
 import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { ReloadIcon } from "@radix-ui/react-icons";
@@ -300,7 +300,7 @@ export function ReviewerOverview({
               </button>
             </div>
             <div style={{ padding: "12px 18px 18px" }}>
-              {usageResource.loading && <ShimmerBlock height={150} label="Đang tải số token theo tháng…" />}
+              {usageResource.loading && <ShimmerChart height={150} label="Đang tải số token theo tháng…" />}
               {!usageResource.loading && (monthlyBars.length === 0 ? (
                 <p style={{ fontSize: 13, color: "var(--gray-10)", margin: 0 }}>
                   Chưa có lượt gọi AI kiểm thử nào từ tài khoản của bạn.

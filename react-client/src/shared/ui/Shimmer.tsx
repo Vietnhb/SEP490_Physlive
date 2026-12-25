@@ -4,6 +4,7 @@ import s from "./Shimmer.module.css";
 
 type Labelled = Readonly<{ label?: string }>;
 const WIDTHS = ["72%", "54%", "64%", "46%", "58%", "40%"];
+const CHART = ["46%", "62%", "38%", "74%", "56%", "84%", "50%", "68%", "42%", "78%", "60%", "52%"];
 const list = (count: number) => Array.from({ length: count }, (_, index) => index);
 
 export function ShimmerBar({ width = "100%", height = 12, className = "" }: Readonly<{ width?: number | string; height?: number | string; className?: string }>) {
@@ -43,7 +44,23 @@ export function ShimmerRows({ rows = 3, thumb, rowHeight = 44, label }: Labelled
   </span>)}</Waiting>;
 }
 
-/** A picture, a chart or a scene. */
+/** A chart: columns of uneven height standing on its axis, with the labels under them. */
+export function ShimmerChart({ height, columns = 12, label }: Labelled & Readonly<{ height: number; columns?: number }>) {
+  return <Waiting label={label}>
+    <span className={s.chart} style={{ height: height - 24 }}>{list(columns).map(column => <ShimmerBar key={column} height={CHART[column % CHART.length]} />)}</span>
+    <span className={s.axis}>{list(columns).map(column => <ShimmerBar key={column} width="60%" height={8} />)}</span>
+  </Waiting>;
+}
+
+/** A ring with its legend beside it. */
+export function ShimmerRing({ size, rows, label }: Labelled & Readonly<{ size: number; rows: number }>) {
+  return <Waiting label={label}><span className={s.row}>
+    <span className={`${s.bar} ${s.ring}`} style={{ width: size }} />
+    {rows > 0 && <span className={s.rowText} style={{ gap: 18 }}>{list(rows).map(row => <span className={s.barHead} key={row}><ShimmerBar width={WIDTHS[row % WIDTHS.length]} height={11} /><ShimmerBar width={28} height={11} /></span>)}</span>}
+  </span></Waiting>;
+}
+
+/** A picture or a scene. */
 export function ShimmerBlock({ height, label }: Labelled & Readonly<{ height: number | string }>) {
   return <Waiting label={label}><ShimmerBar height={height} /></Waiting>;
 }

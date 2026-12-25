@@ -1,4 +1,4 @@
-import { ShimmerBlock } from "../../../shared/ui/Shimmer";
+import { ShimmerChart } from "../../../shared/ui/Shimmer";
 import RefreshButton from "../../../shared/ui/RefreshButton";
 import ReportChart from "../../../shared/ui/ReportChart";
 import { useResource } from "../../../shared/hooks/operationsData";
@@ -63,7 +63,7 @@ function MonthlyTokenChart({ rows, currentMonth, quota, loading, error, retry }:
   const ceiling = Math.max(1, quota ?? 0, ...rows.map(row => row.tokens));
   const renderTokenChart = () => {
     if (error) return <div className={s.tokenChartMessage} role="alert">Không thể tải dữ liệu token.<Button variant="ghost" onClick={retry}>Thử lại</Button></div>;
-    if (loading && rows.length === 0) return <ShimmerBlock height={166} label="Đang tải dữ liệu token…" />;
+    if (loading && rows.length === 0) return <ShimmerChart height={166} label="Đang tải dữ liệu token…" />;
     return <div className={s.tokenBars} role="img" aria-label={"Token AI 6 tháng gần đây: " + rows.map(row => monthLabel(row.month) + ": " + number(row.tokens)).join("; ")}>
       {rows.map(row => <div className={s.tokenBarColumn} key={row.month} title={monthLabel(row.month) + ": " + number(row.tokens) + " token"}>
         <span className={s.tokenBarValue}>{compactTokens(row.tokens)}</span>

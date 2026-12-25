@@ -18,6 +18,11 @@
 .barHead { display: flex; justify-content: space-between; gap: 12px; }
 .row { display: flex; align-items: center; gap: 14px; }
 .rowText { display: grid; flex: 1; gap: 8px; min-width: 0; }
+.chart, .axis { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: clamp(4px, 1.6%, 16px); }
+.chart { align-items: end; border-bottom: 1px solid var(--line); }
+.chart > * { border-radius: 4px 4px 0 0; }
+.axis { justify-items: center; }
+.ring { flex: 0 1 auto; aspect-ratio: 1; border-radius: 50%; mask: radial-gradient(closest-side, transparent 72%, #000 73%); }
 .thumb { flex: none; border-radius: 10px; }
 
 /* a whole page, inside the area's menu and top bar */

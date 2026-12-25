@@ -1,5 +1,5 @@
 import Figures from "../../../shared/ui/Figures";
-import { ShimmerBlock } from "../../../shared/ui/Shimmer";
+import { ShimmerChart } from "../../../shared/ui/Shimmer";
 import s from "../styles/SchoolUnlockRequests.module.css";
 export type SchoolAppealStatistics = {
   pending: number; oldestPendingDays: number | null; approved30Days: number; rejected30Days: number;
@@ -20,5 +20,5 @@ export function UnlockMonthlyChart({ data, loading }: Readonly<{ data?: SchoolAp
   return <section className={s.monthlyCard}><div className={s.chartHeading}><h2>Yêu cầu theo tháng</h2><span>6 tháng gần nhất</span></div>{data ? <>
     <div className={s.monthBars} role="img" aria-label={data.months.map(item => `Tháng ${item.month.slice(5,7)}/${item.month.slice(0,4)}: ${item.count} yêu cầu`).join("; ")}>{data.months.map((item,index) => <div className={s.monthColumn} key={item.month} title={`Tháng ${item.month.slice(5,7)}/${item.month.slice(0,4)}: ${fmt(item.count)} yêu cầu`}><span>{fmt(item.count)}</span><div className={s.monthBar} data-current={index === data.months.length - 1} style={{ height: `${item.count / max * 100}px` }} /><small>T{Number(item.month.slice(5,7))}</small></div>)}</div>
     {data.months.every(item => item.count === 0) && <p className={s.chartEmpty}>Chưa có yêu cầu trong 6 tháng gần nhất.</p>}
-  </> : <div className={s.chartEmpty}>{loading ? <ShimmerBlock height={150} label="Đang tải biểu đồ…" /> : "Chưa tải được số liệu."}</div>}</section>;
+  </> : <div className={s.chartEmpty}>{loading ? <ShimmerChart height={150} label="Đang tải biểu đồ…" /> : "Chưa tải được số liệu."}</div>}</section>;
 }

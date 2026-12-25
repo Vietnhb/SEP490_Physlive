@@ -10,7 +10,7 @@ import LoadedContent from "../../../shared/ui/LoadedContent";
 import { Button } from "../../../shared/ui/ManagementUI";
 import PageArt from "../../../shared/ui/PageArt";
 import RefreshButton from "../../../shared/ui/RefreshButton";
-import { ShimmerBars, ShimmerBlock, ShimmerRows } from "../../../shared/ui/Shimmer";
+import { ShimmerBars, ShimmerChart, ShimmerRows } from "../../../shared/ui/Shimmer";
 import type { AdminAnalytics } from "../api/userApi";
 import AccountStatusBadge from "../components/AccountStatusBadge";
 import s from "./Admin.module.css";
@@ -101,7 +101,7 @@ export default function AdminOverviewPage() {
     <div className={s.split}>
       <div className={s.stack}>
         <Panel title="Doanh thu 4 tuần gần nhất" aside={revenue && <span>Tổng từ trước đến nay {money(revenue.totalVnd)}</span>}>
-          <LoadedContent loading={analytics.loading} empty={!revenue?.timeline.length} loadingView={<ShimmerBlock height={210} label="Đang tải doanh thu…" />}
+          <LoadedContent loading={analytics.loading} empty={!revenue?.timeline.length} loadingView={<ShimmerChart height={210} label="Đang tải doanh thu…" />}
             emptyView={<p className={s.muted}>Chưa có số liệu doanh thu.</p>}>{() => <RevenueChart timeline={revenue!.timeline} />}</LoadedContent>
           {Boolean(revenue?.byPlan.length) && <><h3>Theo gói dịch vụ</h3><PlanRevenue revenue={revenue!} /></>}
         </Panel>
