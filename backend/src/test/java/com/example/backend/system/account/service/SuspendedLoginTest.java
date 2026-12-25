@@ -18,7 +18,8 @@ class SuspendedLoginTest {
     private final PasswordEncoder encoder = mock(PasswordEncoder.class);
     private final LicenseCheckService license = mock(LicenseCheckService.class);
     private final AuthService service = new AuthService(users, jwt, encoder, mock(LicensePlanRepository.class), license,
-            mock(GoogleIdentityService.class), mock(IdentityLinkService.class));
+            mock(GoogleIdentityService.class), mock(IdentityLinkService.class),
+            new org.springframework.transaction.support.TransactionTemplate(mock(org.springframework.transaction.PlatformTransactionManager.class)));
     private final User user = new User();
     private void setup(String roleName, Boolean active) {
         Role role = new Role(); role.setName(roleName); user.setRole(role); user.setEmail("demo@test.com");

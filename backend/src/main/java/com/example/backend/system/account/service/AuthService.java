@@ -13,14 +13,25 @@ import com.example.backend.system.school.repository.LicensePlanRepository;
 import com.example.backend.system.school.service.LicenseCheckService;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 @RequiredArgsConstructor
 public class AuthService {
+    private static final String WRONG_CREDENTIALS = "Email hoặc mật khẩu không đúng";
+    private static final int CHECK_WAIT_SECONDS = 45;
+
+    /**
+     * Checking a password is slow on purpose (a good part of a second of processor). When a class signs in at once the
+     * checks queue here, in order, instead of taking the processor from everyone who is already working.
+     */
+    private final Semaphore passwordChecks = new Semaphore(Math.max(1, Runtime.getRuntime().availableProcessors() / 2), true);
     private final UserRepository userRepository;
     private final JwtUtil jwtUtil;
     private final PasswordEncoder passwordEncoder;
@@ -28,6 +39,7 @@ public class AuthService {
     private final LicenseCheckService licenseCheckService;
     private final GoogleIdentityService google;
     private final IdentityLinkService identities;
+    private final TransactionTemplate transactions;
 
     @Transactional(readOnly = true)
     public List<LicensePlanResponse> plans() {
@@ -35,15 +47,33 @@ public class AuthService {
                 .map(LicensePlanResponse::from).toList();
     }
 
-    @Transactional
+    /** The password is checked outside any transaction: a check that held a database connection left none for the others. */
     public LoginResponse login(String email, String password) {
         String normalizedEmail = email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
-        User user = userRepository.findByEmail(normalizedEmail)
-                .orElseThrow(() -> ApiException.unauthorized("Email hoặc mật khẩu không đúng"));
+        String stored = userRepository.findByEmail(normalizedEmail).map(User::getPassword)
+                .orElseThrow(() -> ApiException.unauthorized(WRONG_CREDENTIALS));
+        if (!passwordMatches(password, stored)) throw ApiException.unauthorized(WRONG_CREDENTIALS);
+        return transactions.execute(status -> signIn(normalizedEmail, password, stored));
+    }
 
-        if (!PasswordPolicy.matches(password, user.getPassword(), passwordEncoder)) {
-            throw ApiException.unauthorized("Email hoặc mật khẩu không đúng");
+    private boolean passwordMatches(String password, String stored) {
+        boolean admitted = false;
+        try {
+            admitted = passwordChecks.tryAcquire(CHECK_WAIT_SECONDS, TimeUnit.SECONDS);
+            if (!admitted) throw ApiException.unavailable("Đang có nhiều người đăng nhập cùng lúc. Vui lòng thử lại sau ít giây.");
+            return PasswordPolicy.matches(password, stored, passwordEncoder);
+        } catch (InterruptedException stopped) {
+            Thread.currentThread().interrupt();
+            throw ApiException.unavailable("Máy chủ đang khởi động lại. Vui lòng thử lại.");
+        } finally {
+            if (admitted) passwordChecks.release();
         }
+    }
+
+    /** The account is read again: it may have been locked, or its password changed, while the check waited its turn. */
+    private LoginResponse signIn(String email, String password, String checked) {
+        User user = userRepository.findByEmail(email).filter(found -> checked.equals(found.getPassword()))
+                .orElseThrow(() -> ApiException.unauthorized(WRONG_CREDENTIALS));
         // Upgrade legacy credentials on successful authentication; never persist raw passwords again.
         if (!user.getPassword().startsWith("$2")) {
             PasswordPolicy.requireEncodable(password);
@@ -63,9 +93,13 @@ public class AuthService {
      * account whose email is that Google address, once Google has confirmed it (that account is then linked to it).
      * Accounts are handed out by schools and PhysLive, so an unknown Google account opens nothing.
      */
-    @Transactional
     public LoginResponse loginWithGoogle(String accessToken) {
+        // Google is asked before the transaction starts, for the same reason
         GoogleIdentityService.GoogleAccount account = google.verify(accessToken);
+        return transactions.execute(status -> signInWithGoogle(account));
+    }
+
+    private LoginResponse signInWithGoogle(GoogleIdentityService.GoogleAccount account) {
         java.util.Optional<User> linked = identities.owner(account.subject()).flatMap(userRepository::findById);
         User user = linked.or(() -> account.emailVerified() ? userRepository.findByEmail(account.email()) : java.util.Optional.empty())
                 .orElseThrow(() -> ApiException.unauthorized("Tài khoản Google này chưa liên kết với tài khoản PhysLive nào. "
