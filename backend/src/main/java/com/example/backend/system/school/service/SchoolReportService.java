@@ -15,10 +15,18 @@ import com.example.backend.system.school.model.entity.TokenUsageAudit;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import java.time.DayOfWeek;
 import java.time.YearMonth;
 import java.time.LocalDate;
+import java.time.temporal.TemporalAdjusters;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
+import java.util.stream.Collectors;
 import com.example.backend.system.school.model.entity.School;
+import com.example.backend.system.school.model.entity.SchoolClass;
 import com.example.backend.system.school.repository.ClassEnrollmentRepository;
 import com.example.backend.system.school.repository.ClassTeacherAssignmentRepository;
 import com.example.backend.system.school.repository.SchoolClassRepository;
@@ -102,34 +110,84 @@ public class SchoolReportService {
                 teachers.getOrDefault(item.getId(), 0L), students.getOrDefault(item.getId(), 0L))).toList();
     }
 
+    private static final ClassAssignmentReportService.Totals NOTHING_ASSIGNED = new ClassAssignmentReportService.Totals(0, 0, 0, 0, 0, 0, 0, 0, null, null);
     /** What one class was given in the period. */
     public record ClassAssignments(UUID id, String name, String schoolYear, ClassAssignmentReportService.Totals totals) { }
-    /** What the whole school was given in the period, and how many of its teachers gave it. */
-    public record AssignmentReport(long teachers, ClassAssignmentReportService.Totals totals, List<ClassAssignments> classes) { }
+    /** What one teacher gave in the period, and to how many classes. */
+    public record TeacherAssignments(Integer id, String name, long classes, ClassAssignmentReportService.Totals totals) { }
+    /** What was given from one day to another: a week of the month, or a month of the year. */
+    public record SpanAssignments(LocalDate from, LocalDate to, ClassAssignmentReportService.Totals totals) { }
+    /** What the whole school was given in the period, and by whom, to whom and when. */
+    public record AssignmentReport(long teachers, ClassAssignmentReportService.Totals totals, List<SpanAssignments> timeline,
+                                   List<ClassAssignments> classes, List<TeacherAssignments> teacherList) { }
+    public record AssignmentLesson(String className, ClassAssignmentReportService.Row row) { }
+    public record AssignmentLessons(List<AssignmentLesson> items, int page, int totalPages) { }
 
-    /** The assignments given in a month or a year (this month by default), by class; a class closed since then still counts. */
-    public AssignmentReport assignments(UUID schoolId, String month, Integer year) {
-        requireAccess(schoolId);
-        LocalDate from;
-        LocalDate to;
+    private record Period(LocalDate from, LocalDate to, boolean year) { }
+
+    /** A month, or a year when only that is given; this month by default. */
+    private Period period(String month, Integer year) {
         if (year != null && (month == null || month.isBlank())) {
             validateYear(year);
-            from = LocalDate.of(year, 1, 1);
-            to = LocalDate.of(year, 12, 31);
-        } else {
-            from = month == null || month.isBlank() ? aiQuota.currentMonth() : parseMonth(month);
-            to = from.plusMonths(1).minusDays(1);
+            return new Period(LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31), true);
         }
+        LocalDate from = month == null || month.isBlank() ? aiQuota.currentMonth() : parseMonth(month);
+        return new Period(from, from.plusMonths(1).minusDays(1), false);
+    }
+
+    /** The assignments given in the period. A class closed since then still counts; a class or a class's teacher with none is listed with none. */
+    public AssignmentReport assignments(UUID schoolId, String month, Integer year) {
+        requireAccess(schoolId);
+        Period period = period(month, year);
         var rooms = classes.findBySchoolIdOrderByNameAsc(schoolId);
-        var shares = assignments.shares(rooms.stream().map(com.example.backend.system.school.model.entity.SchoolClass::getId).toList(), from, to);
-        var byClass = shares.stream().filter(share -> share.classId() != null)
-                .collect(java.util.stream.Collectors.toMap(ClassAssignmentReportService.Share::classId, ClassAssignmentReportService.Share::totals));
-        var none = new ClassAssignmentReportService.Totals(0, 0, 0, 0, 0, 0, 0, 0, null, null);
-        var all = shares.stream().filter(share -> share.classId() == null).findFirst()
-                .orElse(new ClassAssignmentReportService.Share(null, 0, none));
-        return new AssignmentReport(all.teachers(), all.totals(), rooms.stream()
+        var ids = rooms.stream().map(SchoolClass::getId).toList();
+        Map<UUID, ClassAssignmentReportService.Totals> byClass = new HashMap<>();
+        Map<LocalDate, ClassAssignmentReportService.Totals> bySpan = new HashMap<>();
+        Map<Integer, TeacherAssignments> byTeacher = new LinkedHashMap<>();
+        var all = new ClassAssignmentReportService.Share(null, null, null, null, 0, 0, NOTHING_ASSIGNED);
+        for (var share : assignments.shares(ids, period.from(), period.to(), period.year())) {
+            if (share.classId() != null) byClass.put(share.classId(), share.totals());
+            else if (share.teacherId() != null) byTeacher.put(share.teacherId(), new TeacherAssignments(share.teacherId(), share.teacher(), share.classes(), share.totals()));
+            else if (share.start() != null) bySpan.put(share.start(), share.totals());
+            else all = share;
+        }
+        if (!ids.isEmpty()) teacherAssignments.activeTeachers(ids).forEach(teacher ->
+                byTeacher.putIfAbsent(teacher.getId(), new TeacherAssignments(teacher.getId(), teacher.getFullName(), 0, NOTHING_ASSIGNED)));
+        return new AssignmentReport(all.teachers(), all.totals(), timeline(period, bySpan), rooms.stream()
                 .filter(room -> byClass.containsKey(room.getId()) || Boolean.TRUE.equals(room.getIsActive()))
-                .map(room -> new ClassAssignments(room.getId(), room.getName(), room.getSchoolYear(), byClass.getOrDefault(room.getId(), none))).toList());
+                .map(room -> new ClassAssignments(room.getId(), room.getName(), room.getSchoolYear(), byClass.getOrDefault(room.getId(), NOTHING_ASSIGNED))).toList(),
+                List.copyOf(byTeacher.values()));
+    }
+
+    /** The months of the year, or the weeks (Monday to Sunday) of the month, cut to the period. */
+    private static List<SpanAssignments> timeline(Period period, Map<LocalDate, ClassAssignmentReportService.Totals> bySpan) {
+        List<SpanAssignments> spans = new ArrayList<>();
+        LocalDate start = period.year() ? period.from() : period.from().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        while (!start.isAfter(period.to())) {
+            LocalDate next = period.year() ? start.plusMonths(1) : start.plusWeeks(1);
+            LocalDate last = next.minusDays(1);
+            spans.add(new SpanAssignments(start.isBefore(period.from()) ? period.from() : start, last.isAfter(period.to()) ? period.to() : last,
+                    bySpan.getOrDefault(start, NOTHING_ASSIGNED)));
+            start = next;
+        }
+        return spans;
+    }
+
+    /** The period's assignments one by one, of one class, one teacher or the whole school. */
+    public AssignmentLessons assignmentLessons(UUID schoolId, String month, Integer year, UUID classId, Integer teacherId, int page) {
+        requireAccess(schoolId);
+        Period period = period(month, year);
+        Map<UUID, String> rooms = classes.findBySchoolIdOrderByNameAsc(schoolId).stream().filter(room -> classId == null || classId.equals(room.getId()))
+                .collect(Collectors.toMap(SchoolClass::getId, SchoolClass::getName));
+        if (classId != null && rooms.isEmpty()) throw ApiException.notFound("Không tìm thấy lớp trong trường này.");
+        var found = assignments.lessons(rooms.keySet(), teacherId, period.from(), period.to(), page, 10);
+        return new AssignmentLessons(found.items().stream().map(lesson -> new AssignmentLesson(rooms.get(lesson.classId()), lesson.row())).toList(), found.page(), found.totalPages());
+    }
+
+    public byte[] assignmentsCsv(UUID schoolId, String month, Integer year) {
+        requireAccess(schoolId);
+        Period period = period(month, year);
+        return assignments.csv(classes.findBySchoolIdOrderByNameAsc(schoolId), period.from(), period.to());
     }
 
     public List<com.example.backend.system.school.dto.SchoolReportContracts.MonthlyTokenRow> monthlyTokens(UUID schoolId) {
