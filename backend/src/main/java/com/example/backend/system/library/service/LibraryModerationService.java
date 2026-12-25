@@ -212,7 +212,7 @@ public class LibraryModerationService {
         return actor;
     }
 
-    private User requireSchoolReviewer(UUID schoolId) {
+    public User requireSchoolReviewer(UUID schoolId) {
         User actor = currentUser.requireCurrentUser();
         if (!access.isDepartmentHead(actor) || actor.getSchool() == null || !schoolId.equals(actor.getSchool().getId()))
             throw ApiException.forbidden("Chỉ Trưởng bộ môn của trường được duyệt nội dung nội bộ.");
