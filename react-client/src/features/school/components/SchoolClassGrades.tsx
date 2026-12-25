@@ -25,7 +25,7 @@ type GradeSelection = { student: GradeStudent; assignment: GradeAssignment; cell
 /** One student's result for one assignment; a result opens its detail. */
 function GradeTableCell({ student, assignment, onOpen }: Readonly<{ student: GradeStudent; assignment: GradeAssignment; onOpen: (selected: GradeSelection) => void }>) {
   const cell = student.cells.find(item => item.assignmentId === assignment.id);
-  return <td>{!cell || cell.state === "NOT_ASSIGNED" ? <span className={s.notAssigned}>Không được giao</span> : <button type="button" className={s.gradeCell} data-state={cell.state} aria-label={`${student.fullName} - ${assignment.title}: ${cell.score == null ? STATES[cell.state] : gradeText(cell.score) + "/" + gradeText(cell.maxScore)}`} onClick={() => onOpen({ student, assignment, cell })}>
+  return <td>{!cell || cell.state === "NOT_ASSIGNED" ? <span className={s.notAssigned} title="Không được giao">—<span className="sr-only">Không được giao</span></span> : <button type="button" className={s.gradeCell} data-state={cell.state} aria-label={`${student.fullName} - ${assignment.title}: ${cell.score == null ? STATES[cell.state] : gradeText(cell.score) + "/" + gradeText(cell.maxScore)}`} onClick={() => onOpen({ student, assignment, cell })}>
       {cell.score == null ? <span>{STATES[cell.state] ?? cell.state}</span> : <><strong>{gradeText(cell.score)} / {gradeText(cell.maxScore)}</strong><small>{STATES[cell.state] ?? cell.state}</small></>}
     </button>}</td>;
 }
@@ -42,7 +42,7 @@ export default function SchoolClassGrades({ schoolId, classId, teacherMode = fal
   const [to, setTo] = useState("");
   const [page, setPage] = useState(0);
   const [assignmentPage, setAssignmentPage] = useState(0);
-  const [pageSize, setPageSize] = useState(5);
+  const [pageSize, setPageSize] = useState(10);
   const [columns, setColumns] = useState(0);
   const panel = useRef<HTMLElement>(null);
   const [selected, setSelected] = useState<GradeSelection | null>(null);
@@ -93,7 +93,7 @@ export default function SchoolClassGrades({ schoolId, classId, teacherMode = fal
     return <p className={s.empty}>Không có bài tập phù hợp. Thử đổi tên bài hoặc khoảng ngày giao.</p>;
   };
   return <section ref={panel} className={s.panel} aria-label="Bảng điểm lớp học">
-    <Flex className={s.heading} justify="between" align="center" gap="3" wrap="wrap"><div><h2>Bảng điểm{!embedded && " " + (book?.className ?? "")}</h2><p>{!embedded && <>Năm học {book?.schoolYear ?? "…"} · </>}{teacherMode ? "Chọn kết quả để xem bài nộp" : "Bảng điểm chỉ xem"}</p>{assignedBy && <p className={s.assignedBy}>Giáo viên giao bài: {assignedBy}</p>}</div><Flex gap="3"><RefreshButton onClick={() => void load()} disabled={loading || invalidDates} />{!teacherMode && <ExportMenu onSelect={format => void exportCsv(format)}><Button variant="soft" loading={exporting} disabled={!book || exporting}><DownloadIcon />Xuất bảng điểm</Button></ExportMenu>}</Flex></Flex>
+    <Flex className={s.heading} justify="between" align="center" gap="3" wrap="wrap"><div><h2>Bảng điểm{!embedded && " " + (book?.className ?? "")}</h2><p>{!embedded && <>Năm học {book?.schoolYear ?? "…"} · </>}{teacherMode && "Chọn kết quả để xem bài nộp"}{embedded && assignedBy && `Giáo viên giao bài: ${assignedBy}`}</p>{!embedded && assignedBy && <p className={s.assignedBy}>Giáo viên giao bài: {assignedBy}</p>}</div><Flex gap="3"><RefreshButton onClick={() => void load()} disabled={loading || invalidDates} />{!teacherMode && <ExportMenu onSelect={format => void exportCsv(format)}><Button variant="soft" loading={exporting} disabled={!book || exporting}><DownloadIcon />Xuất bảng điểm</Button></ExportMenu>}</Flex></Flex>
     <div className={s.filters}>
       <label>Tìm bài tập<TextField.Root aria-label="Tìm bài tập trong bảng điểm" placeholder="Nhập tên bài tập…" value={title} onChange={event => { setTitle(event.target.value); setAssignmentId("ALL"); resetPages(); }} /></label>
       <label>Ngày giao từ<input type="date" aria-label="Ngày giao từ" value={from} onChange={event => { setFrom(event.target.value); setAssignmentId("ALL"); resetPages(); }} /></label>
