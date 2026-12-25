@@ -83,7 +83,7 @@ export default function TeacherLibrary() {
   const hrow = (label: string, value: number, max: number, index: number) => <div className="hrow" key={label}><span><span>{label}</span><b>{value}</b></span><span className="bar"><i style={{ width: (max ? Math.round(value / max * 100) : 0) + "%", animationDelay: index * 70 + "ms" }}></i></span></div>;
 
   const renderLoading = () => {
-    if (loading) return <StudioTableSkeleton headers={headers} rows={10} rowHeight={67} label="Đang tải thư viện…" />;
+    if (loading) return <StudioTableSkeleton headers={headers} rows={10} rowHeight={92} minWidth={803} columns={[32.6, 10.2, 27, 12.8, 17.4]} label="Đang tải thư viện…" />;
     if (rows.length) return <div className="table-scroll"><table className="table">
             <thead><tr>{headers.map(header => <th scope="col" key={header || "actions"}>{header || <span className="sr">Thao tác</span>}</th>)}</tr></thead>
             <tbody>{rows.map(item => {

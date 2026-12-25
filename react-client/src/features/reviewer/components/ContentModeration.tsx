@@ -212,7 +212,7 @@ export function ContentModeration() {
                 }}
               >
                 <span>{item.label}</span>
-                {count !== undefined && <span className={s.statusCount}>{count}</span>}
+                {(count !== undefined || countsResource.loading) && <span className={s.statusCount}>{count ?? "–"}</span>}
               </button>
             );
           })}
@@ -251,7 +251,7 @@ export function ContentModeration() {
               />
             </div>
 
-            {topics.length > 0 && (
+            {(topics.length > 0 || pageResource.loading) && (
               <select
                 className={s.topicSelect}
                 aria-label="Lọc theo chủ đề"
@@ -262,7 +262,7 @@ export function ContentModeration() {
                   setSelectedId("");
                 }}
               >
-                <option value="ALL">Tất cả chủ đề ({totalElements})</option>
+                <option value="ALL">Tất cả chủ đề{pageResource.loading ? "" : ` (${totalElements})`}</option>
                 {topics.map(topic => (
                   <option key={topic} value={topic}>{catalog.topicName(topic)}</option>
                 ))}

@@ -1,3 +1,4 @@
+import { ShimmerBars } from "../../../shared/ui/Shimmer";
 import PageArt from "../../../shared/ui/PageArt";
 import Figures from "../../../shared/ui/Figures";
 import styles from "./PlansView.module.css";
@@ -141,7 +142,8 @@ export function PlansView() {
           <span>Đã thanh toán</span>
         </div>
         <div className={styles.panelBody}>
-          {revenueByPlan.length === 0 ? (
+          {analyticsResource.loading && !analytics && <ShimmerBars rows={3} label="Đang tải doanh thu theo gói…" />}
+          {!(analyticsResource.loading && !analytics) && (revenueByPlan.length === 0 ? (
             <p className={styles.panelEmpty}>Chưa có giao dịch đã thanh toán trong năm {currentYear}.</p>
           ) : (
             revenueByPlan.map((row, index) => (
@@ -158,7 +160,7 @@ export function PlansView() {
                 </span>
               </div>
             ))
-          )}
+          ))}
         </div>
       </section>
 
@@ -167,7 +169,8 @@ export function PlansView() {
           <h2>Số trường đang dùng</h2>
         </div>
         <div className={styles.panelBody}>
-          {schoolsByPlan.length === 0 ? (
+          {schoolsResource.loading && !knownSchools && <ShimmerBars rows={3} label="Đang tải số trường theo gói…" />}
+          {!(schoolsResource.loading && !knownSchools) && (schoolsByPlan.length === 0 ? (
             <p className={styles.panelEmpty}>Chưa có trường nào kích hoạt gói.</p>
           ) : (
             schoolsByPlan.map((row, index) => (
@@ -184,7 +187,7 @@ export function PlansView() {
                 </span>
               </div>
             ))
-          )}
+          ))}
         </div>
       </section>
     </aside>
@@ -252,7 +255,7 @@ export function PlansView() {
       <div className={styles.split}>
         <section className={styles.card} aria-label="Gói đăng ký">
           {loading ? (
-            <Loading text="Đang tải danh sách gói…" headers={["Gói", "Giá / năm", "Học sinh", "Token / tháng", "Trạng thái", "Thao tác"]} />
+            <Loading text="Đang tải danh sách gói…" headers={["Gói", "Giá / năm", "Học sinh", "Token / tháng", "Trạng thái", "Thao tác"]} rows={4} shape={{ widths: [31.4, 17.5, 9.8, 15.8, 15.3, 10.2], right: [1, 2, 3, 5], head: 62, pad: 10, rowHeight: 66, phone: { width: 666, rowHeight: 86, widths: [21, 20.1, 11.3, 18.2, 17.6, 11.8] } }} />
           ) : (
             <>
               <Table.Root className={styles.tableWrap} size="2" variant="ghost">

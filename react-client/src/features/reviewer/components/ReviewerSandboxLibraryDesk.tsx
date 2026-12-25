@@ -1,4 +1,5 @@
-import { ShimmerBlock, ShimmerRows } from "../../../shared/ui/Shimmer";
+import { TableLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
+import { ShimmerBlock } from "../../../shared/ui/Shimmer";
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { useNavigate } from "react-router-dom";
 import { Badge, Button, Text } from "@radix-ui/themes";
@@ -217,7 +218,7 @@ export function ReviewerSandboxLibraryDesk() {
         </div>
 
         <div className={s.scroll}>
-          <table className={s.table}>
+          {resource.loading ? <TableLoadingSkeleton headers={["Mô phỏng thử nghiệm", "Chủ đề & Trạng thái", "Token", "Ngày lưu", ""]} rows={4} widths={[45.4, 20.1, 8.9, 12.5, 13.1]} right={[2, 4]} head={44} headSize={12.5} rowHeight={86} phone={{ width: 894, rowHeight: 112, widths: [47, 17.4, 9.3, 12.9, 13.4] }} label="Đang tải kho thử nghiệm…" /> : <table className={s.table}>
             <thead>
               <tr>
                 <th>Mô phỏng thử nghiệm</th>
@@ -278,8 +279,7 @@ export function ReviewerSandboxLibraryDesk() {
                 </tr>
               ))}
             </tbody>
-          </table>
-          {resource.loading && <div style={{ padding: "0 16px" }}><ShimmerRows rows={6} rowHeight={61} label="Đang tải kho thử nghiệm…" /></div>}
+          </table>}
           {!resource.loading && filtered.length === 0 && (
             <p className={s.empty}>
               {items.length === 0

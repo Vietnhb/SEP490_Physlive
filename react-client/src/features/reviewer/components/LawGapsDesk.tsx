@@ -360,7 +360,10 @@ export function LawGapsDesk() {
   const visibleHistory = filteredHistory.slice((historyCurrentPage - 1) * historyPageSize, historyCurrentPage * historyPageSize);
   const countHistory = (f: HistoryActionFilter) => historyItems.filter(e => matchesGapHistoryFilter(e.action, f)).length;
 
+  const shown = (count: number) => resource.loading ? "–" : count;
   const countOf = (status: Filter) => countsResource.data?.[status];
+  /** Keeps its place while the counts load, so the tabs do not slide. */
+  const tabCount = (status: Filter) => (countsResource.loading || countOf(status) !== undefined) && <span className={s.tabCount}>{countOf(status) === undefined ? "–" : number(countOf(status)!)}</span>;
   const hasFilters = Boolean(query.trim()) || kindFilter !== "ALL" || activeTopic !== "ALL" || (filter === "OPEN" && claimFilter !== "ALL");
   const clearFilters = () => { setQuery(""); setKindFilter("ALL"); setTopicFilter("ALL"); setClaimFilter("ALL"); setPage(1); };
   const refreshing = countsResource.refreshing || resource.refreshing || historyResource.refreshing;
@@ -589,7 +592,7 @@ export function LawGapsDesk() {
               onClick={() => { setFilter("OPEN"); setTopicFilter("ALL"); setPage(1); }}
             >
               Cần xử lý
-              {countOf("OPEN") !== undefined && <span className={s.tabCount}>{number(countOf("OPEN")!)}</span>}
+              {tabCount("OPEN")}
             </button>
             <button
               type="button"
@@ -599,7 +602,7 @@ export function LawGapsDesk() {
               onClick={() => { setFilter("RESOLVED"); setTopicFilter("ALL"); setPage(1); }}
             >
               Đã bổ sung
-              {countOf("RESOLVED") !== undefined && <span className={s.tabCount}>{number(countOf("RESOLVED")!)}</span>}
+              {tabCount("RESOLVED")}
             </button>
             <button
               type="button"
@@ -609,7 +612,7 @@ export function LawGapsDesk() {
               onClick={() => { setFilter("DISMISSED"); setTopicFilter("ALL"); setPage(1); }}
             >
               Không cần bổ sung
-              {countOf("DISMISSED") !== undefined && <span className={s.tabCount}>{number(countOf("DISMISSED")!)}</span>}
+              {tabCount("DISMISSED")}
             </button>
           </div>
 
@@ -666,7 +669,7 @@ export function LawGapsDesk() {
                       aria-pressed={claimFilter === "ALL"}
                       onClick={() => { setClaimFilter("ALL"); setPage(1); }}
                     >
-                      Tất cả ({visibleStatusItems.length})
+                      Tất cả ({shown(visibleStatusItems.length)})
                     </button>
                     <button
                       type="button"
@@ -674,7 +677,7 @@ export function LawGapsDesk() {
                       aria-pressed={claimFilter === "MINE"}
                       onClick={() => { setClaimFilter("MINE"); setPage(1); }}
                     >
-                      Tôi đã nhận ({myClaimedCount})
+                      Tôi đã nhận ({shown(myClaimedCount)})
                     </button>
                     <button
                       type="button"
@@ -682,7 +685,7 @@ export function LawGapsDesk() {
                       aria-pressed={claimFilter === "UNASSIGNED"}
                       onClick={() => { setClaimFilter("UNASSIGNED"); setPage(1); }}
                     >
-                      Chưa ai nhận ({unassignedCount})
+                      Chưa ai nhận ({shown(unassignedCount)})
                     </button>
                   </fieldset>
                 )}

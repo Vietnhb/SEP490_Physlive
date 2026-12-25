@@ -10,7 +10,9 @@
 .table :global(.rt-TableCell),.table :global(.rt-TableColumnHeaderCell) { vertical-align:middle; padding:16px; }
 .table :global(.rt-TableColumnHeaderCell) { font-size:12px; font-weight:500; background:var(--gray-2); }
 .table :global(.rt-TableCell):last-child { width:48px; }
-.schoolName { display:block; font-size:13px; font-weight:550; overflow-wrap:anywhere; }
+.schoolName { display:block; width:fit-content; font-size:13px; font-weight:550; overflow-wrap:anywhere; color:var(--gray-12); text-decoration:none; border-radius:4px; }
+.schoolName:hover { color:var(--accent-11); text-decoration:underline; text-underline-offset:3px; }
+.schoolName:focus-visible { outline:2px solid var(--accent-8); outline-offset:2px; }
 .secondary { display:block; font-size:11px; color:var(--gray-11); margin-top:5px; line-height:1.5; overflow-wrap:anywhere; }
 .pagination { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; border-top:1px solid var(--gray-5); padding:12px 16px; font-size:12px; color:var(--gray-11); }
 .pagination>div { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }

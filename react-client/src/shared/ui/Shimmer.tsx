@@ -65,46 +65,80 @@ export function ShimmerBlock({ height, label }: Labelled & Readonly<{ height: nu
   return <Waiting label={label}><ShimmerBar height={height} /></Waiting>;
 }
 
+/** Six cards with a picture on top, as in the community library. */
+export function ShimmerCards({ className, cover, body, cards = 6, label }: Labelled & Readonly<{ /** The grid the filled cards stand in. */ className?: string; cover: number; body: number; cards?: number }>) {
+  return <div className={`studio-keep ${className ?? s.cards}`} aria-live="polite" aria-atomic="true" aria-busy="true"><span className="sr-only">{label ?? "Đang tải…"}</span>
+    {list(cards).map(card => <span className={s.picture} key={card} aria-hidden="true"><ShimmerBar className={s.cover} height={cover} />
+      <span className={s.caption} style={{ height: body }}><ShimmerBar width="84%" height={14} /><ShimmerBar width="58%" height={14} /><ShimmerBar width="42%" height={11} /></span></span>)}
+  </div>;
+}
+
 /** A page whose code is still on its way: the same heading, figures, columns and lists that page will show. */
-type Shape = Readonly<{ heading?: boolean; hero?: number; stats?: number; columns?: "left" | "right" | "none"; body?: "rows" | "cards" | "panels" }>;
-const FIGURES: Shape = { stats: 4, columns: "right", body: "panels" };
+type Shape = Readonly<{
+  /** The title, with the page's picture at its right unless it has none. */
+  heading?: "art" | "plain";
+  hero?: number;
+  /** One strip of figures, or as many separate cards. */
+  figures?: number; tiles?: number;
+  tabs?: boolean;
+  columns?: "left" | "right" | "none";
+  /** Panels standing beside the main one. */
+  asides?: number;
+  body?: "rows" | "cards" | "panels" | "form";
+}>;
+const LIST: Shape = { heading: "art", figures: 3, columns: "right", asides: 2 };
+const CLASSES: Shape = { heading: "art", figures: 4, columns: "right", asides: 2 };
 const SHAPES: Readonly<Record<string, Shape>> = {
-  "/": { hero: 420, columns: "none", body: "cards" },
-  "/login": { columns: "none", body: "panels" },
-  "/student": { heading: true, hero: 300, columns: "right", body: "panels" },
-  "/student/assignments": { heading: true, columns: "right" },
-  "/student/community": { heading: true, columns: "left", body: "cards" },
-  "/teacher": { hero: 128, stats: 3, columns: "right", body: "panels" },
-  "/lab/community": { heading: true, stats: 3, columns: "left", body: "cards" },
-  "/assignments/workspace": { heading: true, columns: "right", body: "panels" },
-  "/reviewer": { hero: 148, columns: "right", body: "panels" },
-  "/reviewer/moderation": { heading: true, columns: "left", body: "panels" },
-  "/reviewer/gaps": { heading: true, columns: "right" },
-  "/reviewer/sandbox-simulations": { heading: true, columns: "none" },
-  "/school": FIGURES, "/school/reports": FIGURES, "/manager": FIGURES, "/manager/payments": FIGURES, "/manager/customer-usage": FIGURES, "/admin": FIGURES,
-  "/school/import": { heading: true, columns: "right", body: "panels" },
-  "/school/billing": { heading: true, columns: "none", body: "panels" },
-  "/manager/emails": { heading: true, columns: "left", body: "panels" },
-  "/profile": { columns: "left", body: "panels" },
+  "/": { hero: 420, body: "cards" },
+  "/login": { body: "panels" },
+  "/community": { heading: "plain", body: "cards" },
+  "/student": { heading: "plain", hero: 300, columns: "right", asides: 2, body: "rows" },
+  "/student/assignments": { heading: "plain", tabs: true, columns: "right", asides: 2 },
+  "/student/community": { heading: "plain", columns: "left", body: "cards" },
+  "/teacher": { hero: 128, tiles: 3, columns: "right", asides: 2 },
+  "/lab": CLASSES, "/lab/classes": CLASSES, "/lab/reports": CLASSES,
+  "/lab/library": LIST, "/lab/complaints": LIST,
+  "/lab/community": { heading: "art", figures: 3, columns: "left", body: "cards" },
+  "/assignments/workspace": { heading: "plain", tabs: true, columns: "right", body: "form" },
+  "/reviewer": { heading: "art", figures: 4, body: "panels" },
+  "/reviewer/moderation": { heading: "art", tabs: true, columns: "left", body: "panels" },
+  "/reviewer/topics": { heading: "art", figures: 5, columns: "right" },
+  "/reviewer/gaps": { heading: "art", tabs: true, columns: "right", asides: 2 },
+  "/reviewer/complaints": { heading: "art", figures: 3 },
+  "/reviewer/ai-usage": { heading: "plain", figures: 3 },
+  "/reviewer/sandbox-simulations": { heading: "plain" },
+  "/school": { tiles: 4, columns: "right", asides: 2 },
+  "/school/reports": { figures: 4, body: "panels" },
+  "/school/import": { heading: "art", columns: "right", body: "form" },
+  "/school/billing": { heading: "art", body: "panels" },
+  "/school/users": { heading: "art" }, "/manager/users": { heading: "art" }, "/admin/users": { heading: "art" },
+  "/school/classes": CLASSES, "/manager/support": CLASSES,
+  "/manager/emails": { heading: "art", columns: "left", body: "panels" },
+  "/manager/customer-usage": { heading: "art", figures: 4, body: "panels" },
+  "/profile": { columns: "left", body: "form" },
   "/support": { columns: "left" },
 };
-const DEFAULT_SHAPE: Shape = { heading: true, stats: 4, columns: "right" };
+/** A page below a listed one looks like a list of its own; a school's accounts look like the accounts page. */
+const shapeOf = (pathname: string) => SHAPES[pathname] ?? (/^\/manager\/schools\/.+\/users$/.test(pathname) ? SHAPES["/manager/users"] : LIST);
 
 function PageBody({ body = "rows" }: Pick<Shape, "body">) {
-  if (body === "cards") return <span className={s.cards}>{list(6).map(card => <span className={s.box} key={card}><ShimmerBar height={150} /><ShimmerBar width="76%" height={14} /><ShimmerBar width="48%" height={11} /></span>)}</span>;
+  if (body === "cards") return <ShimmerCards cover={150} body={110} />;
   if (body === "panels") return <span className={s.stack}>{[230, 180].map(height => <span className={`${s.box} ${s.boxTop}`} key={height}><ShimmerBar width="38%" height={18} /><ShimmerBar height={height} /></span>)}</span>;
-  return <span className={`${s.box} ${s.boxTop}`}><ShimmerBar height={38} />{list(7).map(row => <span className={s.row} key={row} style={{ minHeight: 44 }}>
-    <span className={s.rowText}><ShimmerBar width={WIDTHS[row % WIDTHS.length]} height={14} /><ShimmerBar width={WIDTHS[(row + 3) % WIDTHS.length]} height={11} /></span></span>)}</span>;
+  if (body === "form") return <span className={`${s.box} ${s.boxTop}`}>{[44, 88, 44, 96, 44].map((height, field) => <span className={s.barRow} key={`${height} ${WIDTHS[field]}`}><ShimmerBar width={110} height={11} /><ShimmerBar height={height} /></span>)}</span>;
+  return <span className={`${s.box} ${s.boxTop}`}><ShimmerBar height={38} />{list(7).map(row => <span className={s.row} key={row} style={{ minHeight: 48 }}>
+    <span className={s.rowText}><ShimmerBar width={WIDTHS[row % WIDTHS.length]} height={14} /><ShimmerBar width={WIDTHS[(row + 3) % WIDTHS.length]} height={11} /></span><ShimmerBar width={72} height={26} /></span>)}</span>;
 }
 
 export function PageLoading({ label = "Đang mở trang…" }: Labelled) {
   const { pathname } = useLocation();
-  const { heading, hero, stats = 0, columns = "none", body } = SHAPES[pathname] ?? DEFAULT_SHAPE;
-  const aside = columns !== "none" && <span className={`${s.box} ${s.boxTop}`}><ShimmerBar width="54%" height={18} />{list(6).map(line => <ShimmerBar key={line} width={WIDTHS[line]} height={14} />)}</span>;
+  const { heading, hero, figures = 0, tiles = 0, tabs, columns = "none", asides = 1, body } = shapeOf(pathname);
+  const aside = columns !== "none" && <span className={s.stack}>{list(asides).map(panel => <span className={`${s.box} ${s.boxTop}`} key={panel}><ShimmerBar width="54%" height={18} />{list(4).map(line => <ShimmerBar key={line} width={WIDTHS[line + panel]} height={14} />)}</span>)}</span>;
   return <Waiting label={label} className={s.page}>
-    {heading && <span className={s.pageHead}><ShimmerBar width={240} height={28} /><ShimmerBar width={380} height={13} /></span>}
+    {heading && <span className={s.pageHead} data-art={heading === "art" || undefined}><ShimmerBar width={240} height={28} />{heading === "art" && <ShimmerBar width={104} height={72} />}</span>}
     {hero && <ShimmerBar className={s.hero} height={hero} />}
-    {stats > 0 && <span className={s.stats} style={{ "--columns": stats } as CSSProperties}>{list(stats).map(card => <span className={s.box} key={card}><ShimmerBar width="46%" /><ShimmerBar width="32%" height={26} /><ShimmerBar width="62%" height={11} /></span>)}</span>}
+    {tabs && <ShimmerBar width={360} height={36} />}
+    {figures > 0 && <span className={s.strip}>{list(figures).map(figure => <span key={figure}><ShimmerBar width={48} height={48} className={s.thumb} /><span className={s.rowText}><ShimmerBar width="66%" height={11} /><ShimmerBar width="38%" height={20} /></span></span>)}</span>}
+    {tiles > 0 && <span className={s.stats} style={{ "--columns": tiles } as CSSProperties}>{list(tiles).map(card => <span className={s.box} key={card}><ShimmerBar width="46%" /><ShimmerBar width="32%" height={26} /><ShimmerBar width="62%" height={11} /></span>)}</span>}
     <span className={s.columns} data-side={columns}>{columns === "left" && aside}<PageBody body={body} />{columns === "right" && aside}</span>
   </Waiting>;
 }

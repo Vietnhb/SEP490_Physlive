@@ -56,7 +56,7 @@ export default function TeacherComplaintsPage() {
   const open = (event: React.MouseEvent<HTMLButtonElement>, id: string) => { opener.current = event.currentTarget; setSelectedId(id); };
 
   const renderLoading = () => {
-    if (resource.loading) return <StudioTableSkeleton headers={["Báo lỗi", "Nội dung", "Trạng thái", "Ngày gửi", ""]} label="Đang tải báo lỗi…" />;
+    if (resource.loading) return <StudioTableSkeleton headers={["Báo lỗi", "Nội dung", "Trạng thái", "Ngày gửi", ""]} rows={3} rowHeight={62} minWidth={740} columns={[22.4, 26.8, 18.5, 17, 15.3]} label="Đang tải báo lỗi…" />;
     if (filtered.length) return <div className="table-scroll"><table className="table">
             <thead><tr><th scope="col">Báo lỗi</th><th scope="col">Nội dung</th><th scope="col">Trạng thái</th><th scope="col">Ngày gửi</th><th scope="col"><span className="sr">Thao tác</span></th></tr></thead>
             <tbody>{filtered.slice(start, start + size).map(item => <tr key={item.id}>
@@ -77,7 +77,7 @@ export default function TeacherComplaintsPage() {
     <Figures flush label="Chỉ số" loading={resource.loading} items={[
       { art: "work", label: "Đang xử lý", value: count("OPEN") + count("READ") },
       { art: "done", label: "Đã phản hồi", value: answered.length, unit: `/ ${items.length}` },
-      ...(averageDays == null ? [] : [{ art: "time" as const, label: "Phản hồi trung bình", value: averageDays.toLocaleString("vi-VN", { maximumFractionDigits: 1 }) + " ngày" }]),
+      ...(averageDays == null && !resource.loading ? [] : [{ art: "time" as const, label: "Phản hồi trung bình", value: averageDays && averageDays.toLocaleString("vi-VN", { maximumFractionDigits: 1 }) + " ngày" }]),
     ]} />
     {resource.error && <p className="badge b-danger" role="alert" style={{ alignSelf: "flex-start" }}>{resource.error}</p>}
     <div className="split"><div className="col" style={{ flex: "2.4 1 560px", gap: 16 }}>

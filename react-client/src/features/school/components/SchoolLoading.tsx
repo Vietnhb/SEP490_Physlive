@@ -1,9 +1,9 @@
 import { Card, Skeleton } from "@radix-ui/themes";
-import { TableLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
+import { TableLoadingSkeleton, type TableShape } from "../../../shared/ui/LoadingSkeleton";
 import s from "./SchoolLoading.module.css";
 
-export function ClassTableLoading({ headers, rows = 6 }: Readonly<{ headers: string[]; rows?: number }>) {
-  return <TableLoadingSkeleton headers={headers} rows={rows} label="Đang tải danh sách lớp học…" />;
+export function ClassTableLoading({ headers, rows = 6, shape }: Readonly<{ headers: string[]; rows?: number; shape?: TableShape }>) {
+  return <TableLoadingSkeleton headers={headers} rows={rows} label="Đang tải danh sách lớp học…" {...shape} />;
 }
 
 export function ClassDetailLoading() {

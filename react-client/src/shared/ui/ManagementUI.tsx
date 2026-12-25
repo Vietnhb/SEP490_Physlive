@@ -1,10 +1,10 @@
 import { type ReactNode } from "react";
 import { Button as ThemeButton, Callout, Text } from "@radix-ui/themes";
-import { CardLoadingSkeleton, TableLoadingSkeleton } from "./LoadingSkeleton";
+import { CardLoadingSkeleton, TableLoadingSkeleton, type TableShape } from "./LoadingSkeleton";
 
-export function Loading({ text = "Đang tải dữ liệu…", headers, rows = 6 }: Readonly<{ text?: string; headers?: readonly string[]; rows?: number }>) {
+export function Loading({ text = "Đang tải dữ liệu…", headers, rows = 6, shape }: Readonly<{ text?: string; headers?: readonly string[]; rows?: number; shape?: TableShape }>) {
   return headers
-    ? <TableLoadingSkeleton headers={headers} rows={rows} label={text} />
+    ? <TableLoadingSkeleton headers={headers} rows={rows} label={text} {...shape} />
     : <CardLoadingSkeleton cards={3} label={text} />;
 }
 

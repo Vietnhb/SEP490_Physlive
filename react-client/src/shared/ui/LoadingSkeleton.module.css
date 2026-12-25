@@ -1,20 +1,35 @@
-.status { width: 100%; color: var(--ink); }
+.status { width: 100%; min-width: 0; color: var(--ink); }
 
 .tableWrap { overflow: hidden; }
 .table { width: 100%; min-width: 0; border-collapse: collapse; table-layout: fixed; }
-.table th { padding: 12px 16px; border-bottom: 1px solid var(--line); color: var(--ink-2); font-size: 13px; font-weight: 600; text-align: left; }
-.table td { padding: 0 16px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.table th { padding: 0 var(--pad, 16px); border-bottom: 1px solid var(--line); color: var(--ink-2); font-weight: 600; text-align: left; vertical-align: middle; }
+.table tr[data-tinted] th { background: var(--gray-2, var(--surface-2)); font-weight: 500; }
+.table .right { text-align: right; }
+.table .right > * { margin-left: auto; }
+.table td { padding: 0 var(--pad, 16px); border-bottom: 1px solid var(--line); vertical-align: middle; }
 .table tr:last-child td { border-bottom: 0; }
+.table thead tr { height: var(--head); }
+.table tbody tr { height: var(--row); }
+.table col { width: var(--col); }
 .name { display: grid; gap: 8px; }
+.footer { height: var(--footer); display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 16px; border-top: 1px solid var(--line); }
 
-.dashboard { display: grid; gap: 20px; }
 .cards { display: grid; grid-template-columns: repeat(var(--skeleton-columns, 3), minmax(0, 1fr)); gap: 16px; }
-.panels { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); gap: 16px; }
 .card { display: grid; align-content: start; gap: 16px; padding: 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
-.stat { align-content: center; gap: 12px; }
 
-@media (max-width: 1000px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .panels { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1000px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) {
   /* the filled table scrolls sideways here, so its columns keep their width */
-  .table { min-width: 620px; }
+  .tableWrap { overflow-x: auto; }
+  .table { min-width: var(--phone-width, 620px); }
+  .table thead tr { height: var(--phone-head, var(--head)); }
+  .table tbody tr { height: var(--phone-row, var(--row)); }
+  .table col { width: var(--phone-col); }
+  .footer { flex-wrap: wrap; align-content: space-evenly; height: var(--phone-footer); }
+  .table[data-phone-cards] { display: block; min-width: 0; }
+  .table[data-phone-cards] :is(colgroup, thead) { display: none; }
+  .table[data-phone-cards] tbody { display: grid; gap: 10px; padding: 0 12px 14px; }
+  .table[data-phone-cards] tbody tr { display: grid; grid-template-columns: 1fr 1fr; align-content: space-evenly; height: var(--phone-card); padding: 0 15px; border: 1px solid var(--line); border-radius: 11px; }
+  .table[data-phone-cards] td { padding: 0; border: 0; }
+  .table[data-phone-cards] td:first-child { grid-column: 1 / -1; }
   .cards { grid-template-columns: minmax(0, 1fr); } }

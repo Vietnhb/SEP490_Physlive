@@ -5,6 +5,7 @@ import { useSearchParams } from "react-router-dom";
 import { Badge, Button, Card, Heading, Text } from "@radix-ui/themes";
 import api from "../../../shared/api/client";
 import { apiKey, queryClient } from "../../../shared/api/queryClient";
+import { ShimmerRows } from "../../../shared/ui/Shimmer";
 import { LoadState } from "../../../shared/ui/OperationsKit";
 import RowActions from "../../../shared/ui/RowActions";
 import { useAction, useResource } from "../../../shared/hooks/operationsData";
@@ -342,22 +343,23 @@ export function VersionsTab() {
     );
   }
 
+  const shown = (count: number) => resource.loading ? "–" : count;
   const renderTopicList = () => (
     <div className={s.mainCol}>
       <section className={s.card} aria-label="Danh sách chủ đề">
         <div className={s.toolbar}>
           <fieldset className={s.seg} data-ui="group" aria-label="Lọc trạng thái">
             <button type="button" className={s.segItem} aria-pressed={filter === "DRAFT"} onClick={() => { setFilter("DRAFT"); setPage(1); }}>
-              Bản nháp ({tabCounts.draft})
+              Bản nháp ({shown(tabCounts.draft)})
             </button>
             <button type="button" className={s.segItem} aria-pressed={filter === "APPROVED"} onClick={() => { setFilter("APPROVED"); setPage(1); }}>
-              Đang dùng ({tabCounts.approved})
+              Đang dùng ({shown(tabCounts.approved)})
             </button>
             <button type="button" className={s.segItem} aria-pressed={filter === "RETIRED"} onClick={() => { setFilter("RETIRED"); setPage(1); }}>
-              Ngừng dùng ({tabCounts.retired})
+              Ngừng dùng ({shown(tabCounts.retired)})
             </button>
             <button type="button" className={s.segItem} aria-pressed={filter === "ALL"} onClick={() => { setFilter("ALL"); setPage(1); }}>
-              Tất cả ({tabCounts.all})
+              Tất cả ({shown(tabCounts.all)})
             </button>
           </fieldset>
 
@@ -402,7 +404,7 @@ export function VersionsTab() {
           </button>
         </div>
 
-        <LoadState {...resource} headers={["Chủ đề", "Phiên bản", "Trạng thái", "Thao tác"]} />
+        <LoadState {...resource} headers={["Chủ đề", "Phiên bản", "Trạng thái", ""]} rows={10} shape={{ widths: [32.2, 15.9, 21.1, 30.8], right: [3], head: 44, headSize: 12.5, rowHeight: 86, footer: 60, phone: { footer: 94, width: 511, rowHeight: 109, widths: [16.2, 19.7, 26, 38.1] } }} />
         {action.feedback}
 
         {!resource.loading && (
@@ -581,6 +583,12 @@ export function VersionsTab() {
 
         {/* Right Insight Column */}
         <aside className={s.asideCol}>
+          {resource.loading && (
+            <section className={s.card} aria-hidden="true">
+              <div className={s.cardHead}><h2 className={s.cardTitle}>Vừa duyệt gần đây</h2></div>
+              <div className={s.cardBody}><ShimmerRows rows={5} rowHeight={54} /></div>
+            </section>
+          )}
           {recentApprovedList.length > 0 && (
             <section className={s.card} aria-label="Chủ đề vừa duyệt gần đây">
               <div className={s.cardHead}>

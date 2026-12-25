@@ -78,10 +78,6 @@
 .emptyIcon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px; background: var(--accent-soft); color: var(--accent); }
 .empty h2 { margin: 16px 0 6px; color: var(--ink); font-size: 18px; font-weight: 600; }
 .empty p { max-width: 420px; margin: 0 0 18px; color: var(--muted); font-size: 14px; }
-.loading { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 18px; }
-.loading span { height: 300px; border: 1px solid var(--line); border-radius: 16px; background: linear-gradient(100deg, var(--surface-2) 30%, var(--surface-3) 50%, var(--surface-2) 70%) 0 0 / 220% 100%; animation: catalogShimmer 1.4s linear infinite; }
-@keyframes catalogShimmer { to { background-position: -220% 0; } }
-
 .resourceDialog { display:flex; flex-direction:column; max-height:calc(100dvh - 48px); padding:8px; overflow:hidden; }
 .dialogScroll { min-height:0; min-width:0; padding:16px; overflow-y:auto; overscroll-behavior-y:contain; scrollbar-gutter:stable; scrollbar-width:thin; scrollbar-color:var(--gray-8) transparent; }
 .dialogScroll::-webkit-scrollbar { width:8px; }
@@ -114,7 +110,7 @@
   .filterRow > :global(.rt-SegmentedControlRoot .rt-SegmentedControlItemLabel) { padding-inline:6px; font-size:12.5px; white-space:nowrap; }
   .filterRow > :global(.rt-SelectTrigger) { margin-left:0; }
 }
-@media (prefers-reduced-motion: reduce) { .loading span { animation: none; } .navChevron { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .navChevron { transition: none; } }
 
 /* Table of contents as a panel: chapters with simulations first, counts as pills, empty chapters folded away. */
 .catalog::-webkit-scrollbar { display: none; }

@@ -1,3 +1,4 @@
+import { ShimmerText } from "../../../shared/ui/Shimmer";
 import PageArt from "../../../shared/ui/PageArt";
 import Figures from "../../../shared/ui/Figures";
 import { useResource } from "../../../shared/hooks/operationsData";
@@ -334,7 +335,7 @@ export default function SupportInbox({ schoolOnly = false }: Readonly<{ schoolOn
             <Button variant="outline" disabled={!hasFilters} onClick={clearFilters}>Xóa bộ lọc</Button>
           </fieldset>
           {invalidDates && <p role="alert" className="admin-error-banner">Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.</p>}
-          {loading ? <TableLoadingSkeleton headers={["Người gửi", "Tiêu đề", "Trạng thái", "Ngày gửi", "Thao tác"]} /> : (
+          {loading ? <TableLoadingSkeleton headers={["Người gửi", "Tiêu đề", "Trạng thái", "Ngày gửi", "Thao tác"]} rows={pageSize} widths={[25.7, 22.6, 20.2, 14.7, 16.8]} head={47} headSize={12} tinted pad={14} rowHeight={78} phone={{ width: 640, rowHeight: 92, widths: [22.1, 18.7, 23.2, 16.8, 19.2] }} /> : (
             <section ref={tableRef} className="support-scroll" tabIndex={0} /* NOSONAR: scrollable list region must be reachable by keyboard to scroll it */ aria-label="Danh sách yêu cầu có thể cuộn">
               <table className="support-table">
                 <thead><tr><th>Người gửi</th><th>Tiêu đề</th><th>Trạng thái</th><th>Ngày gửi</th><th>Thao tác</th></tr></thead>
@@ -390,22 +391,22 @@ export default function SupportInbox({ schoolOnly = false }: Readonly<{ schoolOn
         >
           <rect x="2" y="78" width="90" height="44" rx="10" fill="var(--gray-3)" stroke="var(--gray-5)" />
           <text x="47" y="97" textAnchor="middle" fontSize="12" fontWeight="600" fill="var(--gray-12)">Yêu cầu</text>
-          <text x="47" y="112" textAnchor="middle" fontSize="11" fill="var(--gray-10)">{total30.toLocaleString("vi-VN")} yêu cầu</text>
+          <text x="47" y="112" textAnchor="middle" fontSize="11" fill="var(--gray-10)">{overviewKnown ? total30.toLocaleString("vi-VN") : "—"} yêu cầu</text>
 
           <path className={ms.flowLine} d="M92 100C132 100 122 30 162 30" stroke="var(--teal-9)" strokeWidth={manager30 > 0 ? 3.5 : 2} />
           <rect x="162" y="8" width="106" height="44" rx="10" fill="var(--color-panel-solid)" stroke="var(--gray-5)" />
           <text x="174" y="27" fontSize="12" fontWeight="600" fill="var(--gray-12)">Vận hành</text>
-          <text x="174" y="42" fontSize="11" fill="var(--gray-10)">{manager30.toLocaleString("vi-VN")} yêu cầu</text>
+          <text x="174" y="42" fontSize="11" fill="var(--gray-10)">{overviewKnown ? manager30.toLocaleString("vi-VN") : "—"} yêu cầu</text>
 
           <path className={ms.flowLine} d="M92 100C132 100 122 100 162 100" stroke="var(--blue-9)" strokeWidth={school30 > 0 ? 2.5 : 1.8} />
           <rect x="162" y="78" width="106" height="44" rx="10" fill="var(--color-panel-solid)" stroke="var(--gray-5)" />
           <text x="174" y="97" fontSize="12" fontWeight="600" fill="var(--gray-12)">Nhà trường</text>
-          <text x="174" y="112" fontSize="11" fill="var(--gray-10)">{school30.toLocaleString("vi-VN")} yêu cầu</text>
+          <text x="174" y="112" fontSize="11" fill="var(--gray-10)">{overviewKnown ? school30.toLocaleString("vi-VN") : "—"} yêu cầu</text>
 
           <path className={ms.flowLine} d="M92 100C132 100 122 170 162 170" stroke="var(--crimson-9)" strokeWidth={reviewer30 > 0 ? 2.5 : 1.8} />
           <rect x="162" y="148" width="106" height="44" rx="10" fill="var(--color-panel-solid)" stroke="var(--gray-5)" />
           <text x="174" y="167" fontSize="12" fontWeight="600" fill="var(--gray-12)">Kiểm duyệt</text>
-          <text x="174" y="182" fontSize="11" fill="var(--gray-10)">{reviewer30.toLocaleString("vi-VN")} yêu cầu</text>
+          <text x="174" y="182" fontSize="11" fill="var(--gray-10)">{overviewKnown ? reviewer30.toLocaleString("vi-VN") : "—"} yêu cầu</text>
         </svg>
         <p className={ms.flowHint}>Báo lỗi mô phỏng đi thẳng tới kiểm duyệt; khóa tài khoản trong trường do nhà trường quyết.</p>
       </div>
@@ -517,7 +518,7 @@ export default function SupportInbox({ schoolOnly = false }: Readonly<{ schoolOn
           {invalidDates && <p role="alert" className="admin-error-banner" style={{ margin: "12px 16px 0" }}>Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.</p>}
 
           {loading ? (
-            <TableLoadingSkeleton headers={["Yêu cầu", "Người gửi", "Trạng thái", "Ngày gửi", "Thao tác"]} />
+            <TableLoadingSkeleton headers={["Yêu cầu", "Người gửi", "Trạng thái", "Ngày gửi", "Thao tác"]} rows={pageSize} widths={[28, 25.9, 22.4, 12.8, 10.9]} head={44} pad={12} rowHeight={91} phone={{ width: 600, rowHeight: 149, widths: [12.5, 28.7, 28.7, 16.4, 13.7] }} />
           ) : (
             <section ref={tableRef} className={ms.tableWrap} tabIndex={0} /* NOSONAR: scrollable list region must be reachable by keyboard to scroll it */ aria-label="Danh sách yêu cầu có thể cuộn">
               <table className={ms.table}>
@@ -585,7 +586,7 @@ export default function SupportInbox({ schoolOnly = false }: Readonly<{ schoolOn
           )}
 
           <div className={ms.pager}>
-            <span>{total.toLocaleString("vi-VN")} yêu cầu</span>
+            <span>{loading ? <ShimmerText width="6em" /> : `${total.toLocaleString("vi-VN")} yêu cầu`}</span>
             <div className={ms.pagerActions}>
               <label className={ms.pagerSize}>
                 Số dòng/trang

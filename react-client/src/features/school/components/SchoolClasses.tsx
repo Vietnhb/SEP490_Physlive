@@ -1,6 +1,6 @@
 import PageArt from "../../../shared/ui/PageArt";
 import Figures from "../../../shared/ui/Figures";
-import { ShimmerBars, ShimmerRows } from "../../../shared/ui/Shimmer";
+import { ShimmerBars, ShimmerRows, ShimmerText } from "../../../shared/ui/Shimmer";
 import RowActions from "../../../shared/ui/RowActions";
 import { useResource } from "../../../shared/hooks/operationsData";
 import { useDebouncedValue } from "../../../shared/hooks/useDebouncedValue";
@@ -117,7 +117,7 @@ export default function SchoolClasses() {
   if (!schoolId) return null;
 
   const renderLoading = () => {
-    if (statistics.loading) return "Đang kiểm tra…";
+    if (statistics.loading) return <ShimmerText width="12em" />;
     if (statistics.error) return "Chưa tải được số liệu.";
     if (stats?.activeClasses) return "Các lớp đang hoạt động đã có giáo viên phụ trách.";
     return "Chưa có lớp cần phân công.";
@@ -162,7 +162,7 @@ export default function SchoolClasses() {
           </Select.Root>
         </div>
 
-        {loading ? <ClassTableLoading headers={["Lớp", "Năm học", "Môn học", "Giáo viên", "Học sinh", "Trạng thái", "Thao tác"]} /> : <>
+        {loading ? <ClassTableLoading headers={["Lớp", "Năm học", "Môn học", "Giáo viên", "Học sinh", "Trạng thái", "Thao tác"]} rows={4} shape={{ widths: [14.9, 14.9, 11.7, 21.5, 11.7, 14.8, 10.5], head: 48, pad: 10, rowHeight: 62, footer: 56, phone: { width: 640, rowHeight: 62 } }} /> : <>
           <div className={`admin-table-scroll ${s.classTable}`}><Table.Root size="2" variant="ghost">
             <Table.Header><Table.Row>
               <Table.ColumnHeaderCell>Lớp</Table.ColumnHeaderCell>
@@ -196,7 +196,7 @@ export default function SchoolClasses() {
     </motion.div>
     <aside className={s.insights} aria-label="Phân tích lớp đang hoạt động">
       <section className={s.insightCard}><h2>Sĩ số trung bình theo khối</h2>
-        {stats?.grades.length ? stats.grades.map(item => <div key={item.gradeLevel} className={s.gradeSize}><div><span>Khối {item.gradeLevel}</span><strong>{number(item.averageSize)}</strong></div><div className={s.barTrack}><span style={{ width: `${Math.max(0, item.averageSize / Math.max(...stats.grades.map(grade => grade.averageSize), 1) * 100)}%` }} /></div></div>) : statistics.loading ? <ShimmerBars rows={2} label="Đang tải số liệu…" /> : <p className={s.insightEmpty}>{statistics.error ? "Chưa tải được số liệu." : "Chưa có lớp đang hoạt động."}</p>}
+        {stats?.grades.length ? stats.grades.map(item => <div key={item.gradeLevel} className={s.gradeSize}><div><span>Khối {item.gradeLevel}</span><strong>{number(item.averageSize)}</strong></div><div className={s.barTrack}><span style={{ width: `${Math.max(0, item.averageSize / Math.max(...stats.grades.map(grade => grade.averageSize), 1) * 100)}%` }} /></div></div>) : statistics.loading ? <ShimmerBars rows={3} label="Đang tải số liệu…" /> : <p className={s.insightEmpty}>{statistics.error ? "Chưa tải được số liệu." : "Chưa có lớp đang hoạt động."}</p>}
       </section>
       <section className={s.insightCard}><h2>Cần chú ý</h2>
         {stats?.needsAttention.length ? <>{stats.needsAttention.map(item => <div key={item.id} className={s.attentionItem}><span className={s.gradeTag}>{item.gradeLevel}</span><div><strong>{item.name}</strong><span>Chưa có giáo viên</span><small>{number(item.studentCount)} học sinh</small></div><Button size="1" variant="outline" color="orange" onClick={() => navigate(`/school/classes/${item.id}?mode=edit`)}>Phân công</Button></div>)}{stats.unassignedClasses > stats.needsAttention.length && <p>Còn {stats.unassignedClasses - stats.needsAttention.length} lớp chưa phân công khác.</p>}</> : statistics.loading ? <ShimmerRows rows={1} thumb={{ width: 32, height: 32 }} rowHeight={64} label="Đang tải lớp cần chú ý…" /> : <div className={s.insightEmpty}><CheckCircledIcon /><span>{renderLoading()}</span></div>}

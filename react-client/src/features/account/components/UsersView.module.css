@@ -433,3 +433,8 @@ button.tab[aria-selected="true"]:hover {
     flex: 1 1 100%;
   }
 }
+
+.back { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 8px; color: var(--gray-11); font-size: 13px; text-decoration: none; }
+.back:hover { color: var(--accent-11); }
+.back svg { width: 15px; height: 15px; }
+.back:focus-visible { outline: 2px solid var(--accent-8); outline-offset: 2px; border-radius: 4px; }

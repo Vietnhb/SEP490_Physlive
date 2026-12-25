@@ -1,3 +1,4 @@
+import { PageLoading } from "../../../shared/ui/Shimmer";
 import Figures, { type Figure } from "../../../shared/ui/Figures";
 import { useRef, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
@@ -21,7 +22,7 @@ const HEADERS = ["Bài tập", "Được giao", "Đã nộp", "Chưa nộp", "N�
 export default function TeacherClassReport() {
   const classes = useResource<TeacherClassOption[]>("/assignments/mine/teacher/classes");
   const [params] = useSearchParams();
-  if (classes.loading) return <main className="page"><section className="card"><StudioTableSkeleton headers={["Bài tập", "Đã nộp", "Điểm trung bình"]} label="Đang mở báo cáo…" /></section></main>;
+  if (classes.loading) return <PageLoading />;
   const wanted = params.get("classId");
   const target = classes.data?.find(item => item.id === wanted) ?? classes.data?.[0];
   return <Navigate replace to={target ? `/lab/classes/${target.id}?tab=report` : "/lab/classes"} />;

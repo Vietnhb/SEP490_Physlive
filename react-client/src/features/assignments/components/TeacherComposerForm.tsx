@@ -235,18 +235,20 @@ export default function TeacherComposerForm(props: Readonly<TeacherAssignmentFor
 
 /** The composer while the library and classes load: its steps, the first step's fields and the checklist beside them. */
 export function ComposerLoading() {
-  const field = (height: number) => <div className="field"><ShimmerBar width={110} height={13} /><ShimmerBar height={height} /></div>;
+  const field = (height: number, hint?: string) => <div className="field"><ShimmerBar width={110} height={13} /><ShimmerBar height={height} />{hint && <ShimmerBar width={hint} height={12} />}</div>;
   return <div className="composer" aria-live="polite" aria-atomic="true" aria-busy="true">
     <span className="composer-sr">Đang tải dữ liệu bài tập</span>
     <ol className="stepper" aria-hidden="true">{STEPS.map((label, index) => <li key={label} data-state={index === 0 ? "current" : undefined}>{index + 1} · {label}</li>)}</ol>
     <div className="split" aria-hidden="true">
       <section className="card" style={{ flex: "1 1 560px", minWidth: 0 }}><div className="card-b form">
-        {field(72)}
+        {field(42, "78%")}
         <div className="field"><ShimmerBar width={130} height={13} />
           <div className="form-row composer-kind-grid">{ACTIVITIES.map(item => <ShimmerBar key={item.value} height={84} />)}</div></div>
-        {field(38)}{field(96)}
-      </div></section>
-      <aside className="card" style={{ flex: "0 1 300px", minWidth: 0 }}><div className="card-b form"><ShimmerBar height={130} /><ShimmerRows rows={5} /></div></aside>
+        {field(36)}{field(88, "44%")}
+        <div className="form-row">{field(36)}{field(36)}</div>
+      </div>
+        <div style={{ display: "flex", justifyContent: "space-between", padding: "13px 20px", borderTop: "1px solid var(--line)" }}><ShimmerBar width={52} height={36} /><ShimmerBar width={106} height={36} /></div></section>
+      <aside className="card" style={{ flex: "0 1 300px", minWidth: 0 }}><div className="card-b form"><ShimmerBar width={120} height={20} /><ShimmerBar height={92} /><ShimmerRows rows={5} rowHeight={43} /></div></aside>
     </div>
   </div>;
 }

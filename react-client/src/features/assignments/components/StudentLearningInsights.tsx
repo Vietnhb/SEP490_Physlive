@@ -1,4 +1,4 @@
-import { ShimmerBlock } from "../../../shared/ui/Shimmer";
+import { ShimmerChart, ShimmerLines, ShimmerText } from "../../../shared/ui/Shimmer";
 import { useId } from "react";
 import type { Assignment } from "../../../shared/types/physlive";
 import s from "./StudentHome.module.css";
@@ -11,7 +11,10 @@ const chronological = (a: Assignment, b: Assignment) => Date.parse(a.completedAt
 /** The average and the last five confirmed scores, oldest to newest. */
 export function StudentLearningResults({ assignments, loading, error, onSelect }: Readonly<Props>) {
   const id = useId();
-  if (loading) return <section className={s.panel} aria-label="Điểm của tôi"><h2>Điểm của tôi</h2><div className={s.waiting}><ShimmerBlock height={290} label="Đang tải điểm…" /></div></section>;
+  if (loading) return <section className={s.panel} aria-label="Điểm của tôi">
+    <div className={s.scoreHead}><div><h2>Điểm của tôi</h2><p><ShimmerText width="14em" label="Đang tải điểm…" /></p></div><strong><ShimmerText width="1.6em" /></strong></div>
+    <div className={s.waiting}><ShimmerChart height={188} columns={5} /></div>
+    <div className={s.waiting}><ShimmerLines lines={5} /></div></section>;
   if (error) return null;
   const graded = assignments.filter(item => item.gradingStatus === "TEACHER_CONFIRMED" && item.score != null && Number.isFinite(item.score) && (item.maxScore ?? 10) > 0 && !item.retryAllowed).sort(chronological);
   const average = graded.length ? graded.reduce((sum, item) => sum + outOfTen(item), 0) / graded.length : null;

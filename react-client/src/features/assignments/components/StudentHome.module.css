@@ -26,7 +26,7 @@
 .heroButton svg { width:18px; height:18px; }
 .heroPoster { min-height:300px; }
 /* the same room as the filled page, so nothing below moves when the data arrives */
-.heroWaiting { height:300px; }
+.heroWaiting { height:317px; }
 .heroWaiting > div, .heroWaiting > div > div { height:100%; }
 .waiting { margin-top:16px; }
 

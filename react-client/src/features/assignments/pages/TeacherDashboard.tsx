@@ -148,7 +148,7 @@ export default function TeacherDashboard() {
             const given = mine.reduce((sum, item) => sum + (byId.get(item.id)?.recipients ?? 0), 0);
             return <li key={c.id}><Link className="row" to={"/lab/classes/" + c.id}><span className="tile">{c.gradeLevel}</span><span className="row-t"><b>{c.name}</b><small>{c.students.length} học sinh · {mine.length} bài đang mở</small></span>
               <span className="progress" style={{ width: 96 }}><small>{given ? `${done}/${given} đã nộp` : "Chưa có bài mở"}</small><span className="bar"><i style={{ width: pct(done, given) }}></i></span></span></Link></li>;
-          })}{!classes.loading && !rows.length && <li className="muted" style={{ padding: "8px 12px" }}>Bạn chưa được phân công lớp nào.</li>}</ul>
+          })}{classes.loading && <li style={{ padding: "8px 12px" }}><ShimmerRows rows={2} thumb={{ width: 32, height: 32 }} label="Đang tải lớp phụ trách…" /></li>}{!classes.loading && !rows.length && <li className="muted" style={{ padding: "8px 12px" }}>Bạn chưa được phân công lớp nào.</li>}</ul>
         </section>
       </div>
     </div>

@@ -17,6 +17,7 @@ const MySupport = lazy(() => import("../features/support/pages/MySupport"));
 const Admin = lazy(() => import("../features/management/pages/OverviewView").then(module => ({ default: module.OverviewView })));
 const SupportInbox = lazy(() => import("../features/support/pages/SupportInbox"));
 const AdminLayout = lazy(() => import("../features/management/layout/AdminLayout"));
+const ManagedSchoolAccounts = lazy(() => import("../features/school/pages/ManagedSchoolAccounts"));
 const UserAccounts = lazy(() => import("../features/account/components/UsersView").then(module => ({ default: module.UsersView })));
 const AdminSchools = lazy(() => import("../features/school/pages/SchoolsView").then(module => ({ default: module.SchoolsView })));
 const AdminPlans = lazy(() => import("../features/billing/pages/PlansView").then(module => ({ default: module.PlansView })));
@@ -234,6 +235,7 @@ export default function AppRoutes({ authReady }: Readonly<{ authReady: boolean }
             <Route path="messages" element={<Navigate to="/manager/support?kind=MESSAGE" replace />} />
             <Route path="appeals" element={<Navigate to="/manager/support?kind=ACCOUNT" replace />} />
             <Route path="schools" element={<AdminSchools />} />
+            <Route path="schools/:schoolId/users" element={<ManagedSchoolAccounts />} />
             <Route path="plans" element={<AdminPlans />} />
             <Route path="payments" element={<AdminPayments />} />
             <Route path="curriculum" element={<AdminCurriculum />} />

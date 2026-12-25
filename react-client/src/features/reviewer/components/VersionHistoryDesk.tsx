@@ -161,7 +161,7 @@ export function VersionHistoryDesk({
         </button>
       </div>
 
-      <LoadState {...resource} headers={["Thời gian", "Chủ đề & Phiên bản", "Hành động", "Người thực hiện", "Trạng thái / Ghi chú", ""]} />
+      <LoadState {...resource} headers={["Thời gian", "Chủ đề & Phiên bản", "Hành động", "Người thực hiện", "Trạng thái / Ghi chú", ""]} rows={10} shape={{ head: 44, headSize: 12.5 }} />
 
       {!resource.loading && (
         <>

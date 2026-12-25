@@ -1,4 +1,4 @@
-import { ShimmerBlock, ShimmerText } from "../../../shared/ui/Shimmer";
+import { ShimmerCards, ShimmerBlock, ShimmerText } from "../../../shared/ui/Shimmer";
 import { PhysicsPoster } from "./PhysicsPoster";
 import { physicsKind } from "../model/physicsTopic";
 import SimulationThumb from "./SimulationThumb";
@@ -203,7 +203,7 @@ export function ResourceDiscovery({ items, headingLevel = "h1", titleHidden = fa
   const resetFilters = () => { setQuery(""); setSelection({}); setScope("ALL"); };
 
   const renderLoading = () => {
-    if (loading) return <div className={styles.loading} aria-label="Đang tải thư viện"><span /><span /><span /><span /><span /><span /></div>;
+    if (loading) return <ShimmerCards className={styles.resourceGrid} cover={studentDesign ? 168 : 178} body={studentDesign ? 146 : 208} label="Đang tải thư viện…" />;
     if (error && items.length === 0) return <div className={styles.empty}><h2>Không tải được tài nguyên</h2><p>{error}</p>{onRetry && <Button variant="soft" onClick={onRetry}>Thử lại</Button>}</div>;
     const renderFiltered = () => {
       if (filtered) return "Thử từ khóa khác hoặc chọn mục khác trong mục lục.";

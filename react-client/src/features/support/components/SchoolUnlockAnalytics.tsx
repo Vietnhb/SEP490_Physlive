@@ -12,7 +12,7 @@ export function UnlockStatistics({ data, loading }: Readonly<{ data?: SchoolAppe
     { art: "wait", label: "Chờ xử lý", value: data?.pending, note: oldest != null && oldest >= 1 ? `cũ nhất ${fmt(oldest)} ngày` : undefined, attention: Boolean(data?.pending) },
     { art: "unlock", label: "Đã mở khóa trong 30 ngày", value: data?.approved30Days },
     { art: "lock", label: "Từ chối trong 30 ngày", value: data?.rejected30Days },
-    ...(data?.averageResolutionDays == null ? [] : [{ art: "time" as const, label: "Xử lý trung bình", value: `${fmt(data.averageResolutionDays)} ngày` }]),
+    ...(data?.averageResolutionDays == null && !loading ? [] : [{ art: "time" as const, label: "Xử lý trung bình", value: `${fmt(data?.averageResolutionDays ?? 0)} ngày` }]),
   ]} />;
 }
 export function UnlockMonthlyChart({ data, loading }: Readonly<{ data?: SchoolAppealStatistics; loading: boolean }>) {

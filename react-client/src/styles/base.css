@@ -794,7 +794,7 @@ button:where(:not(.rt-reset)):active:not(:disabled),
 }
 
 /* ---- Figures still loading: the real card stays, its numbers and notes show as bars of the same size ---- */
-[data-skeleton] :is(strong, dd, small, .stat-v, .stat-h, [class*="statHint"]) {
+[data-skeleton] :is(strong, dd, small:not([data-known]), [data-load], .stat-v, .stat-h, [class*="statHint"]) {
   width: fit-content !important;
   min-width: 2.6em !important;
   max-width: 100% !important;
@@ -805,5 +805,11 @@ button:where(:not(.rt-reset)):active:not(:disabled),
   -webkit-text-fill-color: transparent;
   animation: skeleton-sweep 1.4s ease infinite;
 }
+/* no share or colour is claimed before it is known */
+[data-skeleton] :is(.report-chart-track span, .report-chart-donut, .report-chart-distribution li > i) { background: color-mix(in srgb, currentColor 12%, transparent) !important; }
+[data-skeleton] :is(progress, .rt-ProgressRoot) { opacity: .35; }
+[data-skeleton] progress::-webkit-progress-value { background: transparent; }
+[data-skeleton] progress::-moz-progress-bar { background: transparent; }
+[data-skeleton] .rt-ProgressIndicator { visibility: hidden; }
 @keyframes skeleton-sweep { to { background-position: 0 0; } }
 @media (prefers-reduced-motion: reduce) { [data-skeleton] * { animation: none !important; } }

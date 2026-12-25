@@ -76,7 +76,7 @@ export default function TeacherCommunity() {
   const selectedPath = library.selectedItem ? paths.get(library.selectedItem.lessonId) : undefined;
 
   const renderLoading = () => {
-    if (library.loading) return <div className="res" aria-label="Đang tải kho cộng đồng">{Array.from({ length: 6 }, (_, index) => <div key={index} className="card rcard" aria-hidden="true"><span className="thumb"><span className="sk" style={{ width: "80%", height: 90 }} /></span><span className="card-b"><span className="sk" style={{ width: "70%", height: 14 }} /><span className="sk" style={{ width: "45%", height: 12 }} /></span></div>)}</div>;
+    if (library.loading) return <div className="res" aria-label="Đang tải kho cộng đồng">{Array.from({ length: 6 }, (_, index) => <div key={index} className="card rcard" aria-hidden="true"><span className="thumb"><span className="sk" style={{ borderRadius: 0 }} /></span><span className="card-b"><span className="sk" style={{ width: "70%", height: 14 }} /><span className="sk" style={{ width: "52%", height: 14 }} /><span className="sk" style={{ width: "45%", height: 12 }} /><span className="sk" style={{ width: "60%", height: 12 }} /></span></div>)}</div>;
     if (library.error && !library.items.length) return <section className="card"><div className="card-b" style={{ display: "flex", flexDirection: "column", gap: 8, alignItems: "flex-start" }}><b>Không tải được kho cộng đồng</b><span className="muted">{library.error}</span><button type="button" className="btn btn-sm" onClick={() => void library.load()}>Thử lại</button></div></section>;
     if (visible.length) return <div className="res">{visible.map(item => {
             const path = paths.get(item.lessonId);

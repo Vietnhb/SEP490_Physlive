@@ -86,7 +86,7 @@ export default function AdminDirectory() {
 
   const content = () => {
     if (resource.error) return <div className={s.empty} role="alert"><p className={s.muted}>{resource.error}</p><Button variant="soft" onClick={() => void resource.refresh()}>Thử lại</Button></div>;
-    if (resource.loading) return <TableLoadingSkeleton label="Đang tải tài khoản…" headers={HEADERS} />;
+    if (resource.loading) return <TableLoadingSkeleton label="Đang tải tài khoản…" headers={HEADERS} widths={[31, 13, 22, 13, 15, 6]} right={[5]} head={44} headSize={13} rowHeight={67} />;
     if (!users.length) return <div className={s.empty}><p className={s.muted}>Không có tài khoản nào khớp.</p>{filtered && <Button variant="soft" onClick={clear}>Xóa bộ lọc</Button>}</div>;
     return <><table className={s.table}>
       <thead><tr>{HEADERS.map(header => <th key={header} scope="col">{header || <span className="sr-only">Thao tác</span>}</th>)}</tr></thead>

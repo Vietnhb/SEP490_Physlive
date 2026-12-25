@@ -236,7 +236,7 @@ export function CurriculumView() {
   };
 
   const renderLoading = () => {
-    if (loading) return <div style={{ padding: "8px 16px" }}><ShimmerRows rows={8} rowHeight={48} label="Đang tải chương trình học…" /></div>;
+    if (loading) return <div style={{ padding: "8px 16px" }}><ShimmerRows rows={21} rowHeight={60} label="Đang tải chương trình học…" /></div>;
     if (visibleTopics.length === 0) return <div className={s.empty}>
               <h2>{topics.length ? "Không tìm thấy nội dung" : "Chưa có chương trình học"}</h2>
               <p>{topics.length ? "Thử từ khóa khác hoặc bỏ bộ lọc để xem toàn bộ chương trình." : "Nội dung chương trình chưa được thiết lập."}</p>
@@ -305,7 +305,7 @@ export function CurriculumView() {
             </div>
             <div className={s.panelBody}>
               {coverageRows.length === 0 ? (
-                known ? <p className={s.panelEmpty}>Chưa có dữ liệu chủ đề.</p> : <ShimmerBars rows={8} />
+                known ? <p className={s.panelEmpty}>Chưa có dữ liệu chủ đề.</p> : <ShimmerBars rows={21} />
               ) : (
                 coverageRows.map((row, index) => (
                   <div key={row.id} className={s.hrow}>

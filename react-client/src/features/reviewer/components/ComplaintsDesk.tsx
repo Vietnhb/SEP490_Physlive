@@ -1,6 +1,6 @@
 import PageArt from "../../../shared/ui/PageArt";
 import Figures from "../../../shared/ui/Figures";
-import { ShimmerBlock } from "../../../shared/ui/Shimmer";
+import { ShimmerBlock, ShimmerText } from "../../../shared/ui/Shimmer";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Badge, Button, Dialog, Flex, SegmentedControl, Select, TextArea } from "@radix-ui/themes";
@@ -264,25 +264,25 @@ function ComplaintOverview({ waiting, counts, allCount, avgHours, simBugCount, r
       ]} />
 
       {/* 2-Column Insights */}
-      <div className={styles.insights}>
+      <div className={styles.insights} data-skeleton={waiting || undefined}>
         <section className={styles.card}>
           <div className={styles.cardHead}>
             <h2 className={styles.cardTitle}>Số lượng khiếu nại chưa được xử lý</h2>
-            <span className={styles.cardMuted}>{number(todoCount ?? 0)} khiếu nại</span>
+            <span className={styles.cardMuted} data-load>{number(todoCount ?? 0)} khiếu nại</span>
           </div>
           <div className={styles.cardBody}>
             <div className={styles.age}>
               <div className={styles.ageBox}>
-                <b>{number(under24h)}</b>
-                <small>Dưới 24 giờ</small>
+                <b data-load>{number(under24h)}</b>
+                <small data-known>Dưới 24 giờ</small>
               </div>
               <div className={styles.ageBox}>
-                <b>{number(from24To48h)}</b>
-                <small>24–48 giờ</small>
+                <b data-load>{number(from24To48h)}</b>
+                <small data-known>24–48 giờ</small>
               </div>
               <div className={`${styles.ageBox} ${over48h > 0 ? styles.ageHot : ""}`}>
-                <b>{number(over48h)}</b>
-                <small>Quá 48 giờ</small>
+                <b data-load>{number(over48h)}</b>
+                <small data-known>Quá 48 giờ</small>
               </div>
             </div>
             <p className={styles.ageHint}>
@@ -297,7 +297,7 @@ function ComplaintOverview({ waiting, counts, allCount, avgHours, simBugCount, r
         <section className={styles.card}>
           <div className={styles.cardHead}>
             <h2 className={styles.cardTitle}>Theo loại lỗi</h2>
-            <span className={styles.cardMuted}>{number(counted)} khiếu nại gần nhất</span>
+            <span className={styles.cardMuted} data-load>{number(counted)} khiếu nại gần nhất</span>
           </div>
           <div className={styles.cardBody}>
             <div className={styles.hbars}>
@@ -305,7 +305,7 @@ function ComplaintOverview({ waiting, counts, allCount, avgHours, simBugCount, r
                 <div key={reason} className={styles.hrow}>
                   <div className={styles.hrowTop}>
                     <span>{reason}</span>
-                    <b>{number(count)}</b>
+                    <b data-load>{number(count)}</b>
                   </div>
                   <div className={styles.barTrack}>
                     <i
@@ -603,7 +603,7 @@ export function ComplaintsDesk({ canEdit = false }: Readonly<{ canEdit?: boolean
   );
 
   const renderTable = () => {
-    if (resource.loading) return <TableLoadingSkeleton headers={["Người gửi", "Khiếu nại", "Trạng thái", "Người xử lý", "Ngày gửi", ""]} />;
+    if (resource.loading) return <TableLoadingSkeleton headers={["Người gửi", "Khiếu nại", "Trạng thái", "Người xử lý", "Ngày gửi", ""]} rows={3} widths={[17.6, 29, 14.3, 14.4, 10.7, 14]} head={44} headSize={12.5} rowHeight={70} phone={{ width: 701, rowHeight: 64 }} />;
     return (
       <div className={styles.scroll}>
         <table className={styles.table}>
@@ -854,7 +854,7 @@ export function ComplaintsDesk({ canEdit = false }: Readonly<{ canEdit?: boolean
 
         <footer className={styles.pager}>
           <span aria-live="polite">
-            Hiển thị {totalElements ? start + 1 : 0}–{Math.min(start + rows.length, totalElements)} / {totalElements} khiếu nại
+            {resource.loading ? <ShimmerText width="11em" /> : `Hiển thị ${totalElements ? start + 1 : 0}–${Math.min(start + rows.length, totalElements)} / ${totalElements} khiếu nại`}
           </span>
           <div className={styles.pagerActions}>
             <select

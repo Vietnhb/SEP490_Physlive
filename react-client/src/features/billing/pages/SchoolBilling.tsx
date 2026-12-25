@@ -1,5 +1,5 @@
 import PageArt from "../../../shared/ui/PageArt";
-import { ShimmerBlock, ShimmerLines } from "../../../shared/ui/Shimmer";
+import { ShimmerLines, ShimmerText } from "../../../shared/ui/Shimmer";
 import { useResource } from "../../../shared/hooks/operationsData";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -15,7 +15,7 @@ import RefreshButton from "../../../shared/ui/RefreshButton";
 import { CheckCircledIcon } from "@radix-ui/react-icons";
 import s from "./SchoolBilling.module.css";
 import { paymentPurposeLabel } from "../model/paymentPurpose";
-import { CardLoadingSkeleton, TableLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
+import { TableLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
 
 const money = (amount: number) => `${amount.toLocaleString("vi-VN")} ₫`;
 const date = (value: string | null) =>
@@ -63,13 +63,20 @@ function paymentColor(status: string) {
   return status === "REQUIRES_REVIEW" ? "purple" : "red";
 }
 
-/** The current plan, the plans on offer and the history, as tall as they will be. */
+/** The same three panels, with bars where the plan, the offers and the payments will stand. */
 function BillingLoading() {
-  return <div style={{ display: "grid", gap: 24 }}>
-    <Card size="3"><ShimmerLines lines={1} label="Đang tải thông tin gói…" /><div style={{ marginTop: 20 }}><ShimmerBlock height={62} /></div></Card>
-    <Card size="3"><ShimmerLines lines={2} /><div style={{ margin: "20px 0" }}><CardLoadingSkeleton cards={3} height={154} /></div><ShimmerBlock height={52} /></Card>
-    <Card size="3"><TableLoadingSkeleton headers={["Gói", "Thời gian", "Số tiền", "Trạng thái", ""]} rows={3} /></Card>
-  </div>;
+  const heading = (title: string) => <div className={s.sectionHeading}><h2>{title}</h2></div>;
+  return <>
+    <Card asChild size="3"><section className={`admin-panel ${s.currentPanel}`} aria-busy="true">{heading("Gói hiện tại và mức sử dụng")}
+      <dl className={s.currentSummary}>{["Gói", "Thời hạn sử dụng", "Học sinh đang hoạt động", "Token AI tháng này"].map(label => <div key={label}><dt>{label}</dt><dd><ShimmerText width="8em" /></dd></div>)}</dl></section></Card>
+    <Card asChild size="3"><section className={`admin-panel ${s.planPanel}`} aria-busy="true">{heading("Nâng gói hoặc gia hạn")}
+      <p className={s.planGuide}>Nâng gói có hiệu lực ngay sau khi thanh toán, thu chênh lệch theo thời hạn còn lại. Gia hạn gói hiện tại thêm một năm.</p>
+      <div className={s.planOptions}>{["a", "b", "c"].map(plan => <div className={s.planOption} key={plan} style={{ minHeight: 138 }}><ShimmerLines lines={3} label="Đang tải các gói…" /></div>)}</div>
+      <p className={s.planGuide}><ShimmerText width="26em" /></p>
+      <div className={s.checkout}><ShimmerText width="16em" /><ShimmerText width="18em" /></div></section></Card>
+    <Card asChild size="3"><section className={`admin-panel ${s.historyPanel}`} aria-busy="true">{heading("Lịch sử thanh toán")}
+      <TableLoadingSkeleton headers={["Thời gian", "Gói", "Nội dung", "Số tiền", "Trạng thái", "Giao dịch"]} rows={6} widths={[21.4, 14, 14.8, 16.8, 17.6, 15.4]} head={48} headSize={12} pad={12} rowHeight={48} phone={{ width: 800, rowHeight: 48 }} label="Đang tải lịch sử thanh toán…" /></section></Card>
+  </>;
 }
 
 export default function SchoolBilling() {

@@ -292,7 +292,7 @@ export function ValidationView() {
           )}
 
           {loading ? (
-            <Loading text="Đang tải các lần kiểm định…" headers={["Thời gian", "Chủ đề", "Phiên bản chủ đề", "Trạng thái", "Lỗi"]} />
+            <Loading text="Đang tải các lần kiểm định…" headers={["Thời gian", "Chủ đề", "Phiên bản chủ đề", "Trạng thái", "Lỗi"]} rows={10} shape={{ widths: [26.2, 28.2, 22.2, 15.4, 8], head: 58, rowHeight: 58, footer: 60, phone: { footer: 129, width: 640, rowHeight: 58 } }} />
           ) : (
             <>
               {renderRunsTable()}

@@ -74,7 +74,11 @@ export default function SchoolAssignmentsPanel({ schoolId, period, periodQuery, 
     finally { setExporting(false); }
   };
   const details = () => {
-    if (waiting) return <><ShimmerChart height={190} columns={yearly ? 12 : 5} label="Đang tải thống kê giao bài…" /><TableLoadingSkeleton headers={["Lớp", "Bài đã giao", "Lượt nộp", "Nộp trễ", "Chờ chấm", "Điểm TB"]} rows={3} label="Đang tải thống kê giao bài…" /></>;
+    if (waiting) return <>
+      <section><h3>{yearly ? "Bài giao theo tháng" : "Bài giao theo tuần"}</h3><ShimmerChart height={170} columns={yearly ? 12 : 5} label="Đang tải thống kê giao bài…" /></section>
+      {["Lớp", "Giáo viên"].map(head => <section key={head}><h3>Theo {head.toLocaleLowerCase("vi")}</h3>
+        <TableLoadingSkeleton headers={[head, "Bài đã giao", "Lượt nộp", "Nộp trễ", "Chờ chấm", "Điểm TB"]} rows={3} widths={head === "Lớp" ? [8.5, 14, 42.9, 10.4, 12.9, 11.3] : [19.6, 12.3, 37.7, 9.2, 11.3, 9.9]} head={42} pad={12} rowHeight={50} phone={{ width: 0, rowHeight: head === "Lớp" ? 64 : 90, head: 79, widths: head === "Lớp" ? [15.5, 16.9, 21.8, 13.4, 16.7, 15.7] : [19.1, 15.8, 21.6, 12.7, 15.8, 15] }} label="Đang tải thống kê giao bài…" /></section>)}
+    </>;
     if (!report || !totals?.assignments) return <p className={s.empty}>Chưa có bài nào được giao trong {period.toLocaleLowerCase("vi")}.</p>;
     return <>
       <section><h3>{yearly ? "Bài giao theo tháng" : "Bài giao theo tuần"}</h3><Timeline spans={report.timeline} yearly={yearly} /></section>

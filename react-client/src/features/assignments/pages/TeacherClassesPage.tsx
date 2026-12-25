@@ -1,3 +1,4 @@
+import { PageLoading, ShimmerBars } from "../../../shared/ui/Shimmer";
 import Figures from "../../../shared/ui/Figures";
 import { gradeText } from "../../../shared/lib/decimal";
 import StudentProfileDialog from "../components/StudentProfileDialog";
@@ -41,7 +42,7 @@ export default function TeacherClassesPage() {
   const byId = useMemo(() => new Map((progress.data ?? []).map(item => [item.assignmentId, item])), [progress.data]);
   const classroom = classes.data?.find(item => item.id === classId);
   if (classId) {
-    if (classes.loading) return <main className="page"><section className="card"><StudioTableSkeleton headers={["Học sinh", "Email"]} label="Đang tải lớp…" /></section></main>;
+    if (classes.loading) return <PageLoading />;
     if (!classroom) return <main className="page"><section className="card"><div className="card-b" style={{ display: "flex", flexDirection: "column", gap: 8, alignItems: "flex-start" }}>
       <h1 className="h1" style={{ fontSize: 22 }}>Không truy cập được lớp</h1><p className="muted" style={{ margin: 0 }}>Lớp không thuộc danh sách bạn đang phụ trách hoặc đã ngừng hoạt động.</p>
       <Link className="btn" to="/lab/classes">{icon("back")}Về danh sách lớp</Link></div></section></main>;
@@ -76,7 +77,7 @@ function ClassList({ classes, loading, error, work, workLoading, progress, onRef
     .filter(entry => entry.lesson && progress.get(entry.lesson.id)).slice(0, 6);
 
   const renderLoading = () => {
-    if (loading) return <StudioTableSkeleton headers={["Lớp", "Học sinh", "Bài đã giao", ""]} label="Đang tải lớp…" />;
+    if (loading) return <StudioTableSkeleton headers={["Lớp", "Học sinh", "Bài đã giao", ""]} rows={3} rowHeight={61} columns={[52, 15, 17, 16]} label="Đang tải lớp…" />;
     if (filtered.length) return <div className="table-scroll"><table className="table">
             <thead><tr><th scope="col">Lớp</th><th scope="col" className="num">Học sinh</th><th scope="col" className="num">Bài đã giao</th><th scope="col"><span className="sr">Thao tác</span></th></tr></thead>
             <tbody>{filtered.slice((current - 1) * PAGE, current * PAGE).map(item => <tr key={item.id}>
@@ -89,6 +90,8 @@ function ClassList({ classes, loading, error, work, workLoading, progress, onRef
           </table></div>;
     return <p className="muted" style={{ padding: 20, margin: 0 }}>{classes.length ? "Không tìm thấy lớp phù hợp. Thử đổi từ khóa hoặc khối lớp." : "Chưa có lớp được phân công. Các lớp do nhà trường phân công sẽ xuất hiện ở đây."}</p>;
   };
+  const noOpenWork = loading || workLoading ? <ShimmerBars rows={2} /> : <span className="muted">Chưa có bài đang mở.</span>;
+  const noClasses = loading ? <ShimmerBars rows={2} /> : <span className="muted">Chưa có lớp.</span>;
   return <main className="page">
     <PageActions><button type="button" className="btn btn-sm btn-ghost" onClick={onRefresh}>{icon("refresh")}Làm mới</button></PageActions>
     <div className="ph ph-spot" style={{ "--spot": "url(/studio/il-classes.svg)" } as React.CSSProperties}><div><h1 className="h1">Lớp học</h1></div><Link className="btn btn-primary" to="/assignments/workspace">{icon("plus")}Giao bài mới</Link></div>
@@ -114,9 +117,9 @@ function ClassList({ classes, loading, error, work, workLoading, progress, onRef
         <div className="card-b form" style={{ gap: 14 }}>{latest.length ? latest.map(({ item, lesson }, index) => { const p = progress.get(lesson.id)!; return <div className="hrow" key={item.id}>
           <span><span title={lesson.title}>{item.name} · {lesson.title.length > 28 ? lesson.title.slice(0, 28) + "…" : lesson.title}</span><b>{p.submitted}/{p.recipients}</b></span>
           <span className="bar"><i style={{ width: pct(p.submitted, p.recipients) + "%", animationDelay: index * 70 + "ms" }}></i></span></div>; })
-          : <span className="muted">Chưa có bài đang mở.</span>}</div></section>
+          : noOpenWork}</div></section>
       <section className="card"><div className="card-h"><h2 className="h2">Điểm trung bình</h2><span className="muted" style={{ fontSize: 12 }}>Thang 10 · điểm chính thức</span></div>
-        <div className="card-b form" style={{ gap: 14 }}>{classes.length ? classes.slice(0, 6).map(item => <ClassAverage key={item.id} classroom={item} max={10} />) : <span className="muted">Chưa có lớp.</span>}</div></section>
+        <div className="card-b form" style={{ gap: 14 }}>{classes.length ? classes.slice(0, 6).map(item => <ClassAverage key={item.id} classroom={item} max={10} />) : noClasses}</div></section>
     </aside></div>
   </main>;
 }

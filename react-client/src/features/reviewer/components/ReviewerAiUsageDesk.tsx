@@ -1,5 +1,5 @@
 import Figures from "../../../shared/ui/Figures";
-import { ShimmerRows } from "../../../shared/ui/Shimmer";
+import { TableLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Badge, Button, Card, Heading, Text, TextField } from "@radix-ui/themes";
@@ -513,7 +513,7 @@ export function ReviewerAiUsageDesk() {
             )}
           </div>
           <div className={s.scroll}>
-            <table className={s.table}>
+            {resource.loading ? <TableLoadingSkeleton headers={["Thời gian", "Chủ đề & Trạng thái", "Nhà cung cấp / Model", "Công đoạn", "Token"]} rows={pageSize} widths={[14.6, 28.6, 24.8, 21.8, 10.2]} right={[4]} head={44} headSize={12.5} rowHeight={72} phone={{ width: 691, rowHeight: 91, widths: [16.7, 22.5, 24.3, 25, 11.5] }} footer={60} label="Đang tải lịch sử chạy thử…" /> : <table className={s.table}>
               <thead>
                 <tr>
                   <th>Thời gian</th>
@@ -559,8 +559,7 @@ export function ReviewerAiUsageDesk() {
                   </tr>
                 ))}
               </tbody>
-            </table>
-            {resource.loading && <div style={{ padding: "0 16px" }}><ShimmerRows rows={10} rowHeight={61} label="Đang tải lịch sử chạy thử…" /></div>}
+            </table>}
             {!resource.loading && filteredRecent.length === 0 && (
               <p className={s.empty}>
                 {hasActiveFilter ? "Không có lượt gọi AI nào khớp với bộ lọc hiện tại." : "Chưa có lượt gọi AI nội bộ nào trong kỳ này."}
