@@ -1,4 +1,4 @@
-<?xml version='1.0' encoding='utf-8'?>
+<?xml version='1.0' encoding='UTF-8'?>
 <mxfile host="app.diagrams.net" type="device">
   <diagram id="sysarch-icons" name="System Architecture">
     <mxGraphModel dx="1400" dy="860" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1420" pageHeight="820" math="0" shadow="0">
@@ -23,7 +23,7 @@
         <mxCell id="fe_flutter_ico" value="" style="shape=image;html=1;verticalAlign=middle;imageAspect=1;aspect=fixed;image=data:image/svg+xml,PHN2ZyB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIGZpbGw9IiMwMjU2OUIiIHJvbGU9ImltZyIgdmlld0JveD0iMCAwIDI0IDI0IiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjx0aXRsZT5GbHV0dGVyPC90aXRsZT48cGF0aCBkPSJNMTQuMzE0IDBMMi4zIDEyIDYgMTUuNyAyMS42ODQuMDEzaC03LjM1N3ptLjAxNCAxMS4wNzJMNy44NTcgMTcuNTNsNi40NyA2LjQ3SDIxLjdsLTYuNDYtNi40NjggNi40Ni02LjQ2aC03LjM3eiIvPjwvc3ZnPg==;strokeColor=none;fillColor=none;" vertex="1" parent="1">
           <mxGeometry x="60" y="275" width="38" height="38" as="geometry"/>
         </mxCell>
-        <mxCell id="fe_flutter_txt" value="&lt;div style=&quot;text-align:left;line-height:1.25;&quot;&gt;&lt;b style=&quot;font-size:12px;color:#0F172A;&quot;&gt;Mobile App&lt;/b&gt;&lt;br/&gt;&lt;span style=&quot;font-size:10px;color:#475569;&quot;&gt;Flutter Android Client&lt;/span&gt;&lt;/div&gt;" style="text;html=1;align=left;verticalAlign=middle;whiteSpace=wrap;fillColor=none;strokeColor=none;fontFamily=Arial;" vertex="1" parent="1">
+        <mxCell id="fe_flutter_txt" value="&lt;div style=&quot;text-align:left;line-height:1.25;&quot;&gt;&lt;b style=&quot;font-size:12px;color:#0F172A;&quot;&gt;Mobile App&lt;/b&gt;&lt;br/&gt;&lt;span style=&quot;font-size:10px;color:#475569;&quot;&gt;Flutter Mobile Client&lt;/span&gt;&lt;/div&gt;" style="text;html=1;align=left;verticalAlign=middle;whiteSpace=wrap;fillColor=none;strokeColor=none;fontFamily=Arial;" vertex="1" parent="1">
           <mxGeometry x="106" y="266" width="188" height="56" as="geometry"/>
         </mxCell>
         <mxCell id="fe_player" value="" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#C7D2FE;strokeWidth=1.4;" vertex="1" parent="1">
@@ -68,7 +68,7 @@
         <mxCell id="ext_vnpay_ico" value="" style="shape=image;html=1;verticalAlign=middle;imageAspect=1;aspect=fixed;image=data:image/svg+xml,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0Ij48cmVjdCB4PSIyIiB5PSIxMCIgd2lkdGg9IjYwIiBoZWlnaHQ9IjQ0IiByeD0iOCIgZmlsbD0iIzAwNUJBQSIvPjxwYXRoIGQ9Ik0xMiAyMCBMMjIgNDQgTDMwIDIwIiBmaWxsPSJub25lIiBzdHJva2U9IiNGRkZGRkYiIHN0cm9rZS13aWR0aD0iNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PHBhdGggZD0iTTM2IDIwIEw0OCA0NCBMNTQgMjAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0VEMUMyNCIgc3Ryb2tlLXdpZHRoPSI1IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48cmVjdCB4PSIxMCIgeT0iNDUiIHdpZHRoPSI0NCIgaGVpZ2h0PSI0IiByeD0iMiIgZmlsbD0iI0VEMUMyNCIvPjwvc3ZnPg==;strokeColor=none;fillColor=none;" vertex="1" parent="1">
           <mxGeometry x="1040" y="162" width="38" height="38" as="geometry"/>
         </mxCell>
-        <mxCell id="ext_vnpay_txt" value="&lt;div style=&quot;text-align:left;line-height:1.25;&quot;&gt;&lt;b style=&quot;font-size:12px;color:#0F172A;&quot;&gt;VNPAY Gateway&lt;/b&gt;&lt;br/&gt;&lt;span style=&quot;font-size:10px;color:#475569;&quot;&gt;Online License Payment &amp;amp; IPN&lt;/span&gt;&lt;/div&gt;" style="text;html=1;align=left;verticalAlign=middle;whiteSpace=wrap;fillColor=none;strokeColor=none;fontFamily=Arial;" vertex="1" parent="1">
+        <mxCell id="ext_vnpay_txt" value="&lt;div style=&quot;text-align:left;line-height:1.25;&quot;&gt;&lt;b style=&quot;font-size:12px;color:#0F172A;&quot;&gt;VNPAY Gateway&lt;/b&gt;&lt;br/&gt;&lt;span style=&quot;font-size:10px;color:#475569;&quot;&gt;Online License Payment&lt;/span&gt;&lt;/div&gt;" style="text;html=1;align=left;verticalAlign=middle;whiteSpace=wrap;fillColor=none;strokeColor=none;fontFamily=Arial;" vertex="1" parent="1">
           <mxGeometry x="1086" y="154" width="208" height="54" as="geometry"/>
         </mxCell>
         <mxCell id="ext_ai" value="" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#CBD5E1;strokeWidth=1.4;" vertex="1" parent="1">
@@ -77,7 +77,7 @@
         <mxCell id="ext_ai_ico" value="" style="shape=image;html=1;verticalAlign=middle;imageAspect=1;aspect=fixed;image=data:image/svg+xml,PHN2ZyB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIGZpbGw9IiMxOTE5MTkiIHJvbGU9ImltZyIgdmlld0JveD0iMCAwIDI0IDI0IiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjx0aXRsZT5BbnRocm9waWM8L3RpdGxlPjxwYXRoIGQ9Ik0xNy4zMDQxIDMuNTQxaC0zLjY3MThsNi42OTYgMTYuOTE4SDI0Wm0tMTAuNjA4MiAwTDAgMjAuNDU5aDMuNzQ0MmwxLjM2OTMtMy41NTI3aDcuMDA1MmwxLjM2OTMgMy41NTI4aDMuNzQ0MkwxMC41MzYzIDMuNTQwOVptLS4zNzEyIDEwLjIyMzIgMi4yOTE0LTUuOTQ1NiAyLjI5MTQgNS45NDU2WiIvPjwvc3ZnPg==;strokeColor=none;fillColor=none;" vertex="1" parent="1">
           <mxGeometry x="1040" y="240" width="38" height="38" as="geometry"/>
         </mxCell>
-        <mxCell id="ext_ai_txt" value="&lt;div style=&quot;text-align:left;line-height:1.25;&quot;&gt;&lt;b style=&quot;font-size:12px;color:#0F172A;&quot;&gt;AI API (Claude / OpenRouter)&lt;/b&gt;&lt;br/&gt;&lt;span style=&quot;font-size:10px;color:#475569;&quot;&gt;Problem Parsing &amp;amp; Assisted Repair&lt;/span&gt;&lt;/div&gt;" style="text;html=1;align=left;verticalAlign=middle;whiteSpace=wrap;fillColor=none;strokeColor=none;fontFamily=Arial;" vertex="1" parent="1">
+        <mxCell id="ext_ai_txt" value="&lt;div style=&quot;text-align:left;line-height:1.25;&quot;&gt;&lt;b style=&quot;font-size:12px;color:#0F172A;&quot;&gt;AI API (Claude / OpenRouter)&lt;/b&gt;&lt;br/&gt;&lt;span style=&quot;font-size:10px;color:#475569;&quot;&gt;Problem Parsing &amp;amp; Formula Synthesis&lt;/span&gt;&lt;/div&gt;" style="text;html=1;align=left;verticalAlign=middle;whiteSpace=wrap;fillColor=none;strokeColor=none;fontFamily=Arial;" vertex="1" parent="1">
           <mxGeometry x="1086" y="232" width="208" height="54" as="geometry"/>
         </mxCell>
         <mxCell id="ext_mail" value="" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#CBD5E1;strokeWidth=1.4;" vertex="1" parent="1">
