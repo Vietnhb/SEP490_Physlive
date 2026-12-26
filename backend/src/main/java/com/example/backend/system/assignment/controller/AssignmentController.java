@@ -30,8 +30,9 @@ public class AssignmentController {
     private final AssignmentService assignmentService;
 
     @PostMapping
-    public AssignmentResponse create(@Valid @RequestBody CreateAssignmentRequest request) {
-        return assignmentService.create(request);
+    public AssignmentResponse create(@Valid @RequestBody CreateAssignmentRequest request,
+            @org.springframework.web.bind.annotation.RequestHeader(name = "Idempotency-Key", required = false) String sendingKey) {
+        return assignmentService.create(request, sendingKey);
     }
 
     /** Checks the per-student versions and solves their answers before the assignment is sent; stores nothing. */

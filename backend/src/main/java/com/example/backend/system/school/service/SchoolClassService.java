@@ -96,7 +96,6 @@ public class SchoolClassService {
     @Transactional(readOnly = true)
     public ClassPage page(UUID schoolId, int page, int size, Integer grade, String year, String status, String query) {
         requireSchoolAccess(schoolId);
-        if (query != null && query.length() > 200) throw ApiException.badRequest("Search is too long.");
         var request = com.example.backend.common.dto.PageResponse.request(page, size,
                 org.springframework.data.domain.Sort.by("name").and(org.springframework.data.domain.Sort.by("id")));
         org.springframework.data.jpa.domain.Specification<SchoolClass> filter = (root, cq, cb) -> {
@@ -214,6 +213,7 @@ public class SchoolClassService {
         entityManager.refresh(school, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
         String name = clean(request.name());
         String year = clean(request.schoolYear());
+        requireSchoolYear(year);
         if (classes.existsBySchoolIdAndNameIgnoreCaseAndSchoolYear(schoolId, name, year))
             throw ApiException.conflict("Lớp đã tồn tại trong năm học này.");
         SchoolClass schoolClass = new SchoolClass();
@@ -231,8 +231,11 @@ public class SchoolClassService {
         if ((!schoolClass.getName().equalsIgnoreCase(name) || !schoolClass.getSchoolYear().equals(year))
                 && classes.existsBySchoolIdAndNameIgnoreCaseAndSchoolYear(schoolId, name, year))
             throw ApiException.conflict("Lớp đã tồn tại trong năm học này.");
-        if (!schoolClass.getSchoolYear().equals(year) && !enrollments.findByClassId(classId).isEmpty())
-            throw ApiException.conflict("Không thể đổi năm học khi lớp đã có enrollment.");
+        if (!schoolClass.getSchoolYear().equals(year)) {
+            requireSchoolYear(year);
+            if (!enrollments.findByClassId(classId).isEmpty())
+                throw ApiException.conflict("Không thể đổi năm học khi lớp đã có học sinh.");
+        }
         schoolClass.setName(name); schoolClass.setGradeLevel(request.gradeLevel()); schoolClass.setSchoolYear(year);
         schoolClass.setSubject(blankToNull(request.subject()));
         return getInternal(schoolId, classes.save(schoolClass).getId());
@@ -354,9 +357,10 @@ public class SchoolClassService {
         SchoolClass target = activeClassInSchool(schoolId, targetClassId);
         User student = userInSchool(schoolId, studentId, RoleName.STUDENT.name());
         enrollments.findActiveEnrollment(studentId, target.getSchoolYear()).ifPresent(existing -> {
-            if (!existing.getSchoolClass().getId().equals(targetClassId)) {
-                existing.setStatus(ClassEnrollment.EnrollmentStatus.TRANSFERRED); enrollments.save(existing);
-            }
+            if (existing.getSchoolClass().getId().equals(targetClassId))
+                throw ApiException.conflict("Học sinh đang học lớp này rồi.");
+            existing.setStatus(ClassEnrollment.EnrollmentStatus.TRANSFERRED); enrollments.save(existing);
+            assignments.leaveOpenWork(existing.getSchoolClass().getId(), studentId);
         });
         return enrollStudentInternal(schoolId, targetClassId, student.getId());
     }
@@ -367,6 +371,12 @@ public class SchoolClassService {
         ClassEnrollment enrollment = enrollments.findBySchoolClassIdAndStudentIdAndStatus(classId, studentId, ClassEnrollment.EnrollmentStatus.ACTIVE)
                 .orElseThrow(() -> ApiException.notFound("Học sinh chưa ở trong lớp này."));
         enrollment.setStatus(ClassEnrollment.EnrollmentStatus.DROPPED); enrollments.save(enrollment);
+        assignments.leaveOpenWork(classId, studentId);
+    }
+
+    private static void requireSchoolYear(String year) {
+        if (!com.example.backend.common.text.InputRules.schoolYear(year))
+            throw ApiException.badRequest("Năm học cần dạng 2026-2027 với hai năm liên tiếp.");
     }
 
     private ClassSummary summary(SchoolClass schoolClass) {

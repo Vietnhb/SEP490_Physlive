@@ -5,8 +5,8 @@ import com.example.backend.system.account.model.entity.User;
 import com.example.backend.system.account.service.CurrentUserService;
 import com.example.backend.system.reviewer.model.entity.ReviewerAiSetting;
 import com.example.backend.system.reviewer.repository.ReviewerAiSettingRepository;
+import com.example.backend.system.reviewer.service.AiAddress;
 import com.example.backend.system.reviewer.service.ReviewerApiKeyCipher;
-import java.net.URI;
 import java.util.Locale;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -72,12 +72,15 @@ public class ReviewerAiSettingsController {
             throw ApiException.badRequest("Nhà cung cấp AI không hợp lệ (chỉ hỗ trợ: gemini, anthropic, openai_compatible, openrouter)");
         }
         String baseUrl = request.baseUrl() == null ? "" : request.baseUrl().trim();
-        validateUrl(baseUrl);
+        if (baseUrl.isEmpty()) throw ApiException.badRequest("Vui lòng nhập Base URL của nhà cung cấp AI");
+        if (baseUrl.length() > 512) throw ApiException.badRequest("Base URL tối đa 512 ký tự.");
+        AiAddress.require(baseUrl);
         String textModel = request.textModel() == null ? "" : request.textModel().trim();
         String visualModel = request.visualModel() == null ? "" : request.visualModel().trim();
         if (textModel.isEmpty() || visualModel.isEmpty()) {
             throw ApiException.badRequest("Vui lòng nhập đầy đủ tên model đọc đề và model dựng mô phỏng");
         }
+        if (textModel.length() > 255 || visualModel.length() > 255) throw ApiException.badRequest("Tên model tối đa 255 ký tự.");
 
         ReviewerAiSetting entity = repository.findByUserId(user.getId()).orElseGet(() -> {
             ReviewerAiSetting created = new ReviewerAiSetting();
@@ -115,18 +118,6 @@ public class ReviewerAiSettingsController {
         User user = currentUser.currentUserOrNull();
         if (user == null) throw ApiException.unauthorized("Vui lòng đăng nhập lại");
         return user;
-    }
-
-    private static void validateUrl(String url) {
-        if (url.isEmpty()) throw ApiException.badRequest("Vui lòng nhập Base URL của nhà cung cấp AI");
-        try {
-            URI uri = URI.create(url);
-            if (uri.getHost() == null || !Set.of("http", "https").contains(uri.getScheme())) {
-                throw ApiException.badRequest("Base URL phải là địa chỉ HTTP/HTTPS hợp lệ");
-            }
-        } catch (IllegalArgumentException ex) {
-            throw ApiException.badRequest("Base URL không hợp lệ");
-        }
     }
 
     private static String maskKey(String key) {

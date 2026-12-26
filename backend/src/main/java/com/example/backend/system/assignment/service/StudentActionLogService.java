@@ -26,7 +26,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -132,7 +131,7 @@ public class StudentActionLogService {
         if (visibleAssignmentIds.isEmpty() || assignmentId != null && !visibleAssignmentIds.contains(assignmentId))
             return new TimelinePage(classId, List.of(), safePage, safeSize, 1, 0);
         var result = logRepository.timeline(visibleAssignmentIds, assignmentId, studentId,
-                PageRequest.of(safePage, safeSize));
+                com.example.backend.common.dto.PageResponse.request(safePage, safeSize, org.springframework.data.domain.Sort.unsorted()));
         // the students, and whoever acted before their name was kept with the event
         Set<Integer> studentIds = new java.util.HashSet<>();
         Set<UUID> triedIn = new java.util.HashSet<>();

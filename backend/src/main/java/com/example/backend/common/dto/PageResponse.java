@@ -11,7 +11,7 @@ public record PageResponse<T>(List<T> items, long totalElements, int totalPages,
         return new PageResponse<>(page.getContent(), page.getTotalElements(), page.getTotalPages(), page.getNumber(), page.getSize());
     }
     public static PageRequest request(int page, int size, Sort sort) {
-        if (page < 0 || size < 1 || size > 100 || (long) page * size > Integer.MAX_VALUE) throw ApiException.badRequest("Invalid page (size must be 1-100).");
+        if (page < 0 || size < 1 || size > 100 || (long) page * size > Integer.MAX_VALUE) throw ApiException.badRequest("Trang cần xem không hợp lệ (mỗi trang từ 1 đến 100 dòng).");
         return PageRequest.of(page, size, sort);
     }
 }

@@ -26,7 +26,7 @@ class SuspendedLoginTest {
         user.setId(1); user.setActive(active); user.setPassword("$2atest");
         when(users.findByEmail(user.getEmail())).thenReturn(Optional.of(user));
         when(encoder.matches("correct", user.getPassword())).thenReturn(true);
-        when(jwt.generateToken(user.getEmail(), roleName)).thenReturn("token");
+        when(jwt.generateToken(user.getEmail(), roleName, user.getPassword())).thenReturn("token");
     }
     @Test void lockedSchoolAuthenticatesWithoutUnlocking() {
         setup("SCHOOL", false);

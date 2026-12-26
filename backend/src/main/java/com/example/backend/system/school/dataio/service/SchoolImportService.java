@@ -487,7 +487,7 @@ public class SchoolImportService {
         return null;
     }
     private static void validYear(String value, List<String> errors) {
-        if (!value.matches("\\d{4}-\\d{4}") || Integer.parseInt(value.substring(5)) != Integer.parseInt(value.substring(0, 4)) + 1) errors.add("Năm học cần dạng 2026-2027 với hai năm liên tiếp.");
+        if (!com.example.backend.common.text.InputRules.schoolYear(value)) errors.add("Năm học cần dạng 2026-2027 với hai năm liên tiếp.");
     }
     private static String csv(List<String> fields) { return String.join(",", fields.stream().map(value -> "\"" + value.replace("\"", "\"\"") + "\"").toList()); }
     private static final SecureRandom RANDOM = new SecureRandom();

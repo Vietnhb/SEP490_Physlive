@@ -37,6 +37,11 @@ public interface AssignmentSubmissionRepository extends JpaRepository<Assignment
             @org.springframework.data.repository.query.Param("w1") java.time.Instant w1, @org.springframework.data.repository.query.Param("w2") java.time.Instant w2,
             @org.springframework.data.repository.query.Param("w3") java.time.Instant w3, @org.springframework.data.repository.query.Param("w4") java.time.Instant w4);
 
+    /** Holds a student's work until the transaction ends: read it after this, so two requests sent at once see each other. */
+    @org.springframework.data.jpa.repository.Query(nativeQuery = true,
+            value = "select cast(id as text) from assignment_submissions where assignment_id = :assignmentId and student_id = :studentId for update")
+    List<String> lockWork(@org.springframework.data.repository.query.Param("assignmentId") UUID assignmentId,
+            @org.springframework.data.repository.query.Param("studentId") Integer studentId);
     Optional<AssignmentSubmission> findByAssignmentIdAndStudentId(UUID assignmentId, Integer studentId);
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     List<AssignmentSubmission> findByAssignmentIdAndGradingStatus(UUID assignmentId,
@@ -45,11 +50,32 @@ public interface AssignmentSubmissionRepository extends JpaRepository<Assignment
     List<AssignmentSubmission> findByAssignmentIdOrderBySubmittedAtDesc(UUID assignmentId);
     boolean existsByAssignmentId(UUID assignmentId);
 
+    interface AssignmentCount {
+        UUID getAssignmentId();
+        long getSubmitted();
+        long getAwaiting();
+        long getConfirmed();
+    }
+
+    /** How far the students an assignment was given to have come, for a whole list in one statement. */
+    @org.springframework.data.jpa.repository.Query("""
+            select a.id as assignmentId,
+                coalesce(sum(case when s.completedAt is not null then 1L else 0L end), 0L) as submitted,
+                coalesce(sum(case when s.completedAt is not null and s.retryAllowed = false
+                    and s.gradingStatus <> com.example.backend.system.assignment.model.enums.GradingStatus.TEACHER_CONFIRMED
+                    and s.gradingStatus <> com.example.backend.system.assignment.model.enums.GradingStatus.MISSED_DEADLINE then 1L else 0L end), 0L) as awaiting,
+                coalesce(sum(case when s.gradingStatus = com.example.backend.system.assignment.model.enums.GradingStatus.TEACHER_CONFIRMED then 1L else 0L end), 0L) as confirmed
+            from AssignmentSubmission s join s.assignment a join a.assignedStudentIds given
+            where a.id in :assignmentIds and given = s.student.id
+            group by a.id
+            """)
+    List<AssignmentCount> countByAssignmentIds(
+            @org.springframework.data.repository.query.Param("assignmentIds") java.util.Collection<UUID> assignmentIds);
+
     /** Which of these assignments students have started, asked once for a whole list. */
     @org.springframework.data.jpa.repository.Query("select distinct s.assignment.id from AssignmentSubmission s where s.assignment.id in :assignmentIds")
     java.util.Set<UUID> findStartedAssignmentIds(
             @org.springframework.data.repository.query.Param("assignmentIds") java.util.Collection<UUID> assignmentIds);
-    boolean existsByAssignmentIdAndStudentId(UUID assignmentId, Integer studentId);
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"student", "gradedBy", "assignment"})
     List<AssignmentSubmission> findByAssignmentIdInAndStudentIdIn(java.util.Collection<UUID> assignmentIds, java.util.Collection<Integer> studentIds);
 

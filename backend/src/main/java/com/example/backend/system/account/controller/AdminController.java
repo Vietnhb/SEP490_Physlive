@@ -6,7 +6,6 @@ import com.example.backend.system.account.dto.UpdateManagedUserRequest;
 import com.example.backend.system.account.dto.UserStatusResponse;
 import com.example.backend.system.account.service.AdminService;
 import jakarta.validation.Valid;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -32,11 +31,6 @@ public class AdminController {
             @org.springframework.web.bind.annotation.RequestParam(defaultValue = "ALL") String tier,
             @org.springframework.web.bind.annotation.RequestParam(defaultValue = "") String status) {
         return adminService.usersPage(null, page, size, query, role, tier, status);
-    }
-
-    @GetMapping("/users")
-    public List<UserStatusResponse> users() {
-        return adminService.users();
     }
 
     @PostMapping("/users")

@@ -110,7 +110,7 @@ public class SandboxAi {
         AIProperties.Visual drawing = ai.visual();
         int written = "gemini".equals(own.getProvider()) ? Math.max(drawing.maxCompletionTokens(), GEMINI_OUTPUT_TOKENS) : drawing.maxCompletionTokens();
         try {
-            URI address = URI.create(own.getBaseUrl().trim());
+            URI address = AiAddress.require(own.getBaseUrl());
             AIClient client = new AIClient(new AIProperties(
                     new AIProperties.Provider(key, address, reader, reader, reading.ocrPromptResource(), reading.connectTimeout(),
                             reading.readTimeout(), reading.understandingTemperature()),

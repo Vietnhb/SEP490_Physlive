@@ -54,6 +54,8 @@ public class SupportInboxService {
             + "and a.school_id = :school and u.school_id = a.school_id";
     private static final String OPEN_SUPPORT = "select count(*) from support_items where kind <> 'COMPLAINT' and status <> 'RESOLVED'";
     private static final String ALL = "ALL";
+    private static final Set<String> KINDS = Set.of(ALL, "ACCOUNT", "COMPLAINT", "MESSAGE", "FEEDBACK");
+    private static final Set<String> HANDLERS = Set.of(ALL, "MANAGER", "SCHOOL", "REVIEWER");
 
     /** Who is asking: a manager sees every school; a school handler only its own. */
     private record Handler(User actor, UUID school) {
@@ -63,9 +65,9 @@ public class SupportInboxService {
     private Handler handler() {
         User actor = currentUser.requireCurrentUser();
         String role = actor.getRole() == null ? "" : actor.getRole().getName();
-        if (!Set.of("SCHOOL", "MANAGER").contains(role)) throw ApiException.forbidden("Not an inbox handler.");
+        if (!Set.of("SCHOOL", "MANAGER").contains(role)) throw ApiException.forbidden("Tài khoản không xử lý yêu cầu hỗ trợ.");
         if (!"SCHOOL".equals(role)) return new Handler(actor, null);
-        if (actor.getSchool() == null) throw ApiException.forbidden("No school.");
+        if (actor.getSchool() == null) throw ApiException.forbidden("Tài khoản chưa thuộc trường nào.");
         return new Handler(actor, actor.getSchool().getId());
     }
 
@@ -76,6 +78,12 @@ public class SupportInboxService {
     /** What the inbox is narrowed to; ALL (or an empty search, or no date) leaves that filter out. */
     public record InboxFilter(String kind, String handler, String status, String search, java.time.LocalDate fromDate, java.time.LocalDate toDate) { }
 
+    private static String choice(String asked, Set<String> known) {
+        if (asked == null || asked.isBlank()) return ALL;
+        if (!known.contains(asked)) throw ApiException.badRequest("Bộ lọc không hợp lệ.");
+        return asked;
+    }
+
     /** The bound values of the inbox query; ALL (or an empty search, or no date) turns a filter off. */
     private static Map<String, Object> inboxParameters(InboxFilter filter, Handler asking) {
         var zone = java.time.ZoneId.of("Asia/Ho_Chi_Minh");
@@ -83,8 +91,8 @@ public class SupportInboxService {
         Map<String, Object> parameters = new HashMap<>();
         parameters.put("fromInstant", filter.fromDate() == null ? java.time.Instant.parse("1900-01-01T00:00:00Z") : filter.fromDate().atStartOfDay(zone).toInstant());
         parameters.put("untilInstant", filter.toDate() == null ? java.time.Instant.parse("9999-12-31T00:00:00Z") : filter.toDate().plusDays(1).atStartOfDay(zone).toInstant());
-        parameters.put("kind", filter.kind() == null ? ALL : filter.kind());
-        parameters.put("handler", filter.handler() == null ? ALL : filter.handler());
+        parameters.put("kind", choice(filter.kind(), KINDS));
+        parameters.put("handler", choice(filter.handler(), HANDLERS));
         parameters.put("status", "DONE".equals(filter.status()) || "TODO".equals(filter.status()) ? filter.status() : ALL);
         parameters.put("search", search == null || search.isBlank() ? ""
                 : "%" + search.trim().toLowerCase(Locale.ROOT).replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%");
@@ -95,7 +103,8 @@ public class SupportInboxService {
     public InboxPage page(int page, int size, InboxFilter filter) {
         if (filter.fromDate() != null && filter.toDate() != null && filter.fromDate().isAfter(filter.toDate())) throw ApiException.badRequest("Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.");
         com.example.backend.common.dto.PageResponse.request(page, size, org.springframework.data.domain.Sort.unsorted());
-        if (filter.search() != null && filter.search().length() > 200) throw ApiException.badRequest("Search is too long.");
+        for (java.time.LocalDate date : new java.time.LocalDate[] {filter.fromDate(), filter.toDate()})
+            if (date != null && (date.getYear() < 1900 || date.getYear() > 9998)) throw ApiException.badRequest("Ngày cần lọc không hợp lệ.");
         Handler asking = handler();
         Map<String, Object> parameters = inboxParameters(filter, asking);
         var count = entityManager.createNativeQuery(asking.manager() ? ALL_COUNT : SCHOOL_COUNT);

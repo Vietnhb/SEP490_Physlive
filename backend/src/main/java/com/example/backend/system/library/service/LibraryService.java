@@ -27,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class LibraryService {
+    private static final int MAX_TITLE = 160;
     private static final String FOLDER_NOT_FOUND = "Không tìm thấy thư mục thư viện";
     private static final String LIBRARY_ITEM_NOT_FOUND = "Không tìm thấy mục thư viện";
     private static final String SCHOOL_ACCOUNT_REQUIRED = "Chia sẻ cấp trường cần tài khoản thuộc một trường.";
@@ -86,7 +87,7 @@ public class LibraryService {
         LibraryItem copy = new LibraryItem();
         copy.setSimulation(simulation); copy.setFolder(folder); copy.setLesson(source.getLesson());
         copy.setSpecification(simulation.getSpecification()); copy.setOwner(user);
-        copy.setTitle(title == null || title.isBlank() ? source.getTitle() + " (bản sao)" : title.trim());
+        copy.setTitle(title == null || title.isBlank() ? copyTitle(source.getTitle()) : title.trim());
         copy.setVisibility(Visibility.PERSONAL); copy.setSharedInstitutionId(null);
         copy.setModerationStatus(LibraryModerationStatus.APPROVED); copy.setActive(true);
         // credit the first author: a copy of a copy keeps the original author and school, not the teacher in between
@@ -158,7 +159,10 @@ public class LibraryService {
         LibraryItem item = libraryRepository.findById(id)
                 .filter(value -> value.isActive() && value.getOwner().getId().equals(user.getId()))
                 .orElseThrow(() -> ApiException.notFound(LIBRARY_ITEM_NOT_FOUND));
-        item.setTitle(title.trim());
+        if (!item.getTitle().equals(title.trim())) {
+            item.setTitle(title.trim());
+            reviewAgain(item);
+        }
         return toResponse(libraryRepository.save(item));
     }
 
@@ -209,6 +213,38 @@ public class LibraryService {
             item.setSchoolModeratedAt(null);
             item.setSchoolModeratedBy(null);
         }
+    }
+
+    /** The scene of a saved simulation was drawn again: what reviewers approved is no longer what people would see. */
+    @Transactional
+    public void sceneChanged(UUID simulationId, Integer ownerId) {
+        libraryRepository.findBySimulationIdAndOwnerId(simulationId, ownerId).ifPresent(item -> {
+            reviewAgain(item);
+            libraryRepository.save(item);
+        });
+    }
+
+    /** Sends back to review each share that had been approved; a share still waiting or refused stays as it is. */
+    private static void reviewAgain(LibraryItem item) {
+        if (item.getVisibility() == Visibility.PUBLIC && PUBLISHED_STATUSES.contains(item.getModerationStatus())) {
+            item.setModerationStatus(LibraryModerationStatus.PENDING);
+            item.setModerationComment(null);
+            item.setModeratedAt(null);
+            item.setModeratedBy(null);
+        }
+        if (item.isSchoolShared() && PUBLISHED_STATUSES.contains(item.getSchoolModerationStatus())) {
+            item.setSchoolModerationStatus(LibraryModerationStatus.PENDING);
+            item.setSchoolModerationComment(null);
+            item.setSchoolModeratedAt(null);
+            item.setSchoolModeratedBy(null);
+        }
+    }
+
+    /** "… (bản sao)", shortened so it still fits a title. */
+    private static String copyTitle(String title) {
+        String mark = " (bản sao)";
+        int room = MAX_TITLE - mark.length();
+        return (title.length() > room ? title.substring(0, room - 1).strip() + "…" : title) + mark;
     }
 
     private static boolean resubmitted(LibraryModerationStatus status) {

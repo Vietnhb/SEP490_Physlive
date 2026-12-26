@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 @AllArgsConstructor
 public class AuthController {
     private final AuthService authService;
+    private final com.example.backend.security.SignInAttempts attempts;
 
     @GetMapping("plans")
     public List<LicensePlanResponse> plans() {
@@ -26,8 +27,8 @@ public class AuthController {
     }
 
     @PostMapping("login")
-    public LoginResponse login(@Valid @RequestBody LoginRequest request) {
-        return authService.login(request.getEmail(), request.getPassword());
+    public LoginResponse login(@Valid @RequestBody LoginRequest request, jakarta.servlet.http.HttpServletRequest http) {
+        return attempts.guard(request.getEmail(), http.getRemoteAddr(), () -> authService.login(request.getEmail(), request.getPassword()));
     }
 
     @GetMapping("google/start")

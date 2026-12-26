@@ -61,10 +61,4 @@ public interface UserRepository extends JpaRepository<User, Integer>, org.spring
         @Param("active") Boolean active
     );
 
-    /**
-     * Find all users in a school by role.
-     */
-    @Query("SELECT u FROM User u JOIN u.role r WHERE u.school.id = :schoolId AND r.name = :roleName AND (u.active = true OR u.active IS NULL)")
-    List<User> findBySchoolIdAndRoleName(@Param("schoolId") UUID schoolId, @Param("roleName") String roleName);
-
 }

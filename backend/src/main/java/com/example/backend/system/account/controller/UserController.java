@@ -46,8 +46,11 @@ public class UserController {
     }
 
     @PutMapping("me/password")
-    public UserResponse changePassword(Authentication authentication, @Valid @RequestBody ProfileRequest.Password request) {
-        return userService.changePassword(authentication.getName(), request.currentPassword(), request.newPassword());
+    public UserResponse changePassword(Authentication authentication, @Valid @RequestBody ProfileRequest.Password request,
+                                       jakarta.servlet.http.HttpServletResponse response) {
+        var changed = userService.changePassword(authentication.getName(), request.currentPassword(), request.newPassword());
+        response.setHeader(com.example.backend.config.SecurityConfig.NEW_TOKEN, changed.token());
+        return changed.user();
     }
 
     @PutMapping("me/avatar")

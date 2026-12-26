@@ -60,10 +60,6 @@ public class AiQuotaService implements AiUsageMeter {
 
     private final ThreadLocal<InternalScope> internalScope = new ThreadLocal<>();
 
-    public void beginInternalScope(String schemaId, String schemaVersion, String operationPrefix) {
-        beginInternalScope(schemaId, schemaVersion, operationPrefix, null, null);
-    }
-
     public void beginInternalScope(String schemaId, String schemaVersion, String operationPrefix, String provider, String modelName) {
         internalScope.set(new InternalScope(schemaId, schemaVersion, operationPrefix, provider, modelName));
     }

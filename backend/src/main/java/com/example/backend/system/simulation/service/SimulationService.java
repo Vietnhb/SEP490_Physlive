@@ -12,7 +12,6 @@ import com.example.backend.system.support.model.enums.SupportKind;
 import com.example.backend.system.support.repository.SupportItemRepository;
 import com.example.backend.system.simulation.dto.ResolvedEnd;
 import com.example.backend.system.simulation.dto.SimulationResponse;
-import com.example.backend.system.simulation.dto.SimulationSummaryResponse;
 import com.example.backend.system.simulation.dto.ValidationResponse;
 import com.example.backend.system.simulation.model.entity.Simulation;
 import com.example.backend.system.simulation.model.entity.SimulationRun;
@@ -28,7 +27,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -201,21 +199,6 @@ public class SimulationService {
         return item.getSimulation() != null && (item.isActive() || item.getModerationStatus() == LibraryModerationStatus.REMOVED);
     }
 
-    @Transactional(readOnly = true)
-    public List<SimulationResponse> history() {
-        User user = currentUser.requireCurrentUser();
-        return simulations.findByOwnerIdOrderByCreatedAtDesc(user.getId()).stream().map(this::latestResponse).toList();
-    }
-
-    @Transactional(readOnly = true)
-    public List<SimulationSummaryResponse> recent() {
-        User user = currentUser.requireCurrentUser();
-        return simulations.findSummariesByOwnerId(user.getId(), PageRequest.of(0, 6)).stream()
-                .map(row -> new SimulationSummaryResponse(row.getSimulationId(), row.getSpecificationId(),
-                        firstText(row.getEditableText(), row.getOriginalText(), row.getSchemaId()), row.getSchemaId(),
-                        row.getStatus(), row.getCreatedAt())).toList();
-    }
-
     /** Recomputes a temporary learner preview from the immutable signed plan; the saved run is never changed. */
     public SimulationResponse previewAdjustment(Simulation simulation, UUID baseRunId, Map<String, Double> requestedParams) {
         SimulationRun run = baseRunId == null
@@ -372,10 +355,5 @@ public class SimulationService {
         java.util.LinkedHashMap<String, JsonNode> result = new java.util.LinkedHashMap<>();
         node.fields().forEachRemaining(entry -> result.put(entry.getKey(), entry.getValue().deepCopy()));
         return Map.copyOf(result);
-    }
-
-    private String firstText(String... values) {
-        for (String value : values) if (value != null && !value.isBlank()) return value.trim();
-        return "Simulation";
     }
 }

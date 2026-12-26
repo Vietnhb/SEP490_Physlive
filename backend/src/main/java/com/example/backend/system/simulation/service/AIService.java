@@ -102,6 +102,8 @@ public class AIService {
     private final ThreadLocal<ObjectNode> pinnedCatalogue = new ThreadLocal<>();
     private final ThreadLocal<AIClient> pinnedClient = new ThreadLocal<>();
 
+    private final SolverQueue solves = new SolverQueue(Runtime.getRuntime().availableProcessors());
+
     private AIClient activeClient() {
         AIClient custom = pinnedClient.get();
         return custom != null ? custom : client;
@@ -451,20 +453,37 @@ public class AIService {
             try { return (ObjectNode) json.readTree(kept); } catch (java.io.IOException ignored) { /* solved again below */ }
         }
         JsonNode spec = request.path(SIMULATION_SPEC);
-        ObjectNode result;
-        try { result = solve(request, schema, request.path(PARAMETERS), rules); }
-        catch (ApiException refused) {
-            // the plan was solved at its own values before it was signed; what the solver says is for whoever writes equations
-            if (!written(spec) || refused.getStatus() != HttpStatus.UNPROCESSABLE_ENTITY) throw refused;
-            log.info("No run at these slider values: {}", refused.getMessage());
-            throw ApiException.unprocessable("Với các giá trị đang chọn, mô phỏng này không tính được. Hãy chọn giá trị khác.");
-        }
+        ObjectNode result = solvedInTurn(request, schema, rules);
         JsonNode fieldMeta = written(spec) ? models.fieldMeta(spec) : solverFieldMeta(definition(request, schema, true), spec);
         result.set(PRESENTATION, TeacherSimulationPresentation.create((ObjectNode) result.path(SOLVER_TIMELINE), spec, perMember(fieldMeta), request.path(PARAMETERS)));
         if (key != null) {
             try { resultCache.put(key, json.writeValueAsBytes(result)); } catch (java.io.IOException ignored) { /* not kept */ }
         }
         return result;
+    }
+
+    private ObjectNode solvedInTurn(JsonNode request, SchemaVersion schema, Rules rules) {
+        try { return solves.solve(askerOf(request), () -> solve(request, schema, request.path(PARAMETERS), rules)); }
+        catch (ApiException refused) {
+            // the plan was solved at its own values before it was signed; what the solver says is for whoever writes equations
+            if (!written(request.path(SIMULATION_SPEC)) || refused.getStatus() != HttpStatus.UNPROCESSABLE_ENTITY) throw refused;
+            log.info("No run at these slider values: {}", refused.getMessage());
+            throw ApiException.unprocessable("Với các giá trị đang chọn, mô phỏng này không tính được. Hãy chọn giá trị khác.");
+        }
+    }
+
+    /** The bare run of a signed plan, for a caller that reads a number from it: nothing is prepared for a page or kept. */
+    public ObjectNode run(JsonNode request) {
+        requireSignedPlan(request);
+        Rules rules = rules();
+        return solvedInTurn(request, recordedSchema(request, rules.approved()), rules);
+    }
+
+    /** Who asks about which plan, or null outside a signed-in request. */
+    private static String askerOf(JsonNode request) {
+        var signedIn = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        String plan = request.path(PLAN_SIGNATURE).asText("");
+        return signedIn == null || plan.isEmpty() ? null : signedIn.getName() + " " + plan;
     }
 
     /**
@@ -480,7 +499,7 @@ public class AIService {
             // a reviewer's "no law needed" decision changes the verdict as much as a new catalogue does
             String waived = String.join(",", new java.util.TreeSet<>(rules.waived()));
             for (String part : java.util.List.of(schema.getSchemaId() + "@" + schema.getVersion(), rules.approved().mark() + "|" + waived, request.path(PLAN_SIGNATURE).asText(),
-                    request.path(SIMULATION_SPEC).toString(), sliders.toString())) {
+                    solvedPart(request.path(SIMULATION_SPEC)), sliders.toString())) {
                 digest.update(part.getBytes(StandardCharsets.UTF_8));
                 digest.update((byte) 0);
             }
@@ -488,6 +507,15 @@ public class AIService {
         } catch (java.security.NoSuchAlgorithmException impossible) {
             return null;
         }
+    }
+
+    /** A plan without the run stored with it and its drawing: most of its size, and nothing a new run depends on. */
+    private String solvedPart(JsonNode spec) {
+        ObjectNode part = json.createObjectNode();
+        spec.fields().forEachRemaining(field -> {
+            if (!field.getKey().equals(SOLVER_TIMELINE) && !field.getKey().equals(VISUAL_PROGRAM)) part.set(field.getKey(), field.getValue());
+        });
+        return part.toString();
     }
 
     /**

@@ -1,15 +1,16 @@
 package com.example.backend.system.realtime.controller;
 
 import com.example.backend.system.realtime.dto.RealtimeEvent;
+import com.example.backend.system.realtime.dto.RealtimeViewer;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.time.Instant;
-import java.util.Set;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.Supplier;
+import java.util.function.Function;
 import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -20,7 +21,7 @@ public class RealtimeEvents {
     private static final long STREAM_TIMEOUT_MS = 30L * 60L * 1000L;
     private final AtomicLong revision = new AtomicLong();
     private final AtomicLong supportRevision = new AtomicLong();
-    private final Set<SseEmitter> emitters = ConcurrentHashMap.newKeySet();
+    private final Map<SseEmitter, RealtimeViewer> emitters = new ConcurrentHashMap<>();
     /** One sender keeps the events in order, and the request that caused a change never waits for the readers. */
     private final ExecutorService sender = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "realtime-sender");
@@ -33,9 +34,11 @@ public class RealtimeEvents {
 
     public long currentSupportRevision() { return supportRevision.get(); }
 
-    public SseEmitter connect() {
+    public SseEmitter connect() { return connect(RealtimeViewer.UNKNOWN); }
+
+    public SseEmitter connect(RealtimeViewer viewer) {
         SseEmitter emitter = new SseEmitter(STREAM_TIMEOUT_MS);
-        emitters.add(emitter);
+        emitters.put(emitter, viewer);
         Runnable remove = () -> emitters.remove(emitter);
         emitter.onCompletion(remove);
         // ended here, the browser just reconnects; left to the container it would be reported as a failed request
@@ -49,25 +52,32 @@ public class RealtimeEvents {
         return emitter;
     }
 
-    public void publish(String path, String clientId) {
+    public void publish(String path, String clientId) { publish(path, clientId, RealtimeViewer.UNKNOWN); }
+
+    public void publish(String path, String clientId, RealtimeViewer by) {
         if (path != null && path.matches("/api/(?:appeals|admin/appeals|support)(?:/.*)?")) supportRevision.incrementAndGet();
         RealtimeEvent change = new RealtimeEvent(revision.incrementAndGet(), path, clientId, Instant.now());
-        broadcast(() -> SseEmitter.event().id(Long.toString(change.revision())).name("change").data(change));
+        // whoever it does not concern only keeps count, so that a reconnection knows nothing was missed
+        broadcast(viewer -> path == null || viewer.concernedBy(path, by)
+                ? SseEmitter.event().id(Long.toString(change.revision())).name("change").data(change)
+                : SseEmitter.event().id(Long.toString(change.revision())).name("revision").data(change.revision()));
     }
 
     @TransactionalEventListener(phase = org.springframework.transaction.event.TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onChange(RealtimeEvent.Change change) {
-        publish(change.path(), change.clientId());
+        var request = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        publish(change.path(), change.clientId(), RealtimeViewer.of(request == null ? null
+                : request.getAttribute(RealtimeViewer.USER_ATTRIBUTE, org.springframework.web.context.request.RequestAttributes.SCOPE_REQUEST)));
     }
 
     @Scheduled(fixedDelay = 15_000)
     public void heartbeat() {
-        broadcast(() -> SseEmitter.event().name("heartbeat").data(Instant.now().toString()));
+        broadcast(viewer -> SseEmitter.event().name("heartbeat").data(Instant.now().toString()));
     }
 
-    private void broadcast(Supplier<SseEmitter.SseEventBuilder> event) {
+    private void broadcast(Function<RealtimeViewer, SseEmitter.SseEventBuilder> event) {
         if (emitters.isEmpty() || sender.isShutdown()) return;
-        sender.execute(() -> emitters.forEach(emitter -> send(emitter, event.get())));
+        sender.execute(() -> emitters.forEach((emitter, viewer) -> send(emitter, event.apply(viewer))));
     }
 
     /**

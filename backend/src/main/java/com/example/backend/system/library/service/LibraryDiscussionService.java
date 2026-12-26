@@ -14,7 +14,6 @@ import com.example.backend.system.library.repository.LibraryItemRepository;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,7 +37,7 @@ public class LibraryDiscussionService {
             throw ApiException.badRequest("Phân trang bình luận không hợp lệ.");
         User viewer = currentUser.currentUserOrNull();
         requirePublishedItem(itemId, viewer, false);
-        var slice = comments.findByItemIdOrderByCreatedAtDescIdDesc(itemId, PageRequest.of(page, size));
+        var slice = comments.findByItemIdOrderByCreatedAtDescIdDesc(itemId, com.example.backend.common.dto.PageResponse.request(page, size, org.springframework.data.domain.Sort.unsorted()));
         return new LibraryDiscussion.Discussion(items.countLikes(itemId),
                 viewer != null && items.hasLiked(itemId, viewer.getId()), comments.countByItemId(itemId),
                 slice.stream().map(comment -> toResponse(comment, viewer)).toList(),

@@ -32,14 +32,17 @@ public class CustomerEmailWorker {
   changes=p;
   tx=new TransactionTemplate(manager);
  }
+ /** With nothing to send, the queue is looked at once a minute; while there is work, one email every five seconds. */
+ private static final long REST_MS=60_000;
+ private long restUntil;
  @Scheduled(fixedDelay=5000,initialDelay=10000) public void tick(){
-  if(!config.configured())return;
+  if(!config.configured()||System.currentTimeMillis()<restUntil)return;
   var row=tx.execute(status->{
    jdbc.update("UPDATE school_customer_emails SET status='UNKNOWN',lease_until=NULL,last_error='Chưa xác nhận được kết quả gửi sau các lần kiểm tra tự động. Xem nhật ký dịch vụ email để tra cứu.' WHERE (status='SENDING' AND lease_until<now() AND attempts>=5) OR (status IN('SENDING','QUEUED') AND created_at<=now()-interval '23 hours')",Map.of());
    var list=jdbc.queryForList(CLAIM_NEXT_EMAIL,Map.of());
    return list.isEmpty()?null:list.getFirst();
    });
-  if(row==null)return;
+  if(row==null){restUntil=System.currentTimeMillis()+REST_MS;return;}
   var id=(UUID)row.get("id");
   if(!reminders.shouldSend(row)){
    tx.execute(status->{

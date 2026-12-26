@@ -8,6 +8,7 @@ import com.example.backend.system.account.repository.UserRepository;
 import com.example.backend.system.assignment.dto.AssignmentContracts.SchoolAssignment;
 import com.example.backend.system.assignment.dto.AssignmentContracts.SchoolAssignmentDetail;
 import com.example.backend.system.assignment.dto.AssignmentContracts.SchoolAssignmentStudent;
+import com.example.backend.system.assignment.model.entity.Assignment;
 import com.example.backend.system.assignment.model.entity.AssignmentSubmission;
 import com.example.backend.system.assignment.repository.AssignmentRepository;
 import com.example.backend.system.assignment.repository.AssignmentSubmissionRepository;
@@ -18,7 +19,6 @@ import java.util.stream.Collectors;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,14 +41,14 @@ public class SchoolAssignmentService {
     @Transactional(readOnly = true)
     public Page<SchoolAssignment> list(UUID schoolId, int page, int size) {
         requireHeadOf(schoolId);
-        if (page < 0 || size < 1 || size > 100)
-            throw ApiException.badRequest("Phân trang không hợp lệ.");
-        return assignments.findSchoolAssignments(schoolId, PageRequest.of(page, size, Sort.by("createdAt").descending()))
-                .map(item -> new SchoolAssignment(item.getId(), item.getTitle(),
+        Page<Assignment> found = assignments.findSchoolAssignments(schoolId, com.example.backend.common.dto.PageResponse.request(page, size, Sort.by("createdAt").descending()));
+        Map<UUID, Long> given = found.isEmpty() ? Map.of() : assignments.countRecipients(found.map(Assignment::getId).getContent()).stream()
+                .collect(java.util.stream.Collectors.toMap(AssignmentRepository.RecipientCount::getAssignmentId, AssignmentRepository.RecipientCount::getTotal));
+        return found.map(item -> new SchoolAssignment(item.getId(), item.getTitle(),
                         item.getSchoolClass() == null ? null : item.getSchoolClass().getId(),
                         item.getSchoolClass() == null ? null : item.getSchoolClass().getName(),
                         item.getSchoolClass() == null ? null : item.getSchoolClass().getSchoolYear(),
-                        item.getTeacher().getId(), item.getTeacher().getFullName(), item.getAssignedStudentIds().size(),
+                        item.getTeacher().getId(), item.getTeacher().getFullName(), given.getOrDefault(item.getId(), 0L).intValue(),
                         item.getStatus().name(), item.getAssignedAt(), item.getDueAt()));
     }
 

@@ -24,7 +24,6 @@ public interface SchemaVersionRepository extends JpaRepository<SchemaVersion, UU
     @org.springframework.data.jpa.repository.Query("select count(s) as count, max(s.updatedAt) as updated, coalesce(sum(s.recordVersion), 0) as revision from SchemaVersion s")
     ChangeMark changeMark();
 
-    List<SchemaVersion> findByLifecycleStatus(LifecycleStatus lifecycleStatus);
     List<SchemaVersion> findAllByLifecycleStatusAndTopicInOrderByTopicAscSchemaIdAscCreatedAtDesc(
             LifecycleStatus lifecycleStatus, List<String> topics);
     Optional<SchemaVersion> findFirstBySchemaIdAndVersion(String schemaId, String version);
@@ -51,8 +50,9 @@ public interface SchemaVersionRepository extends JpaRepository<SchemaVersion, UU
         String getVersion();
         LifecycleStatus getLifecycleStatus();
         java.time.Instant getCreatedAt();
+        String getGrade();
     }
 
-    @org.springframework.data.jpa.repository.Query("select s.id as id, s.schemaId as schemaId, s.name as name, s.topic as topic, s.version as version, s.lifecycleStatus as lifecycleStatus, s.createdAt as createdAt from SchemaVersion s order by s.topic, s.name, s.version")
+    @org.springframework.data.jpa.repository.Query("select s.id as id, s.schemaId as schemaId, s.name as name, s.topic as topic, s.version as version, s.lifecycleStatus as lifecycleStatus, s.createdAt as createdAt, function('jsonb_extract_path_text', s.definition, 'grade') as grade from SchemaVersion s order by s.topic, s.name, s.version")
     List<VersionSummary> findSummaries();
 }

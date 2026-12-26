@@ -1,5 +1,6 @@
 package com.example.backend.system.account.dto;
 
+import com.example.backend.common.text.InputRules;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.PastOrPresent;
@@ -7,7 +8,7 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 
 public record CreateManagedUserRequest(
-        @Email @NotBlank String email,
+        @Email(regexp = InputRules.EMAIL) @NotBlank @Size(max = 254) String email,
         @NotBlank @Size(min = 8, max = 120) String password,
         @NotBlank @Size(max = 120) String fullName,
         @NotBlank String role,

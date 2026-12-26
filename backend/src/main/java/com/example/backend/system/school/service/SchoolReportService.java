@@ -254,7 +254,7 @@ public class SchoolReportService {
         String needle = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
         Specification<TokenUsageAudit> filter = tokenFilter(schoolId, usageMonth, year, operation, needle);
         Sort sort = Sort.by(Sort.Order.desc("recordedAt"), Sort.Order.desc("id"));
-        var result = tokenAudits.findAll(filter, PageRequest.of(page, size, sort));
+        var result = tokenAudits.findAll(filter, com.example.backend.common.dto.PageResponse.request(page, size, sort));
         if (result.getTotalElements() > 0 && page >= result.getTotalPages())
             result = tokenAudits.findAll(filter, PageRequest.of(result.getTotalPages() - 1, size, sort));
         var items = result.getContent().stream().map(row -> new TokenRow(row.getUser().getEmail(), row.getOperation(),

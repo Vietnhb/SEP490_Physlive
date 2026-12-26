@@ -29,6 +29,29 @@ public interface AssignmentRepository extends JpaRepository<Assignment, UUID> {
     @Query("select a from Assignment a where a.schoolClass.id = :classId and a.status = 'ACTIVE' and (a.dueAt is null or a.dueAt > :now)")
     List<Assignment> findOpenForTransfer(UUID classId, java.time.Instant now);
 
+    /**
+     * A student who leaves a class is no longer asked for its open work, so no missed deadline is recorded against
+     * them. What they handed in stays theirs; joining the class again gives the open work back.
+     */
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
+    @Query(nativeQuery = true, value = """
+            delete from assignment_students given using assignments a
+            where given.assignment_id = a.id and given.student_id = :studentId and a.school_class_id = :classId and a.status = 'ACTIVE'
+              and (a.due_at is null or a.due_at > now() or a.allow_late_submission)
+              and not exists (select 1 from assignment_submissions s
+                              where s.assignment_id = a.id and s.student_id = :studentId and s.completed_at is not null)
+            """)
+    int leaveOpenWork(UUID classId, Integer studentId);
+
+    interface RecipientCount {
+        UUID getAssignmentId();
+        long getTotal();
+    }
+
+    @Query("select a.id as assignmentId, count(given) as total from Assignment a join a.assignedStudentIds given where a.id in :assignmentIds group by a.id")
+    List<RecipientCount> countRecipients(
+            @org.springframework.data.repository.query.Param("assignmentIds") java.util.Collection<UUID> assignmentIds);
+
     @EntityGraph(attributePaths = {"teacher", "schoolClass"})
     @Query("select a from Assignment a left join a.schoolClass c where c.school.id = :schoolId "
             + "or (c is null and a.teacher.school.id = :schoolId)")

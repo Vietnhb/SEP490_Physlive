@@ -39,6 +39,7 @@ public class ReviewerSandboxSimulationController {
     private final AIService aiService;
     private final ObjectMapper json;
     private final CurrentUserService currentUser;
+    private static final int MAX_DESCRIPTION = 10_000;
 
     public record SaveRequest(
             String schemaId,
@@ -132,13 +133,16 @@ public class ReviewerSandboxSimulationController {
     @Transactional
     public SummaryResponse save(@RequestBody SaveRequest request) {
         User user = requireUser();
-        if (request == null || request.payload() == null || !request.payload().isObject()) {
+        if (request == null || request.payload() == null || !request.payload().path("simulationSpec").isObject()) {
             throw ApiException.badRequest("Thiếu dữ liệu mô phỏng để lưu");
         }
         String sid = request.schemaId() == null ? "" : request.schemaId().trim();
         if (sid.isEmpty()) throw ApiException.badRequest("Thiếu mã chủ đề");
         String desc = request.description() == null ? "" : request.description().trim();
         if (desc.isEmpty()) throw ApiException.badRequest("Thiếu mô tả đề bài");
+        if (desc.length() > MAX_DESCRIPTION) throw ApiException.badRequest("Mô tả đề bài tối đa " + MAX_DESCRIPTION + " ký tự.");
+        if (sid.length() > 128 || longer(request.schemaVersion(), 64) || longer(request.topicName(), 255) || longer(request.validationStatus(), 32))
+            throw ApiException.badRequest("Thông tin chủ đề của mô phỏng không hợp lệ.");
         String title = request.title() == null || request.title().isBlank()
                 ? (desc.length() > 80 ? desc.substring(0, 80) + "…" : desc)
                 : request.title().trim();
@@ -157,6 +161,8 @@ public class ReviewerSandboxSimulationController {
         ReviewerSandboxSimulation saved = repository.save(entity);
         return SummaryResponse.from(saved, topics().statusOf(saved.getSchemaId(), saved.getSchemaVersion()));
     }
+
+    private static boolean longer(String value, int limit) { return value != null && value.length() > limit; }
 
     private TopicVersions topics() { return new TopicVersions(schemaVersions.findSummaries()); }
 

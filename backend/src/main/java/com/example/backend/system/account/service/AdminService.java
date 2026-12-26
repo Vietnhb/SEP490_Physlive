@@ -1,5 +1,6 @@
 package com.example.backend.system.account.service;
 
+import com.example.backend.common.text.InputRules;
 import com.example.backend.exception.ApiException;
 import com.example.backend.security.PasswordPolicy;
 import com.example.backend.system.account.dto.CreateManagedUserRequest;
@@ -7,6 +8,7 @@ import com.example.backend.system.account.dto.UpdateManagedUserRequest;
 import com.example.backend.system.account.dto.UserStatusResponse;
 import com.example.backend.system.account.model.entity.Role;
 import com.example.backend.system.account.model.entity.User;
+import com.example.backend.system.account.model.enums.PermissionCode;
 import com.example.backend.system.account.model.enums.RoleName;
 import com.example.backend.system.account.repository.RoleRepository;
 import com.example.backend.system.account.repository.UserRepository;
@@ -48,7 +50,6 @@ public class AdminService {
     @Transactional(readOnly = true)
     public UserPage usersPage(java.util.UUID schoolId, int page, int size, String query, String role, String tier, String status) {
         if (schoolId != null) requireSchoolAccess(schoolId);
-        if (query != null && query.length() > 200) throw ApiException.badRequest("Search is too long.");
         User actor = schoolId == null ? null : currentUserService.requireCurrentUser();
         Integer firstUserId = actor != null && actor.getRole() != null && RoleName.SCHOOL.matches(actor.getRole().getName())
                 ? actor.getId() : null;
@@ -133,11 +134,6 @@ public class AdminService {
     }
 
     @Transactional(readOnly = true)
-    public List<UserStatusResponse> users() {
-        return userRepository.findAll().stream().map(this::toUser).toList();
-    }
-
-    @Transactional(readOnly = true)
     public List<UserStatusResponse> usersForSchool(java.util.UUID schoolId) {
         requireSchoolAccess(schoolId);
         return userRepository.findBySchoolId(schoolId).stream().map(this::toUser).toList();
@@ -213,7 +209,7 @@ public class AdminService {
         user.setFullName(request.fullName().trim());
         user.setRole(role);
         user.setSchool(school);
-        user.setDateOfBirth(request.dateOfBirth());
+        user.setDateOfBirth(InputRules.birthDate(request.dateOfBirth()));
         user.setAvatarUrl(normalizeAvatar(request.avatarUrl()));
         accountAccessService.applyPermissions(user, role.getName(), request.permissions(), actor);
         if (RoleName.SCHOOL.matches(role.getName()))
@@ -347,11 +343,17 @@ public class AdminService {
         if (!Boolean.FALSE.equals(user.getActive()) && !alreadyOccupiesSeat) requireStudentSeat(role.getName(), school);
         if (Boolean.TRUE.equals(user.getActive()) && RoleName.SCHOOL.matches(role.getName()))
             roleValidationService.validateSingleSchoolManager(school.getId(), user.getId());
+        String formerRole = user.getRole().getName();
+        var formerSchool = user.getSchool();
+        boolean taught = user.hasPermission(PermissionCode.TEACH);
         user.setFullName(request.fullName().trim()); user.setRole(role); user.setSchool(school);
-        if (request.dateOfBirth() != null) user.setDateOfBirth(request.dateOfBirth());
+        if (request.dateOfBirth() != null) user.setDateOfBirth(InputRules.birthDate(request.dateOfBirth()));
         if (request.avatarUrl() != null) user.setAvatarUrl(normalizeAvatar(request.avatarUrl()));
         // Permissions of the former role are dropped; a new STAFF/REVIEWER gets the role defaults unless narrowed.
         accountAccessService.applyPermissions(user, role.getName(), request.permissions(), currentUserService.requireCurrentUser());
+        if (!formerRole.equals(role.getName()) || taught && !user.hasPermission(PermissionCode.TEACH)
+                || !java.util.Objects.equals(formerSchool == null ? null : formerSchool.getId(), school == null ? null : school.getId()))
+            roleValidationService.validateNoClassLeftBehind(user);
         return toUser(userRepository.save(user));
     }
 

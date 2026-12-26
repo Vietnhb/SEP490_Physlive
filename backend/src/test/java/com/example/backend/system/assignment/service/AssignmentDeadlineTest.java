@@ -98,8 +98,9 @@ class AssignmentDeadlineTest {
         assignment.setAllowLateSubmission(true); assertFalse(AssignmentDeadlinePolicy.missed(assignment, null, Instant.now()));
     }
     @Test void settlementIsIdempotentAndOnlyTouchesIncompleteStrictAssignments() {
-        JdbcTemplate jdbc = mock(JdbcTemplate.class); new AssignmentDeadlineSettlement(jdbc).settle();
-        verify(jdbc).update(argThat((String sql) -> sql.contains("ON CONFLICT") && sql.contains("DO NOTHING") && sql.contains("allow_late_submission = false")), eq(AssignmentDeadlinePolicy.FEEDBACK));
-        verify(jdbc).update(argThat((String sql) -> sql.contains("s.completed_at IS NULL") && sql.contains("s.grading_status <> 'MISSED_DEADLINE'") && !sql.contains("completed_at =")), eq(AssignmentDeadlinePolicy.FEEDBACK));
+        JdbcTemplate jdbc = mock(JdbcTemplate.class); new AssignmentDeadlineSettlement(jdbc).settle(); verify(jdbc, never()).update(anyString(), any(Object[].class));
+        when(jdbc.queryForList(anyString(), eq(String.class))).thenReturn(java.util.List.of("5b1f1a55-0000-4000-8000-000000000001")); new AssignmentDeadlineSettlement(jdbc).settle();
+        verify(jdbc).update(argThat((String sql) -> sql.contains("ON CONFLICT") && sql.contains("DO NOTHING") && sql.contains("allow_late_submission = false")), eq(AssignmentDeadlinePolicy.FEEDBACK), eq("{5b1f1a55-0000-4000-8000-000000000001}"));
+        verify(jdbc).update(argThat((String sql) -> sql.contains("s.completed_at IS NULL") && sql.contains("s.grading_status <> 'MISSED_DEADLINE'") && !sql.contains("completed_at =")), eq(AssignmentDeadlinePolicy.FEEDBACK), eq("{5b1f1a55-0000-4000-8000-000000000001}"));
     }
 }

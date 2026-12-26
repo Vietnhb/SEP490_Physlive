@@ -19,6 +19,7 @@ import org.springframework.util.StringUtils;
 public class JwtUtil {
 
     private static final int MINIMUM_SECRET_BYTES = 32;
+    private static final String PASSWORD_MARK = "pwd";
     private static final SecureRandom FALLBACK_RANDOM = new SecureRandom();
 
     private final SecretKey secretKey;
@@ -32,7 +33,8 @@ public class JwtUtil {
         this.secretKey = resolveSecretKey(configuredSecret, environment);
     }
 
-    public String generateToken(String email, String role) {
+    /** The token also carries a mark of the password it was given for: changing the password ends every earlier sign-in. */
+    public String generateToken(String email, String role, String storedPassword) {
 
         Date now = new Date();
         Date expiryDate = new Date(now.getTime() + expiration);
@@ -40,10 +42,28 @@ public class JwtUtil {
         return Jwts.builder()
                 .subject(email)
                 .claim("role", role)
+                .claim(PASSWORD_MARK, mark(storedPassword))
                 .issuedAt(now)
                 .expiration(expiryDate)
                 .signWith(secretKey)
                 .compact();
+    }
+
+    /** Whether the account's password has changed since this token was given. */
+    public boolean outdated(Claims claims, String storedPassword) {
+        Object mark = claims.get(PASSWORD_MARK);
+        return mark != null && !mark.equals(mark(storedPassword));
+    }
+
+    private String mark(String storedPassword) {
+        try {
+            var mac = javax.crypto.Mac.getInstance("HmacSHA256");
+            mac.init(new javax.crypto.spec.SecretKeySpec(secretKey.getEncoded(), "HmacSHA256"));
+            byte[] digest = mac.doFinal(String.valueOf(storedPassword).getBytes(StandardCharsets.UTF_8));
+            return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(java.util.Arrays.copyOf(digest, 12));
+        } catch (java.security.GeneralSecurityException unavailable) {
+            throw new IllegalStateException("Cannot mark a sign-in token", unavailable);
+        }
     }
 
     public Claims extractClaims(String token) {

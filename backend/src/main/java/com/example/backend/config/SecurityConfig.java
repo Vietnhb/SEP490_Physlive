@@ -41,6 +41,8 @@ public class SecurityConfig {
     private static final String SCHEMAS_ALL = "/api/schemas/**";
     private final JwtFilter jwtFilter;
     private final ObjectMapper objectMapper;
+    /** Carries the token that replaces the one a password change has just ended. */
+    public static final String NEW_TOKEN = "X-New-Token";
     private final SecurityProperties securityProperties;
 
     @Bean
@@ -150,6 +152,8 @@ public class SecurityConfig {
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("*"));
         configuration.setAllowCredentials(true);
+        // pages judge deadlines by the server's clock, not the computer's
+        configuration.setExposedHeaders(List.of("Date", NEW_TOKEN));
         var source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);
         return source;

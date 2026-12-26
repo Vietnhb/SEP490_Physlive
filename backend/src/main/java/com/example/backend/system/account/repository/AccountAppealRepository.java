@@ -12,7 +12,6 @@ public interface AccountAppealRepository extends JpaRepository<AccountAppeal, UU
     List<AccountAppeal> findAllByOrderByCreatedAtDesc();
     long countByStatus(String status);
     boolean existsByUserIdAndSuspensionIdAndStatus(Integer userId, UUID suspensionId, String status);
-    boolean existsByUserIdAndStatus(Integer userId, String status);
 
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @org.springframework.data.jpa.repository.Query("select a from AccountAppeal a where a.id = :id")

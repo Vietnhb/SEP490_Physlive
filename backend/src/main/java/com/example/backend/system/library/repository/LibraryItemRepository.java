@@ -92,9 +92,6 @@ public interface LibraryItemRepository extends JpaRepository<LibraryItem, UUID> 
     Optional<LibraryItem> findWithRelationsById(@Param("id") UUID id);
     Optional<LibraryItem> findBySimulationIdAndOwnerId(UUID simulationId, Integer ownerId);
     @EntityGraph(attributePaths = {"simulation", "simulation.specification", "owner", "owner.school"})
-    Optional<LibraryItem> findFirstBySimulationId(UUID simulationId);
-
-    @EntityGraph(attributePaths = {"simulation", "simulation.specification", "owner", "owner.school"})
     List<LibraryItem> findBySimulationIdAndVisibilityOrderByCreatedAtDesc(UUID simulationId, Visibility visibility);
 
     @EntityGraph(attributePaths = {"simulation", "simulation.specification", "owner", "owner.school"})
@@ -196,10 +193,4 @@ public interface LibraryItemRepository extends JpaRepository<LibraryItem, UUID> 
             order by i.createdAt asc
             """)
     Page<LibraryItem> findModerationPage(@Param("search") ModerationSearch search, Pageable pageable);
-
-    @EntityGraph(attributePaths = {"specification", "owner", "owner.school", "assignedTo"})
-    @Query("select i from LibraryItem i where i.visibility in :visibilities and i.moderationStatus = :status and (i.active = true or i.moderationStatus = com.example.backend.system.library.model.enums.LibraryModerationStatus.REMOVED) order by i.createdAt asc")
-    Page<LibraryItem> findByVisibilityInAndModerationStatusOrderByCreatedAtAsc(@Param("visibilities") java.util.Set<Visibility> visibilities,
-                                                                                 @Param("status") LibraryModerationStatus status,
-                                                                                 Pageable pageable);
 }

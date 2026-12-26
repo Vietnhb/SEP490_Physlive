@@ -178,13 +178,22 @@ public class AssignmentService {
         return values.getLast();
     }
 
+    /** The last assignments given, by the key their form sent: a form sent again because the answer was lost gives the work once. */
+    private final java.util.Map<String, UUID> givenByKey = java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<>() {
+        @Override protected boolean removeEldestEntry(java.util.Map.Entry<String, UUID> eldest) { return size() > 500; }
+    });
+
     @Transactional
     public AssignmentResponse create(CreateAssignmentRequest request) {
+        return create(request, null);
+    }
+
+    @Transactional
+    public AssignmentResponse create(CreateAssignmentRequest request, String sendingKey) {
         User teacher = currentUserService.requireCurrentUser();
         if (request.questions() == null) throw ApiException.badRequest("Vui lòng nhập câu hỏi bài tập");
         requirePrompt(request.questions());
-        if (request.dueAt() != null && !request.dueAt().isAfter(Instant.now()))
-            throw ApiException.badRequest("Hạn nộp phải sau thời điểm hiện tại");
+        requireComingDeadline(request.dueAt());
         if (request.maxScore() != null && request.maxScore().signum() <= 0)
             throw ApiException.badRequest("Điểm tối đa phải lớn hơn 0");
         if (RoleName.STAFF.matches(teacher.getRole() == null ? null : teacher.getRole().getName())
@@ -201,6 +210,11 @@ public class AssignmentService {
                 ? personalization().build(request.personalization(), activityType(request.questions()), request.questions(),
                         savedResult(libraryItem, assignedRunId), request.studentIds()) : null;
         if (teacher.getSchool() != null) lockSchool(teacher.getSchool().getId());
+        String key = sendingKey == null || sendingKey.isBlank() || sendingKey.length() > 80 ? null : teacher.getId() + " " + sendingKey;
+        if (key != null && givenByKey.get(key) instanceof UUID given) {
+            Assignment already = assignmentRepository.findById(given).orElse(null);
+            if (already != null) return toResponse(already);
+        }
         SchoolClass targetClass = request.classId() == null ? null : targetClass(teacher, request.classId(), request.studentIds());
         Assignment assignment = new Assignment();
         assignment.setLibraryItem(libraryItem);
@@ -220,6 +234,7 @@ public class AssignmentService {
         assignment.setAllowLateSubmission(!Boolean.FALSE.equals(request.allowLateSubmission()));
         assignment.setAssignedAt(Instant.now());
         Assignment saved = assignmentRepository.save(assignment);
+        if (key != null) givenByKey.put(key, saved.getId());
         ObjectNode event = JsonNodeFactory.instance.objectNode();
         event.put("recipients", saved.getAssignedStudentIds().size());
         if (saved.getDueAt() != null) event.put("dueAt", saved.getDueAt().toString());
@@ -242,9 +257,7 @@ public class AssignmentService {
         boolean lateChanged = request.allowLateSubmission() != null
                 && request.allowLateSubmission() != assignment.isAllowLateSubmission();
         boolean enablesLateSubmission = lateChanged && Boolean.TRUE.equals(request.allowLateSubmission());
-        if (dueChanged && request.dueAt() != null && !request.dueAt().isAfter(Instant.now())) {
-            throw ApiException.badRequest("Hạn nộp phải sau thời điểm hiện tại");
-        }
+        if (dueChanged) requireComingDeadline(request.dueAt());
 
         JsonNode questionsBefore = assignment.getQuestions();
         Set<Integer> studentsBefore = Set.copyOf(assignment.getAssignedStudentIds());
@@ -309,6 +322,7 @@ public class AssignmentService {
     private static void requirePrompt(JsonNode questions) {
         if (!questions.path(KEY_PROMPT).isTextual() || questions.path(KEY_PROMPT).asText().isBlank())
             throw ApiException.badRequest("Vui lòng nhập câu hỏi bài tập");
+        if (questions.path(KEY_PROMPT).asText().length() > 4000) throw ApiException.badRequest("Câu hỏi bài tập tối đa 4000 ký tự.");
     }
 
     /** One of the teacher's own library items whose simulation is saved and has passed (or been flagged by) validation. */
@@ -484,20 +498,18 @@ public class AssignmentService {
     /** Hand-in and grading counts for every assignment the teacher can see, read with one query for the dashboard. */
     @Transactional(readOnly = true)
     public List<com.example.backend.system.assignment.dto.AssignmentContracts.AssignmentProgress> progressForTeacher() {
-        List<AssignmentResponse> visible = teacherAssignments();
+        List<UUID> visible = managedAssignments(currentUserService.requireCurrentUser()).stream().map(Assignment::getId).toList();
         if (visible.isEmpty()) return List.of();
-        java.util.Map<UUID, List<AssignmentSubmission>> byAssignment = submissionRepository
-                .findByAssignmentIdIn(visible.stream().map(AssignmentResponse::id).toList()).stream()
-                .collect(java.util.stream.Collectors.groupingBy(item -> item.getAssignment().getId()));
-        return visible.stream().map(item -> {
-            List<AssignmentSubmission> rows = byAssignment.getOrDefault(item.id(), List.of()).stream()
-                    .filter(row -> item.studentIds().contains(row.getStudent().getId())).toList();
-            int submitted = (int) rows.stream().filter(row -> row.getCompletedAt() != null).count();
-            int awaiting = (int) rows.stream().filter(row -> row.getCompletedAt() != null && !row.isRetryAllowed()
-                    && row.getGradingStatus() != GradingStatus.TEACHER_CONFIRMED && row.getGradingStatus() != GradingStatus.MISSED_DEADLINE).count();
-            int confirmed = (int) rows.stream().filter(row -> row.getGradingStatus() == GradingStatus.TEACHER_CONFIRMED).count();
-            return new com.example.backend.system.assignment.dto.AssignmentContracts.AssignmentProgress(
-                    item.id(), item.studentIds().size(), submitted, awaiting, confirmed);
+        java.util.Map<UUID, Long> recipients = assignmentRepository.countRecipients(visible).stream().collect(java.util.stream.Collectors.toMap(
+                AssignmentRepository.RecipientCount::getAssignmentId, AssignmentRepository.RecipientCount::getTotal));
+        java.util.Map<UUID, AssignmentSubmissionRepository.AssignmentCount> counts = submissionRepository.countByAssignmentIds(visible).stream()
+                .collect(java.util.stream.Collectors.toMap(AssignmentSubmissionRepository.AssignmentCount::getAssignmentId, item -> item));
+        return visible.stream().map(id -> {
+            AssignmentSubmissionRepository.AssignmentCount done = counts.get(id);
+            int given = recipients.getOrDefault(id, 0L).intValue();
+            return done == null ? new com.example.backend.system.assignment.dto.AssignmentContracts.AssignmentProgress(id, given, 0, 0, 0)
+                    : new com.example.backend.system.assignment.dto.AssignmentContracts.AssignmentProgress(
+                            id, given, (int) done.getSubmitted(), (int) done.getAwaiting(), (int) done.getConfirmed());
         }).toList();
     }
 
@@ -508,6 +520,14 @@ public class AssignmentService {
 
     private List<AssignmentResponse> teacherAssignments() {
         User teacher = currentUserService.requireCurrentUser();
+        List<Assignment> managed = managedAssignments(teacher);
+        if (managed.isEmpty()) return List.of();
+        Set<UUID> started = submissionRepository.findStartedAssignmentIds(managed.stream().map(Assignment::getId).toList());
+        return managed.stream().map(item -> toResponse(item, teacher, null, true, started.contains(item.getId()))).toList();
+    }
+
+    /** The assignments a teacher looks after, newest first: their own and those of the classes they teach. */
+    private List<Assignment> managedAssignments(User teacher) {
         if (!isTeachingStaff(teacher) && (teacher.getRole() == null || !RoleName.MANAGER.matches(teacher.getRole().getName())))
             throw ApiException.forbidden("Tài khoản không có quyền giảng dạy.");
         java.util.Map<UUID, Assignment> visible = new java.util.LinkedHashMap<>();
@@ -520,11 +540,8 @@ public class AssignmentService {
             if (teacher.getSchool() != null && teacher.getSchool().getId().equals(classroom.getSchool().getId()))
                 assignmentRepository.findBySchoolClassIdOrderByAssignedAtDesc(classroom.getId()).forEach(item -> visible.put(item.getId(), item));
         });
-        List<Assignment> managed = visible.values().stream().filter(item -> canManageAssignment(teacher, item, taughtClassIds::contains))
+        return visible.values().stream().filter(item -> canManageAssignment(teacher, item, taughtClassIds::contains))
                 .sorted(java.util.Comparator.comparing(Assignment::getAssignedAt).reversed()).toList();
-        if (managed.isEmpty()) return List.of();
-        Set<UUID> started = submissionRepository.findStartedAssignmentIds(managed.stream().map(Assignment::getId).toList());
-        return managed.stream().map(item -> toResponse(item, teacher, null, true, started.contains(item.getId()))).toList();
     }
 
     @Transactional(readOnly = true)
@@ -555,10 +572,10 @@ public class AssignmentService {
                 .findByStudentIdAndAssignmentIdIn(student.getId(), assigned.stream().map(Assignment::getId).toList()).stream()
                 .collect(java.util.stream.Collectors.toMap(submission -> submission.getAssignment().getId(),
                         submission -> submission, (first, second) -> first));
-        // A closed assignment stays visible to students who handed it in, so their score and feedback are not lost.
+        // A closed assignment stays visible to students who began it, so what they wrote, their score and feedback are not lost.
         return assigned.stream()
                 .filter(item -> item.getStatus() == AssignmentStatus.ACTIVE
-                        || own.containsKey(item.getId()) && own.get(item.getId()).getCompletedAt() != null
+                        || own.containsKey(item.getId())
                         || AssignmentDeadlinePolicy.missed(item, own.get(item.getId()), Instant.now()))
                 .map(item -> toResponse(item, student, viewerIsStudent ? own.get(item.getId()) : null,
                         canManageAssignment(student, item), !viewerIsStudent && submissionRepository.existsByAssignmentId(item.getId())))
@@ -670,20 +687,18 @@ public class AssignmentService {
         if (!assignment.getAssignedStudentIds().contains(student.getId())) {
             throw ApiException.forbidden(NOT_ASSIGNED_TO_STUDENT);
         }
+        submissionRepository.lockWork(assignmentId, student.getId());
         AssignmentSubmission submission = submissionRepository.findByAssignmentIdAndStudentId(assignmentId, student.getId()).orElse(null);
         if (assignment.getStatus() != com.example.backend.system.assignment.model.enums.AssignmentStatus.ACTIVE)
             throw ApiException.badRequest("Bài tập đã đóng, không nhận thêm bài làm.");
         AssignmentDeadlinePolicy.requireBeforeDeadline(assignment);
-        JsonNode prediction = request.predictions();
-        if (prediction == null || !prediction.path(ANSWER_TEXT).isTextual() // NOSONAR: @NotNull is only enforced on validated requests; other callers reach here too
-                || prediction.path(ANSWER_TEXT).asText().isBlank())
-            throw ApiException.badRequest("Vui lòng nhập dự đoán");
+        ObjectNode prediction = predictionOf(request.predictions());
         if (submission != null && !submission.isRetryAllowed())
             throw ApiException.conflict("Dự đoán đã được nộp");
         if (submission == null) submission = new AssignmentSubmission();
         submission.setAssignment(assignment);
         submission.setStudent(student);
-        submission.setPredictions(request.predictions());
+        submission.setPredictions(prediction);
         submission.setSubmittedAt(Instant.now());
         submission.setCompletedAt(null);
         submission.setRetryAllowed(false);
@@ -691,7 +706,22 @@ public class AssignmentService {
         submission.setScore(null); submission.setMaxScore(null); submission.setFeedback(null); submission.setGradedAt(null); submission.setGradedBy(null);
         submission = submissionRepository.save(submission);
         recordTimeline(assignment, student.getId(), student, "PREDICTION_SUBMITTED", null);
-        return toSubmission(submission);
+        return toOwnSubmission(submission);
+    }
+
+    /** The parts of a prediction the teacher reads; anything else a client sends along is not kept. */
+    private static ObjectNode predictionOf(JsonNode sent) {
+        if (sent == null || !sent.path(ANSWER_TEXT).isTextual() || sent.path(ANSWER_TEXT).asText().isBlank())
+            throw ApiException.badRequest("Vui lòng nhập dự đoán");
+        ObjectNode prediction = JsonNodeFactory.instance.objectNode();
+        for (String part : List.of(ANSWER_TEXT, "reasoning")) {
+            if (!sent.path(part).isTextual()) continue;
+            String text = sent.path(part).asText();
+            if (text.length() > 4000) throw ApiException.badRequest("Dự đoán và lập luận tối đa 4000 ký tự mỗi phần.");
+            prediction.put(part, text);
+        }
+        if (finiteNumber(sent.path(ESTIMATED_VALUE))) prediction.set(ESTIMATED_VALUE, sent.path(ESTIMATED_VALUE));
+        return prediction;
     }
 
     @Transactional
@@ -703,6 +733,8 @@ public class AssignmentService {
             throw ApiException.forbidden(NOT_ASSIGNED_TO_STUDENT);
         if (assignment.getStatus() != com.example.backend.system.assignment.model.enums.AssignmentStatus.ACTIVE)
             throw ApiException.badRequest("Bài tập đã đóng, không nhận thêm bài làm.");
+        // the same work sent twice at once is taken once; the deadline is judged after the wait
+        submissionRepository.lockWork(assignmentId, student.getId());
         AssignmentDeadlinePolicy.requireBeforeDeadline(assignment);
         AssignmentSubmission submission = submissionRepository.findByAssignmentIdAndStudentId(assignmentId, student.getId()).orElse(null);
         if (submission == null && requiresPrediction(assignment))
@@ -737,7 +769,7 @@ public class AssignmentService {
         ObjectNode event = JsonNodeFactory.instance.objectNode();
         event.put("activityType", activityType(assignment.getQuestions()));
         recordTimeline(assignment, student.getId(), student, "ASSIGNMENT_SUBMITTED", event);
-        return toSubmission(submission);
+        return toOwnSubmission(submission);
     }
 
     /**
@@ -902,6 +934,14 @@ public class AssignmentService {
         return toResponse(saved);
     }
 
+    /** No deadline is allowed; one that has passed, or lies beyond the school year, is a slip of typing. */
+    private static void requireComingDeadline(Instant dueAt) {
+        if (dueAt == null) return;
+        Instant now = Instant.now();
+        if (!dueAt.isAfter(now)) throw ApiException.badRequest("Hạn nộp phải sau thời điểm hiện tại");
+        if (dueAt.isAfter(now.plus(366, java.time.temporal.ChronoUnit.DAYS))) throw ApiException.badRequest("Hạn nộp không được quá một năm kể từ hôm nay");
+    }
+
     private void recordTimeline(Assignment assignment, Integer studentId, User actor, String action, JsonNode payload) {
         if (actionLogs != null) actionLogs.record(assignment, studentId, actor, action, payload);
     }
@@ -914,7 +954,9 @@ public class AssignmentService {
         if (!canReadAssignment(teacher, assignment)) {
             throw ApiException.forbidden("Chỉ giáo viên mới được xem bài nộp");
         }
-        var rows = submissionRepository.findByAssignmentIdOrderBySubmittedAtDesc(assignmentId);
+        // work begun by a student who then left the class was never handed in and is no longer expected
+        var rows = submissionRepository.findByAssignmentIdOrderBySubmittedAtDesc(assignmentId).stream()
+                .filter(row -> row.getCompletedAt() != null || assignment.getAssignedStudentIds().contains(row.getStudent().getId())).toList();
         var response = new java.util.ArrayList<>(rows.stream().map(this::toSubmission).toList());
         if (AssignmentDeadlinePolicy.expired(assignment, Instant.now())) {
             Set<Integer> existing = rows.stream().map(row -> row.getStudent().getId()).collect(java.util.stream.Collectors.toSet());
@@ -998,7 +1040,7 @@ public class AssignmentService {
                 item.getSchoolClass() == null ? null : item.getSchoolClass().getName(),
                 item.getSchoolClass() == null ? null : item.getSchoolClass().getGradeLevel(),
                 item.getSpecification().getId(), item.getAssignedSimulationRunId(), item.getTitle(), item.getDescription(),
-                item.getQuestions(), item.getAssignedStudentIds() == null ? Set.of() : Set.copyOf(item.getAssignedStudentIds()),
+                item.getQuestions(), recipientsFor(item, current, isStudent),
                 item.getStatus(), item.getAssignedAt(), item.getDueAt(),
                 predictionSubmitted, ownSubmission != null && ownSubmission.getCompletedAt() != null,
                 ownSubmission == null ? null : ownSubmission.getCompletedAt(),
@@ -1008,6 +1050,12 @@ public class AssignmentService {
                 ownSubmission == null ? null : ownSubmission.getPredictions(), canManage,
                 item.getTeacher().getId(), item.getTeacher().getFullName(), item.isAllowLateSubmission(), started,
                 returnReason(ownSubmission, missed), personalFor(item, current, isStudent, canManage));
+    }
+
+    /** A student is told of themselves only: who else got the work is for whoever set it. */
+    private static Set<Integer> recipientsFor(Assignment item, User current, boolean isStudent) {
+        if (isStudent) return Set.of(current.getId());
+        return item.getAssignedStudentIds() == null ? Set.of() : Set.copyOf(item.getAssignedStudentIds());
     }
 
     /** The student's own version without its answer; every version with its answer for whoever manages the work. */
@@ -1110,14 +1158,22 @@ public class AssignmentService {
                 && actor.hasPermission(com.example.backend.system.account.model.enums.PermissionCode.TEACH);
     }
 
+    /** As its student gets it back: their own version without the answer. */
+    private AssignmentSubmissionResponse toOwnSubmission(AssignmentSubmission item) {
+        return toSubmission(item, AssignmentPersonalization.forStudent(item.getAssignment().getParameterTemplate(), item.getStudent().getId()));
+    }
+
     private AssignmentSubmissionResponse toSubmission(AssignmentSubmission item) {
+        return toSubmission(item, item.getAssignedParameters() != null ? item.getAssignedParameters()
+                : AssignmentPersonalization.forTeacher(item.getAssignment().getParameterTemplate(), item.getStudent().getId()));
+    }
+
+    private AssignmentSubmissionResponse toSubmission(AssignmentSubmission item, JsonNode personal) {
         boolean missed = AssignmentDeadlinePolicy.missed(item.getAssignment(), item, Instant.now());
         return new AssignmentSubmissionResponse(item.getId(), item.getAssignment().getId(), item.getStudent().getId(),
                 item.getStudent().getFullName(), item.getPredictions(), item.getSubmittedAt(), item.getCompletedAt(), missed ? BigDecimal.ZERO : item.getScore(), item.getMaxScore() == null ? item.getAssignment().getMaxScore() : item.getMaxScore(),
                 missed ? AssignmentDeadlinePolicy.FEEDBACK : item.getFeedback(), missed ? GradingStatus.MISSED_DEADLINE : item.getGradingStatus(), item.getGradedAt(), !missed && item.isRetryAllowed(),
                 item.getGradedBy() == null ? null : item.getGradedBy().getId(),
-                item.getGradedBy() == null ? null : item.getGradedBy().getFullName(), item.getStudent().getAvatarUrl(),
-                item.getAssignedParameters() != null ? item.getAssignedParameters()
-                        : AssignmentPersonalization.forTeacher(item.getAssignment().getParameterTemplate(), item.getStudent().getId()));
+                item.getGradedBy() == null ? null : item.getGradedBy().getFullName(), item.getStudent().getAvatarUrl(), personal);
     }
 }

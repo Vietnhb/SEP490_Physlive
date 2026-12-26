@@ -165,8 +165,10 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ErrorResponse> handleConflict(DataIntegrityViolationException ex) {
         String detail = ex.getMostSpecificCause() == null ? "" : ex.getMostSpecificCause().getMessage();
-        String message = conflictMessage(detail);
         log.warn("Data integrity conflict: {}", detail);
+        if (detail != null && detail.contains("value too long"))
+            return ResponseEntity.badRequest().body(new ErrorResponse(400, "Có ô nhập dài quá mức cho phép. Vui lòng rút gọn rồi lưu lại."));
+        String message = conflictMessage(detail);
         return ResponseEntity.status(409).body(new ErrorResponse(409, message));
     }
 
