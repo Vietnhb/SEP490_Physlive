@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:physlive_mobile/core/input_rules.dart';
 import 'package:physlive_mobile/features/admin/school_classes_view.dart';
 
 import 'package:physlive_mobile/core/models.dart';
@@ -511,9 +512,8 @@ class _SchoolFormScreenState extends State<_SchoolFormScreen> {
                       controller: _code,
                       enabled: !_busy && !_editing,
                       decoration: const InputDecoration(labelText: 'Mã trường'),
-                      validator: (v) => v == null || v.trim().isEmpty
-                          ? 'Nhập mã trường.'
-                          : null,
+                      // the code of a school that exists cannot change, whatever it looks like
+                      validator: _editing ? null : schoolCodeError,
                     ),
                     const SizedBox(height: 12),
                     TextFormField(

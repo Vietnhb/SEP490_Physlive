@@ -14,6 +14,7 @@ class Session extends ChangeNotifier {
     api.onUnauthorized = () {
       if (_user != null) unawaited(_clear('Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.'));
     };
+    api.onNewToken = (token) => unawaited(_keepIfRemembered(token));
   }
 
   static const _tokenKey = 'physlive.token';
@@ -88,6 +89,11 @@ class Session extends ChangeNotifier {
       _user = User(asJson(await api.put('/user/me/avatar', {'avatarUrl': avatarUrl})));
     }
     notifyListeners();
+  }
+
+  Future<void> _keepIfRemembered(String token) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.containsKey(_tokenKey)) await prefs.setString(_tokenKey, token);
   }
 
   Future<void> refreshUser() async {

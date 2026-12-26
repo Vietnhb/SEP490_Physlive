@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:physlive_mobile/core/input_rules.dart';
 import 'package:physlive_mobile/core/api.dart';
 import 'package:physlive_mobile/core/format.dart';
 import 'package:physlive_mobile/core/models.dart';
@@ -366,7 +367,7 @@ class SchoolClassFormScreen extends StatefulWidget {
 class _SchoolClassFormScreenState extends State<SchoolClassFormScreen> {
   final _form = GlobalKey<FormState>();
   late final _name = TextEditingController(text: asString(widget.existing?['name']) ?? '');
-  late final _year = TextEditingController(text: asString(widget.existing?['schoolYear']) ?? '2026-2027');
+  late String _year = asString(widget.existing?['schoolYear']) ?? currentSchoolYear();
   late final _subject = TextEditingController(text: asString(widget.existing?['subject']) ?? 'Vật lý');
   late int _grade = asInt(widget.existing?['gradeLevel']) ?? 10;
   bool _busy = false;
@@ -377,7 +378,6 @@ class _SchoolClassFormScreenState extends State<SchoolClassFormScreen> {
   @override
   void dispose() {
     _name.dispose();
-    _year.dispose();
     _subject.dispose();
     super.dispose();
   }
@@ -395,7 +395,7 @@ class _SchoolClassFormScreenState extends State<SchoolClassFormScreen> {
       final body = {
         'name': _name.text.trim(),
         'gradeLevel': _grade,
-        'schoolYear': _year.text.trim(),
+        'schoolYear': _year,
         'subject': _subject.text.trim().isEmpty ? 'Vật lý' : _subject.text.trim(),
       };
       if (_editing) {
@@ -460,13 +460,17 @@ class _SchoolClassFormScreenState extends State<SchoolClassFormScreen> {
                       onChanged: _busy ? null : (v) => setState(() => _grade = v ?? 10),
                     ),
                     const SizedBox(height: 14),
-                    TextFormField(
-                      controller: _year,
-                      enabled: !_busy,
-                      decoration: const InputDecoration(labelText: 'Năm học', hintText: '2026-2027'),
-                      validator: (v) => v == null || !RegExp(r'^\d{4}-\d{4}$').hasMatch(v.trim())
-                          ? 'Nhập năm học dạng YYYY-YYYY (VD: 2026-2027).'
-                          : null,
+                    DropdownButtonFormField<String>(
+                      initialValue: _year,
+                      borderRadius: BorderRadius.circular(14),
+                      dropdownColor: p.surface,
+                      elevation: 4,
+                      decoration: const InputDecoration(labelText: 'Năm học'),
+                      items: [
+                        for (final year in schoolYearChoices(asString(widget.existing?['schoolYear'])))
+                          DropdownMenuItem(value: year, child: Text(year)),
+                      ],
+                      onChanged: _busy ? null : (v) => setState(() => _year = v ?? _year),
                     ),
                     const SizedBox(height: 14),
                     TextFormField(

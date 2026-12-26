@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:physlive_mobile/core/input_rules.dart';
 import 'package:physlive_mobile/ui/web_feature.dart';
 import 'package:physlive_mobile/features/account/appeal_screens.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -1187,9 +1188,7 @@ class _SchoolCreateUserScreenState extends State<SchoolCreateUserScreen> {
                       enabled: !_busy,
                       keyboardType: TextInputType.emailAddress,
                       decoration: const InputDecoration(labelText: 'Email'),
-                      validator: (v) => v == null || !v.contains('@')
-                          ? 'Nhập email hợp lệ.'
-                          : null,
+                      validator: emailError,
                     ),
                     const SizedBox(height: 14),
                     TextFormField(

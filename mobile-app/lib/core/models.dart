@@ -3,6 +3,7 @@
 library;
 
 import 'package:physlive_mobile/core/format.dart';
+import 'package:physlive_mobile/core/server_clock.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -146,7 +147,7 @@ class Assignment {
 
   /// Handed in and not sent back for another try.
   bool get done => submissionCompleted && !retryAllowed;
-  bool get overdue => !done && dueAt != null && dueAt!.isBefore(DateTime.now());
+  bool get overdue => !done && dueAt != null && dueAt!.isBefore(serverNow());
   /// Past due and late submissions are disallowed (or already marked MISSED_DEADLINE = 0 score).
   bool get missedDeadline => !done && (gradingStatus == 'MISSED_DEADLINE' || (overdue && !allowLateSubmission));
   /// Past due, but the teacher allows late submission.
