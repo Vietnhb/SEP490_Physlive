@@ -1,3 +1,7 @@
+import { failedLoads } from "../../../shared/hooks/failedLoad";
+import LoadFailed from "../../../shared/ui/LoadFailed";
+import PageArt from "../../../shared/ui/PageArt";
+import { ShimmerBars, ShimmerLines, ShimmerRows } from "../../../shared/ui/Shimmer";
 import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { Link } from "react-router-dom";
@@ -6,9 +10,7 @@ import { apiKey, queryClient } from "../../../shared/api/queryClient";
 import { useSessionStore } from "../../../shared/auth/sessionStore";
 import { useResource } from "../../../shared/hooks/operationsData";
 import { useTopicName } from "../../../shared/hooks/useTopicName";
-import { CardLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
 import { formatDate, matches, timeAgo } from "../model/reviewerUtils";
-import { LawGapsArt } from "./LawGapsArt";
 import ts from "./TopicsWorkspace.module.css";
 import s from "./LawGapsDesk.module.css";
 
@@ -360,11 +362,15 @@ export function LawGapsDesk() {
   const visibleHistory = filteredHistory.slice((historyCurrentPage - 1) * historyPageSize, historyCurrentPage * historyPageSize);
   const countHistory = (f: HistoryActionFilter) => historyItems.filter(e => matchesGapHistoryFilter(e.action, f)).length;
 
+  const shown = (count: number) => resource.loading ? "–" : count;
   const countOf = (status: Filter) => countsResource.data?.[status];
+  /** Keeps its place while the counts load, so the tabs do not slide. */
+  const tabCount = (status: Filter) => (countsResource.loading || countOf(status) !== undefined) && <span className={s.tabCount}>{countOf(status) === undefined ? "–" : number(countOf(status)!)}</span>;
   const hasFilters = Boolean(query.trim()) || kindFilter !== "ALL" || activeTopic !== "ALL" || (filter === "OPEN" && claimFilter !== "ALL");
   const clearFilters = () => { setQuery(""); setKindFilter("ALL"); setTopicFilter("ALL"); setClaimFilter("ALL"); setPage(1); };
   const refreshing = countsResource.refreshing || resource.refreshing || historyResource.refreshing;
 
+  const clear = !loading && byKind.length === 0;
   const renderHasFilters = () => {
     if (hasFilters) return "Không tìm thấy mục nào khớp bộ lọc.";
     if (filter === "OPEN") return "Không có mục nào cần xử lý. Các mục mới sẽ xuất hiện khi giáo viên tạo mô phỏng có đại lượng chưa được kiểm.";
@@ -395,7 +401,7 @@ export function LawGapsDesk() {
             <circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" />
           </svg>
           <input
-            type="search"
+            type="search" maxLength={160}
             className={ts.searchInput}
             aria-label="Tìm trong lịch sử xử lý định luật"
             placeholder="Tìm chủ đề, đại lượng, người nhận / người sửa…"
@@ -407,7 +413,7 @@ export function LawGapsDesk() {
 
       {historyResource.error && <div className={s.errorBanner} style={{ margin: 16 }} role="alert">{historyResource.error}</div>}
       {historyResource.loading && historyItems.length === 0 ? (
-        <div style={{ padding: 16 }}><CardLoadingSkeleton cards={3} label="Đang tải lịch sử xử lý…" /></div>
+        <div style={{ padding: 16 }}><ShimmerRows rows={6} rowHeight={56} label="Đang tải lịch sử xử lý…" /></div>
       ) : (
         <>
           <div className={ts.scroll}>
@@ -418,7 +424,7 @@ export function LawGapsDesk() {
                   <th>Mục định luật &amp; Chủ đề</th>
                   <th>Hành động</th>
                   <th>Người thực hiện</th>
-                  <th>Trạng thái / Ghi chú</th>
+                  <th style={{ minWidth: 280 }}>Trạng thái / Ghi chú</th>
                   <th />
                 </tr>
               </thead>
@@ -536,6 +542,8 @@ export function LawGapsDesk() {
     </section>
   );
 
+  const failed = failedLoads(resource, openResource, countsResource, ...(viewMode === "history" ? [historyResource] : []));
+  if (failed.length) return <div className={s.page}><LoadFailed title="Định luật cần rà soát" parts={failed} /></div>;
   return (
     <div className={s.page}>
       {/* Page Header */}
@@ -543,7 +551,7 @@ export function LawGapsDesk() {
         <div className={s.headingCopy}>
           <h1 className={s.title}>Định luật cần rà soát</h1>
           <p className={s.sub}>
-            Các trường hợp định luật chưa kiểm được mô phỏng, gộp theo loại. Mục “Đã bổ sung” sẽ tự mở lại nếu lỗi tái diễn; mục “Không cần bổ sung” sẽ không tự mở lại.
+            Mục “Đã bổ sung” tự mở lại nếu lỗi tái diễn.
           </p>
         </div>
         <div className={s.headingRight}>
@@ -571,14 +579,13 @@ export function LawGapsDesk() {
             </svg>
             Làm mới
           </button>
-          <LawGapsArt />
-        </div>
+        <PageArt name="laws" /></div>
       </header>
 
       {viewMode === "history" ? (
         renderHistory()
       ) : (
-        <div className={s.split}>
+        <div className={s.split} data-clear={clear || undefined}>
         {/* Left Main Column */}
         <div className={s.mainCol}>
           <div className={s.tabs} role="tablist" aria-label="Trạng thái rà soát">
@@ -590,7 +597,7 @@ export function LawGapsDesk() {
               onClick={() => { setFilter("OPEN"); setTopicFilter("ALL"); setPage(1); }}
             >
               Cần xử lý
-              {countOf("OPEN") !== undefined && <span className={s.tabCount}>{number(countOf("OPEN")!)}</span>}
+              {tabCount("OPEN")}
             </button>
             <button
               type="button"
@@ -600,7 +607,7 @@ export function LawGapsDesk() {
               onClick={() => { setFilter("RESOLVED"); setTopicFilter("ALL"); setPage(1); }}
             >
               Đã bổ sung
-              {countOf("RESOLVED") !== undefined && <span className={s.tabCount}>{number(countOf("RESOLVED")!)}</span>}
+              {tabCount("RESOLVED")}
             </button>
             <button
               type="button"
@@ -610,18 +617,18 @@ export function LawGapsDesk() {
               onClick={() => { setFilter("DISMISSED"); setTopicFilter("ALL"); setPage(1); }}
             >
               Không cần bổ sung
-              {countOf("DISMISSED") !== undefined && <span className={s.tabCount}>{number(countOf("DISMISSED")!)}</span>}
+              {tabCount("DISMISSED")}
             </button>
           </div>
 
-          <div className={s.filterCard}>
+          {!(clear && !hasFilters && visibleStatusItems.length === 0) && <div className={s.filterCard}>
             <div className={s.filterRow}>
               <div className={s.searchWrap}>
                 <svg className={s.searchIcon} width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" />
                 </svg>
                 <input
-                  type="search"
+                  type="search" maxLength={160}
                   className={s.searchInput}
                   aria-label="Tìm mục cần rà soát"
                   placeholder="Tìm đại lượng, công thức, mô tả…"
@@ -667,7 +674,7 @@ export function LawGapsDesk() {
                       aria-pressed={claimFilter === "ALL"}
                       onClick={() => { setClaimFilter("ALL"); setPage(1); }}
                     >
-                      Tất cả ({visibleStatusItems.length})
+                      Tất cả ({shown(visibleStatusItems.length)})
                     </button>
                     <button
                       type="button"
@@ -675,7 +682,7 @@ export function LawGapsDesk() {
                       aria-pressed={claimFilter === "MINE"}
                       onClick={() => { setClaimFilter("MINE"); setPage(1); }}
                     >
-                      Tôi đã nhận ({myClaimedCount})
+                      Tôi đã nhận ({shown(myClaimedCount)})
                     </button>
                     <button
                       type="button"
@@ -683,7 +690,7 @@ export function LawGapsDesk() {
                       aria-pressed={claimFilter === "UNASSIGNED"}
                       onClick={() => { setClaimFilter("UNASSIGNED"); setPage(1); }}
                     >
-                      Chưa ai nhận ({unassignedCount})
+                      Chưa ai nhận ({shown(unassignedCount)})
                     </button>
                   </fieldset>
                 )}
@@ -694,13 +701,14 @@ export function LawGapsDesk() {
                 )}
               </div>
             )}
-          </div>
+          </div>}
 
           {error && <div className={s.errorBanner} role="alert">{error}</div>}
-          {loading && items.length === 0 && <CardLoadingSkeleton cards={3} label="Đang tải danh sách định luật cần rà soát…" />}
+          {loading && items.length === 0 && [0, 1].map(card => <article className={s.card} key={card} style={{ padding: 20 }}><ShimmerRows rows={1} label="Đang tải danh sách định luật cần rà soát…" /><div style={{ marginTop: 20 }}><ShimmerLines lines={3} /></div></article>)}
 
           {!loading && rows.length === 0 && (
             <div className={`${s.card} ${s.emptyCard}`}>
+              <img src="/studio/il-empty.svg" alt="" width={150} height={100} />
               {renderHasFilters()}
             </div>
           )}
@@ -766,7 +774,7 @@ export function LawGapsDesk() {
                         <span className={s.fieldLabel}>
                           Ghi chú xử lý <span className={s.fieldHint}>(không bắt buộc)</span>
                         </span>
-                        <input
+                        <input maxLength={2000}
                           type="text"
                           className={s.noteInput}
                           placeholder="Đã thêm định luật … vào chủ đề …"
@@ -863,7 +871,7 @@ export function LawGapsDesk() {
         </div>
 
         {/* Right Insight Column */}
-        <aside className={s.asideCol}>
+        {!clear && <aside className={s.asideCol}>
           <section className={s.card}>
             <div className={s.cardHead}>
               <h2 className={s.cardTitle}>Theo loại</h2>
@@ -901,7 +909,7 @@ export function LawGapsDesk() {
                   })}
                 </div>
               ) : (
-                <p className={s.decidedMeta}>Hiện chưa có mục cần xử lý.</p>
+                loading ? <ShimmerBars rows={3} /> : <p className={s.decidedMeta}>Hiện chưa có mục cần xử lý.</p>
               )}
             </div>
           </section>
@@ -946,11 +954,11 @@ export function LawGapsDesk() {
                   })}
                 </div>
               ) : (
-                <p className={s.decidedMeta}>Hiện chưa có chủ đề nào tồn đọng mục cần xử lý.</p>
+                loading ? <ShimmerBars rows={3} /> : <p className={s.decidedMeta}>Hiện chưa có chủ đề nào tồn đọng mục cần xử lý.</p>
               )}
             </div>
           </section>
-        </aside>
+        </aside>}
         </div>
       )}
     </div>

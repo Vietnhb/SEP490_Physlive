@@ -1,18 +1,12 @@
+import { ShimmerRows } from "../../../shared/ui/Shimmer";
 import { useEffect, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import axios from "axios";
 import { mySupportItems, submitSimulationComplaint, type SimulationComplaint } from "../api/supportApi";
+import { COMPLAINT_REASONS } from "../model/complaintReasons";
 import { COMPLAINT_STATUS } from "../model/complaintStatus";
 import "../styles/complaints.css";
 import { useApiRefresh } from "../../../shared/hooks/useApiRefresh";
-
-const REASONS = [
-  "Kết quả tính toán sai",
-  "Chuyển động hoặc hình minh họa không đúng với đề bài",
-  "Hiểu sai đề bài",
-  "Thiếu hoặc sai đại lượng, đơn vị",
-  "Vấn đề khác",
-];
 
 type Props = {
   /** Saved simulation the complaint is about; undefined while the simulation is not saved yet. */
@@ -30,7 +24,7 @@ type Props = {
 
 /** Teacher side: report a wrong simulation to the reviewers and follow the answers. */
 export default function SimulationComplaintDialog({ simulationId, simulationSnapshot, description, parameters, historyOnly = false, onClose }: Readonly<Props>) {
-  const [reason, setReason] = useState(REASONS[0]);
+  const [reason, setReason] = useState<string>(COMPLAINT_REASONS[0]);
   const [detail, setDetail] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -70,7 +64,7 @@ export default function SimulationComplaintDialog({ simulationId, simulationSnap
   };
 
   const renderHistory = () => {
-    if (history === null) return <p className="complaint-history__empty" aria-live="polite" aria-atomic="true">Đang tải…</p>;
+    if (history === null) return <ShimmerRows rows={2} label="Đang tải các khiếu nại đã gửi…" />;
     if (history.length === 0) return <p className="complaint-history__empty">Bạn chưa gửi khiếu nại nào.</p>;
     return history.map(item => <article className="complaint-item" key={item.id}>
             <div className="complaint-item__top"><strong>{item.subject}</strong><span className="complaint-status" data-status={item.status}>{COMPLAINT_STATUS[item.status]}</span></div>
@@ -91,7 +85,7 @@ export default function SimulationComplaintDialog({ simulationId, simulationSnap
           ? <p className="complaint-context"><strong>Mô phỏng đang mở:</strong> {description!.trim().slice(0, 220)}{description!.trim().length > 220 ? "…" : ""}</p>
           : <p className="complaint-context">Hãy mở hoặc dựng một mô phỏng trước, rồi quay lại đây để gửi khiếu nại về mô phỏng đó.</p>}
         <label>Vấn đề gặp phải{" "}
-          <select value={reason} onChange={event => setReason(event.target.value)} disabled={!hasSimulation || busy}>{REASONS.map(value => <option key={value} value={value}>{value}</option>)}</select>
+          <select value={reason} onChange={event => setReason(event.target.value)} disabled={!hasSimulation || busy}>{COMPLAINT_REASONS.map(value => <option key={value} value={value}>{value}</option>)}</select>
         </label>
         <label>Mô tả chi tiết{" "}
           <textarea value={detail} maxLength={4000} disabled={!hasSimulation || busy} onChange={event => setDetail(event.target.value)}

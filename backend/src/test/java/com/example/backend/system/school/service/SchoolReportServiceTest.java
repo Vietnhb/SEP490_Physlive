@@ -31,7 +31,7 @@ class SchoolReportServiceTest {
     private final CurrentUserService current = mock(CurrentUserService.class);
     private final RoleValidationService roles = mock(RoleValidationService.class);
     private final TokenUsageAuditRepository audits = mock(TokenUsageAuditRepository.class);
-    private final SchoolReportService service = new SchoolReportService(schools, quota, classes, enrollments, teachers, users, current, roles, audits);
+    private final SchoolReportService service = new SchoolReportService(schools, quota, classes, enrollments, teachers, users, current, roles, audits, mock(ClassAssignmentReportService.class));
     private final User actor = new User();
 
     @BeforeEach

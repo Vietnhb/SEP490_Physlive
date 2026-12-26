@@ -24,7 +24,7 @@ public final class AssignmentContracts {
             @NotNull UUID libraryItemId,
             UUID classId,
             @NotBlank @Size(max = 160) String title,
-            String description,
+            @Size(max = 2000) String description,
             @NotNull JsonNode questions,
             @NotEmpty Set<Integer> studentIds,
             Instant dueAt,
@@ -57,7 +57,7 @@ public final class AssignmentContracts {
     public record UpdateAssignmentRequest(
             UUID libraryItemId,
             @Size(max = 160) String title,
-            String description,
+            @Size(max = 2000) String description,
             JsonNode questions,
             Set<Integer> studentIds,
             Instant dueAt,
@@ -94,7 +94,7 @@ public final class AssignmentContracts {
     }
 
     public record GradeAssignmentRequest(
-            @NotNull @DecimalMin("0.0") BigDecimal score,
+            @NotNull @DecimalMin("0.0") @Digits(integer = 5, fraction = 3) BigDecimal score,
             @Size(max = 4000) String feedback,
             boolean confirm,
             @Size(max = 2000) String reason) {

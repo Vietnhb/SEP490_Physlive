@@ -29,7 +29,7 @@
 .nav button.navRow[aria-pressed="true"], .nav button.navRow[aria-pressed="true"]:hover:not(:disabled) { background: transparent; color: var(--accent-strong); font-weight: 600; }
 .nav button.navRow[data-empty] { color: var(--subtle); }
 .nav button.navLesson, .nav button.navLesson:hover:not(:disabled) { min-height: 32px; padding-block: 5px; font-size: 13px; font-weight: 400; }
-.navMarker { position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
+.navMarker { position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--accent-soft); }
 .navCount { flex: 0 0 auto; min-width: 20px; color: var(--subtle); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }
 .nav button.navRow[aria-pressed="true"] .navCount { color: var(--accent); }
 .navChevron { flex: 0 0 auto; color: var(--subtle); transition: transform .18s ease; }
@@ -78,10 +78,6 @@
 .emptyIcon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px; background: var(--accent-soft); color: var(--accent); }
 .empty h2 { margin: 16px 0 6px; color: var(--ink); font-size: 18px; font-weight: 600; }
 .empty p { max-width: 420px; margin: 0 0 18px; color: var(--muted); font-size: 14px; }
-.loading { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 18px; }
-.loading span { height: 300px; border: 1px solid var(--line); border-radius: 16px; background: linear-gradient(100deg, var(--surface-2) 30%, var(--surface-3) 50%, var(--surface-2) 70%) 0 0 / 220% 100%; animation: catalogShimmer 1.4s linear infinite; }
-@keyframes catalogShimmer { to { background-position: -220% 0; } }
-
 .resourceDialog { display:flex; flex-direction:column; max-height:calc(100dvh - 48px); padding:8px; overflow:hidden; }
 .dialogScroll { min-height:0; min-width:0; padding:16px; overflow-y:auto; overscroll-behavior-y:contain; scrollbar-gutter:stable; scrollbar-width:thin; scrollbar-color:var(--gray-8) transparent; }
 .dialogScroll::-webkit-scrollbar { width:8px; }
@@ -114,13 +110,13 @@
   .filterRow > :global(.rt-SegmentedControlRoot .rt-SegmentedControlItemLabel) { padding-inline:6px; font-size:12.5px; white-space:nowrap; }
   .filterRow > :global(.rt-SelectTrigger) { margin-left:0; }
 }
-@media (prefers-reduced-motion: reduce) { .loading span { animation: none; } .navChevron { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .navChevron { transition: none; } }
 
 /* Table of contents as a panel: chapters with simulations first, counts as pills, empty chapters folded away. */
 .catalog::-webkit-scrollbar { display: none; }
-.navCount[data-has] { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--surface-3); color: var(--ink-2); font-size: 11.5px; font-weight: 600; text-align: center; }
+.navCount[data-has] { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--surface-3); color: var(--ink-2); font-size: 12px; font-weight: 600; text-align: center; }
 .nav button.navRow[aria-pressed="true"] .navCount[data-has] { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
-.nav button.gradeTab small { margin-left: 5px; color: var(--accent); font-size: 11px; font-weight: 700; }
+.nav button.gradeTab small { margin-left: 5px; color: var(--accent); font-size: 12px; font-weight: 700; }
 .nav button.navMore, .nav button.navMore:hover:not(:disabled) { width: 100%; min-height: 32px; margin-top: 6px; padding: 0 10px; border: 1px dashed var(--line-strong); border-radius: 8px; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 500; justify-content: center; cursor: pointer; }
 .nav button.navMore:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 .cover { --cover-ink: var(--accent); position: relative; display: grid; place-items: center; border-bottom: 1px solid var(--line); border-radius: 15px 15px 0 0; color: var(--cover-ink);

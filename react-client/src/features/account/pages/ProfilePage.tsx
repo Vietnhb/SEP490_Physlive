@@ -1,14 +1,17 @@
+import DateField from "../../../shared/ui/DateField";
+import { PageLoading, ShimmerLines } from "../../../shared/ui/Shimmer";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import axios from "axios";
 import { changePassword, updateAvatar, updateProfile } from "../api/userApi";
 import type { User } from "../../../shared/auth/types";
 import { useSessionStore } from "../../../shared/auth/sessionStore";
+import BackHome from "../../../shared/ui/BackHome";
 import LearningIcon from "../../../shared/ui/LearningIcon";
 import { shrinkAvatar } from "../../../shared/lib/avatarImage";
 import { NoticeToast } from "../../../shared/ui/NoticeToast";
 import { clearToken } from "../../../shared/lib/token";
-import { canUseSupport, userHome } from "../../../shared/auth/permissions";
+import { canUseSupport } from "../../../shared/auth/permissions";
 import { STRONG_PASSWORD_HINT, strongPasswordError } from "../../../shared/lib/passwordRules";
 import s from "./Profile.module.css";
 import { getRoleLabel } from "../../../shared/auth/roles";
@@ -97,7 +100,7 @@ function ProfileContent({ user }: Readonly<{ user: User }>) {
   };
   const renderGoogle = () => {
     if (linksFailed) return <p className={s.hint}>Không tải được trạng thái liên kết.</p>;
-    if (!links) return <p className={s.hint}>Đang tải…</p>;
+    if (!links) return <div className={s.linkInfo}><ShimmerLines lines={2} /></div>;
     if (googleLink) return <><div className={s.linkInfo}><strong>Đã liên kết</strong><span>{googleLink.email || "Tài khoản Google"}</span></div>
       <button type="button" className={s.button} onClick={() => void handleUnlinkGoogle()} disabled={linking}>Hủy liên kết</button></>;
     if (!links.googleAvailable) return <p className={s.hint}>Đăng nhập bằng Google chưa được bật trên hệ thống.</p>;
@@ -123,6 +126,7 @@ function ProfileContent({ user }: Readonly<{ user: User }>) {
   const errorIn = (area: Area) => failure?.area === area && <p className={s.error} role="alert">{failure.text}</p>;
 
   return <main className={s.page}>
+    <BackHome user={user} />
     <aside className={s.sidebar} aria-label="Tài khoản và lối tắt">
       <div className={s.identity}>
         <button type="button" className={s.avatar} onClick={() => fileInputRef.current?.click()} disabled={uploading} aria-label="Đổi ảnh đại diện" title="Đổi ảnh đại diện">
@@ -137,7 +141,6 @@ function ProfileContent({ user }: Readonly<{ user: User }>) {
         <a href="#profile-security"><LearningIcon name="shield" />Đổi mật khẩu</a>
         <a href="#profile-links"><LearningIcon name="settings" />Liên kết đăng nhập</a>
         {canUseSupport(user) && <Link to="/support"><LearningIcon name="message" />Hỗ trợ & khiếu nại</Link>}
-        <Link to={userHome(user)} className={s.separated}><LearningIcon name="back" />Quay lại trang chính</Link>
         <button type="button" className={`${s.separated} ${s.logout}`} onClick={logout}><LearningIcon name="logout" />Đăng xuất</button>
       </nav>
     </aside>
@@ -150,7 +153,7 @@ function ProfileContent({ user }: Readonly<{ user: User }>) {
         {errorIn("details")}
         <form onSubmit={handleProfileSubmit} className={s.form}>
           <label>Họ và tên<input value={fullName} onChange={(event) => setFullName(event.target.value)} required maxLength={120} autoComplete="name" /></label>
-          <label>Ngày sinh<input type="date" min={MINIMUM_DATE_OF_BIRTH} max={maximumDateOfBirth} value={dateOfBirth} aria-invalid={Boolean(birthDateError)} aria-describedby={birthDateError ? "profile-date-of-birth-error" : undefined} onChange={(event) => setDateOfBirth(event.target.value)} />{birthDateError && <span id="profile-date-of-birth-error" className={s.fieldError} role="alert">{birthDateError}</span>}</label>
+          <label>Ngày sinh<DateField min={MINIMUM_DATE_OF_BIRTH} max={maximumDateOfBirth} value={dateOfBirth} aria-invalid={Boolean(birthDateError)} aria-describedby={birthDateError ? "profile-date-of-birth-error" : undefined} onChange={value => setDateOfBirth(value)} />{birthDateError && <span id="profile-date-of-birth-error" className={s.fieldError} role="alert">{birthDateError}</span>}</label>
           <label>Email<input value={user.email} readOnly /></label>
           <label>Vai trò<input value={getRoleLabel(user.role)} readOnly /></label>
           <div className={s.formFoot}><p className={s.hint}>Mã người dùng #{user.id}</p><button type="submit" className={`${s.button} ${s.primary}`} disabled={savingProfile}>{savingProfile ? "Đang lưu…" : "Lưu thay đổi"}</button></div>
@@ -179,6 +182,6 @@ export default function ProfilePage() {
   const navigate = useNavigate();
   const user = useSessionStore((state) => state.user);
   useEffect(() => { if (!user) navigate("/login", { replace: true }); }, [user, navigate]);
-  if (!user) return <div className={s.loading}>Đang tải hồ sơ…</div>;
+  if (!user) return <main className="route-loading"><PageLoading label="Đang tải hồ sơ…" /></main>;
   return <ProfileContent key={user.id} user={user} />;
 }

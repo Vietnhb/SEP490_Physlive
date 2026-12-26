@@ -4,8 +4,11 @@ import com.example.backend.system.library.dto.LibraryItemResponse;
 import com.example.backend.system.library.dto.LibraryModeration;
 import com.example.backend.system.library.model.enums.LibraryModerationStatus;
 import com.example.backend.system.library.service.LibraryModerationService;
+import com.example.backend.system.simulation.service.SimulationService;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.validation.Valid;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
@@ -18,6 +21,8 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class LibraryModerationController {
     private final LibraryModerationService service;
+    private final SimulationService simulations;
+
     @GetMapping("/counts")
     public java.util.Map<LibraryModerationStatus, Long> counts() { return service.counts(); }
 
@@ -45,6 +50,12 @@ public class LibraryModerationController {
                                      @RequestParam(defaultValue = "false") boolean release,
                                      @RequestParam(defaultValue = "false") boolean force) {
         return service.claim(id, release, force);
+    }
+
+    /** The sliders of a shared simulation while it is being reviewed (the solver only: no AI call, nothing saved). */
+    @PostMapping("/simulations/{simulationId}/compute")
+    public ObjectNode compute(@PathVariable UUID simulationId, @RequestBody Map<String, Double> parameters) {
+        return simulations.recomputeShared(simulationId, parameters);
     }
 
     @GetMapping("/{id}/history")

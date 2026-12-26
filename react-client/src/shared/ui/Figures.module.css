@@ -1,0 +1,18 @@
+.figures { display: flex; flex-wrap: wrap; gap: 16px 0; margin: 0 0 18px; padding: 16px 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink-2); line-height: 1.4; }
+.flush { margin: 0; }
+.figures > div { display: grid; flex: 1 1 190px; grid-template-columns: 48px minmax(0, 1fr); align-items: center; column-gap: 14px; min-width: 0; padding: 0 20px; box-shadow: -1px 0 var(--line); clip-path: inset(0 0 0 -1px); }
+.figures svg { grid-row: 1 / span 2; width: 48px; height: 48px; }
+.figures dt { align-self: end; font-size: 13.5px; font-weight: 400; }
+.figures dd { align-self: start; margin: 0; color: var(--ink); font-size: 21px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.3; }
+.figures small { color: var(--ink-2); font-size: 13px; font-weight: 400; }
+.figures a { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 3px; }
+.figures a:hover { text-decoration-color: currentColor; }
+.figures a:focus-visible { outline: 2px solid var(--blueprint); outline-offset: 2px; border-radius: 3px; }
+.figures .attention { color: var(--copper); }
+/* Read by the pictures themselves: they are drawn for a light page. */
+:global(.dark) .figures { --fig-paper: var(--surface); --fig-ink: #8da4ef; --fig-teal: rgb(18 165 148 / 20%); --fig-blue: rgb(62 99 221 / 24%); --fig-amber: rgb(217 123 28 / 20%); --fig-red: rgb(213 72 58 / 22%); }
+@media (max-width: 560px) {
+  .figures > div { flex-basis: 45%; grid-template-columns: 36px minmax(0, 1fr); column-gap: 10px; padding: 0 12px; box-shadow: none; }
+  .figures svg { width: 36px; height: 36px; }
+  .figures dd { font-size: 18px; }
+}

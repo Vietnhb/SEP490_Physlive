@@ -30,7 +30,6 @@ import java.security.SecureRandom;
 import java.text.Normalizer;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
@@ -116,12 +115,12 @@ public class SchoolImportService {
         int year = LocalDate.now().getMonthValue() >= 8 ? LocalDate.now().getYear() : LocalDate.now().getYear() - 1;
         String schoolYear = year + "-" + (year + 1);
         List<String> example = switch (kind) {
-            case USERS -> List.of("Nguyễn Minh An", "2010-09-15", "minhan@example.edu.vn", "ChangeMe2026!", STUDENT, "", "", "");
+            case USERS -> List.of("Nguyễn Minh An", "15/09/2010", "minhan@example.edu.vn", "ChangeMe2026!", STUDENT, "", "", "");
             case CLASSES -> List.of("10A1", "10", schoolYear, "Vật lý");
             case ENROLLMENTS -> List.of("minhan@example.edu.vn", "10A1", schoolYear);
             case TEACHER_ASSIGNMENTS -> List.of("giaovien@example.edu.vn", "10A1", schoolYear);
         };
-        String teacherExample = kind == SchoolImport.Kind.USERS ? csv(List.of("Trần Thu Hà", "1988-04-23", "thuha@example.edu.vn", "ChangeMe2026!", STAFF, "TEACH", "", "")) + "\r\n" : "";
+        String teacherExample = kind == SchoolImport.Kind.USERS ? csv(List.of("Trần Thu Hà", "23/04/1988", "thuha@example.edu.vn", "ChangeMe2026!", STAFF, "TEACH", "", "")) + "\r\n" : "";
         // avatarUrl is still read from older files but no longer offered: a photo is uploaded on the profile instead
         List<String> header = columns(kind).stream().filter(column -> !column.equals(AVATAR_URL)).toList();
         return ("\uFEFF" + csv(header) + "\r\n" + csv(example) + "\r\n" + teacherExample).getBytes(StandardCharsets.UTF_8);
@@ -132,7 +131,56 @@ public class SchoolImportService {
         requireAccess(schoolId, kind);
         if (csvBytes == null || csvBytes.length == 0) throw bad("Chọn tệp CSV.");
         if (csvBytes.length > SchoolCsvParser.MAX_BYTES) throw bad("Tệp CSV tối đa 1 MB.");
-        return previewRequest(schoolId, new SchoolImport.Request(kind, SchoolCsvParser.parse(csvBytes, columns(kind), required(kind))));
+        List<SchoolImport.Row> rows = SchoolCsvParser.parse(csvBytes, columns(kind), required(kind));
+        if (kind != SchoolImport.Kind.USERS) return previewRequest(schoolId, new SchoolImport.Request(kind, rows));
+        Map<Integer, String> notes = new HashMap<>();
+        if (!monthFirst(rows)) {
+            if (orderUnknown(rows)) for (SchoolImport.Row row : rows) {
+                String value = row.data().get(DATE_OF_BIRTH);
+                if (ImportDate.ambiguous(value)) notes.put(row.row(), "Ngày sinh \"" + value + "\" được đọc là ngày " + ImportDate.dayFirst(value) + ". Nếu tệp ghi tháng trước ngày, hãy sửa lại.");
+            }
+            return withDateWarnings(previewRequest(schoolId, new SchoolImport.Request(kind, rows)), notes);
+        }
+        for (SchoolImport.Row row : rows) {
+            String value = row.data().get(DATE_OF_BIRTH);
+            ImportDate.readMonthFirst(value).ifPresent(date -> {
+                notes.put(row.row(), "Tệp ghi tháng trước ngày (" + value + "); đã đọc là ngày " + ImportDate.text(date) + ".");
+                row.data().put(DATE_OF_BIRTH, ImportDate.text(date));
+            });
+        }
+        return withDateWarnings(previewRequest(schoolId, new SchoolImport.Request(kind, rows)), notes);
+    }
+
+    /**
+     * Excel in English saves dates month first (9/15/2010). A file is read that way only when some date fits no other
+     * reading and none contradicts it; every date turned round is then reported on its row.
+     */
+    private static boolean monthFirst(List<SchoolImport.Row> rows) {
+        List<String> dates = rows.stream().map(row -> row.data().get(DATE_OF_BIRTH)).toList();
+        return dates.stream().anyMatch(value -> ImportDate.read(value).isEmpty() && ImportDate.readMonthFirst(value).isPresent())
+                && dates.stream().noneMatch(value -> ImportDate.looksLikeDate(value) && ImportDate.read(value).isPresent()
+                        && ImportDate.readMonthFirst(value).isEmpty() && value.indexOf('-') != 4);
+    }
+
+    /**
+     * No date of the file tells whether its day or its month comes first, and it was not typed the way the template is
+     * (04/05/2010): "4/5/2010" is how Excel in English saves the fifth of April.
+     */
+    private static boolean orderUnknown(List<SchoolImport.Row> rows) {
+        List<String> dates = rows.stream().map(row -> row.data().get(DATE_OF_BIRTH)).toList();
+        return dates.stream().anyMatch(ImportDate::unpadded)
+                && dates.stream().noneMatch(value -> ImportDate.looksLikeDate(value) && ImportDate.read(value).isPresent()
+                        && ImportDate.readMonthFirst(value).isEmpty() && value.indexOf('-') != 4);
+    }
+
+    private static SchoolImport.Preview withDateWarnings(SchoolImport.Preview preview, Map<Integer, String> notes) {
+        List<SchoolImport.PreviewRow> rows = preview.rows().stream().map(row -> {
+            if (!notes.containsKey(row.row())) return row;
+            List<String> warnings = new ArrayList<>(row.warnings());
+            warnings.add(notes.get(row.row()));
+            return new SchoolImport.PreviewRow(row.row(), row.data(), row.errors(), List.copyOf(warnings), row.matches());
+        }).toList();
+        return new SchoolImport.Preview(preview.kind(), preview.columns(), rows, preview.validRows(), preview.invalidRows(), preview.canCommit(), preview.previewToken());
     }
 
     @Transactional(readOnly = true)
@@ -165,15 +213,16 @@ public class SchoolImportService {
             Map<String, String> data = row.data();
             switch (request.kind()) {
                 case USERS -> {
+                    LocalDate birthDate = ImportDate.read(data.get(DATE_OF_BIRTH)).orElseThrow();
                     var created = admin.createUser(new CreateManagedUserRequest(data.get(EMAIL), data.get(INITIAL_PASSWORD),
-                            data.get(FULL_NAME), data.get("role"), schoolId.toString(), LocalDate.parse(data.get(DATE_OF_BIRTH)),
+                            data.get(FULL_NAME), data.get("role"), schoolId.toString(), birthDate,
                             null, permissionCodes(data.get(PERMISSIONS)).orElse(null)));
                     if (!data.get(CLASS_CODE).isBlank()) {
                         SchoolClass target = findClass(schoolId, data.get(CLASS_CODE), data.get(SCHOOL_YEAR));
                         if (RoleName.STUDENT.matches(data.get("role"))) classService.enrollStudent(schoolId, target.getId(), created.id());
                         else classService.assignTeacher(schoolId, target.getId(), created.id());
                     }
-                    credentials.add(new SchoolImport.Credential(data.get(FULL_NAME), LocalDate.parse(data.get(DATE_OF_BIRTH)),
+                    credentials.add(new SchoolImport.Credential(data.get(FULL_NAME), birthDate,
                             data.get(EMAIL), data.get(INITIAL_PASSWORD), data.get("role"), data.get(CLASS_CODE), data.get(SCHOOL_YEAR)));
                 }
                 case CLASSES -> classService.create(schoolId, new SchoolClassRequest(data.get(CLASS_CODE), Integer.valueOf(data.get(GRADE_LEVEL)), data.get(SCHOOL_YEAR), data.get(SUBJECT)));
@@ -248,6 +297,8 @@ public class SchoolImportService {
 
     private void checkUser(Batch batch, Map<String, String> data, List<String> errors, List<String> warnings, List<SchoolImport.Match> matches) {
         requiredText(data.get(FULL_NAME), 120, "Họ tên", errors);
+        // Excel's plain "CSV" writes "?" for every Vietnamese letter its code page lacks; the letter itself is gone
+        if (data.get(FULL_NAME).indexOf('?') >= 0) errors.add("Họ tên \"" + data.get(FULL_NAME) + "\" bị mất dấu khi lưu CSV. Sửa lại tên, hoặc lưu tệp dạng .xlsx hay \"CSV UTF-8\" rồi nhập lại.");
         LocalDate dob = date(data.get(DATE_OF_BIRTH), errors);
         validEmail(data.get(EMAIL), errors);
         if (batch.counts().emails().get(data.get(EMAIL)) > 1) errors.add("Email trùng trong tệp.");
@@ -260,7 +311,7 @@ public class SchoolImportService {
         if (!matches.isEmpty()) warnings.add("Trùng họ tên và ngày sinh với tài khoản trong trường; vẫn tạo tài khoản mới khi email khác.");
         if (batch.counts().identities().get(identity(data.get(FULL_NAME), data.get(DATE_OF_BIRTH))) > 1) warnings.add("Có dòng khác trong tệp cùng họ tên và ngày sinh.");
         if (batch.userQuotaExceeded() && RoleName.STUDENT.matches(data.get("role"))) errors.add("Số học sinh mới vượt hạn mức của trường.");
-        if (data.get(CLASS_CODE).isBlank() != data.get(SCHOOL_YEAR).isBlank()) errors.add("Nhập cả classCode và schoolYear để xếp lớp hoặc phân công.");
+        if (data.get(CLASS_CODE).isBlank() != data.get(SCHOOL_YEAR).isBlank()) errors.add("Nhập cả mã lớp và năm học để xếp lớp hoặc phân công.");
     }
 
     private static void checkPermissionsAndAvatar(Map<String, String> data, List<String> errors) {
@@ -368,6 +419,7 @@ public class SchoolImportService {
         }
         for (String column : List.of(EMAIL, STUDENT_EMAIL, TEACHER_EMAIL)) if (data.containsKey(column)) data.put(column, data.get(column).toLowerCase(Locale.ROOT));
         if (kind == SchoolImport.Kind.USERS) {
+            data.put(DATE_OF_BIRTH, ImportDate.dayFirst(data.get(DATE_OF_BIRTH)));
             data.put("role", data.get("role").toUpperCase(Locale.ROOT));
             java.util.Optional<List<String>> codes = permissionCodes(data.get(PERMISSIONS));
             data.put(PERMISSIONS, codes.map(written -> String.join("|", written)).orElse(""));
@@ -422,20 +474,11 @@ public class SchoolImportService {
             errors.add("Ngày sinh không được để trống.");
             return null;
         }
-        if (value.matches("\\d{1,2}[/.-]\\d{1,2}[/.-]\\d{4}")) {
-            // a day-first date still in this form did not exist on the calendar (31/02/2010)
-            errors.add("Ngày sinh \"" + value + "\" không phải ngày có thật.");
-            return null;
-        }
-        if (!value.matches("\\d{4}-\\d{2}-\\d{2}")) {
-            errors.add("Ngày sinh \"" + value + "\" chưa đúng dạng: dùng yyyy-MM-dd (2010-09-15) hoặc dd/MM/yyyy (15/09/2010).");
-            return null;
-        }
-        LocalDate date;
-        try {
-            date = LocalDate.parse(value);
-        } catch (DateTimeParseException ex) {
-            errors.add("Ngày sinh \"" + value + "\" không phải ngày có thật.");
+        LocalDate date = ImportDate.read(value).orElse(null);
+        if (date == null) {
+            String reason = ImportDate.looksLikeDate(value) ? "không phải ngày có thật." : "chưa đúng dạng.";
+            String example = ImportDate.readMonthFirst(value).map(ImportDate::text).orElse("15/09/2010");
+            errors.add("Ngày sinh \"" + value + "\" " + reason + " Nhập ngày/tháng/năm, ví dụ " + example + ".");
             return null;
         }
         if (date.isAfter(LocalDate.now())) errors.add("Ngày sinh \"" + value + "\" ở tương lai.");
@@ -444,7 +487,7 @@ public class SchoolImportService {
         return null;
     }
     private static void validYear(String value, List<String> errors) {
-        if (!value.matches("\\d{4}-\\d{4}") || Integer.parseInt(value.substring(5)) != Integer.parseInt(value.substring(0, 4)) + 1) errors.add("Năm học cần dạng 2026-2027 với hai năm liên tiếp.");
+        if (!com.example.backend.common.text.InputRules.schoolYear(value)) errors.add("Năm học cần dạng 2026-2027 với hai năm liên tiếp.");
     }
     private static String csv(List<String> fields) { return String.join(",", fields.stream().map(value -> "\"" + value.replace("\"", "\"\"") + "\"").toList()); }
     private static final SecureRandom RANDOM = new SecureRandom();

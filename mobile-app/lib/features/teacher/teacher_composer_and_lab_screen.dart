@@ -338,7 +338,7 @@ class _TeacherComposerScreenState extends State<TeacherComposerScreen> {
       _error = null;
     });
     try {
-      await SessionScope.api(context).post('/assignments', {
+      await SessionScope.api(context).postOnce('/assignments', {
         'libraryItemId': sim.id,
         'classId': cls.id,
         'title': title,
@@ -350,7 +350,8 @@ class _TeacherComposerScreenState extends State<TeacherComposerScreen> {
         'maxScore': readNumber(_maxScore.text),
         'autoGrade': false,
         'allowLateSubmission': _allowLate,
-      });
+        // a version for everyone in the class is solved before the answer comes
+      }, const Duration(seconds: 90));
       if (!mounted) return;
       showMessage(context, 'Đã giao bài cho lớp ${cls.name}.');
       Navigator.of(context).pop(true);

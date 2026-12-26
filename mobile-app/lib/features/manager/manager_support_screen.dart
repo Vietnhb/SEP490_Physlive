@@ -202,7 +202,12 @@ class _ManagerSupportDetailScreenState
     try {
       final data = await SessionScope.api(context).put(
         '/support/admin/${_item.id}',
-        {'status': status, if (reply.isNotEmpty) 'response': reply},
+        {
+          'status': status,
+          if (reply.isNotEmpty) 'response': reply,
+          'expectedStatus': _item.status,
+          'expectedRespondedAt': ?_item.json['respondedAt'],
+        },
       );
       if (!mounted) return;
       setState(() {

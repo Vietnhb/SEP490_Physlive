@@ -1,13 +1,13 @@
 /* Simulation complaints: the teacher's dialog and the reviewer's desk share these pieces. */
-.complaint-overlay { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 20px; background: var(--scrim, rgb(15 23 42 / 45%)); backdrop-filter: blur(3px); }
-.complaint-dialog { display: grid; gap: 18px; width: min(100%, 620px); max-height: calc(100dvh - 40px); overflow-y: auto; padding: 24px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-lg); }
+.complaint-overlay { position: fixed; inset: 0; z-index: 200; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 20px; background: var(--scrim, rgb(15 23 42 / 45%)); backdrop-filter: blur(3px); }
+.complaint-dialog { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; box-sizing: border-box; width: min(100%, 620px); max-height: calc(100dvh - 40px); overflow-y: auto; padding: 24px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-lg); }
 .complaint-dialog__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .complaint-dialog__head h2 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -.01em; }
 .complaint-dialog__head p { margin: 4px 0 0; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
 .complaint-dialog button.complaint-close,
 .complaint-dialog button.complaint-close:hover:not(:disabled) { display: grid; place-items: center; flex: 0 0 auto; width: 32px; height: 32px; min-height: 0; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 20px; line-height: 1; cursor: pointer; }
 .complaint-dialog button.complaint-close:hover:not(:disabled) { background: var(--surface-3); color: var(--ink); }
-.complaint-form { display: grid; gap: 14px; }
+.complaint-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .complaint-form label { display: grid; gap: 6px; color: var(--ink-2); font-size: 13.5px; font-weight: 600; }
 .complaint-form select, .complaint-form textarea { width: 100%; font-size: 14px; font-weight: 400; }
 .complaint-form textarea { min-height: 110px; resize: vertical; }
@@ -16,17 +16,17 @@
 .complaint-form__actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
 .complaint-error { margin: 0; color: var(--danger); font-size: 13px; font-weight: 500; }
 .complaint-notice { margin: 0; color: var(--success, #15803d); font-size: 13px; font-weight: 500; }
-.complaint-history { display: grid; gap: 10px; padding-top: 16px; border-top: 1px solid var(--line); }
+.complaint-history { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding-top: 16px; border-top: 1px solid var(--line); }
 .complaint-history h3 { margin: 0; font-size: 14px; font-weight: 700; }
 .complaint-history__empty { margin: 0; color: var(--muted); font-size: 13px; }
-.complaint-item { display: grid; gap: 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.complaint-item { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .complaint-item__top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .complaint-item__top strong { min-width: 0; overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
 .complaint-item time, .complaint-item__meta { color: var(--muted); font-size: 12px; }
 .complaint-item__body { margin: 0; color: var(--ink-2); font-size: 13.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
-.complaint-item__answer { margin: 4px 0 0; padding: 10px 12px; border-left: 3px solid var(--accent); border-radius: 0 8px 8px 0; background: var(--accent-soft); color: var(--ink); font-size: 13.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.complaint-item__answer { margin: 4px 0 0; padding: 10px 12px; border-radius: 8px; background: var(--accent-soft); color: var(--ink); font-size: 13.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .complaint-item__answer b { display: block; margin-bottom: 2px; font-size: 12px; color: var(--accent); }
-.complaint-status { flex: 0 0 auto; padding: 2px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.complaint-status { flex: 0 0 auto; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .complaint-status[data-status="OPEN"] { background: var(--warning-soft, #fff5e6); color: var(--warning, #b25e09); }
 .complaint-status[data-status="READ"] { background: var(--accent-soft); color: var(--accent); }
 .complaint-status[data-status="RESOLVED"] { background: var(--success-soft, #e8f7ee); color: var(--success, #15803d); }

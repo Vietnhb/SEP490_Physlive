@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:physlive_mobile/core/input_rules.dart';
 import 'package:physlive_mobile/core/format.dart';
 import 'package:physlive_mobile/core/password_rules.dart';
 import 'package:physlive_mobile/core/models.dart';
@@ -993,7 +994,7 @@ class _SchoolSignupScreenState extends State<SchoolSignupScreen> {
                         errorText: _conflicts['schoolCode'],
                         errorMaxLines: 3,
                       ),
-                      validator: (v) => v == null || v.trim().length < 2 ? 'Nhập mã trường (tối thiểu 2 ký tự).' : null,
+                      validator: schoolCodeError,
                     ),
                     const SizedBox(height: 14),
                     TextFormField(
@@ -1030,7 +1031,7 @@ class _SchoolSignupScreenState extends State<SchoolSignupScreen> {
                         errorText: _conflicts['email'],
                         errorMaxLines: 4,
                       ),
-                      validator: (v) => v == null || !v.contains('@') ? 'Nhập email hợp lệ.' : null,
+                      validator: emailError,
                     ),
                     const SizedBox(height: 14),
                     TextFormField(
@@ -1042,7 +1043,7 @@ class _SchoolSignupScreenState extends State<SchoolSignupScreen> {
                         labelText: 'Số điện thoại',
                         hintText: '09xxxxxxxx',
                       ),
-                      validator: (v) => v == null || v.trim().length < 9 ? 'Nhập số điện thoại hợp lệ.' : null,
+                      validator: phoneError,
                     ),
                     const SizedBox(height: 14),
                     TextFormField(

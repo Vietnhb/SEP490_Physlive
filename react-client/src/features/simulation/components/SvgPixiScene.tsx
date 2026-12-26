@@ -1,8 +1,9 @@
+import "../styles/simulation.css";
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import pixiBundle from "../../../../node_modules/pixi.js/dist/webworker.min.js?raw"; // NOSONAR: pixi.js does not export its prebuilt worker bundle, which the sandbox must inline as text
 import Icon from "../../../shared/ui/LearningIcon";
-import { sampleTimeline, type SolverTimeline, type PixiVisualProgram } from "../model/svgScene";
+import { playRate, sampleTimeline, type SolverTimeline, type PixiVisualProgram } from "../model/svgScene";
 import { describeScene, formatNumber, formatReading, prettyUnit, formatTime, sentenceCase, seriesColor, stripTrailingUnit,
   type BackendFieldMeta, type SceneDescriptor, type SceneObservable, type SimulationModelRef } from "../model/sceneModel";
 import { PIXI_WORKER, PIXI_BRIDGE } from "../engine/pixiRuntime";
@@ -15,18 +16,6 @@ const RUNTIME = "const sampleTimeline = (" + sampleTimeline.toString() + ");\n" 
 const SPEEDS = [0.25, 0.5, 1, 2];
 const formatRate = (value: number) => formatNumber(value >= 100 ? value : Math.round(value * 10) / 10, 3);
 
-const authoredRate = (rate?: number) => (rate !== undefined && Number.isFinite(rate) && rate > 0 ? rate : 1);
-
-/** Keeps screen playback comfortable when parameters change duration dramatically (e.g. 10 h → 24 h or 100 h). */
-function adaptivePlaybackRate(baseRate: number, durationSeconds: number, initialDuration: number) {
-  if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) return baseRate;
-  const screenSeconds = durationSeconds / baseRate;
-  if (screenSeconds > 16) return durationSeconds / 12;
-  const durationChanged = initialDuration > 0 && Math.abs(durationSeconds - initialDuration) / initialDuration > 0.15;
-  if (screenSeconds < 1.5 || (durationChanged && screenSeconds < 3)) return durationSeconds / 5;
-  return baseRate;
-}
-
 /** Says how far playback is from real time, once it is more than half again faster or slower. */
 function rateNoteOf(effectiveRate: number) {
   if (effectiveRate > 1.5) return "Nhanh hơn thời gian thực " + formatRate(effectiveRate) + " lần";
@@ -34,7 +23,7 @@ function rateNoteOf(effectiveRate: number) {
   return "";
 }
 
-export default function SvgPixiScene({ program, timeline, parameters, parameterInfo, verificationStatus, models, fieldMeta, observables, onRenderError, toolbarActions, cover = false, coverPlaying = false, onCoverFailed, readoutsTarget, presentation, playToTime }: Readonly<{
+export default function SvgPixiScene({ program, timeline, parameters, parameterInfo, verificationStatus, models, fieldMeta, observables, onRenderError, toolbarActions, cover = false, coverPlaying = false, onCoverFailed, readoutsTarget, chartsTarget, presentation, playToTime }: Readonly<{
   program: PixiVisualProgram; timeline: SolverTimeline; parameters: Record<string, number>; verificationStatus: string;
   presentation?: TeacherPresentation;
   models?: readonly SimulationModelRef[]; fieldMeta?: BackendFieldMeta; onRenderError?: (message: string) => void;
@@ -46,6 +35,8 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
   toolbarActions?: ReactNode;
   /** undefined: inline for standalone previews; null: workspace target not mounted yet. */
   readoutsTarget?: HTMLElement | null;
+  /** Where the table and charts go; same rule as readoutsTarget. */
+  chartsTarget?: HTMLElement | null;
   /** Card cover: only the scene, no toolbar, playback bar or charts. It rests on the first frame. */
   cover?: boolean;
   /** In cover mode, plays (looping) while true, e.g. while the card is hovered. */
@@ -67,12 +58,7 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
   const backendSample = receivedSample?.contract === presentation ? receivedSample?.sample ?? presentation?.initialFrame : presentation?.initialFrame;
   const [playing, setPlaying] = useState(!cover);
   const [speed, setSpeed] = useState(1);
-  const [initialDurationState, setInitialDurationState] = useState(() => ({ code, duration: timeline.durationSeconds }));
-  if (initialDurationState.code !== code) {
-    setInitialDurationState({ code, duration: timeline.durationSeconds });
-  }
-  const baseRate = authoredRate(program.playbackRate);
-  const rate = adaptivePlaybackRate(baseRate, timeline.durationSeconds, initialDurationState.duration);
+  const rate = playRate(program.playbackRate, timeline.durationSeconds);
   const effectiveRate = rate * speed;
   const rateNote = rateNoteOf(effectiveRate);
   const [loop, setLoop] = useState(cover);
@@ -196,10 +182,10 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
   const playLabel = playing ? "Tạm dừng" : "Phát";
   const readouts = !error && timeline.frames.length > 0
     ? <SceneReadouts scene={scene} values={presentation ? backendSample?.values ?? {} : sampleTimeline(timeline, time)} theme={theme} exact={Boolean(presentation)} /> : null;
-  const renderReadoutsTarget = () => {
-    if (readoutsTarget === undefined) return readouts;
-    if (readoutsTarget) return createPortal(
-      <div className="sim-player" data-theme={theme === "DARK" ? "dark" : "light"}>{readouts}</div>, readoutsTarget);
+  const place = (node: ReactNode, target: HTMLElement | null | undefined) => {
+    if (target === undefined) return node;
+    if (target) return createPortal(
+      <div className="sim-player" data-theme={theme === "DARK" ? "dark" : "light"}>{node}</div>, target);
     return null;
   };
   return <div className="sim-player" data-theme={theme === "DARK" ? "dark" : "light"}>
@@ -219,7 +205,7 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
       </div>}
       {!error && !ready && <div className="sim-stage__loading" aria-live="polite" aria-atomic="true"><span className="sim-spinner" /> Đang dựng cảnh…</div>}
     </div>
-    {renderReadoutsTarget()}
+    {place(readouts, readoutsTarget)}
     <div className="sim-transport">
       <button type="button" className="sim-icon-button sim-icon-button--primary" onClick={togglePlay}
         aria-label={playLabel} title={playLabel}>
@@ -241,7 +227,7 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
       </label>
       {rateNote && <span className="sim-rate-note">{rateNote}</span>}
     </div>
-    <SimulationCharts scene={scene} timeline={timeline} time={time} theme={theme} onSeek={seek} backendSample={presentation ? backendSample : undefined} />
+    {place(<SimulationCharts scene={scene} timeline={timeline} time={time} theme={theme} onSeek={seek} backendSample={presentation ? backendSample : undefined} />, chartsTarget)}
   </div>;
 }
 

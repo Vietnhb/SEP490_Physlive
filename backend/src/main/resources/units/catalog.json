@@ -1089,6 +1089,20 @@
     }
   },
   {
+    "canonical": "H",
+    "factor": 1e-06,
+    "aliases": [
+      "µH",
+      "uH"
+    ],
+    "dimensions": {
+      "M": 1,
+      "L": 2,
+      "T": -2,
+      "I": -2
+    }
+  },
+  {
     "canonical": "Hz",
     "factor": 1000,
     "aliases": [
@@ -1869,6 +1883,42 @@
     "factor": 100,
     "aliases": [
       "hPa"
+    ],
+    "dimensions": {
+      "M": 1,
+      "L": -1,
+      "T": -2
+    }
+  },
+  {
+    "canonical": "Pa",
+    "factor": 1000000,
+    "aliases": [
+      "MPa"
+    ],
+    "dimensions": {
+      "M": 1,
+      "L": -1,
+      "T": -2
+    }
+  },
+  {
+    "canonical": "Pa",
+    "factor": 1000000000,
+    "aliases": [
+      "GPa"
+    ],
+    "dimensions": {
+      "M": 1,
+      "L": -1,
+      "T": -2
+    }
+  },
+  {
+    "canonical": "Pa",
+    "factor": 1333.22368,
+    "aliases": [
+      "cmHg"
     ],
     "dimensions": {
       "M": 1,

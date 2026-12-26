@@ -19,9 +19,7 @@
 .navigation svg { width: 17px; height: 17px; flex-shrink: 0; }
 .navigation a > svg:last-child, .navigation button > span { margin-left: auto; }
 .navigation button > span { font-size: 12px; font-weight: 400; }
-.navigation .backLink { margin-top: 8px; border-top: 1px solid var(--gray-6); border-radius: 0; color: var(--gray-11); }
-.navigation a.backLink > svg { margin-left: 0; }
-.navigation button.logout { margin-top: 8px; border-top: 1px solid var(--gray-6); border-radius: 0; color: var(--red-11); }
+.navigation button.logout { justify-content: flex-start; margin-top: 8px; border-top: 1px solid var(--gray-6); border-radius: 0; color: var(--red-11); }
 .navigation button.logout:hover { background: var(--red-3); color: var(--red-11); }
 .main { min-width: 0; }
 .heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; min-height: 64px; margin-bottom: 20px; }
@@ -49,13 +47,12 @@
 .pagination, .pagination > div { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .pagination { padding: 14px 20px; border-top: 1px solid var(--gray-5); font-size: 12px; color: var(--gray-11); }
 .empty { padding: 44px 20px; border-top: 1px solid var(--gray-5); text-align: center; }
-.empty > svg { width: 32px; height: 32px; color: var(--gray-9); }
+.empty > svg { width: 32px; height: 32px; color: var(--gray-11); }
 .empty h3 { font-size: 16px; margin: 14px 0 8px; }
 .empty p { font-size: 14px; color: var(--gray-11); line-height: 1.7; }
-.info, .error, .success { padding: 12px 16px; border-radius: 7px; font-size: 13px; line-height: 1.7; margin: 0 0 18px; }
+.info, .error { padding: 12px 16px; border-radius: 7px; font-size: 13px; line-height: 1.7; margin: 0 0 18px; }
 .info { color: var(--accent-11); background: var(--accent-3); }
 .error { color: var(--red-11); background: var(--red-3); }
-.success { color: var(--green-11); background: var(--green-3); }
 .dialog { display: flex; flex-direction: column; max-height: min(850px, calc(100dvh - 64px)); padding: 0; overflow: hidden; background: var(--color-panel-solid); }
 .dialogHeader { flex-shrink: 0; display: flex; align-items: start; justify-content: space-between; gap: 20px; padding: 22px 26px; border-bottom: 1px solid var(--gray-6); }
 .dialogTitle { margin: 0; font-size: 20px; line-height: 1.5; }
@@ -86,7 +83,7 @@
   .identity { padding: 18px; gap: 5px; } .avatar { width: 52px; height: 52px; margin-bottom: 3px; font-size: 24px; }
   .stats { padding: 14px 0; } .stats strong { font-size: 22px; }
   .navigation { display: flex; flex-wrap: wrap; padding: 10px; gap: 6px; } .navigation > a, .navigation > button { width: auto; flex: 1 1 auto; min-height: 36px; font-size: 12px; padding: 9px; }
-  .navigation > .backLink { flex-basis: 100%; margin-top: 0; }
+  .navigation > button.logout { flex-basis: 100%; margin-top: 0; }
   .heading h1 { font-size: 21px; } .filters { padding: 12px 16px 16px; } .filters > :nth-child(2) { width: 100%; }
   .panelHead { padding: 16px 16px 0; } .row { padding: 14px 16px; } .pagination { padding: 12px 16px; }
   .dialog { max-height: calc(100dvh - 64px); } .dialogHeader, .dialogBody { padding: 18px; } .dialogFooter { padding: 14px 18px; }

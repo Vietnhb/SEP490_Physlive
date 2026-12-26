@@ -82,6 +82,67 @@ public final class LawChecks {
     /** Instants at which quantities jumped, with the objects they belong to. */
     private Map<Double, Set<String>> impacts = Map.of();
 
+    /** The exact rate of a quantity at each sample, by its id (NaN where it has none); null when the equations do not tell it. */
+    private java.util.function.Function<String, double[]> rates = id -> null;
+
+    public LawChecks rates(java.util.function.Function<String, double[]> rates) { this.rates = rates; return this; }
+
+    /** The members of a crowd that are not reported one by one, asked for with the first member's quantity; none by default. */
+    private java.util.function.Function<Symbol, List<Symbol>> crowd = first -> List.of();
+
+    public LawChecks crowd(java.util.function.Function<Symbol, List<Symbol>> crowd) { this.crowd = crowd; return this; }
+
+    /**
+     * A law about the whole (a system's momentum, the sum of its parts') takes in every member of a crowd, those not
+     * reported too. They count as given: the whole is told over all of them, there or not.
+     */
+    private Map<String, List<Symbol>> withCrowds(JsonNode law, Map<String, List<Symbol>> bound) {
+        for (JsonNode attribute : law.path(SCOPE)) if (attribute.asText().equals("of")) return bound;
+        Map<String, List<Symbol>> whole = new LinkedHashMap<>(bound);
+        whole.replaceAll((name, list) -> !law.path("bind").path(name).path("many").asBoolean() ? list
+                : list.stream().flatMap(symbol -> java.util.stream.Stream.concat(java.util.stream.Stream.of(symbol), crowd.apply(symbol).stream())).toList());
+        whole.values().forEach(list -> list.forEach(symbol -> {
+            if (owners.putIfAbsent(symbol.values(), symbol.id()) == null) worth.put("own " + symbol.id(), largest(symbol.values()));
+        }));
+        return law.path("sumOver").asText().equals("present") ? overPresent(law, whole) : whole;
+    }
+
+    /** When each object is not there at all (before it appears, after it is gone); null for one that is always there. */
+    private java.util.function.Function<String, boolean[]> absence = of -> null;
+
+    public LawChecks absence(java.util.function.Function<String, boolean[]> absence) { this.absence = absence; return this; }
+
+    /** When the object whose masked values these are is away. */
+    private final Map<double[], boolean[]> away = new java.util.IdentityHashMap<>();
+
+    /**
+     * The parts of a sum that is over what is there: a grenade counts until it bursts, its pieces from then on. While
+     * none of them is there, there is nothing to say.
+     */
+    private Map<String, List<Symbol>> overPresent(JsonNode law, Map<String, List<Symbol>> whole) {
+        List<Symbol> parts = whole.entrySet().stream().filter(entry -> law.path("bind").path(entry.getKey()).path("many").asBoolean()).flatMap(entry -> entry.getValue().stream()).toList();
+        Map<String, boolean[]> gone = new HashMap<>();
+        for (Symbol part : parts) if (part.get("of") != null) gone.computeIfAbsent(part.get("of"), absence);
+        if (gone.isEmpty()) return whole;
+        boolean always = parts.stream().anyMatch(part -> !gone.containsKey(part.get("of")));
+        Map<String, List<Symbol>> there = new LinkedHashMap<>(whole);
+        there.replaceAll((name, list) -> !law.path("bind").path(name).path("many").asBoolean() ? list : list.stream().map(part -> {
+            boolean[] off = gone.get(part.get("of"));
+            if (off == null) return part;
+            double[] values = part.values().clone();
+            for (int i = 0; i < values.length; i++) {
+                int at = i;
+                if (off[i]) values[i] = always || gone.values().stream().anyMatch(other -> !other[at]) ? 0 : Double.NaN;
+            }
+            away.put(values, off);
+            return new Symbol(part.id(), part.label(), part.unit(), part.attributes(), values, part.given());
+        }).toList());
+        return there;
+    }
+
+    /** Whose values an array holds: a rate is asked of the quantity itself wherever a law reads one. */
+    private final Map<double[], String> owners = new java.util.IdentityHashMap<>();
+
     public LawChecks impacts(Map<Double, Set<String>> impacts) { this.impacts = impacts; return this; }
 
     private double[] noiseOf(Symbol symbol, int count) { double[] own = noise.get(symbol.id()); return own == null ? new double[count] : own; }
@@ -179,10 +240,13 @@ public final class LawChecks {
         constants = catalogue.path("constants");
         // what quantities of each unit are worth in this run: the yardstick for "differs by little"
         worth.clear();
+        away.clear();
         constants.fields().forEachRemaining(constant -> worth.put("constant " + constant.getKey(), Math.abs(constant.getValue().path(VALUE).asDouble())));
         worth.put("constant t", time.length > 0 ? time[time.length - 1] : 0);
         starts = stageStarts(time, breaks);
         double span = time.length > 1 ? time[time.length - 1] - time[0] : 0;
+        owners.clear();
+        for (Symbol symbol : symbols) if (!symbol.given()) owners.put(symbol.values(), symbol.id());
         for (Symbol symbol : symbols) measureWorth(symbol, time, span);
         // on by default; switched off only to measure what it changes (research ablation)
         Set<String> evolving = Boolean.parseBoolean(System.getProperty(ROLE_DISAMBIGUATION, "true")) ? evolvingRoles(catalogue) : null;
@@ -288,6 +352,9 @@ public final class LawChecks {
         if (span > 0 && high >= low)
             worth.merge(rate, (high - low) / span + ROUNDING * Math.max(Math.abs(low), Math.abs(high)) / span, Math::max);
     }
+
+    /** Slower than this (m/s) all through a run is rounding, not motion. */
+    private static final double AT_REST = 1e-9;
 
     /** The share of a value's size that rounding may move it by, as a rate over the run. */
     private static final double ROUNDING = 1e-6;
@@ -405,6 +472,7 @@ public final class LawChecks {
             String own = symbol.get(attribute);
             boolean ignored = !scoped || attribute.equals("kind") && anyKind;
             if (!ignored && own != null && !own.equals(where.get(attribute))) return false;
+            if (!ignored && own == null && attribute.equals("of") && isTotal(symbol)) return false;
         }
         var filters = rule.path("where").fields();
         while (filters.hasNext()) {
@@ -412,6 +480,14 @@ public final class LawChecks {
             if (!fits(symbol.get(filter.getKey()), filter.getValue(), where)) return false;
         }
         return true;
+    }
+
+    /**
+     * Whether a quantity is that of a whole group of elements (in_series_total, in_parallel_total). Written without
+     * an object it belongs to the group, so unlike a shared g it never stands for the value of one element.
+     */
+    private static boolean isTotal(Symbol symbol) {
+        return symbol.attributes().keySet().stream().anyMatch(attribute -> attribute.endsWith("_total"));
     }
 
     /** Whether a symbol's own attribute value is what a "where" filter of a law asks for. */
@@ -469,11 +545,13 @@ public final class LawChecks {
     /**
      * One quantity written more than once (g for each of three pendulums, one current under two names, an energy in
      * joules and in electronvolts) is one quantity: equal at every instant, whichever a law reads it says the same.
+     * What two different things cause (the masses of two planets that happen to be equal) stays two.
      */
     private static List<Symbol> withoutRepeats(List<Symbol> found) {
         List<Symbol> apart = new ArrayList<>();
         for (Symbol symbol : found) {
-            if (apart.stream().noneMatch(other -> java.util.Objects.equals(other.get("kind"), symbol.get("kind")) && sameSeries(other.values(), symbol.values())))
+            if (apart.stream().noneMatch(other -> java.util.Objects.equals(other.get("kind"), symbol.get("kind"))
+                    && (other.get("by") == null || symbol.get("by") == null || other.get("by").equals(symbol.get("by"))) && sameSeries(other.values(), symbol.values())))
                 apart.add(symbol);
         }
         return apart;
@@ -553,7 +631,14 @@ public final class LawChecks {
         for (Symbol symbol : symbols) {
             if (matches(symbol, variable, scope, where)) found.add(symbol);
         }
+        // the signal's own frequency is not that of the wave in some other place, which names no object
+        if (!many && found.stream().anyMatch(symbol -> symbol.get("of") != null)) found.removeIf(symbol -> symbol.get("of") == null && isElsewhere(symbol, variable, scope));
         return evolving == null ? found : new ArrayList<>(withoutStartingValues(found, many, evolving));
+    }
+
+    /** Whether a quantity says it is that of some place ("in", "in_loop"…) the law does not speak of. */
+    private static boolean isElsewhere(Symbol symbol, JsonNode variable, List<String> scope) {
+        return symbol.attributes().keySet().stream().anyMatch(attribute -> attribute.startsWith("in") && !scope.contains(attribute) && !variable.path("where").has(attribute));
     }
 
     /** Whether enough quantities stand for a variable: its least number when it takes many, else at least one. */
@@ -561,10 +646,11 @@ public final class LawChecks {
         return many ? found.size() >= variable.path("min").asInt(0) : !found.isEmpty();
     }
 
-    private ObjectNode evaluate(JsonNode law, Map<String, String> where, Map<String, List<Symbol>> bound, double[] time) {
+    private ObjectNode evaluate(JsonNode law, Map<String, String> where, Map<String, List<Symbol>> reported, double[] time) {
         boolean equal = law.has(EQUAL);
         JsonNode sides = law.path(equal ? EQUAL : AT_MOST);
-        ObjectNode result = describe(law, where, bound, equal, sides);
+        ObjectNode result = describe(law, where, reported, equal, sides);
+        Map<String, List<Symbol>> bound = withCrowds(law, reported);
         Checked checked = new Checked(law, where, bound, time, (ArrayNode) result.get(QUANTITIES));
         Map<String, double[][]> single = new LinkedHashMap<>();
         double[][] leftSide = series(sides.get(0), bound, single, time);
@@ -575,7 +661,12 @@ public final class LawChecks {
         // rounding of a conserved quantity against an exact zero is measured against what such quantities are worth here
         double floor = 1e-3 * Math.max(size(sides.get(0), bound, worth), size(sides.get(1), bound, worth));
         double scale = largestPair(left, right, time.length);
-        double maskScale = mask == null ? 0 : largestOf(mask, time.length);
+        // a body held at rest keeps a velocity of rounding size: a law about moving bodies does not speak of it
+        boolean resting = mask != null && bound.values().stream().flatMap(List::stream).anyMatch(symbol -> "velocity".equals(symbol.get("role")))
+                && bound.values().stream().flatMap(List::stream).filter(symbol -> "velocity".equals(symbol.get("role"))).allMatch(symbol -> largestOf(symbol.values(), time.length) < AT_REST);
+        if (resting) return null;
+        // nor does it speak of two bodies that go along together, whose velocities differ by rounding alone
+        double maskScale = mask == null ? 0 : Math.max(largestOf(mask, time.length), 20 * ROUNDING * size(law.path("when"), bound, worth));
         Tally tally = tally(checked, leftSide, rightSide, mask, maskScale, equal, RELATIVE * scale + floor);
         if (tally.counted() == 0) return null;
         result.put("samples", tally.counted()).put(TOLERANCE, RELATIVE);
@@ -584,10 +675,10 @@ public final class LawChecks {
         // (they act on each other there), X just after must be X just before; one object jumping alone met something
         // outside the model, and the law does not speak of that instant.
         JsonNode rated = equal ? ratedQuantity(sides) : null;
-        if (passed && rated != null && !impacts.isEmpty()) {
+        if (passed && rated != null && !(impacts.isEmpty() && away.isEmpty())) {
             double[] kept = series(rated, bound, single, time)[0];
             double[] rate = sides.get(0).get(1) == rated ? right : left;
-            if (failedByJump(checked, result, kept, rate)) return result;
+            if (failedByJump(checked, result, kept, rate, size(rated, bound, worth))) return result;
         }
         result.put(STATUS, passed ? "PASSED" : "FAILED");
         result.put("relativeDeviation", scale == 0 ? 0 : tally.worstBy() / scale);
@@ -683,16 +774,17 @@ public final class LawChecks {
     }
 
     /** Fails the law where its kept quantity jumps while several of its objects change together; false when none does. */
-    private boolean failedByJump(Checked checked, ObjectNode result, double[] kept, double[] rate) {
+    private boolean failedByJump(Checked checked, ObjectNode result, double[] kept, double[] rate, double worth) {
         double[] time = checked.time();
-        double size = largest(kept);
+        // a sum that cancels to zero is measured against its parts, not against its own rounding
+        double size = Math.max(largest(kept), worth);
         Set<String> own = owners(checked.bound());
         int i = jumpAt(kept, rate, time, own, size);
         if (i <= 0) return false;
         double step = Math.abs(kept[i] - kept[i - 1]);
         result.put(STATUS, "FAILED").put("relativeDeviation", size == 0 ? 0 : step / size).put("at", time[i]).put("left", kept[i - 1]).put("right", kept[i]);
         result.put("message", checked.law().path(TITLE).asText() + " không được thoả" + whereNote(checked.where())
-                + ": tại t = " + time[i] + " s các đối tượng " + String.join(", ", together(time[i], own)) + " cùng đổi đột ngột, và đại lượng phải giữ nguyên qua thời điểm đó lại nhảy từ "
+                + ": tại t = " + time[i] + " s các đối tượng " + String.join(", ", together(i, time, own)) + " cùng đổi đột ngột, và đại lượng phải giữ nguyên qua thời điểm đó lại nhảy từ "
                 + kept[i - 1] + " sang " + kept[i] + ". Các đại lượng được kiểm: " + String.join(", ", iterable(checked.uses())) + ".");
         return true;
     }
@@ -723,9 +815,14 @@ public final class LawChecks {
     }
 
     /** Which of the given objects jump at an instant. */
-    private Set<String> together(double at, Set<String> own) {
-        Set<String> together = new LinkedHashSet<>(impacts.getOrDefault(at, Set.of()));
+    private Set<String> together(int i, double[] time, Set<String> own) {
+        Set<String> together = new LinkedHashSet<>(impacts.getOrDefault(time[i], Set.of()));
         together.retainAll(own);
+        // what bursts and the pieces that appear in its place change together as well
+        for (String object : own) {
+            boolean[] off = away.isEmpty() ? null : absence.apply(object);
+            if (off != null && off[i] != off[i - 1]) together.add(object);
+        }
         return together;
     }
 
@@ -735,7 +832,7 @@ public final class LawChecks {
      */
     private int jumpAt(double[] kept, double[] rate, double[] time, Set<String> own, double size) {
         for (int i = 1; i < time.length; i++) {
-            if (together(time[i], own).size() < 2 || Double.isNaN(kept[i]) || Double.isNaN(kept[i - 1])) continue;
+            if (together(i, time, own).size() < 2 || Double.isNaN(kept[i]) || Double.isNaN(kept[i - 1])) continue;
             double step = Math.abs(kept[i] - kept[i - 1]);
             double drift = (Double.isNaN(rate[i - 1]) ? 0 : Math.abs(rate[i - 1])) * (time[i] - time[i - 1]);
             if (step - drift > RELATIVE * size) return i;
@@ -754,8 +851,8 @@ public final class LawChecks {
 
     /**
      * Whether the law is checked at sample i: where its condition ("when") holds clearly (more than a twentieth of
-     * its largest value; an undefined condition does not), both sides are defined, and every object it speaks of is
-     * there and under way.
+     * its largest value; an undefined condition does not), both sides are defined, and every object whose computed
+     * quantities it speaks of is there and under way.
      */
     private boolean checkedAt(int i, double[] mask, double maskScale, double left, double right, Map<String, List<Symbol>> bound) {
         if (mask != null) {
@@ -766,7 +863,9 @@ public final class LawChecks {
         for (List<Symbol> list : bound.values()) {
             for (Symbol symbol : list) {
                 boolean[] running = symbol.get("of") == null ? null : active.get(symbol.get("of"));
-                if (running != null && !running[i]) return false;
+                // a setting (the mass of a nucleus that has decayed) is what it is whether or not its object is there now
+                boolean[] off = away.get(symbol.values());
+                if (running != null && !running[i] && !symbol.given() && (off == null || !off[i])) return false;
             }
         }
         return true;
@@ -795,8 +894,13 @@ public final class LawChecks {
         if (ast.isTextual()) return nameSeries(ast.asText(), bound, current, time);
         String op = ast.get(0).asText();
         if (op.equals("sum")) return sumSeries(ast, bound, current, time);
+        if (op.equals("abs") && ast.get(1).path(0).asText().equals("sum") && ast.get(1).path(1).isTextual() && bound.containsKey(ast.get(1).path(1).asText()))
+            return togetherSize(oncePerVector(bound.get(ast.get(1).path(1).asText()), List.of()), count);
         double[][] left = series(ast.get(1), bound, current, time);
-        if (op.equals("ddt")) return rateSeries(left[0], time);
+        if (op.equals("ddt")) {
+            List<Symbol> together = ast.get(1).isTextual() && !current.containsKey(ast.get(1).asText()) ? bound.get(ast.get(1).asText()) : null;
+            return together == null || together.size() < 2 ? rateSeries(left[0], time) : togetherSeries(together, time);
+        }
         double[][] right = ast.size() > 2 ? series(ast.get(2), bound, current, time) : null;
         return combine(op, left, right, count);
     }
@@ -820,6 +924,26 @@ public final class LawChecks {
         double[] doubt = new double[count];
         for (Symbol symbol : list) { double[] own = noiseOf(symbol, count); for (int i = 0; i < count; i++) { out[i] += symbol.values()[i]; doubt[i] += own[i]; } }
         return new double[][]{out, doubt};
+    }
+
+    /**
+     * |ΣF|: the length of the vector that directed quantities add up to. The pulls of two charges on a third are added
+     * along each axis first; two that oppose each other leave nothing.
+     */
+    private double[][] togetherSize(List<Symbol> list, int count) {
+        double[] doubt = new double[count];
+        for (Symbol symbol : list) { double[] own = noiseOf(symbol, count); for (int i = 0; i < count; i++) doubt[i] += own[i]; }
+        return new double[][]{sizes(list), doubt};
+    }
+
+    /** The rate of several quantities bound to one name: their rates together. */
+    private double[][] togetherSeries(List<Symbol> list, double[] time) {
+        double[][] all = new double[2][time.length];
+        for (Symbol symbol : list) {
+            double[][] own = rateSeries(symbol.values(), time);
+            for (int i = 0; i < time.length; i++) { all[0][i] += own[0][i]; all[1][i] += own[1][i]; }
+        }
+        return all;
     }
 
     /** Terms are formed per item of the first list; items of the other lists join it on the same axis. */
@@ -903,6 +1027,8 @@ public final class LawChecks {
     private static double[] partnerOf(Symbol item, List<Symbol> candidates, int count) {
         double[] partner = new double[count];
         if (item.get("axis") == null && candidates.stream().allMatch(candidate -> candidate.get("axis") == null)) {
+            // a single partner is passed on as it is, so that its rate is still the one its own equation gives
+            if (candidates.size() == 1) return candidates.get(0).values();
             for (Symbol candidate : candidates)
                 for (int i = 0; i < count; i++) partner[i] += candidate.values()[i];
             return partner;
@@ -917,8 +1043,18 @@ public final class LawChecks {
         return partner;
     }
 
-    /** The rate of change within each smooth stage, with how well the samples resolve it. */
-    private double[][] rateSeries(double[] a, double[] time) {
+    /**
+     * The rate of change: the one the model's own equations give where they tell it, else read from the samples
+     * within each smooth stage, with how well they resolve it.
+     */
+    private double[][] rateSeries(double[] values, double[] time) {
+        String id = owners.get(values);
+        double[] known = id == null ? null : rates.apply(id);
+        if (known == null || java.util.Arrays.stream(known).filter(Double::isFinite).count() * 2 < time.length) return readRate(values, time);
+        return new double[][]{java.util.Arrays.stream(known).map(rate -> Double.isFinite(rate) ? rate : Double.NaN).toArray(), new double[time.length]};
+    }
+
+    private double[][] readRate(double[] a, double[] time) {
         int count = time.length;
         double[] out = new double[count];
         double[] doubt = new double[count];
@@ -935,9 +1071,15 @@ public final class LawChecks {
             }
             int centred = Math.clamp(i - 1L, from, to - 2); // from <= to - 2 here
             out[i] = slope(a, time, centred, i);
-            // a second reading from a neighbouring triple tells how well the samples resolve the rate here
-            int other = neighbourTriple(centred, from, to);
-            doubt[i] = other < 0 ? Math.abs(out[i]) : Math.abs(out[i] - slope(a, time, other, i));
+            // second readings from the neighbouring triples tell how well the samples resolve the rate here; both are
+            // taken, since on a curve one of the two can agree by chance
+            boolean next = centred + 1 <= to - 2;
+            boolean previous = centred - 1 >= from;
+            if (next) doubt[i] = Math.abs(out[i] - slope(a, time, centred + 1, i));
+            if (previous) doubt[i] = Math.max(doubt[i], Math.abs(out[i] - slope(a, time, centred - 1, i)));
+            if (!next && !previous) doubt[i] = Math.abs(out[i]);
+            // at an end of the stage the rate is read from one side only: it is known no better than it changes by the next sample
+            if ((i == from || i == to) && to - from >= 4) doubt[i] = Math.max(doubt[i], Math.abs(out[i] - slope(a, time, centred, i == from ? i + 1 : i - 1)));
         }
         return new double[][]{out, doubt};
     }
@@ -985,12 +1127,6 @@ public final class LawChecks {
             }
         }
         return new double[][]{out, doubt};
-    }
-
-    /** The triple of samples beside the centred one, within [from, to]: the next if there is one, else the previous; -1 for none. */
-    private static int neighbourTriple(int centred, int from, int to) {
-        if (centred + 1 <= to - 2) return centred + 1;
-        return centred - 1 >= from ? centred - 1 : -1;
     }
 
     /**

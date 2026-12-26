@@ -1,8 +1,12 @@
-import { invalidateServerData, queryClient } from "../../shared/api/queryClient";
+import { invalidateChanges, queryClient } from "../../shared/api/queryClient";
 import { realtimeClientId as clientId } from "../../shared/api/client";
 import { useEffect, useRef, useState } from "react";
 import { API_HEADERS, API_URL } from "../../config/api";
 import { getToken } from "../../shared/lib/token";
+
+/** Changes are gathered for a moment: a class handing in together is one reading, and not all pages ask at the same instant. */
+const GATHER_MS = 400;
+const SPREAD_MS = 1_200;
 
 type ChangeEvent = { revision: number; path: string; clientId: string | null };
 
@@ -31,11 +35,25 @@ export function useRealtimeRevision(enabled: boolean) {
     const controller = new AbortController();
     let retryMs = 1_000;
 
-    const refresh = (apiPath?: string) => {
-      invalidateServerData(apiPath);
-      if (!apiPath || /\/(users?|accounts?|auth)(\/|$)/.test(apiPath) || /\/schools\/[^/]+(?:\/(?:activate|deactivate))?$/.test(apiPath))
-        setRevision(value => value + 1);
+    const waiting = new Set<string | undefined>();
+    let timer: ReturnType<typeof globalThis.setTimeout> | undefined;
+    const touchesAccount = (path?: string) => !path || /\/(users?|accounts?|auth)(\/|$)/.test(path) || /\/schools\/[^/]+(?:\/(?:activate|deactivate))?$/.test(path);
+    const flush = () => {
+      timer = undefined;
+      // a page in a hidden tab reads again when it is looked at
+      if (document.hidden || !waiting.size) return;
+      const paths = [...waiting];
+      waiting.clear();
+      invalidateChanges(paths);
+      if (paths.some(touchesAccount)) setRevision(value => value + 1);
     };
+    const refresh = (apiPath?: string) => {
+      waiting.add(apiPath);
+      // a changed account or licence is acted on at once
+      if (touchesAccount(apiPath)) { globalThis.clearTimeout(timer); flush(); return; }
+      timer ??= globalThis.setTimeout(flush, GATHER_MS + Math.random() * SPREAD_MS);
+    };
+    document.addEventListener("visibilitychange", flush);
 
     const onReady = (serverRevision: number) => {
       // Catch inbox changes made before the first stream was ready, without reloading unrelated pages.
@@ -53,6 +71,8 @@ export function useRealtimeRevision(enabled: boolean) {
       const { event, data } = parseEvent(block);
       if (event === "ready") onReady(Number(data));
       else if (event === "change") onChange(JSON.parse(data) as ChangeEvent);
+      // something that does not concern this account
+      else if (event === "revision") lastServerRevision.current = Number(data);
     };
 
     const readStream = async (body: ReadableStream<Uint8Array>) => {
@@ -95,7 +115,11 @@ export function useRealtimeRevision(enabled: boolean) {
       }
     };
     void consume();
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      globalThis.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", flush);
+    };
   }, [enabled]);
 
   return revision;

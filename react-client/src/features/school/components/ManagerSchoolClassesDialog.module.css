@@ -5,19 +5,18 @@
 .filters > button { width: 100%; }
 .table.table { max-height: min(520px, 60dvh); }
 .table :global(table) { min-width: 720px; }
-.facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0 0 24px; }
-.facts > div { padding: 16px; background: var(--gray-2); border: 1px solid var(--gray-5); border-radius: 10px; }
-.facts dt { margin-bottom: 8px; font-size: 12px; color: var(--gray-11); }
+.facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 24px; margin: 0 0 20px; padding: 16px 0; border: solid var(--gray-5); border-width: 1px 0; }
+.facts dt { margin-bottom: 3px; font-size: 13px; color: var(--gray-11); }
 .facts dd { margin: 0; font-size: 16px; font-weight: 500; overflow-wrap: anywhere; }
 .className { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
 .sectionTitle { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; font-size: 15px; }
 .teachers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 0; margin: 0; list-style: none; }
-.teachers li { display: flex; align-items: center; gap: 12px; padding: 16px; border: 1px solid var(--gray-5); border-radius: 10px; }
+.teachers li { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
 .teachers li > div { display: grid; gap: 5px; min-width: 0; }
 .teachers strong { font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
 .teachers li > div > span { font-size: 13px; color: var(--gray-11); overflow-wrap: anywhere; }
-.avatar { display: grid; place-items: center; flex-shrink: 0; width: 36px; height: 36px; border-radius: 50%; background: var(--accent-3); color: var(--accent-11); }
-.empty { padding: 24px 16px; text-align: center; color: var(--gray-11); font-size: 14px; }
+.avatar { display: grid; place-items: center; flex-shrink: 0; width: 36px; height: 36px; border-radius: 50%; background: var(--accent-3); color: var(--accent-11); font-size: 13px; font-weight: 600; }
+.empty { padding: 4px 0; color: var(--gray-11); font-size: 14px; }
 .error { padding: 16px; color: var(--red-11); }
 @media (max-width: 850px) { .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 520px) { .filters, .teachers { grid-template-columns: 1fr; } .facts > div { padding: 12px; } .header { padding: 12px; } }
+@media (max-width: 520px) { .filters, .teachers { grid-template-columns: 1fr; } .header { padding: 12px; } }

@@ -285,7 +285,7 @@ public class LawGapService implements LawGapSink {
     }
 
     private LawGap applyDecision(UUID id, String status, String note) {
-        if (!STATUSES.contains(status)) throw ApiException.badRequest("Trạng thái không hợp lệ");
+        if (status == null || !STATUSES.contains(status)) throw ApiException.badRequest("Trạng thái không hợp lệ");
         LawGap gap = gaps.findById(id).orElseThrow(() -> ApiException.notFound("Không tìm thấy mục cần xử lý"));
         String fromStatus = gap.getStatus();
         User actor = currentUser == null ? null : currentUser.currentUserOrNull();

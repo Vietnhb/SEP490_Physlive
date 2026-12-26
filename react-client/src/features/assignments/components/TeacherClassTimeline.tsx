@@ -1,3 +1,4 @@
+import { ShimmerRows } from "../../../shared/ui/Shimmer";
 import { useMemo, useState } from "react";
 import { useResource } from "../../../shared/hooks/operationsData";
 import type { Assignment, TeacherClassOption } from "../../../shared/types/physlive";
@@ -98,8 +99,7 @@ export default function TeacherClassTimeline({ classroom, assignments }: Readonl
 
   return <section className="card" aria-label={`Dòng thời gian của lớp ${classroom.name}`}>
     <div className="card-h" style={{ alignItems: "flex-start", gap: 12 }}>
-      <div><h2 className="h2">Dòng thời gian dạy và học</h2>
-        <p className="muted" style={{ margin: "6px 0 0", fontSize: 13 }}>Theo dõi từ lúc giao bài, học sinh thực hành, nộp bài đến khi chấm điểm.</p></div>
+      <div><h2 className="h2">Dòng thời gian dạy và học</h2></div>
       <button type="button" className="btn btn-sm btn-ghost" disabled={timeline.refreshing} onClick={() => void timeline.refresh()}>
         {timeline.refreshing ? "Đang làm mới…" : "Làm mới"}
       </button>
@@ -118,13 +118,13 @@ export default function TeacherClassTimeline({ classroom, assignments }: Readonl
         </select>
       </label>
     </div>
-    {timeline.loading && <p className="muted" style={{ padding: 20, margin: 0 }}>Đang tải dòng thời gian…</p>}
+    {timeline.loading && <div style={{ padding: 20 }}><ShimmerRows rows={5} label="Đang tải dòng thời gian…" /></div>}
     {timeline.error && <div className="card-b" role="alert"><span className="badge b-danger">{timeline.error}</span></div>}
     {!timeline.loading && !timeline.error && items.length === 0 && <p className="muted" style={{ padding: 20, margin: 0 }}>Chưa có hoạt động phù hợp với bộ lọc.</p>}
     {!timeline.loading && !timeline.error && items.length > 0 && <ol className="rows" style={{ listStyle: "none", margin: 0, padding: 0 }}>
       {items.map(event => {
         const detail = eventDetail(event);
-        return <li key={event.id} className="row" style={{ alignItems: "flex-start", gap: 14, padding: "14px 18px" }}>
+        return <li key={event.id} className="row" style={{ alignItems: "flex-start", gap: 14, padding: "11px 18px" }}>
           <time dateTime={event.occurredAt} className="muted" style={{ width: 128, flex: "0 0 128px", fontSize: 12 }}>
             {dateTime(event.occurredAt)}
           </time>
@@ -135,7 +135,7 @@ export default function TeacherClassTimeline({ classroom, assignments }: Readonl
             </span>
             <small style={{ marginTop: 5 }} title={event.assignmentTitle}>{event.assignmentTitle}</small>
             {detail && <span style={{ display: "block", fontSize: 13, lineHeight: 1.5, overflowWrap: "anywhere" }}>{detail}</span>}
-            <small>Thực hiện bởi: {event.actorName}</small>
+            {event.actorName && !audience(event).includes(event.actorName) && <small>Thực hiện bởi: {event.actorName}</small>}
           </span>
         </li>;
       })}

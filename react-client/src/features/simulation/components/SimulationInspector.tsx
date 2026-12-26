@@ -1,10 +1,10 @@
-import { CURRICULUM_SOURCE, readVerification } from "../model/verification";
+import { ShimmerRows } from "../../../shared/ui/Shimmer";
 import { useState, type Ref } from "react";
 import Icon from "../../../shared/ui/LearningIcon";
 import { QuickExampleGlyph } from "./QuickExampleGlyph";
 import type { QuickExample } from "../model/quickExamples";
 import { useResource } from "../../../shared/hooks/operationsData";
-import LawCheckList from "./LawCheckList";
+import SimulationValidationPanel from "./SimulationValidationPanel";
 import SavedToast from "./SavedToast";
 import { InspectorSkeleton } from "./BuildingProgress";
 import SaveSimulationPanel from "../../library/components/SaveSimulationPanel";
@@ -12,39 +12,16 @@ import { ChosenValues, FormulaReview, SimulationParameterControl } from "./Simul
 import type { SimulationWorkspaceModel } from "../hooks/useSimulationWorkspace";
 import type { SimulationParameter } from "../api/simulationUnderstandingApi";
 
-/** How a run was checked, in words; and a number too small to matter written as such, not as 4.44e-14. */
-const METHODS: Record<string, string> = {
-  CURRICULUM_LAWS: "Tính bằng phương pháp số (RK4), rồi đối chiếu từng thời điểm với định luật của chương trình",
-  ANALYTICAL: "So sánh nghiệm số với công thức giải tích", NUMERICAL: "Tính lại với bước nhỏ hơn và so sánh",
-};
-const tiny = (value: number | string) => {
-  const number = Number(value);
-  if (!Number.isFinite(number)) return String(value);
-  if (Math.abs(number) < 1e-9) return "≈ 0 (sai số làm tròn của máy tính)";
-  return Math.abs(number) < 1e-3 ? number.toExponential(2).replace("e", " × 10^") : number.toLocaleString("vi-VN", { maximumSignificantDigits: 4 });
-};
-
 const savedAt = (iso: string) => new Date(iso).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" });
 
-export default function SimulationInspector({ experiment, explanation, save, library, onSelectExample, readoutsRef }: Readonly<Pick<SimulationWorkspaceModel, "experiment" | "explanation" | "save" | "library"> & { onSelectExample: (description: string) => void; readoutsRef?: Ref<HTMLDivElement> }>) {
+export default function SimulationInspector({ experiment, explanation, save, library, onSelectExample, readoutsRef }: Readonly<Pick<SimulationWorkspaceModel, "experiment" | "explanation" | "library"> & { save: SimulationWorkspaceModel["save"] & { onDiscard: () => void }; onSelectExample: (description: string) => void; readoutsRef?: Ref<HTMLDivElement> }>) {
   const { simulation, values, validation, updateParameter, resetParameters } = experiment;
   // the admin keeps these (at most four); while they load the section simply waits
-  const quickExamples = (useResource<QuickExample[]>("/quick-examples").data ?? []).slice(0, 4);
-  // A law the run could not bind (several quantities of the same kind) was never checked: it is neither passed nor
-  // failed, so it stays out of the list and the count, and only the technical details mention it.
-  const checks = validation?.lawChecks ?? [];
-  const decidedChecks = checks.filter(check => check.status !== "AMBIGUOUS");
-  const lawCount = (list: typeof checks) => new Set(list.map(check => check.title)).size;
-  const checkedLaws = lawCount(decidedChecks);
-  const failedLaws = lawCount(decidedChecks.filter(check => check.status === "FAILED"));
-  const decidedTitles = new Set(decidedChecks.map(check => check.title));
-  const unclearLaws = lawCount(checks.filter(check => check.status === "AMBIGUOUS" && !decidedTitles.has(check.title)));
-  const lawSummary = failedLaws > 0
-    ? `Đã đối chiếu ${checkedLaws} định luật — ${failedLaws} định luật không thoả`
-    : `Đã đối chiếu ${checkedLaws} định luật — tất cả đều thoả`;
+  const examples = useResource<QuickExample[]>("/quick-examples");
+  const quickExamples = (examples.data ?? []).slice(0, 4);
   const { intent, revision, setRevision, handleRevision } = explanation;
   const { busy, saveOpen, savedMessage, dismissSaved, renderError, currentSimulationId, canManageLearningContent,
-    folders, onBusyChange, onFolder, onSaved, onClose, onOpen } = save;
+    folders, onBusyChange, onFolder, onSaved, onClose, onOpen, onDiscard } = save;
   const [navigation, setNavigation] = useState({
     simulation,
     tab: "experiment" as "experiment" | "understand" | "details" | "readouts",
@@ -59,7 +36,7 @@ export default function SimulationInspector({ experiment, explanation, save, lib
   const recentItems = [...library.items].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .filter((item, index, items) => items.findIndex(value => value.simulationId === item.simulationId) === index).slice(0, 5);
   const renderLoading = () => {
-    if (library.loading) return <p aria-live="polite" aria-atomic="true" className="simulation-muted">Đang tải mô phỏng…</p>;
+    if (library.loading) return <ShimmerRows rows={4} rowHeight={56} label="Đang tải mô phỏng…" />;
     if (library.error) return <div><p role="alert" className="simulation-muted">{library.error}</p>
                   <button type="button" className="simulation-reset" onClick={library.onRetry}>Thử lại</button></div>;
     if (recentItems.length) return <div className="simulation-shortcut-list">
@@ -118,12 +95,11 @@ export default function SimulationInspector({ experiment, explanation, save, lib
             Chi tiết
           </button>
         </div>
-        {simulation && canManageLearningContent && !currentSimulationId && (
-          <button type="button" className="learn-save-button"
-            disabled={busy || Boolean(renderError) || saveOpen}
-            onClick={onOpen}>
-            Lưu mô phỏng
-          </button>
+        {simulation && canManageLearningContent && !currentSimulationId && !saveOpen && (
+          <div className="learn-unsaved">
+            <button type="button" disabled={busy} onClick={onDiscard}>Hủy</button>
+            <button type="button" className="is-primary" disabled={busy || Boolean(renderError)} onClick={onOpen}>Lưu mô phỏng</button>
+          </div>
         )}
       </div>}
 
@@ -169,46 +145,15 @@ export default function SimulationInspector({ experiment, explanation, save, lib
               </div>
             )}
 
-            {/* Trạng thái kiểm chứng */}
-            <div className={`simulation-validation is-${readVerification(validation?.status).tone}`} aria-atomic="true" aria-live="polite" style={{ marginTop: 20 }}>
-              <span className="simulation-validation__badge">{readVerification(validation?.status).badge}</span>
-              <strong>{readVerification(validation?.status).sentence}</strong>
-              {decidedChecks.length > 0 && (
-                <details>
-                  <summary>{lawSummary}</summary>
-                  <LawCheckList checks={decidedChecks} labelOf={id => simulation?.simulationSpec?.model?.quantities.find(quantity => quantity.id === id)?.label} />
-                  <p className="simulation-validation__source">Nguồn: <a href={CURRICULUM_SOURCE.url} target="_blank" rel="noopener noreferrer">{CURRICULUM_SOURCE.label}</a></p>
-                </details>
-              )}
-              {!!validation?.derivedQuantities?.length && (
-                <p>Đối chiếu với kết quả mô phỏng: {validation.derivedQuantities.map(item =>
-                  `${simulation?.simulationSpec?.model?.quantities.find(quantity => quantity.id === item.id)?.label || item.id} ${item.how}`).join("; ")}</p>
-              )}
-              {!!validation?.uncheckedQuantities?.length && (
-                <p>Chưa có định luật để đối chiếu: {validation.uncheckedQuantities.map(id =>
-                  simulation?.simulationSpec?.model?.quantities.find(quantity => quantity.id === id)?.label || id).join("; ")}</p>
-              )}
-              {!!validation?.assumptions?.length && (
-                <p>Giả định: {validation.assumptions.join("; ")}</p>
-              )}
-              {(validation?.verificationScope || validation?.verificationMethod || validation?.absoluteError != null || !!validation?.flags?.length || unclearLaws > 0) && (
-                <details className="simulation-validation__technical">
-                  <summary>Chi tiết kiểm tra</summary>
-                  {validation?.verificationScope && <p>Phạm vi: {validation.verificationScope}</p>}
-                  {unclearLaws > 0 && <p>Không áp dụng: {unclearLaws} định luật khác vì tình huống có nhiều đại lượng cùng loại, chưa chọn được đại lượng ứng với định luật.</p>}
-                  {validation?.verificationMethod && <p>Phương pháp: {METHODS[validation.verificationMethod] ?? validation.verificationMethod}</p>}
-                  {validation?.absoluteError != null && <p>Sai số số học lớn nhất: {tiny(validation.absoluteError)}{validation.relativeError != null && Math.abs(Number(validation.absoluteError)) >= 1e-9 && <> (tương đối {tiny(validation.relativeError)})</>}</p>}
-                  {validation?.flags?.map((flag, index) => <p key={index} /* NOSONAR: read-only list rebuilt from the same data on every render and never reordered; its position is its identity */>{flag}</p>)}
-                </details>
-              )}
-            </div>
+            <div style={{ marginTop: 20 }}><SimulationValidationPanel validation={validation} quantities={simulation.simulationSpec?.model?.quantities} /></div>
             </>}
             {!simulation && (busy || library.openingId) && <InspectorSkeleton />}
             {hasTabs && !simulation && !busy && <p className="simulation-muted">Thanh trượt và kết quả đối chiếu định luật sẽ hiện ở đây sau khi dựng mô phỏng.</p>}
-            {!hasTabs && !busy && !library.openingId && quickExamples.length > 0 && <section className="simulation-shortcuts" aria-labelledby="simulation-examples-heading">
+            {!hasTabs && !busy && !library.openingId && (examples.loading || quickExamples.length > 0) && <section className="simulation-shortcuts" aria-labelledby="simulation-examples-heading">
               <h3 id="simulation-examples-heading">Ví dụ mô tả nhanh</h3>
               <p className="simulation-muted">Chọn một ví dụ để điền sẵn mô tả, rồi chỉnh sửa theo ý bạn.</p>
               <div className="simulation-shortcut-list">
+                {examples.loading && <ShimmerRows rows={4} thumb={{ width: 40, height: 40 }} rowHeight={88} label="Đang tải ví dụ…" />}
                 {quickExamples.map(example => <button key={example.id} type="button"
                   className="simulation-shortcut" disabled={busy || Boolean(library.openingId)}
                   onClick={() => onSelectExample(example.text)}>
@@ -228,10 +173,11 @@ export default function SimulationInspector({ experiment, explanation, save, lib
         {!saveOpen && inspectorTab === "understand" && (
           <div>
             <h3>Giải thích hiện tượng vật lý</h3>
-            {intent?.explanation ? (
+            {intent ? (
               <div style={{ marginTop: 10 }}>
-                <p className="simulation-explanation">{intent.explanation}</p>
-                <FormulaReview intent={intent} />
+                {intent.explanation && <p className="simulation-explanation">{intent.explanation}</p>}
+                {(!simulation || Boolean(intent.formulas?.length)) && <FormulaReview intent={intent} />}
+                {simulation && !intent.explanation && !intent.formulas?.length && <p className="simulation-muted">Mô phỏng này được lưu không kèm lời giải thích và công thức.</p>}
               </div>
             ) : (
               <p className="simulation-muted" style={{ padding: "12px 0" }}>
@@ -244,7 +190,7 @@ export default function SimulationInspector({ experiment, explanation, save, lib
             {intent && (
               <form className="simulation-revision-form" onSubmit={handleRevision}>
                 <label htmlFor="inspector-simulation-change">Cần điều chỉnh gì?</label>
-                <textarea
+                <textarea maxLength={20000}
                   id="inspector-simulation-change"
                   rows={2}
                   value={revision}
@@ -262,20 +208,19 @@ export default function SimulationInspector({ experiment, explanation, save, lib
           <div>
             <h3>Chi tiết mô hình</h3>
 
+            {simulation?.description && <section className="simulation-facts"><h4>Đề bài</h4><p>{simulation.description}</p></section>}
             {intent?.simulationSpec?.requiredObjects?.length ? (
-              <div className="simulation-requirement-review" style={{ marginTop: 12 }}>
-                <h4>Thành phần AI nhận diện ({intent.simulationSpec.requiredObjects.length})</h4>
+              <section className="simulation-facts">
+                <h4>Thành phần trong hình</h4>
                 <ul>
                   {intent.simulationSpec.requiredObjects.map((object, index) => (
                     <li key={index} /* NOSONAR: read-only list rebuilt from the same data on every render and never reordered; its position is its identity */>
-                      <strong>
-                        {object.count} × {object.label}
-                      </strong>
+                      {object.label}{(object.count ?? 1) > 1 && <strong> × {object.count}</strong>}
                       {object.shape && object.shape !== "unspecified" && <span> ({object.shape})</span>}
                     </li>
                   ))}
                 </ul>
-              </div>
+              </section>
             ) : (
               !simulation && (
                 <p className="simulation-muted" style={{ padding: "12px 0" }}>

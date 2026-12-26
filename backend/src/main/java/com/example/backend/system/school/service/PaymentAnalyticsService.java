@@ -102,11 +102,6 @@ public class PaymentAnalyticsService {
     }
 
     public PeriodRange resolvePeriod(String rawPeriod, Integer requestedYear, Integer requestedMonth,
-                                     Integer requestedQuarter, String timezone) {
-        return resolvePeriod(rawPeriod, requestedYear, requestedMonth, requestedQuarter, timezone, null);
-    }
-
-    public PeriodRange resolvePeriod(String rawPeriod, Integer requestedYear, Integer requestedMonth,
                                      Integer requestedQuarter, String timezone, String date) {
         ZoneId zone = zoneOf(timezone);
         ZonedDateTime now = ZonedDateTime.now(zone);

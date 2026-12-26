@@ -2,6 +2,7 @@ package com.example.backend.system.school.service;
 
 import com.example.backend.config.SecurityProperties;
 import com.example.backend.config.VnpayProperties;
+import com.example.backend.common.text.InputRules;
 import com.example.backend.exception.ApiException;
 import com.example.backend.security.PasswordPolicy;
 import com.example.backend.system.account.model.entity.User;
@@ -96,7 +97,7 @@ public class SchoolPaymentService {
         if (users.findByEmail(email).isPresent()) {
             throw ApiException.conflict("Email đã được sử dụng. Vui lòng đăng nhập hoặc dùng email khác.");
         }
-        if (schools.existsByCode(code) || schools.findByName(request.schoolName().trim()).isPresent())
+        if (schools.existsByCode(code) || schools.findByNameKey(InputRules.nameKey(request.schoolName())).isPresent())
             throw ApiException.conflict("Trường đã đăng ký. Vui lòng liên hệ người quản lý trường.");
         var previous = payments.findFirstByRegistrationEmailIgnoreCaseOrderByCreatedAtDesc(email);
         if (previous.isPresent() && PENDING.equals(previous.get().getStatus())) {
@@ -106,13 +107,13 @@ public class SchoolPaymentService {
                 return recoverInternal(new SchoolPaymentRecoveryRequest(email, request.password()), ip);
             throw ApiException.conflict(pendingMessage(pending));
         }
-        if (payments.hasPendingRegistrationConflict(email, code, request.schoolName().trim()))
+        if (payments.hasPendingRegistrationConflict(email, code, InputRules.name(request.schoolName())))
             throw ApiException.conflict("Trường này đang có một đăng ký chờ thanh toán VNPAY. Người đăng ký trước có thể dùng \"Tiếp tục đăng ký\"; "
                     + "nếu không thanh toán, đăng ký đó tự hết hạn sau khoảng 15 phút.");
         // checked only for a new registration, so one already waiting for payment can still be resumed
         PasswordPolicy.requireStrong(request.password());
         SchoolPayment payment = new SchoolPayment();
-        payment.setRegistrationSchoolName(request.schoolName().trim()); payment.setRegistrationSchoolCode(code);
+        payment.setRegistrationSchoolName(InputRules.name(request.schoolName())); payment.setRegistrationSchoolCode(code);
         payment.setRegistrationAddress(request.address().trim()); payment.setRegistrationManagerName(request.fullName().trim());
         payment.setRegistrationEmail(email); payment.setRegistrationPhoneNumber(request.phoneNumber().trim());
         payment.setRegistrationPasswordHash(passwords.encode(request.password()));
@@ -137,7 +138,7 @@ public class SchoolPaymentService {
             conflicts.put("email", "Email đã được sử dụng. Vui lòng đăng nhập hoặc dùng email khác.");
         if (!code.isEmpty() && schools.existsByCode(code))
             conflicts.put("schoolCode", "Mã trường đã được đăng ký.");
-        if (!name.isEmpty() && schools.findByName(name).isPresent())
+        if (!name.isEmpty() && schools.findByNameKey(InputRules.nameKey(name)).isPresent())
             conflicts.put("schoolName", "Trường này đã đăng ký PhysLive. Vui lòng liên hệ người quản lý trường.");
         if (conflicts.isEmpty() && !email.isEmpty()) {
             var previous = payments.findFirstByRegistrationEmailIgnoreCaseOrderByCreatedAtDesc(email);
@@ -295,7 +296,7 @@ public class SchoolPaymentService {
         String code = payment.getRegistrationSchoolCode();
         if (email == null || code == null || payment.getRegistrationPasswordHash() == null
                 || users.findByEmail(email).isPresent() || schools.existsByCode(code)
-                || schools.findByName(payment.getRegistrationSchoolName()).isPresent()) {
+                || schools.findByNameKey(InputRules.nameKey(payment.getRegistrationSchoolName())).isPresent()) {
             payment.setStatus(REQUIRES_REVIEW); payment.setPaidAt(Instant.now());
             payment.setProviderTransactionNo(transactionNo); return;
         }
@@ -438,7 +439,6 @@ public class SchoolPaymentService {
 
     @Transactional(readOnly = true)
     public com.example.backend.common.dto.PageResponse<AdminPaymentRow> adminPaymentPage(Instant from, Instant to, int page, int size, String status, String search) {
-        if (search != null && search.length() > 200) throw ApiException.badRequest("Search is too long.");
         String needle = "%" + (search == null ? "" : search.trim().toLowerCase(Locale.ROOT).replace("!","!!").replace("%","!%").replace("_","!_")) + "%";
         var request = com.example.backend.common.dto.PageResponse.request(page, size, org.springframework.data.domain.Sort.unsorted());
         var result = payments.findAdminPage(from, to, status, needle, request);
@@ -462,12 +462,7 @@ public class SchoolPaymentService {
                 totals.getReviewTransactions(), totals.getGrossPaidVnd());
     }
 
-    @Transactional(readOnly=true)
-    public String status(UUID id) {
-        return statusInternal(id);
-    }
-
-    private String statusInternal(UUID id) {
+    private String statusOf(UUID id) {
         var payment = payments.findById(id).orElseThrow(() -> ApiException.notFound("Không tìm thấy giao dịch."));
         return PENDING.equals(payment.getStatus()) && !payment.getCreatedAt().plusSeconds(900).isAfter(Instant.now()) ? "EXPIRED" : payment.getStatus();
     }
@@ -476,7 +471,7 @@ public class SchoolPaymentService {
     public String status(String providerRef) {
         UUID id = parsePaymentId(providerRef)
             .orElseThrow(() -> ApiException.badRequest("Mã giao dịch không hợp lệ."));
-        return statusInternal(id);
+        return statusOf(id);
     }
 
     static String providerTxnRef(UUID id) {

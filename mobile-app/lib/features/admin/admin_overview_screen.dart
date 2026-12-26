@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 
+import 'package:physlive_mobile/core/input_rules.dart';
 import 'package:physlive_mobile/core/format.dart';
 import 'package:physlive_mobile/core/models.dart';
 import 'package:physlive_mobile/core/session.dart';
@@ -743,7 +744,7 @@ class _AdminCreateManagerScreenState extends State<AdminCreateManagerScreen> {
                       enabled: !_busy,
                       keyboardType: TextInputType.emailAddress,
                       decoration: const InputDecoration(labelText: 'Email'),
-                      validator: (v) => v == null || !v.contains('@') ? 'Nhập email hợp lệ.' : null,
+                      validator: emailError,
                     ),
                     const SizedBox(height: 14),
                     TextFormField(

@@ -15,8 +15,7 @@ import org.springframework.data.repository.query.Param;
 
 public interface SupportItemRepository extends JpaRepository<SupportItem, UUID> {
     List<SupportItem> findTop200ByKindOrderByCreatedAtDesc(SupportKind kind);
-    List<SupportItem> findTop200ByKindAndReviewerReferredTrueOrderByCreatedAtDesc(SupportKind kind);
-    List<SupportItem> findAllByOrderByCreatedAtDesc();
+    List<SupportItem> findTop500ByOrderByCreatedAtDesc();
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from SupportItem s where s.id = :id")
     java.util.Optional<SupportItem> findByIdForUpdate(@Param("id") UUID id);

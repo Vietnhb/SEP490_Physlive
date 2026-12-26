@@ -1,8 +1,13 @@
+import { failedLoads } from "../../../shared/hooks/failedLoad";
+import LoadFailed from "../../../shared/ui/LoadFailed";
+import PageArt from "../../../shared/ui/PageArt";
+import Figures from "../../../shared/ui/Figures";
 import { useMemo, useState, type ReactNode } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { Badge, Button, Card, Heading, Text } from "@radix-ui/themes";
 import api from "../../../shared/api/client";
 import { apiKey, queryClient } from "../../../shared/api/queryClient";
+import { ShimmerRows } from "../../../shared/ui/Shimmer";
 import { LoadState } from "../../../shared/ui/OperationsKit";
 import RowActions from "../../../shared/ui/RowActions";
 import { useAction, useResource } from "../../../shared/hooks/operationsData";
@@ -15,7 +20,6 @@ import { formatDate, matches, reviewerStatusLabel, timeAgo } from "../model/revi
 import { ReviewStatus } from "./ReviewerKit";
 import { objectRows } from "../model/jsonRows";
 import { LawBook } from "./LawCatalogueEditor";
-import { TopicsArt } from "./TopicsArt";
 import { VersionHistoryDesk } from "./VersionHistoryDesk";
 import s from "./TopicsWorkspace.module.css";
 import { textOf } from "../../../shared/lib/textOf";
@@ -23,7 +27,6 @@ import { textOf } from "../../../shared/lib/textOf";
 type Lifecycle = "DRAFT" | "APPROVED" | "RETIRED";
 
 const ORDER = ["DRAFT", "APPROVED", "RETIRED"];
-const number = (value: number) => value.toLocaleString("vi-VN");
 const rawGradeOf = (version: Version) => {
   const grade = (version.definition as { grade?: unknown } | undefined)?.grade;
   return textOf(grade).trim();
@@ -67,7 +70,6 @@ function LifecyclePill({ status }: Readonly<{ status: string }>) {
 }
 
 export function VersionsTab() {
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const resource = useResource<Version[]>("/reviewer/schemas");
   const gapsResource = useResource<{ OPEN?: number }>("/reviewer/law-gaps/counts");
@@ -121,10 +123,7 @@ export function VersionsTab() {
     }
   };
 
-  const count = (status: Lifecycle) => all.filter(version => version.lifecycleStatus === status).length;
   const approvedVersions = useMemo(() => all.filter(v => v.lifecycleStatus === "APPROVED"), [all]);
-  const draftVersions = useMemo(() => all.filter(v => v.lifecycleStatus === "DRAFT"), [all]);
-  const retiredCount = count("RETIRED");
   const openGaps = gapsResource.data?.OPEN ?? 0;
 
   // Unique topics approved within the last 30 days
@@ -346,22 +345,23 @@ export function VersionsTab() {
     );
   }
 
+  const shown = (count: number) => resource.loading ? "–" : count;
   const renderTopicList = () => (
     <div className={s.mainCol}>
       <section className={s.card} aria-label="Danh sách chủ đề">
         <div className={s.toolbar}>
           <fieldset className={s.seg} data-ui="group" aria-label="Lọc trạng thái">
             <button type="button" className={s.segItem} aria-pressed={filter === "DRAFT"} onClick={() => { setFilter("DRAFT"); setPage(1); }}>
-              Bản nháp ({tabCounts.draft})
+              Bản nháp ({shown(tabCounts.draft)})
             </button>
             <button type="button" className={s.segItem} aria-pressed={filter === "APPROVED"} onClick={() => { setFilter("APPROVED"); setPage(1); }}>
-              Đang dùng ({tabCounts.approved})
+              Đang dùng ({shown(tabCounts.approved)})
             </button>
             <button type="button" className={s.segItem} aria-pressed={filter === "RETIRED"} onClick={() => { setFilter("RETIRED"); setPage(1); }}>
-              Ngừng dùng ({tabCounts.retired})
+              Ngừng dùng ({shown(tabCounts.retired)})
             </button>
             <button type="button" className={s.segItem} aria-pressed={filter === "ALL"} onClick={() => { setFilter("ALL"); setPage(1); }}>
-              Tất cả ({tabCounts.all})
+              Tất cả ({shown(tabCounts.all)})
             </button>
           </fieldset>
 
@@ -383,7 +383,7 @@ export function VersionsTab() {
               <circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" />
             </svg>
             <input
-              type="search"
+              type="search" maxLength={160}
               className={s.searchInput}
               aria-label="Tìm chủ đề"
               placeholder="Tìm tên hoặc mã chủ đề"
@@ -406,13 +406,13 @@ export function VersionsTab() {
           </button>
         </div>
 
-        <LoadState {...resource} headers={["Chủ đề", "Phiên bản", "Trạng thái", "Thao tác"]} />
+        <LoadState {...resource} headers={["Chủ đề", "Phiên bản", "Trạng thái", ""]} rows={10} shape={{ widths: [32.2, 15.9, 21.1, 30.8], right: [3], head: 44, headSize: 12.5, rowHeight: 86, footer: 60, phone: { footer: 94, width: 511, rowHeight: 109, widths: [16.2, 19.7, 26, 38.1] } }} />
         {action.feedback}
 
         {!resource.loading && (
           <>
             <div className={s.scroll}>
-              <table className={s.table}>
+              <table className={s.table} data-phone-hide="3">
                 <thead>
                   <tr>
                     <th>Chủ đề</th>
@@ -430,9 +430,7 @@ export function VersionsTab() {
                           <button type="button" className={s.topicLink} onClick={() => setSelected(version)}>
                             {version.name || version.schemaId}
                           </button>
-                          <span className={s.codeMono}>
-                            {version.schemaId}{grade ? ` · ${grade}` : ""}
-                          </span>
+                          {grade && <span className={s.dateSmall}>{grade}</span>}
                         </td>
                         <td>
                           <span className={s.verMono}>v{version.version}</span>
@@ -513,66 +511,22 @@ export function VersionsTab() {
   );
 
   const renderStats = () => (
-    <section className={s.stats} aria-label="Chỉ số chủ đề vật lý">
-      <article className={`${s.stat} ${s.statLav}`}>
-        <span className={`${s.statIcon} ${s.icPlum}`} aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6M16 13H8M16 17H8" />
-          </svg>
-        </span>
-        <span className={s.statLabel}>Chủ đề đang dùng</span>
-        <strong className={s.statVal}>{number(approvedVersions.length)}</strong>
-        <span className={s.statHint}>{number(retiredCount)} đã ngừng dùng</span>
-      </article>
-
-      <article className={`${s.stat} ${s.statLav}`}>
-        <span className={`${s.statIcon} ${s.icPlum}`} aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6M16 13H8M16 17H8" />
-          </svg>
-        </span>
-        <span className={s.statLabel}>Bản nháp</span>
-        <strong className={s.statVal}>{number(draftVersions.length)}</strong>
-        <span className={s.statHint}>Chờ phê duyệt</span>
-      </article>
-
-      <article className={`${s.stat} ${s.statLav}`}>
-        <span className={`${s.statIcon} ${s.icPlum}`} aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="12" cy="12" r="9" /><path d="m8.5 12.5 2.4 2.4 4.8-5.2" />
-          </svg>
-        </span>
-        <span className={s.statLabel}>Đã duyệt gần đây</span>
-        <strong className={s.statVal}>{number(recentApprovedCount)}</strong>
-        <span className={s.statHint}>Trong 30 ngày qua</span>
-      </article>
-
-      <article className={`${s.stat} ${s.statMint}`}>
-        <span className={`${s.statIcon} ${s.icTeal}`} aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
-          </svg>
-        </span>
-        <span className={s.statLabel}>Số lượng chủ đề có trong từng lớp</span>
-        <ul className={s.gradeStatList}>
-          {gradeBreakdown.map(item => (
-            <li key={item.key} className={s.gradeStatItem}>
-              <span>{item.label}:</span>
-              <b>{number(item.count)}</b>
-            </li>
-          ))}
-        </ul>
-      </article>
-    </section>
+    <Figures label="Chỉ số chủ đề vật lý" loading={resource.loading} items={[
+      ...gradeBreakdown.map(item => ({ art: "chapter" as const, label: item.label, value: item.count, unit: "chủ đề" })),
+      { art: "done", label: "Duyệt trong 30 ngày", value: recentApprovedCount },
+      { art: "law", label: "Định luật cần rà soát", value: openGaps, attention: openGaps > 0, to: "/reviewer/gaps" },
+    ]} />
   );
 
+  const failed = failedLoads(resource);
+  if (failed.length) return <div className={s.page}><LoadFailed title="Chủ đề vật lý" parts={failed} /></div>;
   return (
     <div className={s.page}>
       {/* Page Header */}
       <header className={s.heading}>
         <div className={s.headingCopy}>
           <h1 className={s.title}>Chủ đề vật lý</h1>
-          <p className={s.sub}>Đối tượng, đại lượng và định luật của từng chủ đề. Bản đã duyệt không sửa được, hãy tạo phiên bản mới.</p>
+          <p className={s.sub}>Bản đã duyệt không sửa được.</p>
         </div>
         <div className={s.headingRight}>
           <fieldset className={s.seg} data-ui="group" aria-label="Chế độ xem chủ đề vật lý">
@@ -602,8 +556,7 @@ export function VersionsTab() {
             </svg>
             Thêm chủ đề
           </button>
-          <TopicsArt />
-        </div>
+        <PageArt name="topics" /></div>
       </header>
 
       {batchAiNotice && (
@@ -634,28 +587,12 @@ export function VersionsTab() {
 
         {/* Right Insight Column */}
         <aside className={s.asideCol}>
-          <button
-            type="button"
-            className={`${s.card} ${s.actionCard}`}
-            onClick={() => navigate("/reviewer/gaps")}
-          >
-            <div className={s.actionCardTop}>
-              <div>
-                <h2 className={s.cardTitle}>Định luật cần rà soát</h2>
-                <p className={s.actionCardHint}>Đang chờ kiểm duyệt</p>
-              </div>
-              <span className={`${s.statIcon} ${s.icPlum} ${s.actionCardIcon}`} aria-hidden="true">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M3 3v18h18" /><path d="m19 9-5 5-4-4-3 3" />
-                </svg>
-              </span>
-            </div>
-            <div className={s.actionCardFoot}>
-              <strong className={s.actionCardVal}>{number(openGaps)}</strong>
-              <span className={s.actionCardLink}>Đi tới xử lý →</span>
-            </div>
-          </button>
-
+          {resource.loading && (
+            <section className={s.card} aria-hidden="true">
+              <div className={s.cardHead}><h2 className={s.cardTitle}>Vừa duyệt gần đây</h2></div>
+              <div className={s.cardBody}><ShimmerRows rows={5} rowHeight={54} /></div>
+            </section>
+          )}
           {recentApprovedList.length > 0 && (
             <section className={s.card} aria-label="Chủ đề vừa duyệt gần đây">
               <div className={s.cardHead}>

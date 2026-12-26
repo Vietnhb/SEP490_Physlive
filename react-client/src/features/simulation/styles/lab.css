@@ -48,19 +48,6 @@
   min-width: 0;
 }
 
-.lab-student-avatar {
-  display: inline-grid;
-  flex: 0 0 34px;
-  width: 34px;
-  height: 34px;
-  place-items: center;
-  border-radius: 50%;
-  color: var(--role-teacher);
-  background: var(--role-teacher-subtle);
-  font-size: 11px;
-  font-weight: 700;
-}
-
 .lab-student-cell > span:last-child {
   display: grid;
   gap: 2px;
@@ -76,7 +63,7 @@
 
 .lab-student-cell small {
   color: var(--lab-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .lab-muted-cell {
@@ -218,16 +205,14 @@
 
 /* Teacher management area: the workspace header stays; a narrow rail sits beside the page. */
 
-.lab-grade-success { margin: 12px; padding: 12px 16px; border-radius: 8px; background: var(--green-3, #eaf8ef); color: var(--green-11, #176b43); font-size: 14px; }
-
 /* Compact roster; the full answer and grading form live in a separate dialog. */
 .lab-submission-table tbody > tr > td { height: 100px; }
 .lab-submission-table .lab-student-cell strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
 .lab-answer-preview { display: grid; gap: 4px; min-width: 0; }
-.lab-answer-preview > small { margin: 0; color: var(--lab-muted); font-size: 11px; }
+.lab-answer-preview > small { margin: 0; color: var(--lab-muted); font-size: 12px; }
 .lab-answer-preview > p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
 .lab-submission-table .lab-grade-status { justify-items: start; gap: 6px; }
-.lab-submission-table .lab-status { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
+.lab-submission-table .lab-status { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
 .lab-row-actions { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
 .lab-row-actions button { width: 100%; min-height: 30px; padding: 5px 7px; text-align: center; font-size: 12px; }
 .lab-history-button { border: 0; border-radius: 6px; background: transparent; color: var(--lab-muted); cursor: pointer; font: inherit; }

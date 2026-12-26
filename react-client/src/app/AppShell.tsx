@@ -32,7 +32,7 @@ export default function AppShell({ children }: PropsWithChildren) {
       "/profile",
       "/support",
     ].includes(pathname) ||
-    ["/signup", "/admin", "/manager", "/school", "/reviewer", "/student", "/lab"].some(
+    ["/signup", "/admin", "/manager", "/school", "/reviewer", "/student", "/lab", "/department"].some(
       (prefix) => pathname === prefix || pathname.startsWith(prefix + "/"),
     );
   const shellClassName = `${fullPage ? "full-shell" : "shell"} ${academicPage ? academic.chrome : ""}`;

@@ -27,6 +27,27 @@ public class SchoolReportController {
         return service.classes(schoolId);
     }
 
+    @GetMapping("/assignments")
+    public SchoolReportService.AssignmentReport assignments(@PathVariable UUID schoolId,
+            @RequestParam(required = false) String month,
+            @RequestParam(required = false) Integer year) {
+        return service.assignments(schoolId, month, year);
+    }
+
+    @GetMapping("/assignments/lessons")
+    public SchoolReportService.AssignmentLessons assignmentLessons(@PathVariable UUID schoolId,
+            @RequestParam(required = false) String month, @RequestParam(required = false) Integer year,
+            @RequestParam(required = false) UUID classId, @RequestParam(required = false) Integer teacherId,
+            @RequestParam(defaultValue = "0") int page) {
+        return service.assignmentLessons(schoolId, month, year, classId, teacherId, page);
+    }
+
+    @GetMapping("/assignments/file")
+    public ResponseEntity<byte[]> assignmentsFile(@PathVariable UUID schoolId, @RequestParam(defaultValue = "csv") String format,
+            @RequestParam(required = false) String month, @RequestParam(required = false) Integer year) {
+        return com.example.backend.common.export.TabularFile.download(service.assignmentsCsv(schoolId, month, year), "giao-bai-tap", format);
+    }
+
     @GetMapping("/tokens/monthly")
     public List<SchoolReportContracts.MonthlyTokenRow> monthlyTokens(@PathVariable UUID schoolId,
             @RequestParam(required = false) String month,

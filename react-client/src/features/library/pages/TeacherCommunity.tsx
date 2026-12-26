@@ -1,3 +1,5 @@
+import Figures from "../../../shared/ui/Figures";
+import { ShimmerLines, ShimmerText } from "../../../shared/ui/Shimmer";
 import { useMemo, useRef, useState } from "react";
 import PageActions from "../../../shared/layout/PageActions";
 import SimulationThumb from "../components/SimulationThumb";
@@ -52,11 +54,6 @@ export default function TeacherCommunity() {
     }
     return Date.parse(b.createdAt) - Date.parse(a.createdAt);
   }), [library.items, paths, selection, scope, query, sort]);
-  const stats = useMemo(() => [
-    { label: "simulations", key: "Có mô phỏng", title: "Mô phỏng", hint: "Đã được duyệt để dùng chung", value: library.items.length },
-    { label: "teachers", key: "Giáo viên", title: "Giáo viên chia sẻ", hint: "Trong trường và toàn hệ thống", value: new Set(library.items.map(item => item.sharedById ?? item.sharedByName).filter(Boolean)).size },
-    { label: "lessons", key: "Bài học", title: "Bài học có mô phỏng", hint: "Theo chương trình Vật lý", value: new Set(library.items.map(item => item.lessonId).filter(Boolean)).size },
-  ], [library.items]);
 
   // the outline: every grade, the chapters that hold something, and the lessons of the open chapter
   const toc = useMemo(() => {
@@ -79,7 +76,7 @@ export default function TeacherCommunity() {
   const selectedPath = library.selectedItem ? paths.get(library.selectedItem.lessonId) : undefined;
 
   const renderLoading = () => {
-    if (library.loading) return <div className="res" aria-label="Đang tải kho cộng đồng">{Array.from({ length: 6 }, (_, index) => <div key={index} className="card rcard" aria-hidden="true"><span className="thumb"><span className="sk" style={{ width: "80%", height: 90 }} /></span><span className="card-b"><span className="sk" style={{ width: "70%", height: 14 }} /><span className="sk" style={{ width: "45%", height: 12 }} /></span></div>)}</div>;
+    if (library.loading) return <div className="res" aria-label="Đang tải kho cộng đồng">{Array.from({ length: 6 }, (_, index) => <div key={index} className="card rcard" aria-hidden="true"><span className="thumb"><span className="sk" style={{ borderRadius: 0 }} /></span><span className="card-b"><span className="sk" style={{ width: "70%", height: 14 }} /><span className="sk" style={{ width: "52%", height: 14 }} /><span className="sk" style={{ width: "45%", height: 12 }} /><span className="sk" style={{ width: "60%", height: 12 }} /></span></div>)}</div>;
     if (library.error && !library.items.length) return <section className="card"><div className="card-b" style={{ display: "flex", flexDirection: "column", gap: 8, alignItems: "flex-start" }}><b>Không tải được kho cộng đồng</b><span className="muted">{library.error}</span><button type="button" className="btn btn-sm" onClick={() => void library.load()}>Thử lại</button></div></section>;
     if (visible.length) return <div className="res">{visible.map(item => {
             const path = paths.get(item.lessonId);
@@ -97,11 +94,14 @@ export default function TeacherCommunity() {
   };
   return <main className="page">
     <PageActions><button type="button" className="btn btn-sm btn-ghost" disabled={library.loading} onClick={() => void library.load()}>{icon("refresh")}Làm mới</button></PageActions>
-    <div className="ph ph-spot" style={{ "--spot": "url(/studio/il-community.svg)" } as React.CSSProperties}><div><h1 className="h1">Kho cộng đồng</h1><p className="sub">Tìm mô phỏng theo bài học, xem thử và lưu về thư viện của bạn.</p></div></div>
-    <section className="stats" aria-label="Chỉ số kho cộng đồng">{stats.map(stat => <div key={stat.label} className="stat">
-      <i className="stat-ic" data-k={stat.key} aria-hidden="true"></i><span className="stat-l">{stat.title}</span>
-      <span className="stat-v">{library.loading ? "—" : stat.value.toLocaleString("vi-VN")}</span><span className="stat-h">{stat.hint}</span></div>)}</section>
+    <div className="ph ph-spot" style={{ "--spot": "url(/studio/il-community.svg)" } as React.CSSProperties}><div><h1 className="h1">Kho cộng đồng</h1></div></div>
+    {!(library.error && !library.items.length) && <Figures flush label="Chỉ số kho cộng đồng" loading={library.loading} items={[
+      { art: "sim", label: "Mô phỏng", value: library.items.length },
+      { art: "teacher", label: "Giáo viên chia sẻ", value: new Set(library.items.map(item => item.sharedById ?? item.sharedByName).filter(Boolean)).size },
+      { art: "lesson", label: "Bài học có mô phỏng", value: new Set(library.items.map(item => item.lessonId).filter(Boolean)).size },
+    ]} />}
     <div className="disc">
+      {library.loading && !catalog.length && <div className="card toc"><div className="card-h"><h2 className="h2">Mục lục</h2></div><div className="card-b"><ShimmerLines lines={9} label="Đang tải mục lục…" /></div></div>}
       {catalog.length > 0 && <nav className="card toc" aria-label="Mục lục tài nguyên">
         <div className="card-h"><h2 className="h2">Mục lục</h2></div>
         <div className="card-b tree" style={{ padding: 8 }}>{toc.map(row => <button key={row.key} type="button" className={"tree-item" + (row.grade ? " is-grade" : "")} aria-current={row.current}
@@ -109,13 +109,13 @@ export default function TeacherCommunity() {
       </nav>}
       <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 16 }}>
         <div className="toolbar" style={{ padding: 0, border: 0 }}>
-          <label className="search"><span className="sr">Tìm tài nguyên</span>{icon("search")}<input className="input" type="search" placeholder="Tìm mô phỏng, bài học, giáo viên…" value={query} onChange={event => setQuery(event.target.value)} /></label>
+          <label className="search"><span className="sr">Tìm tài nguyên</span>{icon("search")}<input className="input" type="search" maxLength={160} placeholder="Tìm mô phỏng, bài học, giáo viên…" value={query} onChange={event => setQuery(event.target.value)} /></label>
           <fieldset className="seg" data-ui="group" aria-label="Phạm vi chia sẻ">{([["ALL", "Tất cả"], ["PUBLIC", "Toàn hệ thống"], ["SHARED", "Trong trường"]] as const).map(([value, label]) =>
             <button key={value} type="button" aria-pressed={scope === value} onClick={() => setScope(value)}>{label}</button>)}</fieldset>
           <select className="input" style={{ width: 140 }} aria-label="Sắp xếp tài nguyên" value={sort} onChange={event => setSort(event.target.value as Sort)}><option value="latest">Mới nhất</option><option value="featured">Nổi bật</option><option value="title">Tên A–Z</option></select>
         </div>
         <p className="muted" style={{ margin: 0, fontSize: 13, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }} aria-live="polite">
-          <span>{crumbs.join(" › ")} · {library.loading ? "đang tải…" : visible.length + " mô phỏng"}</span>
+          <span>{crumbs.join(" › ")} · {library.loading ? <ShimmerText width="6em" /> : visible.length + " mô phỏng"}</span>
           {filtered && !library.loading && <button type="button" className="btn btn-ghost btn-sm" onClick={reset}>{icon("x")}Xóa bộ lọc</button>}</p>
         {library.error && library.items.length > 0 && <p className="badge b-danger" role="alert" style={{ alignSelf: "flex-start" }}>{library.error}</p>}
         {renderLoading()}

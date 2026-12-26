@@ -1,3 +1,4 @@
+import { ShimmerRows } from "../../../shared/ui/Shimmer";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Avatar, Badge, Button, IconButton, Spinner, TextArea } from "@radix-ui/themes";
 import { ChatBubbleIcon, HeartFilledIcon, HeartIcon, PaperPlaneIcon, TrashIcon } from "@radix-ui/react-icons";
@@ -117,7 +118,7 @@ export function ResourceDiscussion({ resourceId }: Readonly<{ resourceId: string
       <div className={styles.composerActions}><span>{draft.length}/{discussion.commentMaxLength}</span><Button size="2" type="submit" disabled={!draft.trim() || draft.length > discussion.commentMaxLength || Boolean(busy)}>{busy === "post" ? <Spinner /> : <PaperPlaneIcon />} Gửi</Button></div>
     </form>}
     {error && <div className={styles.error} role="alert"><span>{error}</span><Button size="1" variant="ghost" color="gray" disabled={Boolean(busy)} onClick={() => load()}>Thử lại</Button></div>}
-    {!discussion && busy === "load" && <div className={styles.loading}><Spinner size="2" /><span>Đang tải bình luận…</span></div>}
+    {!discussion && busy === "load" && <ShimmerRows rows={3} thumb={{ width: 32, height: 32 }} label="Đang tải bình luận…" />}
     {discussion && <>
       {discussion.comments.length === 0 && <p className={styles.empty}>Chưa có bình luận.</p>}
       <ul className={styles.comments}>{discussion.comments.map(comment => <li className={styles.comment} key={comment.id}>

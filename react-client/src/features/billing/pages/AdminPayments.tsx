@@ -1,3 +1,8 @@
+import DateField from "../../../shared/ui/DateField";
+import { failedLoads } from "../../../shared/hooks/failedLoad";
+import LoadFailed from "../../../shared/ui/LoadFailed";
+import { TableLoadingSkeleton, type TableShape } from "../../../shared/ui/LoadingSkeleton";
+import { ShimmerBar, ShimmerChart, ShimmerRing, ShimmerRows } from "../../../shared/ui/Shimmer";
 import { useResource } from "../../../shared/hooks/operationsData";
 import { useDebouncedValue } from "../../../shared/hooks/useDebouncedValue";
 import type { DataPage } from "../../../shared/api/page";
@@ -64,15 +69,6 @@ function periodGranularity(period: PaymentPeriod) {
   return "Chi tiết theo tháng trong năm";
 }
 
-function DashboardSkeleton() {
-  return <div className={styles.skeletonGrid} aria-live="polite" aria-atomic="true" aria-label="Đang tải dữ liệu thanh toán">
-    {Array.from({ length: 5 }, (_, index) => <div key={index} className={styles.skeletonCard} />)}
-    <div className={`${styles.skeletonCard} ${styles.skeletonWide}`} />
-    <div className={`${styles.skeletonCard} ${styles.skeletonHalf}`} />
-    <div className={`${styles.skeletonCard} ${styles.skeletonHalf}`} />
-  </div>;
-}
-
 function RevenueTrendChart({ data }: Readonly<{ data: PaymentAnalytics["trend"] }>) {
   const [active, setActive] = useState<number | null>(null);
   const hasRevenue = data.some(point => point.revenueVnd > 0);
@@ -132,6 +128,26 @@ function StatusDonut({ data }: Readonly<{ data: PaymentAnalytics["statuses"] }>)
   </div>;
 }
 
+const TRANSACTION_SHAPE: TableShape = { widths: [15.3, 26.5, 11.5, 13.1, 12.5, 13.7, 7.4], right: [3], head: 65, headSize: 12, tinted: true, pad: 20, rowHeight: 97, footer: 62, phone: { card: 190 } };
+const TRANSACTION_COLUMNS = ["Trường học", "Người đại diện", "Gói dịch vụ", "Số tiền", "Trạng thái", "Thời gian", "Thao tác"];
+
+/** The page's own panels, titled as they will be, until the figures arrive. */
+function AnalysisLoading({ period, rows }: Readonly<{ period: string; rows: number }>) {
+  const heading = (title: string, note: string) => <div className={styles.panelHeading}><div><h2>{title}</h2><p>{note}</p></div></div>;
+  return <>
+    <div className={styles.analysisGrid} data-payment-analysis>
+      <section className={`${styles.panel} ${styles.trendPanel}`}>{heading("Xu hướng doanh thu", "Doanh thu từ giao dịch đã thanh toán · " + period)}<ShimmerChart height={330} label="Đang tải biểu đồ doanh thu…" /></section>
+      <aside className={styles.insightGrid} data-payment-breakdowns>
+        <section data-panel className={styles.panel}>{heading("Doanh thu theo gói", "Sắp xếp theo doanh thu giảm dần")}<ShimmerRows rows={3} rowHeight={52} /></section>
+        <section data-panel className={styles.panel}>{heading("Trạng thái giao dịch", "Phân bổ trong cùng phạm vi thời gian")}<ShimmerRing size={104} rows={4} /></section>
+      </aside>
+    </div>
+    <section className={`${styles.panel} ${styles.transactionsPanel}`}>{heading("Danh sách giao dịch", period + " · Doanh thu chỉ tính giao dịch đã thanh toán")}
+      <div className={styles.transactionFilters}><ShimmerBar width="min(560px, 60%)" height={40} /><ShimmerBar width="min(320px, 36%)" height={40} /></div>
+      <TableLoadingSkeleton headers={TRANSACTION_COLUMNS} rows={rows} {...TRANSACTION_SHAPE} label="Đang tải danh sách giao dịch…" /></section>
+  </>;
+}
+
 export default function AdminPayments() {
   const planName = usePlanNames(adminPlans);
   const [initialNow] = useState(() => new Date());
@@ -185,8 +201,10 @@ export default function AdminPayments() {
     <section className={`${styles.panel} ${styles.trendPanel}`}><div className={styles.panelHeading}><div><h2>Xu hướng doanh thu</h2><p>Doanh thu từ giao dịch đã thanh toán · {periodDescription(filter)}</p></div><span className={styles.periodBadge}>{periodGranularity(data.period)}</span></div><RevenueTrendChart key={`${period}-${date}-${year}-${month}-${quarter}`} data={data.trend} /><dl className={styles.trendSummary}><div><dt>Kỳ có doanh thu cao nhất</dt><dd>{peak && peak.revenueVnd > 0 ? peak.label : "Chưa có doanh thu"}</dd></div><div><dt>Giá trị TB / giao dịch đã thanh toán</dt><dd>{data.kpis.paidTransactions ? formatVnd(Math.round(data.kpis.grossPaidVnd / data.kpis.paidTransactions)) : "—"}</dd></div><div><dt>Tỷ lệ giao dịch đã thanh toán</dt><dd>{data.kpis.totalTransactions ? (data.kpis.paidTransactions / data.kpis.totalTransactions * 100).toLocaleString("vi-VN", { maximumFractionDigits: 1 }) + "%" : "—"}</dd></div></dl></section>
   );
 
+  const failed = failedLoads(report, transactions);
+  if (failed.length) return <div className="admin-content"><LoadFailed title="Thanh toán" parts={failed} /></div>;
   return <div className="admin-content" data-analytics="report" data-report-design="payments">
-    {loading && !analytics ? <DashboardSkeleton /> : analytics && <section data-kpis data-payment-kpis className={styles.kpiGrid} aria-label={`Tổng quan ${periodDescription(filter)}`}>
+    {(loading || analytics) && <section data-kpis data-payment-kpis data-skeleton={!analytics || undefined} className={styles.kpiGrid} aria-label={`Tổng quan ${periodDescription(filter)}`}>
         <article data-kpi className={styles.kpiCard}><div className={`${styles.kpiIcon} ${styles.blue}`}><LearningIcon name="chart" /></div><span>Doanh thu đã thanh toán</span><strong title={formatVnd(kpis?.grossPaidVnd ?? 0)}>{formatVnd(kpis?.grossPaidVnd ?? 0)}</strong><small>{periodDescription(filter)}</small></article>
         <article data-kpi className={styles.kpiCard}><div className={`${styles.kpiIcon} ${styles.green}`}><LearningIcon name="check" /></div><span>Đã thanh toán</span><strong>{kpis?.paidTransactions ?? 0}</strong><small>Giao dịch thành công</small></article>
         <article data-kpi className={styles.kpiCard}><div className={`${styles.kpiIcon} ${styles.amber}`}><LearningIcon name="activity" /></div><span>Chờ thanh toán</span><strong>{kpis?.pendingTransactions ?? 0}</strong><small>Đang chờ kết quả</small></article>
@@ -198,7 +216,7 @@ export default function AdminPayments() {
         <div className={styles.periodFilters} aria-label="Bộ lọc thời gian">
           <span>Phạm vi:</span>
           <Select.Root value={period} onValueChange={value => setPeriod(value as PaymentPeriod)}><Select.Trigger aria-label="Loại kỳ thống kê" /><Select.Content><Select.Item value="DAY">Theo ngày</Select.Item><Select.Item value="MONTH">Theo tháng</Select.Item><Select.Item value="QUARTER">Theo quý</Select.Item><Select.Item value="YEAR">Theo năm</Select.Item></Select.Content></Select.Root>
-          {period === "DAY" && <TextField.Root type="date" aria-label="Chọn ngày thống kê doanh thu" value={date} min="2000-01-01" max="2100-12-31" onChange={event => { const value = event.target.value; if (/^\d{4}-\d{2}-\d{2}$/.test(value) && value >= "2000-01-01" && value <= "2100-12-31") setDate(value); }} />}
+          {period === "DAY" && <DateField radix="2" aria-label="Chọn ngày thống kê doanh thu" value={date} min="2000-01-01" max="2100-12-31" onChange={value => { if (/^\d{4}-\d{2}-\d{2}$/.test(value) && value >= "2000-01-01" && value <= "2100-12-31") setDate(value); }} />}
           {period === "MONTH" && <Select.Root value={String(month)} onValueChange={value => setMonth(Number(value))}><Select.Trigger aria-label="Chọn tháng" /><Select.Content>{MONTHS.map(value => <Select.Item key={value} value={String(value)}>Tháng {value}</Select.Item>)}</Select.Content></Select.Root>}
           {period === "QUARTER" && <Select.Root value={String(quarter)} onValueChange={value => setQuarter(Number(value))}><Select.Trigger aria-label="Chọn quý" /><Select.Content>{QUARTERS.map(value => <Select.Item key={value} value={String(value)}>Quý {value}</Select.Item>)}</Select.Content></Select.Root>}
           {period !== "DAY" && <Select.Root value={String(year)} onValueChange={value => setYear(Number(value))}><Select.Trigger aria-label="Chọn năm" /><Select.Content>{years.map(value => <Select.Item key={value} value={String(value)}>{value}</Select.Item>)}</Select.Content></Select.Root>}
@@ -208,6 +226,7 @@ export default function AdminPayments() {
     </header>
 
     {(error || report.error || transactions.error) && <ErrorNotice error={error || report.error || transactions.error || ""} onRetry={load} />}
+    {loading && !analytics && <AnalysisLoading period={periodDescription(filter)} rows={pageSize} />}
     {analytics && <>
 
 
@@ -225,10 +244,10 @@ export default function AdminPayments() {
             <button type="button" role="tab" aria-selected={activeTab === "ALL"} onClick={() => { setActiveTab("ALL"); setPage(1); }}>Tất cả <span>{analytics.kpis.totalTransactions}</span></button>
             {(["PAID", "PENDING", "REQUIRES_REVIEW", "FAILED"] as PaymentStatus[]).map(status => <button key={status} type="button" role="tab" aria-selected={activeTab === status} data-tone={status.toLowerCase()} onClick={() => { setActiveTab(status); setPage(1); }}>{STATUS_CONFIG[status].label} <span>{statusCount(status)}</span></button>)}
           </div>
-          <TextField.Root className={styles.search} type="search" size="3" aria-label="Tìm giao dịch" placeholder="Tìm trường, email, gói hoặc mã giao dịch…" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }}><TextField.Slot><LearningIcon name="search" /></TextField.Slot></TextField.Root>
+          <TextField.Root className={styles.search} type="search" maxLength={160} size="3" aria-label="Tìm giao dịch" placeholder="Tìm trường, email, gói hoặc mã giao dịch…" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }}><TextField.Slot><LearningIcon name="search" /></TextField.Slot></TextField.Root>
         </div>
 
-        {loading ? <div className={styles.tableSkeleton} aria-live="polite" aria-atomic="true">Đang cập nhật danh sách giao dịch…</div> : <>
+        {loading ? <TableLoadingSkeleton headers={TRANSACTION_COLUMNS} rows={pageSize} {...TRANSACTION_SHAPE} label="Đang cập nhật danh sách giao dịch…" /> : <>
           <div className={`${styles.desktopTable} admin-table-scroll`}><table className={`${styles.table} admin-table`}><thead><tr><th>Trường học</th><th>Người đại diện</th><th>Gói dịch vụ</th><th className={styles.amountColumn}>Số tiền</th><th>Trạng thái</th><th>Thời gian</th><th>Thao tác</th></tr></thead><tbody>
             {visibleItems.length === 0 ? <tr><td colSpan={7} className="admin-empty-table">Không có giao dịch phù hợp với bộ lọc hiện tại.</td></tr> : visibleItems.map(item => {
               const status = normalizeStatus(item.status); const config = STATUS_CONFIG[status]; const relevantTime = status === "PAID" && item.paidAt ? item.paidAt : item.createdAt;

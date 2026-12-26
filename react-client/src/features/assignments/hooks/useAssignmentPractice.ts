@@ -9,6 +9,8 @@ import { createSimulationAdjustment } from "../../simulation/model/simulationAdj
 import { controlValue, indexAtTime, isWithinControlBounds, type LearningControl } from "../../simulation/model/learningModel";
 import type { Assignment, AssignmentActivityType, ExplorationTrial, InvestigationTrial, Simulation } from "../../../shared/types/physlive";
 import { useSessionStore } from "../../../shared/auth/sessionStore";
+import { apiMessage } from "../../../shared/lib/apiError";
+import { clearLocal, readLocal, writeLocal } from "../../../shared/lib/localDraft";
 import type { AssignmentWorkbench } from "../components/StudentAssignmentWorkbench";
 import type { AssignmentList } from "../components/StudentAssignmentList";
 import { measurementPlaybackRange, measurementPlaybackStep } from "../model/measurementPlayback";
@@ -18,6 +20,16 @@ interface PredictionPayload {
   estimatedValue?: number;
   reasoning?: string;
 }
+
+/** What the student has typed and not sent yet, kept per account and assignment until it is handed in. */
+type WorkDraft = { answer?: string; reasoning?: string; estimate?: string; conclusion?: string };
+const workDraftKey = (userId: number | undefined, assignmentId: string) => `physlive.workDraft.${userId ?? "guest"}.${assignmentId}`;
+
+const NOT_SENT = "Chưa gửi được. Phần bạn viết vẫn được giữ trên máy này, hãy thử lại sau ít giây.";
+
+/** How far the work has got as the server sees it: a page open on an earlier stage has to be opened again. */
+const stageOf = (item: Assignment) =>
+  [Boolean(item.predictionSubmitted), Boolean(item.submissionCompleted), Boolean(item.retryAllowed), item.gradingStatus === "MISSED_DEADLINE"].join();
 
 const activityTypeOf = (assignment: Assignment): AssignmentActivityType =>
   typeof assignment.questions === "object" && assignment.questions?.activityType
@@ -43,7 +55,6 @@ const adjustmentErrorMessage = (reason: unknown) => {
 };
 
 export function useAssignmentPractice(userId: number | undefined) {
-  const now = useAssignmentClock();
   // Assigned items
 
   // Selected assignment for practicing
@@ -94,10 +105,10 @@ export function useAssignmentPractice(userId: number | undefined) {
   const completionLockRef = useRef<object | null>(null);
   const isCurrentSession = useCallback(() => mountedRef.current && userId !== undefined && useSessionStore.getState().user?.id === userId, [userId]);
   const selectedAssignmentIdRef = useRef<string | null>(null);
-  const answerDrafts = useRef(new Map<string, { answer: string; reasoning: string; estimate: string }>());
 
   const assignmentsResource = useResource<Assignment[]>("/assignments/mine/student", userId !== undefined);
   const assignments = assignmentsResource.data ?? [];
+  const now = useAssignmentClock(assignments.map(item => item.dueAt));
   const summary = studentAssignmentSummary(assignments, now);
   const setAssignments = assignmentsResource.setData;
   const loading = assignmentsResource.loading;
@@ -171,8 +182,11 @@ export function useAssignmentPractice(userId: number | undefined) {
     }
   }, [clearParameterState, isCurrentSession]);
 
-  // The simulation is deliberately requested only after the prediction gate is open.
-  const handleSelectAssignment = async (item: Assignment) => {
+  /**
+   * Shows an assignment at the stage it is at, with what the student had typed. The simulation is deliberately
+   * requested only after the prediction gate is open. `opened`: by the student, not because its stage changed.
+   */
+  const showAssignment = async (item: Assignment, opened: boolean) => {
     if (!isCurrentSession()) return;
     predictionLockRef.current = null;
     completionLockRef.current = null;
@@ -180,7 +194,7 @@ export function useAssignmentPractice(userId: number | undefined) {
     selectedAssignmentIdRef.current = item.id;
     const requestId = ++assignmentRequestRef.current;
     const recordActivity = canRecordStudentActivity(item);
-    if (recordActivity) void logStudentAction(item.id, "ASSIGNMENT_OPENED").catch(() => undefined);
+    if (recordActivity && opened) void logStudentAction(item.id, "ASSIGNMENT_OPENED").catch(() => undefined);
     clearParameterState();
     setSelectedAssignment(item);
     const requiresPrediction = activityTypeOf(item) === "PREDICT_OBSERVE_EXPLAIN";
@@ -189,11 +203,15 @@ export function useAssignmentPractice(userId: number | undefined) {
     setSubmittedPredictionText(
       item.predictions?.answerText ?? (requiresPrediction && predictionReady ? "Dự đoán đã được ghi nhận." : ""),
     );
-    const draft = answerDrafts.current.get(item.id);
-    setPredictionInput(draft?.answer ?? (item.retryAllowed ? item.predictions?.answerText ?? "" : ""));
-    setReasoningInput(draft?.reasoning ?? (item.retryAllowed ? item.predictions?.reasoning ?? "" : ""));
-    setEstimatedValue(draft?.estimate ?? (item.retryAllowed && item.predictions?.estimatedValue != null ? String(item.predictions.estimatedValue) : ""));
-    setConclusionInput(item.retryAllowed ? "" : item.predictions?.conclusion ?? "");
+    const handedIn = Boolean(item.submissionCompleted && !item.retryAllowed);
+    if (handedIn) clearLocal(workDraftKey(userId, item.id));
+    // work handed back starts from the last attempt
+    const last = item.retryAllowed ? item.predictions : null;
+    const draft = handedIn ? null : readLocal<WorkDraft>(workDraftKey(userId, item.id));
+    setPredictionInput(draft?.answer ?? last?.answerText ?? "");
+    setReasoningInput(draft?.reasoning ?? last?.reasoning ?? "");
+    setEstimatedValue(draft?.estimate ?? (last?.estimatedValue == null ? "" : String(last.estimatedValue)));
+    setConclusionInput(draft?.conclusion ?? item.predictions?.conclusion ?? "");
     setInvestigationTrials(item.retryAllowed ? [] : (item.predictions?.investigationTrials ?? []));
     setExplorationTrials(item.retryAllowed ? [] : (item.predictions?.explorationTrials ?? []));
     setPredictionError("");
@@ -208,8 +226,25 @@ export function useAssignmentPractice(userId: number | undefined) {
     setSimError("");
     // a closed deadline leaves nothing to hand in, so the simulation opens for review even without a prediction
     const review = missedDeadline(item);
-    if (predictionReady || review) await loadAssignedSimulation(item.id, requestId, recordActivity && !review);
+    if (predictionReady || review) await loadAssignedSimulation(item.id, requestId, recordActivity && opened && !review);
   };
+
+  // the open page follows the list: a teacher may close, extend, grade or hand back the work while it is open,
+  // and the student may have sent it from another tab
+  const latest = assignments.find(item => item.id === selectedAssignment?.id);
+  useEffect(() => {
+    if (!latest || !selectedAssignment || latest === selectedAssignment || predictionLockRef.current || completionLockRef.current) return;
+    if (stageOf(latest) === stageOf(selectedAssignment)) setSelectedAssignment(latest);
+    else void showAssignment(latest, false);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- showAssignment is made anew on every render; only new data matters
+  }, [latest, selectedAssignment]);
+  const withdrawn = Boolean(selectedAssignment && !latest && assignmentsResource.data);
+
+  // the deadline passed while the page was open: the simulation opens for review, even without a prediction
+  const reviewId = selectedAssignment && missedDeadline(selectedAssignment, now) && !simulation && !simLoading && !simError ? selectedAssignment.id : null;
+  useEffect(() => {
+    if (reviewId) void loadAssignedSimulation(reviewId, assignmentRequestRef.current, false);
+  }, [reviewId, loadAssignedSimulation]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -298,17 +333,17 @@ export function useAssignmentPractice(userId: number | undefined) {
   const stillShowing = (requestId: number, assignmentId: string) =>
     isCurrentSession() && requestId === assignmentRequestRef.current && selectedAssignmentIdRef.current === assignmentId;
 
-  // the prediction had already been sent (another tab, a retried request): reload and open the assignment as it now is
-  const reopenSentPrediction = async (assignmentId: string, requestId: number) => {
+  // the work had already been received (another tab, a retried request): reload and show the assignment as it now is
+  const reopenReceived = async (assignmentId: string, requestId: number, say: (message: string) => void) => {
     try {
       const latest = await studentAssignments();
       if (!isCurrentSession() || requestId !== assignmentRequestRef.current) return;
       setAssignments(latest);
       const current = latest.find(item => item.id === assignmentId);
-      if (current) await handleSelectAssignment(current);
-      else setPredictionError("Bài tập không còn khả dụng. Hãy quay lại danh sách.");
+      if (current) await showAssignment(current, false);
+      else say("Bài tập không còn khả dụng. Hãy quay lại danh sách.");
     } catch {
-      if (isCurrentSession() && requestId === assignmentRequestRef.current) setPredictionError("Bài đã được gửi nhưng chưa tải được trạng thái mới. Vui lòng thử lại.");
+      if (isCurrentSession() && requestId === assignmentRequestRef.current) say("Bài đã được gửi nhưng chưa tải được trạng thái mới. Vui lòng thử lại.");
     }
   };
 
@@ -333,7 +368,8 @@ export function useAssignmentPractice(userId: number | undefined) {
     try {
       const submission = await submitAssignmentPrediction(assignmentId, payload);
       if (!isCurrentSession()) return;
-      answerDrafts.current.delete(assignmentId);
+      if (conclusionInput.trim()) writeLocal(workDraftKey(userId, assignmentId), { conclusion: conclusionInput } satisfies WorkDraft);
+      else clearLocal(workDraftKey(userId, assignmentId));
       const updated = { ...selectedAssignment, predictionSubmitted: true, submissionCompleted: false, completedAt: null, retryAllowed: false, predictions: payload, score: submission.score, feedback: submission.feedback, gradingStatus: submission.gradingStatus };
       setAssignments(current => current.map(item => item.id === assignmentId ? updated : item));
       if (!stillShowing(requestId, assignmentId)) return;
@@ -345,12 +381,10 @@ export function useAssignmentPractice(userId: number | undefined) {
       if (!stillShowing(requestId, assignmentId)) return;
       // If student has already submitted prediction previously, unlock simulation
       if (isConflict(err)) {
-        await reopenSentPrediction(assignmentId, requestId);
+        await reopenReceived(assignmentId, requestId, setPredictionError);
         return;
       }
-      setPredictionError(
-        "Không thể ghi nhận câu trả lời dự đoán. Vui lòng thử lại.",
-      );
+      setPredictionError(apiMessage(err, NOT_SENT));
     } finally {
       if (predictionLockRef.current === lock) predictionLockRef.current = null;
       if (isCurrentSession() && requestId === assignmentRequestRef.current) setIsSubmittingPrediction(false);
@@ -383,7 +417,8 @@ export function useAssignmentPractice(userId: number | undefined) {
         investigationTrials: activityType === "PARAMETER_INVESTIGATION" ? investigationTrials : undefined,
         explorationTrials: activityType === "FREE_EXPLORATION" ? explorationTrials : undefined,
       });
-      if (!stillShowing(requestId, assignmentId)) return;
+      if (!isCurrentSession()) return;
+      clearLocal(workDraftKey(userId, assignmentId));
       const updated: Assignment = {
         ...selectedAssignment,
         submissionCompleted: true,
@@ -402,9 +437,11 @@ export function useAssignmentPractice(userId: number | undefined) {
         retryAllowed: false,
       };
       setAssignments(current => current.map(item => item.id === assignmentId ? updated : item));
-      setSelectedAssignment(updated);
-    } catch {
-      if (stillShowing(requestId, assignmentId)) setSubmissionError("Không thể nộp bài. Vui lòng kiểm tra kết luận và thử lại.");
+      if (stillShowing(requestId, assignmentId)) setSelectedAssignment(updated);
+    } catch (err: unknown) {
+      if (!stillShowing(requestId, assignmentId)) return;
+      if (isConflict(err)) await reopenReceived(assignmentId, requestId, setSubmissionError);
+      else setSubmissionError(apiMessage(err, NOT_SENT));
     } finally {
       if (completionLockRef.current === lock) completionLockRef.current = null;
       if (isCurrentSession() && requestId === assignmentRequestRef.current) setIsSubmittingAssignment(false);
@@ -438,10 +475,11 @@ export function useAssignmentPractice(userId: number | undefined) {
       void logStudentAction(selectedAssignment.id, "PARAMETER_TRIAL_COMPLETED", { parameters }).catch(() => undefined);
   };
 
-  const changeAnswer = (field: "answer" | "reasoning" | "estimate", value: string) => {
+  const changeAnswer = (field: keyof WorkDraft, value: string) => {
     if (!selectedAssignment) return;
-    const draft = { answer: predictionInput, reasoning: reasoningInput, estimate: estimatedValue, [field]: value };
-    answerDrafts.current.set(selectedAssignment.id, draft);
+    const draft: WorkDraft = { answer: predictionInput, reasoning: reasoningInput, estimate: estimatedValue, conclusion: conclusionInput, [field]: value };
+    writeLocal(workDraftKey(userId, selectedAssignment.id), draft);
+    if (field === "conclusion") setConclusionInput(value);
     if (field === "answer") setPredictionInput(value);
     if (field === "reasoning") setReasoningInput(value);
     if (field === "estimate") setEstimatedValue(value);
@@ -455,10 +493,11 @@ export function useAssignmentPractice(userId: number | undefined) {
   };
   const list: ComponentProps<typeof AssignmentList> = {
     assignments, loading, error, onRefresh: () => { void loadAssignments(); },
-    onSelect: item => { void handleSelectAssignment(item); },
+    onSelect: item => { void showAssignment(item, true); },
   };
   const workbench: ComponentProps<typeof AssignmentWorkbench> | null = selectedAssignment ? {
-    assignment: selectedAssignment,
+    // closed or taken back by the teacher: the list no longer has it
+    assignment: withdrawn ? { ...selectedAssignment, status: "CLOSED" } : selectedAssignment,
     activityType: activityTypeOf(selectedAssignment),
     estimatedValue,
     onEstimatedValueChange: value => changeAnswer("estimate", value),
@@ -477,7 +516,7 @@ export function useAssignmentPractice(userId: number | undefined) {
     onBack: closeAssignment,
     onSubmitPrediction: handleSubmitPrediction,
     onSubmitAssignment: handleCompleteAssignment,
-    onConclusionChange: setConclusionInput,
+    onConclusionChange: value => changeAnswer("conclusion", value),
     onPredictionChange: value => changeAnswer("answer", value),
     onReasoningChange: value => changeAnswer("reasoning", value),
     onToggleVector: key => setVectors(current => ({ ...current, [key]: !current[key] })),

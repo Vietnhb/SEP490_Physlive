@@ -26,7 +26,7 @@
 
 .title {
   margin: 0;
-  font-size: 25px;
+  font-size: 26px;
   font-weight: 700;
   line-height: 1.2;
   letter-spacing: -0.025em;
@@ -37,7 +37,7 @@
   margin: 5px 0 0;
   font-size: 13.5px;
   line-height: 1.5;
-  color: var(--gray-10);
+  color: var(--gray-11);
 }
 
 .headingRight {
@@ -45,12 +45,6 @@
   align-items: center;
   gap: 16px;
   flex-shrink: 0;
-}
-
-.headerArt {
-  width: 136px;
-  height: 84px;
-  display: block;
 }
 
 /* Main 2-column split */
@@ -98,7 +92,7 @@ button.tab {
   border: 0;
   border-radius: 0;
   background: transparent;
-  color: var(--gray-10);
+  color: var(--gray-11);
   font-family: inherit;
   font-size: 13.5px;
   font-weight: 500;
@@ -134,7 +128,7 @@ button.tab[aria-selected="true"]:hover {
   border-radius: 999px;
   background: #E0F1EC;
   color: #0E6A73;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -179,7 +173,7 @@ button.tab[aria-selected="true"]:hover {
   left: 10px;
   top: 50%;
   transform: translateY(-50%);
-  color: var(--gray-9);
+  color: var(--gray-11);
   pointer-events: none;
 }
 
@@ -256,7 +250,7 @@ button.tab[aria-selected="true"]:hover {
 .cardSub {
   margin: 3px 0 0;
   font-size: 12.5px;
-  color: var(--gray-10);
+  color: var(--gray-11);
 }
 
 .roleCode {
@@ -285,7 +279,7 @@ button.tab[aria-selected="true"]:hover {
   border-radius: 999px;
   background: #EDF0F7;
   color: #34446F;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 500;
 }
 
@@ -297,7 +291,7 @@ button.tab[aria-selected="true"]:hover {
   border-radius: 999px;
   background: #E4F3F4;
   color: #0E6A73;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 500;
 }
 
@@ -309,7 +303,7 @@ button.tab[aria-selected="true"]:hover {
   border-radius: 999px;
   background: #FBEEF3;
   color: #952F59;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 500;
 }
 
@@ -321,7 +315,7 @@ button.tab[aria-selected="true"]:hover {
   border-radius: 999px;
   background: var(--gray-3);
   color: var(--gray-11);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 500;
 }
 
@@ -436,7 +430,7 @@ button.tab[aria-selected="true"]:hover {
 
 .fieldHint {
   font-weight: 400;
-  color: var(--gray-9);
+  color: var(--gray-11);
 }
 
 .noteInput {
@@ -460,7 +454,7 @@ button.tab[aria-selected="true"]:hover {
 .decidedMeta {
   margin: 0;
   font-size: 12.5px;
-  color: var(--gray-10);
+  color: var(--gray-11);
 }
 
 .cardFoot {
@@ -561,7 +555,7 @@ button.ghostBtn:hover:not(:disabled) {
 /* Right insight cards */
 .cardMuted {
   font-size: 12px;
-  color: var(--gray-10);
+  color: var(--gray-11);
   white-space: nowrap;
 }
 
@@ -624,13 +618,6 @@ button.ghostBtn:hover:not(:disabled) {
   color: #FCD34D; /* NOSONAR: dark theme only; on the dark surface this tint gives at least 5.3:1 */
 }
 
-.hrow {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 13px;
-}
-
 .hrowTop {
   display: flex;
   align-items: center;
@@ -668,18 +655,11 @@ button.ghostBtn:hover:not(:disabled) {
 }
 
 /* Vertical bar chart (weekly resolved) */
-.vbars {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-  height: 136px;
-  padding-top: 12px;
-}
 
 .emptyCard {
   padding: 36px 20px;
   text-align: center;
-  color: var(--gray-10);
+  color: var(--gray-11);
   font-size: 13.5px;
 }
 
@@ -691,7 +671,7 @@ button.ghostBtn:hover:not(:disabled) {
   gap: 10px;
   padding: 4px 2px;
   font-size: 12.5px;
-  color: var(--gray-10);
+  color: var(--gray-11);
 }
 
 .pagerActions {
@@ -728,8 +708,9 @@ button.ghostBtn:hover:not(:disabled) {
   :global(.reviewer-academic.reviewer-page):has(.page) {
     padding: 16px 14px 28px;
   }
-
-  .headerArt {
-    display: none;
-  }
 }
+
+/* Nothing left to add: no side figures of zero, only the list. */
+.split[data-clear] { grid-template-columns: minmax(0, 1fr); }
+.emptyCard img { display: block; height: auto; margin: 0 auto 12px; }
+:global(.dark) .emptyCard img { filter: invert(1) hue-rotate(180deg); }

@@ -204,7 +204,7 @@ public class SchemaService {
     public List<SchemaContracts.Summary> listSummaries() {
         return schemaRepository.findSummaries().stream()
                 .map(row -> new SchemaContracts.Summary(row.getId(), row.getSchemaId(), row.getName(),
-                        row.getTopic(), row.getVersion(), row.getLifecycleStatus(), row.getCreatedAt()))
+                        row.getTopic(), row.getVersion(), row.getLifecycleStatus(), row.getCreatedAt(), row.getGrade()))
                 .toList();
     }
 

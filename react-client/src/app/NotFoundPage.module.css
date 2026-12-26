@@ -1,0 +1,6 @@
+.page { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 70vh; padding: 32px 20px; text-align: center; }
+.page img { width: min(320px, 80vw); height: auto; }
+:global(.dark) .page img { filter: invert(1) hue-rotate(180deg); }
+.page h1 { margin: 8px 0 0; color: var(--ink); font-size: 26px; font-weight: 700; line-height: 1.3; }
+.page p { max-width: 46ch; margin: 0 0 10px; color: var(--ink-2); font-size: 15px; line-height: 1.6; }
+.page p strong { color: var(--ink); font-weight: 600; word-break: break-all; }

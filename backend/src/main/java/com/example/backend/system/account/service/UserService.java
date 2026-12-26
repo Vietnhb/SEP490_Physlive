@@ -22,6 +22,7 @@ public class UserService {
     private final UserRepository userRepository;
     private final CurrentUserService currentUserService;
     private final PasswordEncoder passwordEncoder;
+    private final com.example.backend.security.JwtUtil jwtUtil;
     private final LicenseCheckService licenseCheckService;
 
     @Transactional(readOnly = true)
@@ -39,20 +40,18 @@ public class UserService {
 
     @Transactional
     public UserResponse updateProfile(String email, String fullName, java.time.LocalDate dateOfBirth) {
-        if (dateOfBirth != null && dateOfBirth.isBefore(java.time.LocalDate.of(1900, 1, 1))) {
-            throw ApiException.badRequest("Ngày sinh không được trước 01/01/1900");
-        }
-        if (dateOfBirth != null && dateOfBirth.isAfter(java.time.LocalDate.now())) {
-            throw ApiException.badRequest("Ngày sinh không được ở tương lai");
-        }
+        com.example.backend.common.text.InputRules.birthDate(dateOfBirth);
         User user = findCurrent(email);
         user.setFullName(fullName.trim());
         user.setDateOfBirth(dateOfBirth);
         return toResponse(userRepository.save(user));
     }
 
+    /** The account after its password changed, and the token that replaces the one the change has just ended. */
+    public record PasswordChanged(UserResponse user, String token) { }
+
     @Transactional
-    public UserResponse changePassword(String email, String currentPassword, String newPassword) {
+    public PasswordChanged changePassword(String email, String currentPassword, String newPassword) {
         User user = findCurrent(email);
         if (!PasswordPolicy.matches(currentPassword, user.getPassword(), passwordEncoder)) {
             throw ApiException.badRequest("Mật khẩu hiện tại không đúng");
@@ -64,7 +63,8 @@ public class UserService {
         }
         user.setPassword(passwordEncoder.encode(newPassword));
         user.setMustChangePassword(false);
-        return toResponse(userRepository.save(user));
+        UserResponse saved = toResponse(userRepository.save(user));
+        return new PasswordChanged(saved, jwtUtil.generateToken(user.getEmail(), saved.getRole(), user.getPassword()));
     }
 
     @Transactional

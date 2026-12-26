@@ -1,3 +1,4 @@
+import { ShimmerBlock, ShimmerText } from "../../../shared/ui/Shimmer";
 import { Button } from "@radix-ui/themes";
 import type { Assignment } from "../../../shared/types/physlive";
 import LearningIcon from "../../../shared/ui/LearningIcon";
@@ -15,7 +16,10 @@ const tone = (item: Assignment, now: number) => {
 /** Every assignment as one block, oldest first, so progress is something the student can see grow. */
 export function StudentJourney({ assignments, loading, error, onAll }: Readonly<{ assignments: Assignment[]; loading: boolean; error: string; onAll: () => void }>) {
   const now = useAssignmentClock();
-  if (loading || error || !assignments.length) return null;
+  if (loading) return <section className={s.journey}>
+    <div className={s.sectionHead}><h2><ShimmerText width="9em" label="Đang tải tiến độ…" /></h2></div><ShimmerBlock height={34} />
+    <ul className={s.legend}><li><ShimmerText width="22em" /></li></ul></section>;
+  if (error || !assignments.length) return null;
   const summary = studentAssignmentSummary(assignments, now);
   const blocks = [...assignments].sort((a, b) => Date.parse(a.assignedAt) - Date.parse(b.assignedAt)).slice(-SHOWN);
   const legend = [

@@ -23,7 +23,7 @@ export default function ClarifyQuestion({ question, choices, answer, onAnswerCha
       </label>)}
     </fieldset>}
     <label className="clarify__label" htmlFor="simulation-answer">{choices.length ? "Hoặc tự trả lời" : "Câu trả lời của bạn"}</label>
-    <textarea id="simulation-answer" rows={choices.length ? 2 : 3} value={own} disabled={busy}
+    <textarea maxLength={4000} id="simulation-answer" rows={choices.length ? 2 : 3} value={own} disabled={busy}
       onChange={event => onAnswerChange(event.target.value)} />
     <div className="clarify__actions">
       <button type="submit" className="simulation-primary-button" disabled={busy || !answer.trim()}>

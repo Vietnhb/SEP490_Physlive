@@ -81,7 +81,7 @@ public class AIClient {
                 return parseJsonObject(viaAnthropic(MODEL_OPERATION, () -> anthropic.text(textAccess(MODEL_OPERATION, ai.provider().textModel()),
                         prompt.get(), user.substring(0, own), user.substring(own), "", 0)));
             } catch (IOException ex) {
-                throw ApiException.upstream("Kết quả phân tích của AI không hợp lệ");
+                throw new AiFailure(AiFailure.Kind.BAD_ANSWER, "Kết quả phân tích của AI không hợp lệ");
             }
         }
         try {
@@ -97,7 +97,7 @@ public class AIClient {
                     body, ai.provider().readTimeout());
             return parseJsonObject(wholeAnswer(completion));
         } catch (IOException ex) {
-            throw ApiException.upstream("Kết quả phân tích của AI không hợp lệ");
+            throw new AiFailure(AiFailure.Kind.BAD_ANSWER, "Kết quả phân tích của AI không hợp lệ");
         }
     }
 
@@ -127,7 +127,7 @@ public class AIClient {
                 return parseJsonObject(viaAnthropic(OCR_OPERATION, () -> anthropic.image(textAccess(OCR_OPERATION, ai.provider().visionModel()),
                         prompt.get(), instruction, bytes, mediaType)));
             } catch (IOException ex) {
-                throw ApiException.upstream("Kết quả nhận dạng ảnh không hợp lệ");
+                throw new AiFailure(AiFailure.Kind.BAD_ANSWER, "Kết quả nhận dạng ảnh không hợp lệ");
             }
         }
         try {
@@ -148,7 +148,7 @@ public class AIClient {
                     body, ai.provider().readTimeout());
             return parseJsonObject(wholeAnswer(completion));
         } catch (IOException ex) {
-            throw ApiException.upstream("Kết quả nhận dạng ảnh không hợp lệ");
+            throw new AiFailure(AiFailure.Kind.BAD_ANSWER, "Kết quả nhận dạng ảnh không hợp lệ");
         }
     }
 
@@ -159,7 +159,7 @@ public class AIClient {
     private static String wholeAnswer(JsonNode completion) {
         JsonNode choice = completion.path(CHOICES).path(0);
         if (CUT_SHORT.equals(choice.path(FINISH_REASON).asText()))
-            throw ApiException.upstream("Câu trả lời của AI chưa được tạo đầy đủ. Vui lòng thử lại hoặc rút gọn mô tả");
+            throw new AiFailure(AiFailure.Kind.CUT_SHORT, "Câu trả lời của AI chưa được tạo đầy đủ. Vui lòng thử lại hoặc rút gọn mô tả");
         return choice.path(MESSAGE).path(CONTENT).asText("");
     }
 
@@ -179,7 +179,7 @@ public class AIClient {
                         new AnthropicMessages.Access(SCENE_OPERATION, ai.visual().apiKey(), ai.visual().readTimeout(), ai.visual().model()),
                         withContract, "", user, ai.visual().reasoningEffort(), ai.visual().maxCompletionTokens())));
             } catch (IOException ex) {
-                throw ApiException.upstream("Dữ liệu cảnh minh họa của AI không hợp lệ");
+                throw new AiFailure(AiFailure.Kind.BAD_ANSWER, "Dữ liệu cảnh minh họa của AI không hợp lệ");
             }
         }
         try {
@@ -211,7 +211,7 @@ public class AIClient {
             }
             return visualAnswer(completion);
         } catch (IOException ex) {
-            throw ApiException.upstream("Dữ liệu cảnh minh họa của AI không hợp lệ");
+            throw new AiFailure(AiFailure.Kind.BAD_ANSWER, "Dữ liệu cảnh minh họa của AI không hợp lệ");
         }
     }
 
@@ -246,11 +246,11 @@ public class AIClient {
     private JsonNode visualAnswer(JsonNode completion) throws IOException {
         JsonNode choice = completion.path(CHOICES).path(0);
         if (CUT_SHORT.equals(choice.path(FINISH_REASON).asText()))
-            throw ApiException.upstream("Cảnh minh họa AI chưa được tạo đầy đủ. Vui lòng thử lại hoặc rút gọn mô tả");
+            throw new AiFailure(AiFailure.Kind.CUT_SHORT, "Cảnh minh họa AI chưa được tạo đầy đủ. Vui lòng thử lại hoặc rút gọn mô tả");
         if (completion.has(ERROR) && choice.isMissingNode()) {
             log.warn("Visual AI provider error: {}", completion.path(ERROR).path(MESSAGE)
                     .asText("unknown").replace(ai.visual().apiKey(), "[redacted]"));
-            throw ApiException.upstream("Dịch vụ tạo cảnh minh họa AI gặp lỗi. Vui lòng thử lại.");
+            throw new AiFailure(AiFailure.Kind.PROVIDER_ERROR, "Dịch vụ tạo cảnh minh họa AI gặp lỗi. Vui lòng thử lại.");
         }
         // parseModelJson returns a JSON object or throws
         return parseModelJson(choice.path(MESSAGE).path(CONTENT));
@@ -264,10 +264,8 @@ public class AIClient {
         URI uri = endpoint(ai.visual().baseUrl(), CHAT_COMPLETIONS);
         try {
             return post(SCENE_OPERATION, uri, ai.visual().apiKey(), structured, ai.visual().readTimeout());
-        } catch (ApiException ex) {
-            String message = String.valueOf(ex.getMessage());
-            if (!(message.contains("HTTP 400") || message.contains("HTTP 404") || message.contains("HTTP 422")))
-                throw ex;
+        } catch (AiFailure ex) {
+            if (ex.kind() != AiFailure.Kind.REQUEST_REFUSED && ex.kind() != AiFailure.Kind.UNKNOWN_MODEL) throw ex;
             return post(SCENE_OPERATION, uri, ai.visual().apiKey(), plain, ai.visual().readTimeout());
         }
     }
@@ -333,7 +331,7 @@ public class AIClient {
             // parseJsonObject returns a JSON object or throws
             return parseJsonObject(geminiInteractionText(completion));
         } catch (IOException ex) {
-            throw ApiException.upstream("Dữ liệu cảnh minh họa của AI không hợp lệ");
+            throw new AiFailure(AiFailure.Kind.BAD_ANSWER, "Dữ liệu cảnh minh họa của AI không hợp lệ");
         }
     }
 
@@ -348,7 +346,7 @@ public class AIClient {
         String output = completion.path("output_text").asText("");
         if (!output.isBlank())
             return output;
-        throw ApiException.upstream("Dịch vụ AI không trả về nội dung");
+        throw new AiFailure(AiFailure.Kind.BAD_ANSWER, "Dịch vụ AI không trả về nội dung");
     }
 
     /** The first non-blank text of a model-output step; null for any other step. */
@@ -392,11 +390,11 @@ public class AIClient {
             HttpRequest request = builder.POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(payload))).build();
             HttpResponse<String> response = send(request, apiKey);
             if (response.statusCode() == 429)
-                throw ApiException.unavailable("Dịch vụ AI đang nhận quá nhiều yêu cầu (HTTP 429). Vui lòng thử lại sau ít phút.");
+                throw AiFailure.outOfQuota("Dịch vụ AI đang nhận quá nhiều yêu cầu (HTTP 429). Vui lòng thử lại sau ít phút.");
             if (!succeeded(response) && refusedItsAnswer(response))
-                throw ApiException.upstream("AI chưa viết được câu trả lời đúng khuôn dạng. Vui lòng thử lại.");
+                throw new AiFailure(AiFailure.Kind.BAD_ANSWER, "AI chưa viết được câu trả lời đúng khuôn dạng. Vui lòng thử lại.");
             if (!succeeded(response))
-                throw ApiException.upstream("Yêu cầu đến dịch vụ AI thất bại với mã HTTP " + response.statusCode() + ". Vui lòng thử lại.");
+                throw AiFailure.answered(response.statusCode());
             JsonNode answer = json.readTree(response.body());
             if (meter != null) recordUsage(operation, answer, request, response.body());
             return answer;
@@ -404,7 +402,7 @@ public class AIClient {
             Thread.currentThread().interrupt();
             throw ApiException.unavailable("Yêu cầu AI bị gián đoạn. Vui lòng thử lại");
         } catch (IOException ex) {
-            throw ApiException.upstream("Không thể hoàn tất yêu cầu AI. Vui lòng thử lại");
+            throw new AiFailure(AiFailure.Kind.UNREACHABLE, "Không thể hoàn tất yêu cầu AI. Vui lòng thử lại");
         }
     }
 

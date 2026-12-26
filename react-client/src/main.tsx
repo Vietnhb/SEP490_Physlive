@@ -11,8 +11,11 @@ import "./shared/ui/role-dashboards.css";
 import "./shared/ui/commercial-reports.css";
 import "./shared/theme/themeStore";
 import { markAndroidApp } from "./shared/lib/appShell";
+import { openEarly } from "./app/openEarly";
+import { getToken } from "./shared/lib/token";
 
 markAndroidApp();
+if (getToken()) openEarly(globalThis.location.pathname);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

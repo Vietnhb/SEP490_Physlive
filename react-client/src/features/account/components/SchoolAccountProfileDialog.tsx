@@ -1,10 +1,11 @@
+import { ShimmerLines, ShimmerRows } from "../../../shared/ui/Shimmer";
 import { Avatar, Badge, Button, Dialog, IconButton } from "@radix-ui/themes";
-import { Cross2Icon, PersonIcon, ReloadIcon } from "@radix-ui/react-icons";
+import { Cross2Icon, ReloadIcon } from "@radix-ui/react-icons";
 import { useState } from "react";
 import { useResource } from "../../../shared/hooks/operationsData";
 import { getRoleLabel } from "../../../shared/auth/roles";
 import { PERMISSION_LABELS, type PermissionCode } from "../../../shared/auth/permissions";
-import { CardLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
+import { initialsOf } from "../../../shared/lib/personName";
 import modal from "../../../shared/ui/ModalScroll.module.css";
 import s from "./SchoolAccountProfileDialog.module.css";
 
@@ -43,16 +44,16 @@ export default function SchoolAccountProfileDialog({ schoolId, teacherClassId, u
   const resource = useResource<Profile>(teacherClassId ? "/assignments/mine/teacher/classes/" + teacherClassId + "/students/" + userId + "/profile" : "/schools/" + schoolId + "/users/" + userId + "/profile");
   const profile = resource.data;
   return <Dialog.Root open onOpenChange={open => { if (!open) onClose(); }}>
-    <Dialog.Content className={modal.dialog} maxWidth="720px" aria-describedby="school-profile-description" onCloseAutoFocus={event => { if (opener?.isConnected) { event.preventDefault(); opener.focus({ preventScroll: true }); } }}>
+    <Dialog.Content className={modal.dialog} maxWidth="600px" aria-describedby={undefined} onCloseAutoFocus={event => { if (opener?.isConnected) { event.preventDefault(); opener.focus({ preventScroll: true }); } }}>
       <div className={s.heading}>
-        <div><Dialog.Title mb="1">Hồ sơ tài khoản</Dialog.Title><Dialog.Description id="school-profile-description" size="2">{teacherClassId ? "Thông tin học sinh trong phạm vi lớp bạn phụ trách." : "Thông tin giáo viên, học sinh và các lớp đang tham gia trong trường."}</Dialog.Description></div>
+        <Dialog.Title mb="0" size="4">Hồ sơ tài khoản</Dialog.Title>
         <Dialog.Close><IconButton variant="soft" color="gray" aria-label="Đóng hồ sơ"><Cross2Icon /></IconButton></Dialog.Close>
       </div>
       <div className={modal.body}>
         {resource.error && <div className={s.error} role="alert"><span>{resource.error}</span><Button variant="soft" size="1" onClick={() => void resource.refresh()}>Thử lại</Button></div>}
-        {resource.loading ? <CardLoadingSkeleton cards={1} label="Đang tải hồ sơ tài khoản…" /> : profile && <>
+        {resource.loading ? <><ShimmerRows rows={1} thumb={{ width: 80, height: 80 }} rowHeight={96} label="Đang tải hồ sơ tài khoản…" /><ShimmerLines lines={6} /></> : profile && <>
           <div className={s.identity}>
-            <Avatar size="6" radius="full" src={profile.avatarUrl || undefined} fallback={<PersonIcon width="36" height="36" aria-hidden="true" />} />
+            <Avatar size="6" radius="full" src={profile.avatarUrl || undefined} color={profile.role === "STAFF" ? "teal" : "blue"} fallback={initialsOf(profile.fullName) || "?"} />
             <div className={s.identityText}><h2>{profile.fullName}</h2><p>{profile.email}</p><div className={s.badges}>
               <Badge color={profile.role === "STAFF" ? "orange" : "blue"}>{getRoleLabel(profile.role)}</Badge>
               <Badge color={accountStateColor(profile)}>{accountStateLabel(profile)}</Badge>

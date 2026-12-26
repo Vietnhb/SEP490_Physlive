@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.*;
 public class SchoolPaymentController {
     private final SchoolPaymentService payments;
     private final PaymentAnalyticsService paymentAnalytics;
+    private final com.example.backend.security.SignInAttempts attempts;
 
     @PostMapping("/api/auth/school-checkout")
     public SchoolPaymentContracts.Checkout checkout(@Valid @RequestBody SchoolRegistrationRequest request,
@@ -37,7 +38,7 @@ public class SchoolPaymentController {
 
     @PostMapping("/api/auth/school-checkout/recover")
     public SchoolPaymentContracts.Checkout recover(@Valid @RequestBody SchoolPaymentRecoveryRequest credentials, HttpServletRequest http) {
-        return payments.recover(credentials, http.getRemoteAddr());
+        return attempts.guard(credentials.email(), http.getRemoteAddr(), () -> payments.recover(credentials, http.getRemoteAddr()));
     }
 
     @GetMapping("/api/school/billing")

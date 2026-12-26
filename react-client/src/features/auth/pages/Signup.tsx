@@ -70,7 +70,7 @@ export default function Signup() {
     return "";
   };
   const renderLoading = () => {
-    if (loading) return <CardLoadingSkeleton cards={3} label="Đang tải các gói…" />;
+    if (loading) return <CardLoadingSkeleton cards={3} height={250} label="Đang tải các gói…" />;
     if (plans.length === 0) {
       if (error) return null;
       return <p>Chưa có gói đăng ký khả dụng.</p>;
@@ -94,12 +94,12 @@ export default function Signup() {
           <fieldset><legend>Thông tin trường</legend><div className="school-signup-fields">
             <label className="school-signup-wide">Tên trường<input required maxLength={200} autoComplete="organization" value={form.schoolName} onChange={e => field("schoolName", e.target.value)} placeholder="Tên đầy đủ của nhà trường" />{conflicts.schoolName && <small role="alert" className="school-signup-conflict">{conflicts.schoolName}</small>}</label>
             <label>Mã trường<input required maxLength={80} pattern={String.raw`[A-Za-z0-9_\-]+`} title="Chỉ dùng chữ không dấu, số, dấu gạch ngang hoặc gạch dưới" value={form.schoolCode} onChange={e => field("schoolCode", e.target.value.toUpperCase())} placeholder="THPT-NGUYENTRAI" />{conflicts.schoolCode && <small role="alert" className="school-signup-conflict">{conflicts.schoolCode}</small>}</label>
-            <label>Số điện thoại liên hệ<input required type="tel" maxLength={20} autoComplete="tel" value={form.phoneNumber} onChange={e => field("phoneNumber", e.target.value)} /></label>
+            <label>Số điện thoại liên hệ<input required type="tel" maxLength={20} pattern={String.raw`(\+84|0)([ .\-]?\d){9,10}`} title="Số điện thoại Việt Nam, ví dụ 0901234567" autoComplete="tel" value={form.phoneNumber} onChange={e => field("phoneNumber", e.target.value)} /></label>
             <label className="school-signup-wide">Địa chỉ<input required maxLength={300} autoComplete="street-address" value={form.address} onChange={e => field("address", e.target.value)} /></label>
           </div></fieldset>
           <fieldset><legend>Tài khoản quản lý</legend><div className="school-signup-fields">
             <label className="school-signup-wide">Họ và tên<input required maxLength={200} autoComplete="name" value={form.fullName} onChange={e => field("fullName", e.target.value)} /></label>
-            <label className="school-signup-wide">Email liên hệ và đăng nhập<input required type="email" maxLength={100} autoComplete="email" value={form.email} onChange={e => field("email", e.target.value)} />{conflicts.email && <small role="alert" className="school-signup-conflict">{conflicts.email}</small>}</label>
+            <label className="school-signup-wide">Email liên hệ và đăng nhập<input required type="email" maxLength={100} pattern={String.raw`[^\s@]+@[^\s@]+\.[^\s@]+`} title="Email đầy đủ, ví dụ ten@truong.edu.vn" autoComplete="email" value={form.email} onChange={e => field("email", e.target.value)} />{conflicts.email && <small role="alert" className="school-signup-conflict">{conflicts.email}</small>}</label>
             <label className="school-signup-wide">Mật khẩu<input required type="password" minLength={8} maxLength={72} autoComplete="new-password" value={form.password} ref={input => input?.setCustomValidity(form.password ? strongPasswordError(form.password) : "")} onChange={e => field("password", e.target.value)} /><small>{STRONG_PASSWORD_HINT} Không chia sẻ tài khoản quản lý.</small></label>
             <label className="school-signup-wide">Xác nhận mật khẩu<input required type="password" maxLength={72} autoComplete="new-password" value={confirmation} ref={input => input?.setCustomValidity(confirmation && confirmation !== form.password ? "Mật khẩu xác nhận chưa trùng khớp." : "")} onChange={e => setConfirmation(e.target.value)} />{confirmation && confirmation !== form.password && <small role="alert">Mật khẩu xác nhận chưa trùng khớp.</small>}</label>
           </div></fieldset><div className="school-signup-form-footer"><button type="button" className="school-signup-secondary" onClick={() => setStep(0)}>Quay lại</button><button className="school-signup-primary" type="submit" disabled={checking}>{checking ? "Đang kiểm tra…" : "Tiếp tục thanh toán →"}</button></div>

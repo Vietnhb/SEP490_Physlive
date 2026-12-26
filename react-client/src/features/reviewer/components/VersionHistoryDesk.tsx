@@ -123,7 +123,7 @@ export function VersionHistoryDesk({
             <circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" />
           </svg>
           <input
-            type="search"
+            type="search" maxLength={160}
             className={s.searchInput}
             aria-label="Tìm trong lịch sử thay đổi"
             placeholder="Tìm chủ đề, phiên bản, người tạo/sửa/duyệt…"
@@ -161,12 +161,12 @@ export function VersionHistoryDesk({
         </button>
       </div>
 
-      <LoadState {...resource} headers={["Thời gian", "Chủ đề & Phiên bản", "Hành động", "Người thực hiện", "Trạng thái / Ghi chú", ""]} />
+      <LoadState {...resource} headers={["Thời gian", "Chủ đề & Phiên bản", "Hành động", "Người thực hiện", "Trạng thái / Ghi chú", ""]} rows={10} shape={{ head: 44, headSize: 12.5 }} />
 
       {!resource.loading && (
         <>
           <div className={s.scroll}>
-            <table className={s.table}>
+            <table className={s.table} data-phone-hide="4 5 6">
               <thead>
                 <tr>
                   <th>Thời gian</th>

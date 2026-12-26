@@ -101,9 +101,4 @@ public class AdminOperationsController {
     public ValidationMetrics validationMetrics() {
         return service.validationMetrics();
     }
-
-    @GetMapping("/validation-runs")
-    public List<ValidationRow> validationRuns() {
-        return service.validationRuns();
-    }
 }

@@ -1,5 +1,6 @@
 package com.example.backend.system.operations.service;
 
+import com.example.backend.common.text.InputRules;
 import com.example.backend.exception.ApiException;
 import com.example.backend.system.curriculum.dto.CurriculumTreeResponse;
 import com.example.backend.system.curriculum.service.CurriculumService;
@@ -92,13 +93,10 @@ public class AdminOperationsService {
     @Transactional
     public SchoolContracts.Response createSchool(SchoolContracts.Save request) {
         String code = normalizeCode(request.code());
-        String name = request.name().trim();
         if (schoolRepository.existsByCode(code)) {
             throw ApiException.conflict("Mã trường đã tồn tại");
         }
-        if (schoolRepository.findByName(name).isPresent()) {
-            throw ApiException.conflict("Tên trường đã tồn tại");
-        }
+        requireFreeSchoolName(request.name(), null);
         School school = new School();
         school.setCode(code);
         return saveSchool(school, request);
@@ -111,12 +109,13 @@ public class AdminOperationsService {
         if (!school.getCode().equals(normalizeCode(request.code()))) {
             throw ApiException.conflict("Không thể thay đổi mã trường");
         }
-        schoolRepository.findByName(request.name().trim())
-                .filter(existing -> !existing.getId().equals(id))
-                .ifPresent(existing -> {
-                    throw ApiException.conflict("Tên trường đã tồn tại");
-                });
+        requireFreeSchoolName(request.name(), id);
         return saveSchool(school, request);
+    }
+
+    private void requireFreeSchoolName(String name, UUID own) {
+        if (schoolRepository.findByNameKey(InputRules.nameKey(name)).filter(existing -> !existing.getId().equals(own)).isPresent())
+            throw ApiException.conflict("Tên trường đã tồn tại");
     }
 
     @Transactional(readOnly = true)
@@ -172,20 +171,11 @@ public class AdminOperationsService {
                 row.getStatus(), row.getErrorMessage(), row.getCreatedAt())));
     }
 
-    @Transactional(readOnly = true)
-    public List<ValidationRow> validationRuns() {
-        return simulationRunRepository.findAll(Sort.by(Sort.Direction.DESC, "createdAt")).stream().map(run -> {
-            var simulation = run.getSimulation();
-            var specification = simulation.getSpecification();
-            return new ValidationRow(run.getId(), specification.getSubmission().getId(), specification.getTopic(),
-                    simulation.getSchemaId(), specification.getSchemaVersion(), simulation.getSolverVersion(),
-                    run.isValidationPassed(), run.isValidationPassed() ? "PASS" : "FAIL", run.getValidationError(),
-                    run.getCreatedAt());
-        }).toList();
-    }
-
     private LicensePlanResponse savePlan(LicensePlan plan, PlanRequest request) {
-        plan.setName(request.name().trim());
+        String nameKey = InputRules.nameKey(request.name());
+        if (planRepository.findAll().stream().anyMatch(other -> !other.getCode().equals(plan.getCode()) && InputRules.nameKey(other.getName()).equals(nameKey)))
+            throw ApiException.conflict("Đã có gói khác dùng tên này.");
+        plan.setName(InputRules.name(request.name()));
         plan.setDescription(request.description().trim());
         plan.setAnnualPriceVnd(request.annualPriceVnd());
         plan.setStudentQuota(request.studentQuota());
@@ -202,7 +192,7 @@ public class AdminOperationsService {
         school.setLicenseStart(request.licenseStart());
         school.setLicenseEnd(request.licenseEnd());
         school.setMonthlyTokenQuota(request.monthlyTokenQuota());
-        school.setName(request.name().trim());
+        school.setName(InputRules.name(request.name()));
         school.setAddress(request.address());
         school.setActive(request.active());
         return SchoolContracts.Response.from(schoolRepository.save(school));

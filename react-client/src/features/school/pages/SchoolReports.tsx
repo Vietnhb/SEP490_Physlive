@@ -1,3 +1,5 @@
+import { failedLoads } from "../../../shared/hooks/failedLoad";
+import LoadFailed from "../../../shared/ui/LoadFailed";
 import ReportChart from "../../../shared/ui/ReportChart";
 import PageActions from "../../../shared/layout/PageActions";
 import { useResource } from "../../../shared/hooks/operationsData";
@@ -5,11 +7,13 @@ import { useDebouncedValue } from "../../../shared/hooks/useDebouncedValue";
 import { useMemo, useState } from "react";
 import { Badge, Button, Callout, Card, Progress, Select, Table, TextField } from "@radix-ui/themes";
 import { Link } from "react-router-dom";
-import { downloadSchoolClassesCsv, type SchoolReportClass, type SchoolReportSummary, type SchoolTokenOptions, type SchoolTokenPage } from "../api/schoolApi";
+import { downloadSchoolClassesCsv, type SchoolAssignmentReport, type SchoolReportClass, type SchoolReportSummary, type SchoolTokenOptions, type SchoolTokenPage } from "../api/schoolApi";
 import { apiMessage } from "../../../shared/lib/apiError";
 import LearningIcon from "../../../shared/ui/LearningIcon";
 import { useSessionStore } from "../../../shared/auth/sessionStore";
-import { DashboardLoadingSkeleton, TableLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
+import { PENDING_SUMMARY } from "../model/pendingSummary";
+import { ShimmerText } from "../../../shared/ui/Shimmer";
+import { TableLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
 import s from "./SchoolReports.module.css";
 import { compareCodeUnits } from "../../../shared/lib/compareText";
 import { getRegistrationPlans } from "../../billing/api/billingApi";
@@ -17,6 +21,7 @@ import { usePlanNames } from "../../../shared/hooks/usePlanNames";
 import RefreshButton from "../../../shared/ui/RefreshButton";
 import { NoticeToast } from "../../../shared/ui/NoticeToast";
 import type { ExportFormat } from "../../../shared/lib/spreadsheet";
+import SchoolAssignmentsPanel from "../components/SchoolAssignmentsPanel";
 import ExportMenu from "../../../shared/ui/ExportMenu";
 
 const number = (value: number) => value.toLocaleString("vi-VN");
@@ -59,6 +64,7 @@ export default function SchoolReports() {
   const base = "/schools/" + schoolId + "/reports";
   const summaryResource = useResource<SchoolReportSummary>(base + "/summary" + summaryQuery, Boolean(schoolId));
   const classesResource = useResource<SchoolReportClass[]>(base + "/classes", Boolean(schoolId));
+  const assignmentsResource = useResource<SchoolAssignmentReport>(base + "/assignments" + summaryQuery, Boolean(schoolId));
   const optionsResource = useResource<SchoolTokenOptions>(base + "/token-audit/options", Boolean(schoolId));
   const search = useDebouncedValue(tokenQuery.trim());
   const params = new URLSearchParams({ page: String(tokenPage), size: String(tokenSize) });
@@ -67,16 +73,18 @@ export default function SchoolReports() {
   if (tokenMonth !== "ALL") params.set("month", tokenMonth);
   else if (periodMode === "YEAR") params.set("year", String(reportYear));
   const tokensResource = useResource<SchoolTokenPage>(base + "/token-audit/page?" + params, Boolean(schoolId));
-  const summary = summaryResource.data;
+  const waiting = summaryResource.loading && !summaryResource.data;
+  const summary = summaryResource.data ?? (waiting ? PENDING_SUMMARY : undefined);
   const classes = useMemo(() => classesResource.data ?? [], [classesResource.data]);
   const options = optionsResource.data ?? { operations: [], months: [] };
   const tokenResult = tokensResource.data;
   const loading = summaryResource.loading || classesResource.loading || optionsResource.loading;
+  const classesWaiting = classesResource.loading && !classesResource.data;
   const tokenLoading = tokensResource.loading;
   const error = actionError || summaryResource.error || classesResource.error || optionsResource.error || "";
   const tokenError = tokensResource.error;
-  const refreshing = summaryResource.refreshing || classesResource.refreshing || optionsResource.refreshing || tokensResource.refreshing;
-  const load = () => { setActionError(""); return Promise.all([summaryResource.refresh(), classesResource.refresh(), optionsResource.refresh()]); };
+  const refreshing = summaryResource.refreshing || classesResource.refreshing || assignmentsResource.refreshing || optionsResource.refreshing || tokensResource.refreshing;
+  const load = () => { setActionError(""); return Promise.all([summaryResource.refresh(), classesResource.refresh(), assignmentsResource.refresh(), optionsResource.refresh()]); };
 
   const reportYears = useMemo(() => {
     const set = new Set<number>([currentYear - 1, currentYear, currentYear + 1]);
@@ -120,7 +128,7 @@ export default function SchoolReports() {
         <Button size="2" variant="soft" color="gray" disabled={!hasTokenFilters} onClick={() => { setTokenQuery(""); setTokenOperation("ALL"); setTokenMonth("ALL"); setTokenPage(0); }}>Xóa bộ lọc</Button>
       </div>
       {tokenError && <Callout.Root color="red" role="alert"><Callout.Text>{tokenError}</Callout.Text><Button variant="soft" onClick={() => void tokensResource.refresh()}>Thử lại lịch sử</Button></Callout.Root>}
-      {tokenLoading && !tokenResult ? <TableLoadingSkeleton headers={["Thời điểm", "Tài khoản", "Hoạt động", "Tháng", "Token"]} label="Đang tải lịch sử sử dụng AI…" /> : (!tokenError || tokenResult) && <>
+      {tokenLoading && !tokenResult ? <><p className={s.loadingStatus}><ShimmerText width="14em" /></p><TableLoadingSkeleton headers={["Thời điểm", "Tài khoản", "Hoạt động", "Tháng", "Token"]} rows={tokenSize} widths={[24.5, 23.5, 23, 18.6, 10.4]} head={44} headSize={12} tinted pad={12} rowHeight={44} footer={60} label="Đang tải lịch sử sử dụng AI…" /></> : (!tokenError || tokenResult) && <>
         <p className={s.loadingStatus} aria-live="polite" aria-atomic="true">{tokensResource.refreshing ? "Đang cập nhật lịch sử…" : `${number(tokenResult?.totalElements ?? 0)} lượt sử dụng${pickTokenMonth()}`}</p>
         <section className={s.tableScroll} aria-labelledby="report-token-history" aria-busy={tokenLoading}><Table.Root size="2" variant="surface"><Table.Header><Table.Row>{["Thời điểm", "Tài khoản", "Hoạt động", "Tháng", "Token"].map(label => <Table.ColumnHeaderCell key={label}>{label}</Table.ColumnHeaderCell>)}</Table.Row></Table.Header><Table.Body>{tokenResult?.items.length ? tokenResult.items.map((item, index) => <Table.Row key={`${item.recordedAt}-${item.userEmail}-${index}`}><Table.Cell>{new Date(item.recordedAt).toLocaleString("vi-VN")}</Table.Cell><Table.Cell>{item.userEmail}</Table.Cell><Table.Cell>{operationLabel(item.operation)}</Table.Cell><Table.Cell>{monthLabel(item.usageMonth)}</Table.Cell><Table.Cell>{number(item.tokens)}</Table.Cell></Table.Row>) : <Table.Row><Table.Cell colSpan={5}>Không có lượt sử dụng phù hợp với bộ lọc.</Table.Cell></Table.Row>}</Table.Body></Table.Root></section>
         <div className={s.tokenFooter}><Select.Root value={String(tokenSize)} onValueChange={value => { setTokenSize(Number(value)); setTokenPage(0); }}><Select.Trigger aria-label="Số lượt sử dụng trên mỗi trang" /><Select.Content position="popper">{[10, 25, 50, 100].map(size => <Select.Item key={size} value={String(size)}>{size} dòng/trang</Select.Item>)}</Select.Content></Select.Root><Paging page={tokenResult?.page ?? 0} size={tokenSize} total={tokenResult?.totalElements ?? 0} onPage={setTokenPage} disabled={tokenLoading} /></div>
@@ -129,8 +137,8 @@ export default function SchoolReports() {
   );
 
   const renderLicencePanel = (report: SchoolReportSummary) => (
-    <section data-panel className={`admin-panel ${s.licencePanel}`} aria-label="Bản quyền và hạn mức">
-      <div className="admin-panel-heading"><div><h2>Gói & hạn mức</h2><p className="admin-panel-description">{report.planCode ? `Gói ${planName(report.planCode)}` : "Gói chưa được thiết lập"}</p></div><Badge color={report.licenseStatus === "ACTIVE" ? "green" : "orange"}>{licenceLabels[report.licenseStatus]}</Badge></div>
+    <section data-panel className={`admin-panel ${s.licencePanel}`} data-skeleton={waiting || undefined} aria-label="Bản quyền và hạn mức">
+      <div className="admin-panel-heading"><div><h2>Gói & hạn mức</h2><p className="admin-panel-description" data-load>{report.planCode ? `Gói ${planName(report.planCode)}` : "Gói chưa được thiết lập"}</p></div><Badge data-load color={report.licenseStatus === "ACTIVE" ? "green" : "orange"}>{licenceLabels[report.licenseStatus]}</Badge></div>
       <div className={s.licenceGrid}>
         <div><span>Thời hạn bản quyền</span><strong>{dateLabel(report.licenseStart)} – {dateLabel(report.licenseEnd)}</strong><Button asChild size="1" variant="soft"><Link to="/school/billing">Xem gói / gia hạn</Link></Button></div>
         <div><span>Hạn mức học sinh</span><strong>{number(report.students)} / {report.studentQuota == null ? "Không giới hạn" : number(report.studentQuota)}</strong>{report.studentQuota != null && <><Progress value={usagePercent(report.students, report.studentQuota)} color={report.students >= report.studentQuota ? "orange" : "indigo"} aria-label="Mức sử dụng hạn mức học sinh" /><small>{report.students > report.studentQuota ? `Vượt ${number(report.students - report.studentQuota)} học sinh` : `Còn ${number(report.studentQuota - report.students)} chỗ`}</small></>}</div>
@@ -139,8 +147,10 @@ export default function SchoolReports() {
     </section>
   );
 
+  const failed = failedLoads(summaryResource, classesResource, optionsResource);
+  if (failed.length) return <div className={`admin-content ${s.reports}`}><LoadFailed title="Báo cáo" parts={failed} /></div>;
   return <div className={`admin-content ${s.reports}`} data-analytics="report" data-report-design="school">
-    {summary && <section data-kpis aria-label="Tổng hợp báo cáo trường">{[{label:"Học sinh đang hoạt động",value:summary.students,note:"Tài khoản thuộc trường"},{label:"Giáo viên",value:summary.teachers,note:"Tài khoản giảng dạy"},{label:"Lớp đang hoạt động",value:summary.activeClasses,note:"Toàn bộ năm học"},{label:periodMode === "YEAR" ? `Token AI năm ${reportYear}` : "Token AI trong tháng",value:summary.usedTokens,note:periodLabel}].map(item=><article data-kpi key={item.label}><span>{item.label}</span><strong>{number(item.value)}</strong><small>{item.note}</small></article>)}</section>}
+    {summary && <section data-kpis data-skeleton={waiting || undefined} aria-busy={waiting || undefined} aria-label="Tổng hợp báo cáo trường">{[{label:"Học sinh đang hoạt động",value:summary.students,note:"Tài khoản thuộc trường"},{label:"Giáo viên",value:summary.teachers,note:"Tài khoản giảng dạy"},{label:"Lớp đang hoạt động",value:summary.activeClasses,note:"Toàn bộ năm học"},{label:periodMode === "YEAR" ? `Token AI năm ${reportYear}` : "Token AI trong tháng",value:summary.usedTokens,note:periodLabel}].map(item=><article data-kpi key={item.label}><span>{item.label}</span><strong>{number(item.value)}</strong><small>{item.note}</small></article>)}</section>}
     <PageActions>
       <Select.Root size="2" value={periodMode} onValueChange={v => { setPeriodMode(v as "MONTH" | "YEAR"); setTokenPage(0); }}>
         <Select.Trigger aria-label="Chế độ lọc thời gian" />
@@ -167,31 +177,34 @@ export default function SchoolReports() {
     </PageActions>
     {error && <Callout.Root color="red" role="alert"><Callout.Text>{error}</Callout.Text><Button variant="soft" onClick={() => void load()}>Thử lại</Button></Callout.Root>}
     <NoticeToast message={notice} onDismiss={() => setNotice("")} />
-    {loading && !summary ? <DashboardLoadingSkeleton cards={4} label="Đang tải báo cáo…" /> : summary && <>
+    {summary && <>
 
       <Card size="3" asChild><section data-panel className={`admin-panel ${s.dataPanel}`}>
-        <div className="admin-panel-heading"><div><h2 id="report-classes">Thống kê lớp học</h2><p className="admin-panel-description">{number(filteredClasses.length)} lớp đang hoạt động phù hợp bộ lọc. Biểu đồ và bảng dùng chung bộ lọc.</p></div><ExportMenu onSelect={format => void exportClasses(format)}><Button variant="soft" loading={exporting} disabled={exporting || loading || !filteredClasses.length}><LearningIcon name="download" />Xuất danh sách lớp</Button></ExportMenu></div>
+        <div className="admin-panel-heading"><div><h2 id="report-classes">Thống kê lớp học</h2><p className="admin-panel-description">{classesWaiting ? <ShimmerText width="9em" /> : `${number(filteredClasses.length)} lớp phù hợp bộ lọc`}</p></div><ExportMenu onSelect={format => void exportClasses(format)}><Button variant="soft" loading={exporting} disabled={exporting || loading || !filteredClasses.length}><LearningIcon name="download" />Xuất danh sách lớp</Button></ExportMenu></div>
         <div className={s.classToolbar}>
           <TextField.Root value={classQuery} onChange={event => { setClassQuery(event.target.value); setClassPage(0); }} placeholder="Tìm tên lớp…" aria-label="Tìm lớp trong báo cáo"><TextField.Slot><LearningIcon name="search" /></TextField.Slot></TextField.Root>
           <Select.Root value={classGrade} onValueChange={value => { setClassGrade(value); setClassPage(0); }}><Select.Trigger aria-label="Khối lớp báo cáo" /><Select.Content position="popper"><Select.Item value="ALL">Tất cả khối</Select.Item>{[10, 11, 12].map(grade => <Select.Item key={grade} value={String(grade)}>Khối {grade}</Select.Item>)}</Select.Content></Select.Root>
           <Select.Root value={classYear} onValueChange={value => { setClassYear(value); setClassPage(0); }}><Select.Trigger aria-label="Năm học báo cáo" /><Select.Content position="popper"><Select.Item value="ALL">Tất cả năm học</Select.Item>{years.map(year => <Select.Item key={year} value={year}>{year}</Select.Item>)}</Select.Content></Select.Root>
         </div>
         <div className={s.analysisGrid}>
-          <div className={s.classResults}><div className={s.charts}><ReportChart title="Quy mô lớp học" description="8 lớp đông học sinh nhất trong kết quả lọc." unit="học sinh" items={[...filteredClasses].sort((a,b)=>b.students-a.students).slice(0,8).map(item=>({label:item.name,value:item.students}))}/><ReportChart title="Học sinh theo khối" description="Lượt xếp lớp trong phạm vi đang lọc." variant="donut" unit="lượt xếp lớp" items={[10,11,12].map(grade=>({label:"Khối "+grade,value:filteredClasses.filter(item=>item.gradeLevel===grade).reduce((sum,item)=>sum+item.students,0)}))}/></div>
-        <section className={s.tableScroll} aria-labelledby="report-classes"><Table.Root size="2" variant="surface"><Table.Header><Table.Row>{["Lớp", "Khối", "Năm học", "Giáo viên", "Học sinh"].map(label => <Table.ColumnHeaderCell key={label}>{label}</Table.ColumnHeaderCell>)}</Table.Row></Table.Header><Table.Body>{visibleClasses.length ? visibleClasses.map(item => <Table.Row key={item.id}><Table.RowHeaderCell>{item.name}</Table.RowHeaderCell><Table.Cell><Badge>{item.gradeLevel}</Badge></Table.Cell><Table.Cell>{item.schoolYear}</Table.Cell><Table.Cell>{item.teachers}</Table.Cell><Table.Cell>{item.students}</Table.Cell></Table.Row>) : <Table.Row><Table.Cell colSpan={5}>Không có lớp phù hợp với bộ lọc.</Table.Cell></Table.Row>}</Table.Body></Table.Root></section>
-        <Paging page={currentClassPage} size={10} total={filteredClasses.length} onPage={setClassPage} />
+          <div className={s.classResults}><div className={s.charts}><ReportChart title="Quy mô lớp học" description="8 lớp đông nhất" unit="học sinh" loadingRows={classesWaiting ? 3 : 0} items={[...filteredClasses].sort((a,b)=>b.students-a.students).slice(0,8).map(item=>({label:item.name,value:item.students}))}/><ReportChart title="Học sinh theo khối" description="Theo lượt xếp lớp" variant="donut" unit="lượt xếp lớp" loadingRows={classesWaiting ? 3 : 0} items={[10,11,12].map(grade=>({label:"Khối "+grade,value:filteredClasses.filter(item=>item.gradeLevel===grade).reduce((sum,item)=>sum+item.students,0)}))}/></div>
+        {classesWaiting ? <TableLoadingSkeleton headers={["Lớp", "Khối", "Năm học", "Giáo viên", "Học sinh"]} rows={3} widths={[14.9, 14.5, 26.4, 22.8, 21.4]} phone={{ width: 540, rowHeight: 44 }} head={44} headSize={12} tinted pad={12} rowHeight={44} label="Đang tải danh sách lớp…" /> : <section className={s.tableScroll} aria-labelledby="report-classes"><Table.Root size="2" variant="surface"><Table.Header><Table.Row>{["Lớp", "Khối", "Năm học", "Giáo viên", "Học sinh"].map(label => <Table.ColumnHeaderCell key={label}>{label}</Table.ColumnHeaderCell>)}</Table.Row></Table.Header><Table.Body>{visibleClasses.length ? visibleClasses.map(item => <Table.Row key={item.id}><Table.RowHeaderCell>{item.name}</Table.RowHeaderCell><Table.Cell><Badge>{item.gradeLevel}</Badge></Table.Cell><Table.Cell>{item.schoolYear}</Table.Cell><Table.Cell>{item.teachers}</Table.Cell><Table.Cell>{item.students}</Table.Cell></Table.Row>) : <Table.Row><Table.Cell colSpan={5}>Không có lớp phù hợp với bộ lọc.</Table.Cell></Table.Row>}</Table.Body></Table.Root></section>}
+        <Paging waiting={classesWaiting} page={currentClassPage} size={10} total={filteredClasses.length} onPage={setClassPage} />
           </div>
       {renderLicencePanel(summary)}
 
         </div>
       </section></Card>
 
+      <SchoolAssignmentsPanel key={periodLabel} schoolId={schoolId} periodQuery={summaryQuery} yearly={periodMode === "YEAR"} period={periodLabel} report={assignmentsResource.data} loading={assignmentsResource.loading} error={assignmentsResource.error} onRetry={() => void assignmentsResource.refresh()} teachers={summary.teachers} />
+
       {renderTokenHistory()}
     </>}
   </div>;
 }
 
-function Paging({ page, size, total, onPage, disabled = false }: Readonly<{ page: number; size: number; total: number; onPage: (page: number) => void; disabled?: boolean }>) {
+function Paging({ page, size, total, onPage, disabled = false, waiting = false }: Readonly<{ waiting?: boolean; page: number; size: number; total: number; onPage: (page: number) => void; disabled?: boolean }>) {
   const pages = Math.max(1, Math.ceil(total / size));
-  return <div className={s.reportPaging}><span>{total ? `Hiển thị ${number(page * size + 1)}–${number(Math.min((page + 1) * size, total))} / ${number(total)}` : "0 kết quả"}</span><div><Button size="1" variant="soft" color="gray" disabled={disabled || page === 0} onClick={() => onPage(page - 1)}>Trước</Button><span>Trang {page + 1}/{pages}</span><Button size="1" variant="soft" color="gray" disabled={disabled || page + 1 >= pages} onClick={() => onPage(page + 1)}>Sau</Button></div></div>;
+  const range = total ? `Hiển thị ${number(page * size + 1)}–${number(Math.min((page + 1) * size, total))} / ${number(total)}` : "0 kết quả";
+  return <div className={s.reportPaging}><span>{waiting ? <ShimmerText width="7em" /> : range}</span><div><Button size="1" variant="soft" color="gray" disabled={disabled || page === 0} onClick={() => onPage(page - 1)}>Trước</Button><span>Trang {page + 1}/{pages}</span><Button size="1" variant="soft" color="gray" disabled={disabled || page + 1 >= pages} onClick={() => onPage(page + 1)}>Sau</Button></div></div>;
 }

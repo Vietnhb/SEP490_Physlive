@@ -1,8 +1,9 @@
+import { ShimmerCards, ShimmerBlock, ShimmerText } from "../../../shared/ui/Shimmer";
 import { PhysicsPoster } from "./PhysicsPoster";
 import { physicsKind } from "../model/physicsTopic";
 import SimulationThumb from "./SimulationThumb";
 import { useMemo, useRef, useState, type ReactNode } from "react";
-import { Avatar, Badge, Button, Dialog, IconButton, SegmentedControl, Select, Spinner, TextField, Theme } from "@radix-ui/themes";
+import { Avatar, Badge, Button, Dialog, IconButton, SegmentedControl, Select, TextField, Theme } from "@radix-ui/themes";
 import { ChevronRightIcon, Cross2Icon, MagnifyingGlassIcon, PauseIcon, PlayIcon, ReaderIcon, ResetIcon, StarFilledIcon } from "@radix-ui/react-icons";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import PhysicsScene from "../../simulation/components/BackendSimulationView";
@@ -155,7 +156,7 @@ export function ResourceViewerDialog({ selectedItem, grade, simulation, generate
   return <Dialog.Root open={Boolean(selectedItem)} onOpenChange={open => { if (!open) onClose(); }}><Dialog.Content className={styles.resourceDialog} maxWidth="980px" size="3" onCloseAutoFocus={event => { event.preventDefault(); returnFocus.current?.focus(); }}>
       <div className={styles.dialogScroll}>
       <div className={styles.dialogHeading}><div><Badge color="indigo" variant="soft">Vật lý{grade ? ` · ${grade}` : ""}</Badge><Dialog.Title mt="3" mb="2">{selectedItem?.title || "Mô phỏng"}</Dialog.Title><Dialog.Description size="2" color="gray">{selectedItem?.sharedByName || "Giáo viên"}{selectedItem?.schoolName ? ` · ${selectedItem.schoolName}` : ""}</Dialog.Description></div><Dialog.Close><IconButton size="2" variant="soft" color="gray" aria-label="Đóng mô phỏng"><Cross2Icon /></IconButton></Dialog.Close></div>
-      {simulationLoading && <div className={styles.playerState}><Spinner size="3" /> Đang mở mô phỏng…</div>}
+      {simulationLoading && <ShimmerBlock height={420} label="Đang mở mô phỏng…" />}
       {!simulationLoading && simulationError && <p className={`${styles.playerState} ${styles.error}`}>{simulationError}</p>}
       {!simulationLoading && !simulationError && savedScene?.simulationSpec.solverTimeline && <div className={styles.savedScene}>
         <SavedScene scene={savedScene} />
@@ -202,7 +203,7 @@ export function ResourceDiscovery({ items, headingLevel = "h1", titleHidden = fa
   const resetFilters = () => { setQuery(""); setSelection({}); setScope("ALL"); };
 
   const renderLoading = () => {
-    if (loading) return <div className={styles.loading} aria-label="Đang tải thư viện"><span /><span /><span /><span /><span /><span /></div>;
+    if (loading) return <ShimmerCards className={styles.resourceGrid} cover={studentDesign ? 168 : 178} body={studentDesign ? 146 : 208} label="Đang tải thư viện…" />;
     if (error && items.length === 0) return <div className={styles.empty}><h2>Không tải được tài nguyên</h2><p>{error}</p>{onRetry && <Button variant="soft" onClick={onRetry}>Thử lại</Button>}</div>;
     const renderFiltered = () => {
       if (filtered) return "Thử từ khóa khác hoặc chọn mục khác trong mục lục.";
@@ -237,7 +238,7 @@ export function ResourceDiscovery({ items, headingLevel = "h1", titleHidden = fa
       {studentDesign && <nav className={styles.studentCatalog} aria-label="Mục lục mô phỏng"><h2>Mục lục</h2><button type="button" aria-pressed={!selection.subjectId} onClick={() => setSelection({})}><span>Tất cả mô phỏng</span><small>{loading ? "—" : scopedItems.length}</small></button>{catalog.map(subject => <div key={subject.id}>{catalog.length > 1 && <h3>{subject.name}</h3>}{subject.grades.map(grade => <StudentGradeNav key={grade.name} subject={subject} grade={grade} selection={selection} counts={counts} loading={loading} onSelect={setSelection} />)}</div>)}{!loading && !catalog.length && <p>Chưa có mục lục chương trình học.</p>}</nav>}
       <div className={styles.results}>
         <div className={styles.toolbar}>
-          <TextField.Root className={styles.search} size="3" type="search" aria-label="Tìm tài nguyên" value={query} onChange={event => setQuery(event.target.value)} placeholder="Tìm mô phỏng, bài học, giáo viên…"><TextField.Slot><MagnifyingGlassIcon width="18" height="18" /></TextField.Slot></TextField.Root>
+          <TextField.Root className={styles.search} size="3" type="search" maxLength={160} aria-label="Tìm tài nguyên" value={query} onChange={event => setQuery(event.target.value)} placeholder="Tìm mô phỏng, bài học, giáo viên…"><TextField.Slot><MagnifyingGlassIcon width="18" height="18" /></TextField.Slot></TextField.Root>
           <div className={styles.filterRow}>
           {curriculum && !studentDesign && <details className={styles.catalogFilter}><summary><ReaderIcon />{breadcrumb.length ? breadcrumb.join(" › ") : "Lọc theo khối, chương, bài"}<ChevronRightIcon /></summary><div className={styles.catalog}><CatalogNav catalog={catalog} selection={selection} total={scopedItems.length} counts={counts} onSelect={setSelection} /></div></details>}
           {allowSchoolScope && (studentDesign ? <Select.Root size="3" value={scope} onValueChange={value => setScope(value as LibraryScope)}><Select.Trigger aria-label="Phạm vi chia sẻ" className={styles.scopeSelect} variant="surface" /><Select.Content position="popper"><Select.Item value="ALL">Tất cả</Select.Item><Select.Item value="PUBLIC">Toàn hệ thống</Select.Item><Select.Item value="SHARED">Trong trường</Select.Item></Select.Content></Select.Root> : <SegmentedControl.Root size="2" value={scope} onValueChange={value => { if (value) setScope(value as LibraryScope); }} aria-label="Phạm vi chia sẻ"><SegmentedControl.Item value="ALL">Tất cả</SegmentedControl.Item><SegmentedControl.Item value="PUBLIC">Toàn hệ thống</SegmentedControl.Item><SegmentedControl.Item value="SHARED">Trong trường</SegmentedControl.Item></SegmentedControl.Root>)}
@@ -245,7 +246,7 @@ export function ResourceDiscovery({ items, headingLevel = "h1", titleHidden = fa
           </div>
         </div>
         <div className={styles.resultHead} aria-live="polite">
-          <p>{loading ? "Đang tải…" : <><strong>{visible.length}</strong> mô phỏng{breadcrumb.length > 0 && <> trong <span className={styles.crumbs}>{breadcrumb.join(" › ")}</span></>}</>}</p>
+          <p>{loading ? <ShimmerText width="6em" /> : <><strong>{visible.length}</strong> mô phỏng{breadcrumb.length > 0 && <> trong <span className={styles.crumbs}>{breadcrumb.join(" › ")}</span></>}</>}</p>
           {filtered && !loading && <button type="button" className={styles.navReset} onClick={resetFilters}><Cross2Icon /> Xóa bộ lọc</button>}
         </div>
         {error && items.length > 0 && <div role="alert"><p>{error}</p>{onRetry && <Button variant="soft" onClick={onRetry}>Thử lại</Button>}</div>}

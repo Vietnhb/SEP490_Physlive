@@ -126,9 +126,9 @@ class SupportPermissionsTest {
     }
     @Test void managerInboxIncludesAllSupportTypes() {
         actor("MANAGER");
-        when(repository.findAllByOrderByCreatedAtDesc()).thenReturn(List.of());
+        when(repository.findTop500ByOrderByCreatedAtDesc()).thenReturn(List.of());
         assertTrue(service.adminList(null).isEmpty());
-        verify(repository).findAllByOrderByCreatedAtDesc();
+        verify(repository).findTop500ByOrderByCreatedAtDesc();
     }
     @Test void everyRoleCanSendOrdinarySupportAndManagerCanReadIt() {
         when(repository.save(any())).thenAnswer(call -> call.getArgument(0));

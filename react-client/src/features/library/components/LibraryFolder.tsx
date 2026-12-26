@@ -53,7 +53,7 @@ const LibraryFolder = memo(function LibraryFolder({
   };
 
   return (
-    <details className={`learn-library-folder${legacy ? " legacy" : ""}`} open data-drop={dropState || undefined}
+    <details className={`learn-library-folder${legacy ? " unsorted" : ""}`} open data-drop={dropState || undefined}
       onDragOver={event => { if (accepts(event)) { event.preventDefault(); event.dataTransfer.dropEffect = "move"; if (dropState !== "over") setDropState("over"); } }}
       onDragLeave={event => { if (dropState === "over" && !event.currentTarget.contains(event.relatedTarget as Node | null)) setDropState(""); }}
       onDrop={event => void drop(event)}>

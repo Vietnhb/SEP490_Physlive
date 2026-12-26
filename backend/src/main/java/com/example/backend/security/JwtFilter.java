@@ -47,16 +47,19 @@ public class JwtFilter extends OncePerRequestFilter {
                 filterChain.doFilter(request, response);
                 return;
             }
-            if (!signIn(claims.getSubject(), request, response)) return;
+            if (!signIn(claims, request, response)) return;
         }
         filterChain.doFilter(request, response);
     }
 
     /** Signs the token's account in for this request; false when a refusal was written and the request stops here. */
-    private boolean signIn(String email, HttpServletRequest request, HttpServletResponse response) throws IOException {
+    private boolean signIn(Claims claims, HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String email = claims.getSubject();
         var currentUser = userRepository.findByEmail(email);
         if (currentUser.isEmpty()) return true;
         var user = currentUser.get();
+        // signed in before the password was changed or reset: treated as not signed in
+        if (jwtUtil.outdated(claims, user.getPassword())) return true;
         String path = request.getRequestURI().substring(request.getContextPath().length());
         if (user.isSuspendedReadOnly()) return signInSuspended(user, email, request.getMethod(), path, response);
         if (user.getSchool() != null && !user.getSchool().isActive()) {
@@ -74,7 +77,7 @@ public class JwtFilter extends OncePerRequestFilter {
                 new UsernamePasswordAuthenticationToken(email, null,
                         List.of(new SimpleGrantedAuthority(currentRole.authority())));
         SecurityContextHolder.getContext().setAuthentication(authentication);
-        request.setAttribute("physlive.authenticated-user", user);
+        request.setAttribute(com.example.backend.system.realtime.dto.RealtimeViewer.USER_ATTRIBUTE, user);
         return true;
     }
 

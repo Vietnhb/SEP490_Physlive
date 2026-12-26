@@ -1,25 +1,10 @@
-import { useEffect } from "react";
-import { createPortal } from "react-dom";
+import { NoticeToast } from "../../../shared/ui/NoticeToast";
 
-const LIFETIME = 5000;
+const SAVED = "Đã lưu: ";
 
-/**
- * A short notice that a simulation was saved: it floats over the corner of the screen, says what happened and to which
- * simulation, and leaves by itself after five seconds (or at once with ×). It never pushes the controls below it down.
- */
+/** Says a simulation was saved, and which one. */
 export default function SavedToast({ message, onClose }: Readonly<{ message: string; onClose: () => void }>) {
-  useEffect(() => {
-    if (!message) return;
-    const timer = globalThis.setTimeout(onClose, LIFETIME);
-    return () => globalThis.clearTimeout(timer);
-  }, [message, onClose]);
-  if (!message) return null;
-  // "Đã lưu: <title>" reads as a heading and the simulation it is about
-  const [heading, detail] = message.startsWith("Đã lưu: ") ? ["Đã lưu vào thư viện", message.slice("Đã lưu: ".length)] : [message, ""];
-  return createPortal(<div className="saved-toast" aria-atomic="true" aria-live="polite">
-    <span className="saved-toast__icon" aria-hidden="true">✓</span>
-    <span className="saved-toast__text"><b>{heading}</b>{detail && <small title={detail}>{detail}</small>}</span>
-    <button type="button" className="saved-toast__close" aria-label="Đóng thông báo" onClick={onClose}>×</button>
-    <span className="saved-toast__timer" aria-hidden="true" style={{ animationDuration: `${LIFETIME}ms` }} />
-  </div>, document.body);
+  return message.startsWith(SAVED)
+    ? <NoticeToast message="Đã lưu vào thư viện" drawing="pendulum" detail={message.slice(SAVED.length)} onDismiss={onClose} duration={5000} />
+    : <NoticeToast message={message} onDismiss={onClose} duration={5000} />;
 }

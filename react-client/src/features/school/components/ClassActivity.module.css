@@ -1,0 +1,16 @@
+.card { min-width: 0; padding: 18px 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.card header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.card h2 { margin: 0; color: var(--ink); font-size: 16px; font-weight: 650; line-height: 1.4; }
+.card header button,
+.card header button:hover:not(:disabled) { min-height: 0; padding: 4px 0; border: 0; background: none; box-shadow: none; color: var(--accent-11); font: inherit; font-size: 13.5px; transform: none; cursor: pointer; }
+.card header button:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
+.card header button:focus-visible { outline: 2px solid var(--accent-8); outline-offset: 3px; border-radius: 4px; }
+.empty { margin: 8px 0 4px; color: var(--ink-2); font-size: 14px; line-height: 1.6; }
+.lessons { margin: 0; padding: 0; list-style: none; }
+.lessons li { display: grid; gap: 7px; padding: 11px 0; border-top: 1px solid var(--line); }
+.lessons li:first-child { border-top: 0; }
+.lessons li:last-child { padding-bottom: 2px; }
+.title { overflow: hidden; color: var(--ink); font-size: 14px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.track { height: 5px; overflow: hidden; border-radius: 3px; background: var(--gray-4); }
+.track i { display: block; height: 100%; border-radius: 3px; background: var(--teal-9); }
+.lessons small { display: flex; justify-content: space-between; gap: 10px; color: var(--ink-2); font-size: 12.5px; font-variant-numeric: tabular-nums; }

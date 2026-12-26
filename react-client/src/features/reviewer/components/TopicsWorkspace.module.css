@@ -26,7 +26,7 @@
 
 .title {
   margin: 0;
-  font-size: 25px;
+  font-size: 26px;
   font-weight: 700;
   line-height: 1.2;
   letter-spacing: -0.025em;
@@ -37,114 +37,14 @@
   margin: 5px 0 0;
   font-size: 13.5px;
   line-height: 1.5;
-  color: var(--gray-10);
+  color: var(--gray-11);
 }
 
 .headingRight {
   display: flex;
   align-items: center;
-  gap: 16px;
-  flex-shrink: 0;
-}
-
-.headerArt {
-  width: 136px;
-  height: 84px;
-  display: block;
-}
-
-/* 4 Tinted KPI Cards */
-.stats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
-  margin-bottom: 20px;
-}
-
-.stat {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-height: 132px;
-  padding: 18px 20px 16px;
-  border-radius: 16px;
-  border: 1px solid rgba(11, 50, 98, 0.06);
-  overflow: hidden;
-  isolation: isolate;
-}
-
-.statLav {
-  background:
-    radial-gradient(circle at 100% 100%, rgba(255, 255, 255, 0.55) 0 58px, transparent 59px),
-    radial-gradient(circle at 100% 100%, rgba(255, 255, 255, 0.28) 0 104px, transparent 105px),
-    #E9EDF8;
-}
-
-.statMint {
-  background:
-    radial-gradient(circle at 100% 100%, rgba(255, 255, 255, 0.55) 0 58px, transparent 59px),
-    radial-gradient(circle at 100% 100%, rgba(255, 255, 255, 0.28) 0 104px, transparent 105px),
-    #E0F1EC;
-}
-
-:global(.dark) .statLav {
-  background: rgba(120, 145, 220, 0.13);
-  border-color: var(--gray-4);
-}
-
-:global(.dark) .statMint {
-  background: rgba(63, 179, 188, 0.13);
-  border-color: var(--gray-4);
-}
-
-.statIcon {
-  position: absolute;
-  top: 16px;
-  right: 16px;
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background: var(--color-panel-solid);
-  box-shadow: 0 1px 2px rgba(9, 9, 11, 0.06);
-}
-
-.icPlum { color: #B4416E; }
-.icTeal { color: #147B84; }
-
-:global(.dark) .icPlum { color: #E07AA2; }
-:global(.dark) .icTeal { color: #3FB3BC; }
-
-.statLabel {
-  padding-right: 44px;
-  font-size: 13.5px;
-  font-weight: 500;
-  color: var(--gray-12);
-}
-
-.statVal {
-  margin-top: 8px;
-  font-size: 30px;
-  font-weight: 700;
-  line-height: 1.1;
-  letter-spacing: -0.03em;
-  font-variant-numeric: tabular-nums;
-  color: var(--gray-12);
-}
-
-.statHint {
-  font-size: 12.5px;
-  color: var(--gray-11);
-}
-
-.spark {
-  width: 100%;
-  height: 26px;
-  margin-top: 6px;
-  display: block;
-  overflow: visible;
+  flex-wrap: wrap;
+  gap: 10px 16px;
 }
 
 /* Main 2-column split */
@@ -196,7 +96,7 @@
 
 .cardMuted {
   font-size: 12px;
-  color: var(--gray-10);
+  color: var(--gray-11);
   white-space: nowrap;
 }
 
@@ -280,7 +180,7 @@ button.segItem[aria-pressed="true"]:hover {
   left: 10px;
   top: 50%;
   transform: translateY(-50%);
-  color: var(--gray-9);
+  color: var(--gray-11);
   pointer-events: none;
 }
 
@@ -367,8 +267,8 @@ button.topicLink:hover {
   display: block;
   margin-top: 2px;
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 11.5px;
-  color: var(--gray-9);
+  font-size: 12px;
+  color: var(--gray-11);
 }
 
 .verMono {
@@ -380,8 +280,8 @@ button.topicLink:hover {
 
 .dateSmall {
   display: block;
-  font-size: 11.5px;
-  color: var(--gray-9);
+  font-size: 12px;
+  color: var(--gray-11);
   margin-top: 2px;
 }
 
@@ -519,7 +419,7 @@ button.iconBtn:hover:not(:disabled) {
   padding: 12px 16px;
   border-top: 1px solid var(--gray-3);
   font-size: 12.5px;
-  color: var(--gray-10);
+  color: var(--gray-11);
 }
 
 .pagerActions {
@@ -543,7 +443,7 @@ button.iconBtn:hover:not(:disabled) {
   margin: 0;
   padding: 36px 16px;
   text-align: center;
-  color: var(--gray-10);
+  color: var(--gray-11);
   font-size: 13.5px;
 }
 
@@ -634,106 +534,13 @@ button.inlineTopicLink:hover {
   color: #7FD0D6;
 }
 
-.structureDisclosure > summary {
-  list-style: none;
-  cursor: pointer;
-}
-
-.structureDisclosure > summary::-webkit-details-marker {
-  display: none;
-}
-
 .timeline small {
   display: block;
   font-size: 12px;
-  color: var(--gray-10);
+  color: var(--gray-11);
 }
 
 /* Right sidebar: Animated structure flow */
-.flow {
-  display: flex;
-  flex-direction: column;
-}
-
-.fnode {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 12px;
-  border: 1px solid var(--gray-4);
-  border-radius: 11px;
-  background: var(--color-panel-solid);
-  font-size: 13px;
-  line-height: 1.35;
-}
-
-.fnodeOn {
-  border-color: #23919A;
-  box-shadow: 0 0 0 3px rgba(35, 145, 154, 0.14);
-}
-
-.fnodeIc {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-}
-
-.icBgTeal { background: #E6F4F5; color: #0E6A73; }
-.icBgBlue { background: #EFF6FF; color: #1D4ED8; }
-.icBgGreen { background: #F0FDF4; color: #15803D; }
-
-:global(.dark) .icBgTeal { background: rgba(63, 179, 188, 0.16); color: #7FD0D6; /* NOSONAR: dark theme only; on the dark surface this tint gives at least 5.3:1 */ }
-:global(.dark) .icBgBlue { background: rgba(96, 165, 250, 0.15); color: #60A5FA; /* NOSONAR: dark theme only; on the dark surface this tint gives at least 5.3:1 */ }
-:global(.dark) .icBgGreen { background: rgba(74, 222, 128, 0.15); color: #4ADE80; /* NOSONAR: dark theme only; on the dark surface this tint gives at least 5.3:1 */ }
-
-.fnodeText {
-  min-width: 0;
-  flex: 1;
-}
-
-.fnodeText b {
-  display: block;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--gray-12);
-}
-
-.fnodeText small {
-  display: block;
-  font-size: 11.5px;
-  color: var(--gray-10);
-}
-
-.fnodeNum {
-  margin-left: auto;
-  font-size: 13.5px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--gray-12);
-}
-
-.edge {
-  position: relative;
-  align-self: flex-start;
-  margin-left: 26px;
-  width: 2px;
-  height: 16px;
-  background: repeating-linear-gradient(180deg, var(--gray-6) 0 4px, transparent 4px 8px);
-}
-
-.edge i {
-  position: absolute;
-  left: -3px;
-  top: 0;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #23919A;
-  animation: travelY 2.2s linear infinite;
-}
 
 @keyframes travelY {
   from { top: 0; }
@@ -813,101 +620,6 @@ select.gradeSelect:focus-visible {
   outline-offset: 1px;
 }
 
-.gradeStatList {
-  list-style: none;
-  margin: 8px 0 0;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-}
-
-.gradeStatItem {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 4px;
-  font-size: 14px;
-  color: var(--gray-11);
-}
-
-.gradeStatItem b {
-  font-size: 16px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  color: var(--gray-12);
-}
-
-.actionCard {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  width: 100%;
-  padding: 18px 20px;
-  text-align: left;
-  font-family: inherit;
-  cursor: pointer;
-  background:
-    radial-gradient(circle at 100% 100%, rgba(255, 255, 255, 0.55) 0 58px, transparent 59px),
-    #F7EEF3;
-  border-color: rgba(180, 65, 110, 0.14);
-  transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
-}
-
-.actionCard:hover {
-  transform: translateY(-1px);
-  border-color: rgba(180, 65, 110, 0.32);
-  box-shadow: 0 4px 12px rgba(180, 65, 110, 0.08);
-}
-
-:global(.dark) .actionCard {
-  background: rgba(180, 65, 110, 0.14);
-  border-color: rgba(224, 122, 162, 0.25);
-}
-
-.actionCardTop {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.actionCardIcon {
-  position: static;
-  flex-shrink: 0;
-}
-
-.actionCardHint {
-  margin: 4px 0 0;
-  font-size: 12.5px;
-  color: var(--gray-11);
-}
-
-.actionCardFoot {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.actionCardVal {
-  font-size: 30px;
-  font-weight: 700;
-  line-height: 1.1;
-  letter-spacing: -0.03em;
-  font-variant-numeric: tabular-nums;
-  color: var(--gray-12);
-}
-
-.actionCardLink {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: #B4416E;
-}
-
-:global(.dark) .actionCardLink {
-  color: #E07AA2;
-}
-
 button.cardLinkBtn {
   width: auto;
   padding: 0;
@@ -973,7 +685,7 @@ button.recentItem:hover {
 
 .recentVer {
   flex: none;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   color: #147B84;
@@ -985,7 +697,7 @@ button.recentItem:hover {
 
 .recentMeta {
   font-size: 12px;
-  color: var(--gray-10);
+  color: var(--gray-11);
 }
 
 .spin {
@@ -998,9 +710,6 @@ button.recentItem:hover {
 }
 
 @media (max-width: 1140px) {
-  .stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 
   .split {
     grid-template-columns: minmax(0, 1fr);
@@ -1011,19 +720,19 @@ button.recentItem:hover {
   :global(.reviewer-academic.reviewer-page):has(.page) {
     padding: 16px 14px 28px;
   }
-
-  .headerArt {
-    display: none;
-  }
-
-  .stats {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .edge i,
   .spin {
     animation: none;
   }
 }
+
+/* A saved trial: the picture of its topic beside its name. */
+.simCell { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.simCell > div { min-width: 0; }
+.simCell .dateSmall { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.simThumb { display: grid; flex: none; width: 52px; height: 42px; overflow: hidden; place-items: center; border: 1px solid var(--gray-4); border-radius: 8px; }
+
+/* Several filters on one line: the topic list keeps to a column's width and the search takes what is left. */
+.toolbar .selectSm { flex: 0 1 220px; width: auto; min-width: 150px; max-width: 260px; }

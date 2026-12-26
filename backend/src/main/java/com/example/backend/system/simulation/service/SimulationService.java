@@ -2,7 +2,6 @@ package com.example.backend.system.simulation.service;
 
 import com.example.backend.exception.ApiException;
 import com.example.backend.system.account.model.entity.User;
-import com.example.backend.system.account.model.enums.RoleName;
 import com.example.backend.system.account.service.AccountAccessService;
 import com.example.backend.system.account.service.CurrentUserService;
 import com.example.backend.system.library.model.entity.LibraryItem;
@@ -13,7 +12,6 @@ import com.example.backend.system.support.model.enums.SupportKind;
 import com.example.backend.system.support.repository.SupportItemRepository;
 import com.example.backend.system.simulation.dto.ResolvedEnd;
 import com.example.backend.system.simulation.dto.SimulationResponse;
-import com.example.backend.system.simulation.dto.SimulationSummaryResponse;
 import com.example.backend.system.simulation.dto.ValidationResponse;
 import com.example.backend.system.simulation.model.entity.Simulation;
 import com.example.backend.system.simulation.model.entity.SimulationRun;
@@ -29,7 +27,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -160,6 +157,17 @@ public class SimulationService {
         return result.deepCopy();
     }
 
+    /** The run a reviewer sees after moving a slider: solved from the stored plan, never saved. */
+    @Transactional(readOnly = true)
+    public ObjectNode recomputeShared(UUID id, Map<String, Double> parameters) {
+        ObjectNode adjusted = adjust(getSharedGenerated(id), parameters);
+        ObjectNode run = json.createObjectNode();
+        run.set("solverTimeline", adjusted.path("simulationSpec").path("solverTimeline"));
+        run.set("validation", adjusted.path("validation"));
+        run.set("presentation", adjusted.path("presentation"));
+        return run;
+    }
+
     private Simulation sharedSimulation(UUID id) {
         User user = currentUser.currentUserOrNull();
         LibraryItem reviewItem = null;
@@ -191,24 +199,8 @@ public class SimulationService {
         return item.getSimulation() != null && (item.isActive() || item.getModerationStatus() == LibraryModerationStatus.REMOVED);
     }
 
-    @Transactional(readOnly = true)
-    public List<SimulationResponse> history() {
-        User user = currentUser.requireCurrentUser();
-        return simulations.findByOwnerIdOrderByCreatedAtDesc(user.getId()).stream().map(this::latestResponse).toList();
-    }
-
-    @Transactional(readOnly = true)
-    public List<SimulationSummaryResponse> recent() {
-        User user = currentUser.requireCurrentUser();
-        return simulations.findSummariesByOwnerId(user.getId(), PageRequest.of(0, 6)).stream()
-                .map(row -> new SimulationSummaryResponse(row.getSimulationId(), row.getSpecificationId(),
-                        firstText(row.getEditableText(), row.getOriginalText(), row.getSchemaId()), row.getSchemaId(),
-                        row.getStatus(), row.getCreatedAt())).toList();
-    }
-
     /** Recomputes a temporary learner preview from the immutable signed plan; the saved run is never changed. */
     public SimulationResponse previewAdjustment(Simulation simulation, UUID baseRunId, Map<String, Double> requestedParams) {
-        if (ai == null) throw ApiException.gone("Bộ giải tham số chưa sẵn sàng");
         SimulationRun run = baseRunId == null
                 ? runs.findFirstWithSimulationBySimulationIdOrderByCreatedAtDesc(simulation.getId())
                         .orElseThrow(() -> ApiException.notFound("Không tìm thấy lượt chạy mô phỏng"))
@@ -217,7 +209,14 @@ public class SimulationService {
         if (run.getSimulation() == null || !simulation.getId().equals(run.getSimulation().getId()))
             throw ApiException.forbidden("Lượt chạy không thuộc mô phỏng đã giao");
 
-        JsonNode stored = run.getResult();
+        ObjectNode adjusted = adjust(run.getResult(), requestedParams);
+        boolean passed = !"FLAGGED".equalsIgnoreCase(adjusted.path("validation").path("status").asText());
+        return response(simulation, run.getId(), adjusted, passed, "Parameter preview");
+    }
+
+    /** A copy of a stored run solved again with other values of its own parameters, each within its limits. */
+    private ObjectNode adjust(JsonNode stored, Map<String, Double> requestedParams) {
+        if (ai == null) throw ApiException.gone("Bộ giải tham số chưa sẵn sàng");
         if (!(stored instanceof ObjectNode snapshot) || !snapshot.path("simulationSpec").isObject())
             throw ApiException.badRequest("Mô phỏng này không hỗ trợ thay đổi tham số");
 
@@ -247,8 +246,7 @@ public class SimulationService {
         adjusted.set("presentation", computed.path("presentation").deepCopy());
         ((ObjectNode) adjusted.path("simulationSpec")).set("solverTimeline",
                 computed.path("solverTimeline").deepCopy());
-        boolean passed = !"FLAGGED".equalsIgnoreCase(computed.path("validation").path("status").asText());
-        return response(simulation, run.getId(), adjusted, passed, "Parameter preview");
+        return adjusted;
     }
 
     private SimulationResponse latestResponse(Simulation simulation) {
@@ -357,10 +355,5 @@ public class SimulationService {
         java.util.LinkedHashMap<String, JsonNode> result = new java.util.LinkedHashMap<>();
         node.fields().forEachRemaining(entry -> result.put(entry.getKey(), entry.getValue().deepCopy()));
         return Map.copyOf(result);
-    }
-
-    private String firstText(String... values) {
-        for (String value : values) if (value != null && !value.isBlank()) return value.trim();
-        return "Simulation";
     }
 }

@@ -52,6 +52,13 @@ public class AssignmentPersonalization {
         thread.setDaemon(true);
         return thread;
     });
+    /** Answers just worked out: the teacher checks the versions, then gives the work, and each is solved once. */
+    private static final int ANSWERS_KEPT = 4_000;
+    private static final long ANSWERS_KEPT_MS = 15 * 60_000L;
+    private record Answer(double value, long at) { }
+    private final Map<String, Answer> answers = java.util.Collections.synchronizedMap(new LinkedHashMap<>() {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, Answer> eldest) { return size() > ANSWERS_KEPT; }
+    });
     private final AIService solver;
     private final RandomGenerator random = RandomGenerator.getDefault();
 
@@ -192,11 +199,6 @@ public class AssignmentPersonalization {
         if (template == null || studentId == null) return null;
         JsonNode entry = template.path(STUDENTS).path(String.valueOf(studentId));
         return entry.isObject() ? entry : null;
-    }
-
-    /** Whether the student has to answer a numeric question of their own version. */
-    public static boolean needsNumber(JsonNode template, Integer studentId) {
-        return entry(template, studentId) != null;
     }
 
     /**
@@ -370,14 +372,16 @@ public class AssignmentPersonalization {
             key = fieldKey(questions.path("measurement").path("seriesSource").asText(""));
             time = questions.path("measurement").path("sampleTime").asDouble();
         }
+        String question = String.join("|", saved.path("planSignature").asText(), values.toString(), key, String.valueOf(time));
+        Answer known = answers.get(question);
+        if (known != null && System.currentTimeMillis() - known.at() < ANSWERS_KEPT_MS) return known.value();
         ObjectNode request = JsonNodeFactory.instance.objectNode();
         for (String field : List.of("schemaId", "schemaVersion", "description", "planSignature", "simulationSpec"))
             request.set(field, saved.path(field));
         request.set("parameters", values);
-        JsonNode frames = solver.compute(request).path("solverTimeline").path("frames");
-        double value = sample(frames, key, time);
-        if (!Double.isFinite(value))
-            throw ApiException.badRequest("Với " + describe(entry, template) + " mô phỏng không có giá trị cần đo; hãy chọn khoảng giá trị khác.");
+        double value = sample(solver.run(request).path("solverTimeline").path("frames"), key, time);
+        if (Double.isFinite(value)) answers.put(question, new Answer(value, System.currentTimeMillis()));
+        else throw ApiException.badRequest("Với " + describe(entry, template) + " mô phỏng không có giá trị cần đo; hãy chọn khoảng giá trị khác.");
         return value;
     }
 

@@ -8,7 +8,7 @@ export default function ImportTemplateExample({ kind }: Readonly<{ kind: ImportK
   if (kind === "USERS") sample = {
     headers: ["Họ và tên", "Ngày sinh", "Email", "Mật khẩu ban đầu", "Vai trò", "Quyền trong trường"],
     keys: ["fullName", "dateOfBirth", "email", "initialPassword", "role", "permissions"],
-    rows: [["Nguyễn Minh An", "2010-09-15", "minhan@example.edu.vn", "ChangeMe2026!", "STUDENT", ""], ["Trần Thu Hà", "1988-04-23", "thuha@example.edu.vn", "ChangeMe2026!", "STAFF", "TEACH"]],
+    rows: [["Nguyễn Minh An", "15/09/2010", "minhan@example.edu.vn", "ChangeMe2026!", "STUDENT", ""], ["Trần Thu Hà", "23/04/1988", "thuha@example.edu.vn", "ChangeMe2026!", "STAFF", "TEACH"]],
   };
   else if (kind === "CLASSES") sample = {
     headers: ["Mã lớp", "Khối", "Năm học", "Môn học"], keys: ["classCode", "gradeLevel", "schoolYear", "subject"],
@@ -19,5 +19,5 @@ export default function ImportTemplateExample({ kind }: Readonly<{ kind: ImportK
     keys: [kind === "ENROLLMENTS" ? "studentEmail" : "teacherEmail", "classCode", "schoolYear"],
     rows: [[kind === "ENROLLMENTS" ? "minhan@example.edu.vn" : "giaovien@example.edu.vn", "10A1", schoolYear]],
   };
-  return <section className={s.templateExample} aria-label="Ví dụ cấu trúc tệp nhập"><h3>Cấu trúc tệp mẫu</h3><p>Dữ liệu minh họa. Tải tệp mẫu để có đầy đủ các cột; có thể mở và lưu bằng Excel (.xlsx hoặc .csv).</p><div className={s.sampleScroll}><table><thead><tr>{sample.headers.map((header,i) => <th key={header}>{header}<small>{sample.keys[i]}</small></th>)}</tr></thead><tbody>{sample.rows.map((row,i) => <tr key={i} /* NOSONAR: fixed sample rows of the template, never reordered */>{row.map((value,j) => <td key={sample.headers[j]}>{value || <span className={s.sampleMuted}>trống</span>}</td>)}</tr>)}</tbody></table></div></section>;
+  return <section className={s.templateExample} aria-label="Ví dụ cấu trúc tệp nhập"><h3>Cấu trúc tệp mẫu</h3><p>{kind === "USERS" ? "Ngày sinh ghi ngày/tháng/năm. " : ""}Lưu tệp dạng .xlsx để tên không mất dấu.</p><div className={s.sampleScroll}><table><thead><tr>{sample.headers.map((header,i) => <th key={header}>{header}<small>{sample.keys[i]}</small></th>)}</tr></thead><tbody>{sample.rows.map((row,i) => <tr key={i} /* NOSONAR: fixed sample rows of the template, never reordered */>{row.map((value,j) => <td key={sample.headers[j]}>{value || <span className={s.sampleMuted}>trống</span>}</td>)}</tr>)}</tbody></table></div></section>;
 }

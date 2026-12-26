@@ -1,0 +1,4 @@
+.banner { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 10px 24px; border-bottom: 1px solid var(--red-6); background: var(--red-2); color: var(--red-12); font-size: 14px; line-height: 1.5; }
+.banner p { flex: 1 1 260px; margin: 0; overflow-wrap: anywhere; }
+.banner span:last-child { color: var(--red-11); font-size: 13.5px; }
+@media (max-width: 600px) { .banner { padding: 10px 16px; } }

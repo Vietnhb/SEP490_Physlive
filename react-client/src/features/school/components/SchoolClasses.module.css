@@ -9,13 +9,6 @@
   grid-template-columns: minmax(220px, 1fr) 140px 170px 180px;
 }
 
-.actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: max-content;
-}
-
 .loading,
 .empty {
   padding: 24px;
@@ -32,8 +25,7 @@
 }
 
 .pagination,
-.pagination > div,
-.studentFooter {
+.pagination > div {
   display: flex;
   align-items: center;
 }
@@ -50,305 +42,7 @@
   gap: 8px;
 }
 
-.summary {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-  margin: 4px 0 24px;
-}
 
-.summary article {
-  display: grid;
-  align-content: center;
-  min-height: 86px;
-  padding: 16px;
-  border: 1px solid var(--admin-border);
-  border-radius: 10px;
-  background: var(--admin-surface-muted);
-}
-
-.summary span,
-.sectionHeading > span,
-.sectionActions > span {
-  color: var(--admin-muted);
-  font-size: 12px;
-}
-
-.summary strong {
-  margin-top: 5px;
-  color: var(--admin-heading);
-  font-size: 22px;
-}
-
-.summary article > :global(.rt-Badge) {
-  width: max-content;
-  margin-top: 8px;
-}
-
-.memberSection + .memberSection {
-  margin-top: 26px;
-}
-
-.editForm {
-  padding: 0;
-  margin: 4px 0 28px;
-  border: 1px solid var(--admin-border);
-  border-radius: 12px;
-  background: var(--admin-surface-muted);
-}
-
-.editFormFields {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 18px;
-  row-gap: 16px;
-  padding: 20px 20px 0;
-}
-
-.editFormFields > label {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.fieldLabel {
-  color: var(--admin-heading);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.25;
-}
-
-.editForm :global(.rt-TextFieldRoot) {
-  height: 40px;
-  background: var(--admin-surface);
-}
-
-.editForm :global(.rt-SelectTrigger) {
-  width: 100%;
-  height: 40px;
-}
-
-.gradeSelectContent {
-  width: var(--radix-select-trigger-width);
-  min-width: var(--radix-select-trigger-width) !important;
-  max-width: var(--radix-select-trigger-width);
-  border: 1px solid var(--admin-border);
-  border-radius: 10px;
-  box-shadow: 0 12px 28px rgb(15 23 42 / 14%);
-}
-
-.editForm :global(.rt-TextFieldInput),
-.editForm :global(.rt-TextFieldInput:focus) {
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  border-radius: inherit;
-  outline: 0;
-  background: transparent;
-  box-shadow: none;
-  font-size: 14px;
-}
-
-.editForm :global(.admin-form-actions) {
-  padding: 16px 20px 20px;
-}
-
-.editSection {
-  padding: 20px;
-  border: 1px solid var(--admin-border);
-  border-radius: 12px;
-  background: var(--admin-surface-muted);
-}
-
-.editSection :global(.admin-member-add) {
-  margin-bottom: 14px;
-}
-
-.sectionHeading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-
-.sectionHeading h3 {
-  margin: 0;
-  color: var(--admin-heading);
-  font-size: 16px;
-  font-weight: 700;
-}
-
-.classFormHeading {
-  grid-column: 1 / -1;
-  margin-bottom: 0;
-}
-
-.sectionActions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.sectionHeading > span,
-.sectionActions > span {
-  padding: 4px 9px;
-  border-radius: 999px;
-  background: var(--gray-a3);
-}
-
-.teacherList {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  padding: 0;
-  margin: 0;
-  list-style: none;
-}
-
-.manageList {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  padding: 0;
-  margin: 0;
-  list-style: none;
-}
-
-.manageList li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-width: 0;
-  padding: 12px;
-  border: 1px solid var(--admin-border);
-  border-radius: 9px;
-  background: var(--admin-surface);
-}
-
-.manageList li div {
-  min-width: 0;
-}
-
-.manageList strong,
-.manageList small {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.actionColumn {
-  width: 210px;
-}
-
-.studentActions {
-  display: grid;
-  grid-template-columns: 126px max-content;
-  align-items: center;
-  gap: 6px;
-  width: max-content;
-}
-
-.transferSelect {
-  width: 126px;
-}
-
-/* the list is paged, so it grows with its rows instead of scrolling inside the card */
-.studentTableScroll {
-  overflow-x: auto;
-  border-radius: 12px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--gray-8) var(--gray-3);
-}
-
-/* The outer region owns both scroll axes so the table header sticks to it. */
-.studentTableScroll :global(.rt-TableRoot),
-.studentTableScroll :global(.rt-TableRootTable),
-.studentTableScroll :global(.rt-ScrollAreaRoot),
-.studentTableScroll :global(.rt-ScrollAreaViewport) {
-  overflow: visible !important;
-}
-
-.studentTableScroll :global(.rt-ScrollAreaScrollbar) {
-  display: none;
-}
-
-.studentTableScroll :global(.rt-TableHeader) {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: var(--admin-surface-muted);
-}
-
-.studentTableScroll:focus-visible {
-  outline: 2px solid var(--accent-8);
-  outline-offset: 2px;
-}
-
-.studentTableScroll::-webkit-scrollbar { width: 8px; height: 8px; }
-.studentTableScroll::-webkit-scrollbar-thumb { border-radius: 8px; background: var(--gray-8); }
-.studentTableScroll::-webkit-scrollbar-track { background: var(--gray-3); }
-
-.manageList small {
-  margin-top: 2px;
-  color: var(--admin-muted);
-  font-size: 11px;
-}
-
-.teacherList li {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  padding: 12px;
-  border: 1px solid var(--admin-border);
-  border-radius: 9px;
-}
-
-.teacherList li div {
-  min-width: 0;
-}
-
-.teacherList strong,
-.teacherList small {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.teacherList strong {
-  color: var(--admin-heading);
-  font-size: 13px;
-}
-
-.teacherList small {
-  margin-top: 2px;
-  color: var(--admin-muted);
-  font-size: 11px;
-}
-
-.avatar {
-  display: grid;
-  flex: 0 0 34px;
-  width: 34px;
-  height: 34px;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--indigo-3);
-  color: var(--indigo-11);
-  font-weight: 700;
-}
-
-.studentFooter {
-  justify-content: space-between;
-  gap: 16px;
-}
 
 .compactPagination {
   flex: 1 1 auto;
@@ -372,28 +66,11 @@
   .filters > :first-child {
     grid-column: 1 / -1;
   }
-
-  .summary {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .manageList {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 @media (max-width: 560px) {
-  .sectionHeading:has(.sectionActions) {
-    align-items: flex-start;
-    flex-direction: column;
-  }
 
-  .sectionActions { justify-content: flex-start; }
-
-  .filters,
-  .summary,
-  .teacherList,
-  .manageList {
+  .filters {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -401,8 +78,7 @@
     grid-column: auto;
   }
 
-  .pagination,
-  .studentFooter {
+  .pagination {
     align-items: stretch;
     flex-direction: column;
   }
@@ -410,67 +86,17 @@
   .pagination > div {
     justify-content: space-between;
   }
-
-  .editSection,
-  .editForm {
-    padding: 14px;
-  }
-
-  .editForm {
-    padding: 0;
-  }
-
-  .editFormFields {
-    grid-template-columns: 1fr;
-    padding: 14px 14px 0;
-  }
-
-  .editForm :global(.admin-form-actions) {
-    padding: 14px;
-  }
 }
-button.profileName,
-button.profileName:hover:not(:disabled),
-button.profileName:active {
-  appearance: none;
-  display: inline;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  line-height: inherit;
-  cursor: pointer;
-  transform: none;
-  border-radius: 3px;
-  vertical-align: baseline;
-  text-decoration: none;
-  transition: color 150ms ease;
-}
-button.profileName:hover:not(:disabled) { color: var(--accent-11); text-decoration: underline; text-decoration-color: var(--accent-7); text-underline-offset: 4px; }
-button.profileName:focus-visible { outline: 2px solid var(--accent-8); outline-offset: 3px; }
 
 /* Class directory, scoped to avoid changing the member editor. */
 .managementPage { display: grid; gap: 18px; min-width: 0; }
-.feature { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 22px 28px; border: 1px solid var(--admin-border); border-radius: 16px; background: linear-gradient(105deg, var(--admin-surface) 52%, var(--teal-2)); overflow: hidden; }
-.featureCopy { min-width: 0; }
-.eyebrow { color: var(--teal-11); font-size: 10px; font-weight: 600; letter-spacing: 1.2px; }
-.feature h1 { margin: 7px 0; color: var(--admin-heading); font-size: 26px; font-weight: 650; letter-spacing: -.6px; }
-.feature p { margin: 0; color: var(--admin-muted); font-size: 13px; line-height: 1.6; }
-.featureActions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 16px; }
-.featureActions > span { color: var(--admin-muted); font-size: 12px; }
-.featureActions :global(.rt-Button) { border-radius: 8px; }
-.featureArt { flex: 0 0 280px; width: 280px; height: 140px; }
 .listPanel { min-width: 0; padding: 20px !important; border-radius: 16px; }
-.listHeading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
-.listHeading h2 { margin: 0; font-size: 15px; color: var(--admin-heading); }
-.listHeading > span { font-size: 12px; color: var(--admin-muted); }
-.managementPage .classFilters { grid-template-columns: minmax(200px, 1fr) 140px 160px 170px; padding: 12px; background: var(--admin-surface-muted); border: 1px solid var(--admin-border); border-radius: 10px; gap: 10px; }
+.managementPage .classFilters { grid-template-columns: minmax(200px, 1fr) 140px 160px 170px; gap: 10px; }
 .classFilters > * { min-width: 0; width: 100%; }
-.classTable { overflow-x: auto; border: 1px solid var(--admin-border); border-radius: 11px; container: class-table / inline-size; }
+.heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.headingActions { display: flex; align-items: center; gap: 16px; }
+.heading h1 { margin: 0; font-size: 26px; letter-spacing: -.5px; color: var(--admin-heading); }
+.classTable { overflow-x: auto; container: class-table / inline-size; }
 .classTable :global(.rt-TableRoot) { width: 100%; }
 .classTable :global(.rt-TableCell) { vertical-align: middle; padding: 14px 10px; font-size: 13px; }
 .classTable :global(.rt-TableColumnHeaderCell) { white-space: nowrap; padding-inline: 10px; }
@@ -490,17 +116,7 @@ button.profileName:focus-visible { outline: 2px solid var(--accent-8); outline-o
 .classSymbol { display: grid; place-items: center; flex: 0 0 34px; width: 34px; height: 34px; border-radius: 9px; background: var(--teal-3); color: var(--teal-11); font-size: 12px; font-weight: 600; }
 .pageSize select { padding: 5px 8px; border: 1px solid var(--admin-border); border-radius: 6px; background: var(--admin-surface); color: var(--admin-heading); }
 @media (max-width: 1100px) { .managementPage .classFilters { grid-template-columns: minmax(180px, 1fr) 140px; } }
-@media (max-width: 640px) { .feature { padding: 20px; } .featureArt { display: none; } .feature h1 { font-size: 23px; } .listPanel { padding: 14px !important; } .listHeading { align-items: flex-start; flex-direction: column; gap: 5px; } .managementPage .classFilters { grid-template-columns: 1fr; } .pagination { flex-wrap: wrap; } .pagination > div { flex-wrap: wrap; } }
-
-.statistics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 14px; }
-.statCard { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; gap: 10px; padding: 20px; min-height: 136px; box-sizing: border-box; border: 1px solid var(--gray-5); border-radius: 16px; background: var(--indigo-2); }
-.statCard:first-child { background: var(--teal-3); }
-.statCard::after { content: ""; position: absolute; z-index: -1; width: 150px; height: 150px; right: -65px; bottom: -90px; border: 28px solid var(--white-a5); border-radius: 50%; pointer-events: none; }
-.statCard > span:not(.statIcon) { padding-right: 34px; font-size: 13px; color: var(--gray-12); }
-.statCard > strong { font-size: 30px; line-height: 1.15; color: var(--gray-12); font-weight: 600; }
-.statCard > small { color: var(--gray-11); font-size: 12px; line-height: 1.5; }
-.statIcon { position: absolute; top: 16px; right: 16px; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; background: var(--color-panel-solid); color: var(--blue-10); }
-.statCard:nth-child(2) .statIcon { color: var(--orange-10); }
+@media (max-width: 640px) { .listPanel { padding: 14px !important; } .managementPage .classFilters { grid-template-columns: 1fr; } .pagination { flex-wrap: wrap; } .pagination > div { flex-wrap: wrap; } }
 .directoryLayout { display: grid; grid-template-columns: minmax(0,1fr) 280px; gap: 16px; align-items: start; min-width: 0; }
 .directoryLayout > * { min-width: 0; }
 .insights { display: grid; gap: 16px; }
@@ -515,15 +131,15 @@ button.profileName:focus-visible { outline: 2px solid var(--accent-8); outline-o
 .gradeSize:first-of-type .barTrack > span { background: var(--teal-9); }
 .attentionItem { display: flex; align-items: center; gap: 10px; padding: 16px 0; border-bottom: 1px solid var(--admin-border); }
 .attentionItem:last-of-type { border-bottom: 0; padding-bottom: 0; }
-.gradeTag { display: grid; place-items: center; width: 28px; height: 30px; flex: 0 0 28px; border-radius: 9px; background: var(--gray-3); font-size: 11px; }
+.gradeTag { display: grid; place-items: center; width: 28px; height: 30px; flex: 0 0 28px; border-radius: 9px; background: var(--gray-3); font-size: 12px; }
 .attentionItem > div { min-width: 0; flex: 1; display: grid; gap: 4px; }
 .attentionItem strong { font-size: 12px; font-weight: 500; overflow-wrap: anywhere; }
-.attentionItem span, .attentionItem small { font-size: 11px; color: var(--admin-muted); }
-.attentionItem button { flex-shrink: 0; border-radius: 20px; font-size: 11px; }
+.attentionItem span, .attentionItem small { font-size: 12px; color: var(--admin-muted); }
+.attentionItem button { flex-shrink: 0; border-radius: 20px; font-size: 12px; }
 .insightEmpty { display: flex; gap: 8px; padding-top: 18px; color: var(--admin-muted); font-size: 12px; line-height: 1.6; }
 .insightEmpty svg { flex-shrink: 0; margin-top: 2px; color: var(--teal-10); }
-@media (max-width: 1150px) { .directoryLayout { grid-template-columns: minmax(0,1fr); } .insights { grid-template-columns: 1fr 1fr; } .statistics { grid-template-columns: repeat(2,minmax(0,1fr)); } }
-@media (max-width: 640px) { .statistics { gap: 10px; } .statCard { padding: 16px; } .statIcon { width: 27px; height: 27px; top: 12px; right: 12px; } .statCard > strong { font-size: 26px; } .insights { grid-template-columns: 1fr; } }
+@media (max-width: 1150px) { .directoryLayout { grid-template-columns: minmax(0,1fr); } .insights { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 640px) { .insights { grid-template-columns: 1fr; } }
 
 /* Keep section spacing even when the shared page shell overrides display/gap. */
 .managementPage.managementPage { gap: 0; }

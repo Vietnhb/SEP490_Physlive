@@ -1,3 +1,6 @@
+import DateField from "../../../shared/ui/DateField";
+import { PageLoading } from "../../../shared/ui/Shimmer";
+import Figures, { type Figure } from "../../../shared/ui/Figures";
 import { useRef, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import PageActions from "../../../shared/layout/PageActions";
@@ -20,7 +23,7 @@ const HEADERS = ["Bài tập", "Được giao", "Đã nộp", "Chưa nộp", "N�
 export default function TeacherClassReport() {
   const classes = useResource<TeacherClassOption[]>("/assignments/mine/teacher/classes");
   const [params] = useSearchParams();
-  if (classes.loading) return <main className="page"><section className="card"><StudioTableSkeleton headers={["Bài tập", "Đã nộp", "Điểm trung bình"]} label="Đang mở báo cáo…" /></section></main>;
+  if (classes.loading) return <PageLoading />;
   const wanted = params.get("classId");
   const target = classes.data?.find(item => item.id === wanted) ?? classes.data?.[0];
   return <Navigate replace to={target ? `/lab/classes/${target.id}?tab=report` : "/lab/classes"} />;
@@ -42,11 +45,11 @@ function Report({ classId, permitted }: Readonly<{ classId: string; permitted: b
   const clear = () => { setDraft(defaults); setFilters(defaults); setPage(0); setError(""); setNotice(""); };
   const exportCsv = async (format: ExportFormat) => { if (exportLock.current) { return; } exportLock.current = true; setExporting(true); setError(""); setNotice(""); try { await downloadClassReport(classId, filters, format); setNotice("Đã xuất " + format.toUpperCase() + " toàn bộ bài tập theo bộ lọc đang áp dụng."); } catch (cause) { setError(apiMessage(cause, "Không thể xuất báo cáo. Vui lòng thử lại.")); } finally { exportLock.current = false; setExporting(false); } };
   const busy = report.loading || Boolean(report.error);
-  const kpis = [
-    { l: "Bài tập", v: busy ? "—" : number(summary?.assignments), h: "Theo bộ lọc ngày giao bài" },
-    { l: "Lượt nộp / lượt giao", v: busy || !summary ? "—" : number(summary.submitted) + " / " + number(summary.recipients), h: summary?.submissionRate == null ? "Chưa có lượt giao" : number(summary.submissionRate) + "% đã nộp" },
-    { l: "Bài nộp chờ chấm", v: busy ? "—" : number(summary?.awaitingGrade), h: "Gồm điểm chưa được xác nhận" },
-    { l: "Điểm trung bình /10", v: busy ? "—" : number(summary?.average10), h: "Điểm chính thức và 0 do quá hạn" },
+  const kpis: Figure[] = [
+    { art: "paper", label: "Bài tập", value: busy ? null : summary?.assignments },
+    { art: "handed", label: "Đã nộp", value: busy || !summary ? null : number(summary.submitted) + " / " + number(summary.recipients), note: summary?.submissionRate == null ? undefined : number(summary.submissionRate) + "%" },
+    { art: "wait", label: "Chờ chấm", value: busy ? null : summary?.awaitingGrade, attention: Boolean(summary?.awaitingGrade) },
+    { art: "score", label: "Điểm trung bình", value: busy ? null : number(summary?.average10), note: "gồm 0 điểm do quá hạn" },
   ];
   const share = summary?.recipients ? summary.submitted / summary.recipients : 0;
   const bars = (data?.items ?? []).slice(0, 8);
@@ -74,8 +77,8 @@ function Report({ classId, permitted }: Readonly<{ classId: string; permitted: b
     <form className="card" aria-label="Bộ lọc báo cáo lớp" style={{ overflow: "visible" }} onSubmit={submit}>
       <div className="card-b" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12, alignItems: "end" }}>
         {field("Tìm bài tập", <input className="input" type="search" placeholder="Tên bài tập…" maxLength={160} value={draft.query} onChange={event => setDraft({ ...draft, query: event.target.value })} />)}
-        {field("Từ ngày giao", <input className="input" type="date" min="1900-01-01" max="9998-12-31" value={draft.from} onChange={event => setDraft({ ...draft, from: event.target.value })} />)}
-        {field("Đến ngày giao", <input className="input" type="date" min="1900-01-01" max="9998-12-31" value={draft.to} onChange={event => setDraft({ ...draft, to: event.target.value })} />)}
+        {field("Từ ngày giao", <DateField className="input" min="1900-01-01" max="9998-12-31" value={draft.from} onChange={value => setDraft({ ...draft, from: value })} />)}
+        {field("Đến ngày giao", <DateField className="input" min="1900-01-01" max="9998-12-31" value={draft.to} onChange={value => setDraft({ ...draft, to: value })} />)}
         {field("Trạng thái", <select className="input" value={draft.status} onChange={event => setDraft({ ...draft, status: event.target.value })}><option value="ALL">Tất cả</option><option value="ACTIVE">Đang mở</option><option value="CLOSED">Đã đóng</option></select>)}
         <span className="actions" style={{ gap: 8 }}><button type="submit" className="btn btn-primary">Áp dụng</button><button type="button" className="btn btn-ghost" onClick={clear}>Xóa bộ lọc</button></span>
       </div>
@@ -83,7 +86,7 @@ function Report({ classId, permitted }: Readonly<{ classId: string; permitted: b
     {permitted ? <>
       {error && <p className="badge b-danger" role="alert" style={{ alignSelf: "flex-start" }}>{error}</p>}
       <NoticeToast message={notice} onDismiss={() => setNotice("")} />
-      <section className="stats" aria-label="Tổng hợp kết quả">{kpis.map(k => <div className="stat" key={k.l}><i className="stat-ic" data-k={k.l} aria-hidden="true"></i><span className="stat-l">{k.l}</span><span className="stat-v">{k.v}</span><span className="stat-h">{k.h}</span></div>)}</section>
+      <Figures flush label="Tổng hợp kết quả" loading={report.loading} items={kpis} />
       {summary && !report.error && !report.loading && <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 380px), 1fr))", gap: 20 }}>
         <section className="card" aria-labelledby="rp-sub">
           <div className="card-h"><div><h2 className="h2" id="rp-sub">Tình hình nộp bài</h2><p className="muted" style={{ fontSize: 12, marginTop: 2 }}>Toàn bộ lượt giao theo bộ lọc.</p></div></div>

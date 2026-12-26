@@ -814,6 +814,10 @@ class _EditAssignmentScreenState extends State<_EditAssignmentScreen> {
         _locked = hasActivity;
         _simulations = sims;
         _classStudents = classStudents;
+        // someone who has left the class cannot be given work
+        if (!hasActivity && classStudents.isNotEmpty) {
+          _selectedIds.retainAll(classStudents.map((s) => asInt(s['id'])).whereType<int>().toSet());
+        }
       });
     } catch (error) {
       if (mounted) showMessage(context, errorText(error), error: true);

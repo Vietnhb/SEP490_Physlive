@@ -1,3 +1,5 @@
+import LoadFailed from "../../../shared/ui/LoadFailed";
+import { ShimmerBar, ShimmerText } from "../../../shared/ui/Shimmer";
 import { gradeText } from "../../../shared/lib/decimal";
 import s from "./StudentAssignmentList.module.css";
 import { PhysicsPoster } from "../../library/components/PhysicsPoster";
@@ -7,12 +9,11 @@ import { compareStudentWork, studentAssignmentState, studentAssignmentSummary } 
 import { missedDeadline } from "../model/assignmentDeadline";
 import { activityLabels } from "../model/activityLabels";
 import { useState } from "react";
-import { Badge, Button, Callout, SegmentedControl, Select, TextField } from "@radix-ui/themes";
+import { Badge, Button, SegmentedControl, Select, TextField } from "@radix-ui/themes";
 import { motion, useReducedMotion } from "motion/react";
 import type { Assignment } from "../../../shared/types/physlive";
 import { useAssignmentClock } from "../hooks/useAssignmentClock";
 import LearningIcon from "../../../shared/ui/LearningIcon";
-import { CardLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
 
 type AssignmentListProps = {
   assignments: Assignment[];
@@ -73,7 +74,8 @@ export function AssignmentList({ assignments, loading, error, onRefresh, onSelec
   else emptyDescription = "Bài tập sau khi nộp sẽ xuất hiện trong mục này.";
 
   const renderScores = () => {
-    if (loading) return <p aria-live="polite" aria-atomic="true" className={s.empty}>Đang tải…</p>;
+    if (loading) return Object.keys(activityLabels).map(type => <div className={s.scoreBar} key={type}>
+      <div><ShimmerText width="9em" label="Đang tải điểm…" /><ShimmerText width="2em" /></div><ShimmerBar height={6} /><small><ShimmerText width="7em" /></small></div>);
     if (error) return <p className={s.empty}>Chưa tải được điểm.</p>;
     if (!graded.length) return <p className={s.empty}>Chưa có bài được chấm chính thức.</p>;
     return Object.entries(activityLabels).map(([type, label]) => {
@@ -88,7 +90,7 @@ export function AssignmentList({ assignments, loading, error, onRefresh, onSelec
     });
   };
   const renderDeadlines = () => {
-    if (loading) return <p aria-live="polite" aria-atomic="true" className={s.empty}>Đang tải…</p>;
+    if (loading) return <p className={s.empty}><ShimmerText width="14em" label="Đang tải hạn nộp…" /></p>;
     if (error) return <p className={s.empty}>Chưa tải được hạn nộp.</p>;
     if (!upcoming.length) return <p className={s.empty}>Không có bài tập sắp đến hạn.</p>;
     return <ul className={s.deadlines}>{upcoming.map(item => {
@@ -100,7 +102,9 @@ export function AssignmentList({ assignments, loading, error, onRefresh, onSelec
     })}</ul>;
   };
   const renderList = () => {
-    if (loading) return <CardLoadingSkeleton cards={3} label="Đang tải bài tập…" />;
+    if (loading) return <ul className={s.rows} aria-busy="true" aria-label="Đang tải bài tập…">{[0, 1, 2].map(row => <li key={row} className={s.row} aria-hidden="true">
+      <ShimmerBar height={118} /><div className={s.rowText}><ShimmerBar width="34%" height={20} /><ShimmerBar width="72%" height={16} /><ShimmerBar width="54%" /></div>
+      <div className={s.rowEnd}><ShimmerBar width={96} height={32} /></div></li>)}</ul>;
     if (!error && visible.length === 0) return <div className={s.emptyList}>
       <span className={s.emptyPoster}><PhysicsPoster kind="general" /></span><h2>{emptyTitle}</h2><p>{emptyDescription}</p>
       {assignments.length > 0 && <Button type="button" variant="soft" onClick={() => { setFilter("all"); setSearch(""); setClassFilter(""); }}>Xem tất cả</Button>}
@@ -127,7 +131,7 @@ export function AssignmentList({ assignments, loading, error, onRefresh, onSelec
   };
   return <section className={s.page}>
     <header className={s.header}><h1>Bài tập được giao</h1>
-      <dl className={s.facts} aria-label="Thống kê bài tập">
+      <dl className={s.facts} aria-label="Thống kê bài tập" data-skeleton={loading || undefined}>
         <div><dt>Điểm trung bình</dt><dd>{show(gradeText(average))}</dd></div>
         <div title={`${onTime} trên ${datedSubmissions.length} bài đã nộp có hạn nộp`}><dt>Nộp đúng hạn</dt><dd>{show(datedSubmissions.length ? `${Math.round(onTime / datedSubmissions.length * 100)}%` : "—")}</dd></div>
         <div><dt>Cần làm lại</dt><dd>{show(assignments.filter(item => item.retryAllowed && needsWork(item, now)).length)}</dd></div>
@@ -136,15 +140,14 @@ export function AssignmentList({ assignments, loading, error, onRefresh, onSelec
     <div className={s.layout}>
       <motion.section className={s.main} aria-label="Bài tập được giao" initial={reducedMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .18 }}>
         <div className={s.toolbar}>
-          <SegmentedControl.Root value={filter} onValueChange={value => { setFilter(value as Filter); setPage(1); }} size="3" aria-label="Trạng thái bài tập">{([["todo", "Cần làm"], ["submitted", "Đã nộp"], ["expired", "Quá hạn"], ["all", "Tất cả"]] as const).map(([value, label]) => <SegmentedControl.Item key={value} value={value}>{label}<span className={s.count}>{counts[value]}</span></SegmentedControl.Item>)}</SegmentedControl.Root>
+          <SegmentedControl.Root value={filter} onValueChange={value => { setFilter(value as Filter); setPage(1); }} size="3" aria-label="Trạng thái bài tập">{([["todo", "Cần làm"], ["submitted", "Đã nộp"], ["expired", "Quá hạn"], ["all", "Tất cả"]] as const).map(([value, label]) => <SegmentedControl.Item key={value} value={value}>{label}<span className={s.count}>{loading ? "–" : counts[value]}</span></SegmentedControl.Item>)}</SegmentedControl.Root>
           <div className={s.search}>
-            <TextField.Root type="search" size="3" aria-label="Tìm bài tập" placeholder="Tìm bài tập, lớp học…" value={search} onChange={event => { setSearch(event.target.value); setPage(1); }}><TextField.Slot><LearningIcon name="search" /></TextField.Slot></TextField.Root>
+            <TextField.Root type="search" maxLength={160} size="3" aria-label="Tìm bài tập" placeholder="Tìm bài tập, lớp học…" value={search} onChange={event => { setSearch(event.target.value); setPage(1); }}><TextField.Slot><LearningIcon name="search" /></TextField.Slot></TextField.Root>
             {classes.length > 0 && <Select.Root size="3" value={classFilter || "all"} onValueChange={value => { setClassFilter(value === "all" ? "" : value); setPage(1); }}><Select.Trigger aria-label="Lọc theo lớp học" /><Select.Content><Select.Item value="all">Tất cả lớp</Select.Item>{classes.map(([id, label]) => <Select.Item key={id} value={id}>{label}</Select.Item>)}</Select.Content></Select.Root>}
             <RefreshButton disabled={loading} onClick={onRefresh} />
           </div>
         </div>
-        {error && <Callout.Root color="red" size="1"><Callout.Text>{error}</Callout.Text><Button type="button" variant="ghost" color="red" onClick={onRefresh}>Thử lại</Button></Callout.Root>}
-        {renderList()}
+        {error && !assignments.length ? <LoadFailed parts={[{ data: undefined, error, refreshing: loading, refresh: onRefresh }]} /> : renderList()}
         {!loading && !error && visible.length > PAGE_SIZES[0] && <footer className={s.pagination}><span>{(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, visible.length)} trên {visible.length} bài tập</span><div><label>Mỗi trang <select value={pageSize} onChange={event => { setPageSize(Number(event.target.value)); setPage(1); }}>{PAGE_SIZES.map(size => <option key={size} value={size}>{size}</option>)}</select></label><Button variant="soft" size="2" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Trước</Button><span>{currentPage}/{pageCount}</span><Button variant="soft" size="2" disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)}>Sau</Button></div></footer>}
       </motion.section>
       <aside className={s.aside}>

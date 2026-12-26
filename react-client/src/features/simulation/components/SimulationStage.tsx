@@ -135,7 +135,7 @@ export default function SimulationStage({ input, preview, complaint, readoutsTar
                   <button type="button" aria-label="Bỏ ảnh" title="Bỏ ảnh" onClick={removeImage}><Icon name="close" /></button>
                 </figure>
               )}
-              <textarea
+              <textarea maxLength={20000}
                 id="simulation-input"
                 value={text}
                 onChange={(event) => setText(event.target.value)}
@@ -195,7 +195,7 @@ export default function SimulationStage({ input, preview, complaint, readoutsTar
           {editingRecognition ? (
             <div className="simulation-correction">
               <label htmlFor="simulation-correction">Sửa nội dung đã nhận diện</label>
-              <textarea
+              <textarea maxLength={20000}
                 id="simulation-correction"
                 rows={5}
                 value={correction}
@@ -260,7 +260,7 @@ export default function SimulationStage({ input, preview, complaint, readoutsTar
               </p>
               <form onSubmit={handleRevision}>
                 <label htmlFor="simulation-revision">Mô tả lại tình huống</label>
-                <textarea
+                <textarea maxLength={20000}
                   id="simulation-revision"
                   rows={3}
                   value={revision}
@@ -302,7 +302,7 @@ export default function SimulationStage({ input, preview, complaint, readoutsTar
               </div>
               <form className="simulation-revision-form" onSubmit={handleRevision}>
                 <label htmlFor="simulation-change">Muốn chỉnh gì trước khi dựng? (không bắt buộc)</label>
-                <textarea
+                <textarea maxLength={20000}
                   id="simulation-change"
                   rows={2}
                   value={revision}

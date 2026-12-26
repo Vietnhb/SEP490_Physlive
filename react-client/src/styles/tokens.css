@@ -7,6 +7,11 @@
   --font-sans: "Be Vietnam Pro", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
 
+  /* the physics notebook: blueprint ink, copper line work, squared paper */
+  --blueprint: #14305c;
+  --on-blueprint: #ffffff;
+  --copper: #a8571c;
+  --squared: rgb(20 48 92 / 7%);
   --ink: #172033;
   --ink-2: #344054;
   --muted: #667085;
@@ -106,6 +111,10 @@
   color-scheme: dark;
 
   /* Neutrals match the palette the workspace and admin console already used in dark. */
+  --blueprint: #c7d9f5;
+  --on-blueprint: #10151d;
+  --copper: #e6a067;
+  --squared: rgb(199 217 245 / 6%);
   --ink: #e8eef7;
   --ink-2: #c9d5e5;
   --muted: #9eacbc;
@@ -201,3 +210,6 @@
   --accent-track: #2563eb;
   --accent-contrast: #fff;
 }
+
+/* a dialog is as wide as the screen allows, not as wide as a scene or table inside it */
+.rt-BaseDialogScrollPadding { min-width: 0; }

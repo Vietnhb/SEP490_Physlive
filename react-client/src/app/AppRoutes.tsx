@@ -7,7 +7,7 @@ import { canTeach, canUseSupport, isAccountSuspended, isDepartmentHead, userHome
 import RequireAccess from "./RequireAccess";
 import NotFoundPage from "./NotFoundPage";
 import AccountSuspendedBanner from "../features/account/components/AccountSuspendedBanner";
-import { CardLoadingSkeleton } from "../shared/ui/LoadingSkeleton";
+import RouteLoading from "./RouteLoading";
 import { inAndroidApp } from "../shared/lib/appShell";
 import { getToken } from "../shared/lib/token";
 import { landingPath } from "../features/auth/model/landing";
@@ -17,6 +17,7 @@ const MySupport = lazy(() => import("../features/support/pages/MySupport"));
 const Admin = lazy(() => import("../features/management/pages/OverviewView").then(module => ({ default: module.OverviewView })));
 const SupportInbox = lazy(() => import("../features/support/pages/SupportInbox"));
 const AdminLayout = lazy(() => import("../features/management/layout/AdminLayout"));
+const ManagedSchoolAccounts = lazy(() => import("../features/school/pages/ManagedSchoolAccounts"));
 const UserAccounts = lazy(() => import("../features/account/components/UsersView").then(module => ({ default: module.UsersView })));
 const AdminSchools = lazy(() => import("../features/school/pages/SchoolsView").then(module => ({ default: module.SchoolsView })));
 const AdminPlans = lazy(() => import("../features/billing/pages/PlansView").then(module => ({ default: module.PlansView })));
@@ -74,10 +75,6 @@ const StudentTasks = lazy(() => studentModule().then(module => ({ default: modul
 const StudentCommunity = lazy(() => studentModule().then(module => ({ default: module.StudentCommunityPage })));
 const ProfilePage = lazy(() => import("../features/account/pages/ProfilePage"));
 const SiteInfo = lazy(() => import("../features/public/pages/SiteInfo"));
-
-function RouteLoading() {
-  return <main className="route-loading" aria-busy="true"><CardLoadingSkeleton cards={3} label="Đang mở trang…" /></main>;
-}
 
 
 /** A school whose plan is unpaid may only pay, ask for support, or see the payment result. */
@@ -238,6 +235,7 @@ export default function AppRoutes({ authReady }: Readonly<{ authReady: boolean }
             <Route path="messages" element={<Navigate to="/manager/support?kind=MESSAGE" replace />} />
             <Route path="appeals" element={<Navigate to="/manager/support?kind=ACCOUNT" replace />} />
             <Route path="schools" element={<AdminSchools />} />
+            <Route path="schools/:schoolId/users" element={<ManagedSchoolAccounts />} />
             <Route path="plans" element={<AdminPlans />} />
             <Route path="payments" element={<AdminPayments />} />
             <Route path="curriculum" element={<AdminCurriculum />} />

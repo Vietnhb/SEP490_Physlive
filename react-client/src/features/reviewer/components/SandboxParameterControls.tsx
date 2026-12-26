@@ -143,8 +143,8 @@ function SandboxParameterItem({
             style={{
               display: "flex",
               justifyContent: "space-between",
-              fontSize: 11,
-              color: "var(--gray-10)",
+              fontSize: 12,
+              color: "var(--gray-11)",
               fontVariantNumeric: "tabular-nums",
             }}
             aria-hidden="true"

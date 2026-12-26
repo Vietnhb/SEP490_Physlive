@@ -1,3 +1,4 @@
+import { ShimmerText } from "../../../shared/ui/Shimmer";
 import { useMemo, useState, type FormEvent } from "react";
 import type { LibraryFolder, LibraryItem } from "../../../shared/types/physlive";
 import Icon from "../../../shared/ui/LearningIcon";
@@ -56,13 +57,13 @@ export default function TeacherLibraryPane({ folders, items, currentSimulationId
       {onNewSimulation && <button type="button" className="learn-library-fold" aria-label="Mô phỏng mới" title="Mô phỏng mới" onClick={onNewSimulation}><Icon name="plus" /></button>}
     </div>}
     <div className="learn-library-pane-header">
-      <div className="learn-library-heading"><div><span>Thư viện của tôi</span><strong>{loading ? "Đang tải…" : `${folders.length} thư mục · ${items.length} mô phỏng`}</strong></div>
+      <div className="learn-library-heading"><div><span>Thư viện của tôi</span><strong>{loading ? <ShimmerText width="10em" /> : `${folders.length} thư mục · ${items.length} mô phỏng`}</strong></div>
         {onToggleCollapsed && <button type="button" className="learn-library-fold" aria-label="Thu gọn thư viện" title="Thu gọn thư viện" onClick={onToggleCollapsed}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg></button>}</div>
       <div className="learn-library-actions">
         {onNewSimulation && <button type="button" className="learn-new-simulation" onClick={onNewSimulation}><Icon name="plus" />Mô phỏng mới</button>}
         <button className="learn-new-folder-trigger" type="button" aria-label="Thư mục mới" title="Thư mục mới" aria-expanded={creatorOpen} aria-controls="new-library-folder-form" onClick={() => setCreatorOpen(value => !value)}><Icon name="folderPlus" /></button>
       </div>
-      <label className="learn-library-search"><Icon name="search" /><span className="learn-sr-only">Tìm trong thư viện</span><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Tìm trong thư viện" /></label>
+      <label className="learn-library-search"><Icon name="search" /><span className="learn-sr-only">Tìm trong thư viện</span><input type="search" maxLength={160} value={query} onChange={event => setQuery(event.target.value)} placeholder="Tìm trong thư viện" /></label>
       {creatorOpen && <form id="new-library-folder-form" className="learn-folder-popover" onSubmit={create}>
         <label htmlFor="new-library-folder">Tạo thư mục mới</label>
         <input id="new-library-folder" value={name} maxLength={120} onChange={event => setName(event.target.value)} placeholder="Ví dụ: Chuyển động lớp 10" disabled={creating} />

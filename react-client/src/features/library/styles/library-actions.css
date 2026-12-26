@@ -13,7 +13,7 @@
 .library-action-popover .library-menu-chevron { flex: 0 0 16px; width: 16px; height: 16px; margin-left: auto; color: var(--muted); }
 .library-action-popover button.library-menu-back { margin-bottom: 2px; color: var(--muted); font-size: 13px; font-weight: 600; }
 .library-action-popover input.library-menu-search { margin: 2px 0 6px; padding: 7px 9px; font-size: 13px; }
-.library-menu-folders button small { flex: 0 0 auto; margin-left: auto; color: var(--muted); font-size: 11px; }
+.library-menu-folders button small { flex: 0 0 auto; margin-left: auto; color: var(--muted); font-size: 12px; }
 .library-menu-folders button[aria-current="true"]:disabled { opacity: 1; cursor: default; color: var(--muted); }
 .library-action-popover .library-menu-danger, .library-menu-error { color: var(--danger); }
 .library-menu-error, .library-delete-copy { margin: 8px 10px; overflow-wrap: anywhere; }
@@ -42,14 +42,14 @@
 .library-share-check { flex: 0 0 auto; width: 16px; height: 16px; margin-top: 2px; border: 1.5px solid var(--line-strong); border-radius: 4px; background: var(--surface); }
 .library-share-check[data-on] { border-color: var(--accent); background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.2 6.6 11 12.5 5' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 14px no-repeat; }
 .library-share-option small { color: var(--muted); font-size: 12px; line-height: 1.4; white-space: normal; }
-.library-share-option em { flex: 0 0 auto; margin-left: auto; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 11px; font-style: normal; font-weight: 600; }
+.library-share-option em { flex: 0 0 auto; margin-left: auto; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-style: normal; font-weight: 600; }
 .library-action-popover button.library-share-option[aria-current="true"]:disabled { opacity: 1; cursor: default; }
 /* Library row: the topic, then a small badge saying who sees the item (none for a private one). */
-.learn-library-items button small.library-item-meta { display: flex; align-items: center; gap: 6px; font-size: 11px; }
+.learn-library-items button small.library-item-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 12px; }
 .library-item-meta > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .library-share-tag {
   flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border-radius: 999px;
-  color: var(--accent); background: var(--accent-soft); font-size: 11px; font-weight: 600; line-height: 17px;
+  color: var(--accent); background: var(--accent-soft); font-size: 12px; font-weight: 600; line-height: 17px;
 }
 .library-share-tag::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
 .library-share-tag[data-state="FEATURED"] { color: #854d0e; background: color-mix(in srgb, #eab308 18%, transparent); } /* NOSONAR: 6.1:1 on the light surface; the dark theme gets its own colour below */
@@ -60,7 +60,7 @@
 /* "Thông tin" view of a library item */
 .library-info { display: grid; gap: 8px; margin: 4px 0 6px; padding: 0 10px; }
 .library-info > div { display: grid; gap: 1px; }
-.library-info dt { color: var(--muted); font-size: 11.5px; }
+.library-info dt { color: var(--muted); font-size: 12px; }
 .library-info dd { margin: 0; color: inherit; font-size: 13.5px; line-height: 1.4; overflow-wrap: anywhere; }
 
 /* Menu rows: everything starts at the left edge; the global button style centres content otherwise. */

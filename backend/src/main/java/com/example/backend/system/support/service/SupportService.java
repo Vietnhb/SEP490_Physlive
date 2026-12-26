@@ -15,7 +15,6 @@ import com.example.backend.system.support.repository.SupportItemRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -194,7 +193,7 @@ public class SupportService {
         org.springframework.data.domain.Sort sort = "TODO".equals(normalizedGroup)
                 ? org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.ASC, "createdAt", "id")
                 : org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "createdAt", "id");
-        org.springframework.data.domain.Pageable pageable = org.springframework.data.domain.PageRequest.of(safePage, safeSize, sort);
+        org.springframework.data.domain.Pageable pageable = com.example.backend.common.dto.PageResponse.request(safePage, safeSize, sort);
         var zone = java.time.ZoneId.of("Asia/Ho_Chi_Minh");
         Instant fromInstant = from == null ? Instant.parse("1900-01-01T00:00:00Z") : from.atStartOfDay(zone).toInstant();
         Instant untilInstant = to == null ? Instant.parse("9999-12-31T00:00:00Z") : to.plusDays(1).atStartOfDay(zone).toInstant();
@@ -274,13 +273,14 @@ public class SupportService {
         return view(repository.save(item));
     }
 
-    /** The reviewer answered what they saw: another reviewer must not have changed the status or replied since. */
+    /** The answer is to what its author saw: nobody else must have changed the status or replied since. */
     private static void requireUnchangedSince(SupportItem item, UpdateSupportRequest request) {
         if (request.expectedStatus() != null && item.getStatus() != request.expectedStatus())
-            throw ApiException.conflict("Trạng thái khiếu nại đã thay đổi bởi người kiểm duyệt khác. Hãy tải lại danh sách.");
+            throw ApiException.conflict("Người khác vừa đổi trạng thái yêu cầu này. Hãy tải lại danh sách.");
         if (request.expectedRespondedAt() != null && item.getRespondedAt() != null
-                && !request.expectedRespondedAt().equals(item.getRespondedAt()))
-            throw ApiException.conflict("Khiếu nại vừa được người kiểm duyệt khác phản hồi. Hãy tải lại để xem nội dung mới nhất.");
+                // the database keeps fewer digits of a second than the answer that was just returned
+                && java.time.Duration.between(request.expectedRespondedAt(), item.getRespondedAt()).abs().toMillis() > 0)
+            throw ApiException.conflict("Người khác vừa phản hồi yêu cầu này. Hãy tải lại để xem nội dung mới nhất.");
     }
 
     private static boolean blank(String value) {
@@ -344,7 +344,7 @@ public class SupportService {
     @Transactional(readOnly = true)
     public List<SupportView> adminList(SupportKind kind) {
         requireManager();
-        return (kind == null ? repository.findAllByOrderByCreatedAtDesc()
+        return (kind == null ? repository.findTop500ByOrderByCreatedAtDesc()
                 : repository.findTop200ByKindOrderByCreatedAtDesc(kind)).stream()
                 .map(this::view)
                 .toList();
@@ -360,6 +360,9 @@ public class SupportService {
                 .orElseThrow(() -> ApiException.notFound("Không tìm thấy yêu cầu hỗ trợ"));
         if (item.getKind() == SupportKind.COMPLAINT)
             throw ApiException.forbidden("Manager chỉ được xem báo lỗi mô phỏng. Reviewer chịu trách nhiệm xử lý.");
+        if (item.getStatus() == SupportStatus.RESOLVED)
+            throw ApiException.conflict("Yêu cầu này đã hoàn tất. Người gửi có thể gửi yêu cầu mới nếu cần.");
+        requireUnchangedSince(item, request);
         SupportStatus status = request.status() == null ? item.getStatus() : request.status();
         String response = request.response() == null ? null : request.response().trim();
         if (response != null && response.length() > 10000) {

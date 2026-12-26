@@ -1,33 +1,5 @@
 import s from "./ContentModeration.module.css";
 
-/** Top-right physics inspection spot illustration for the Moderation header. */
-export function ModerationHeaderArt() {
-  return (
-    <svg className={s.headerArt} viewBox="0 0 148 92" fill="none" aria-hidden="true">
-      {/* Soft backdrop wash */}
-      <ellipse cx="76" cy="50" rx="58" ry="34" fill="#E6F4F5" opacity="0.72" />
-      {/* Inspection board / chart frame */}
-      <rect x="26" y="14" width="76" height="58" rx="8" fill="#FFFFFF" stroke="#475569" strokeWidth="1.7" />
-      <line x1="36" y1="58" x2="92" y2="58" stroke="#CBD5E1" strokeWidth="1.2" />
-      <line x1="36" y1="24" x2="36" y2="58" stroke="#CBD5E1" strokeWidth="1.2" />
-      {/* Physics curve inside board */}
-      <path
-        d="M38 52 C48 26, 62 28, 72 44 C78 53, 85 48, 90 32"
-        stroke="#23919A"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-      />
-      <circle cx="56" cy="33" r="3" fill="#0B3262" />
-      <circle cx="78" cy="48" r="3" fill="#23919A" />
-      {/* Magnifying glass inspecting the chart */}
-      <circle cx="104" cy="48" r="16" fill="#FFFFFF" fillOpacity="0.9" stroke="#0B3262" strokeWidth="2" />
-      <circle cx="104" cy="48" r="11" fill="#E6F4F5" />
-      <path d="M99 48.5 L102.5 52 L110 44" stroke="#15803D" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-      <line x1="115.5" y1="59.5" x2="127" y2="71" stroke="#0B3262" strokeWidth="3.2" strokeLinecap="round" />
-    </svg>
-  );
-}
-
 type ThumbKind = "pendulum" | "projectile" | "circuit" | "spring" | "atom";
 
 function pickThumbKind(topic?: string, title?: string): ThumbKind {

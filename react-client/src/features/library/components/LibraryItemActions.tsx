@@ -6,7 +6,7 @@ import { deleteLibraryItem, moveLibraryItem, renameLibraryItem, shareLibraryItem
 import { teacherLibraryStore } from "../hooks/useTeacherLibrary";
 import { getToken } from "../../../shared/lib/token";
 import Icon from "../../../shared/ui/LearningIcon";
-import { isPersonal, reviewLabel, sideComment, sideStatus, type ShareSide } from "../model/shareStatus";
+import { inCommunity, inSchool, isPersonal, reviewLabel, sideComment, sideStatus, type ShareSide } from "../model/shareStatus";
 import "../styles/library-actions.css";
 import { useTopicName } from "../../../shared/hooks/useTopicName";
 
@@ -100,7 +100,7 @@ export default function LibraryItemActions({ item, folders }: Readonly<{ item: L
       </>}
       {mode === "move" && <>
         <button type="button" className="library-menu-back" disabled={busy} onClick={() => setMode("actions")}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6" /></svg>Chuyển vào thư mục</button>
-        {folders.length > 6 && <input className="library-menu-search" type="search" value={folderQuery} onChange={event => setFolderQuery(event.target.value)} placeholder="Tìm thư mục" aria-label="Tìm thư mục" />}
+        {folders.length > 6 && <input className="library-menu-search" type="search" maxLength={160} value={folderQuery} onChange={event => setFolderQuery(event.target.value)} placeholder="Tìm thư mục" aria-label="Tìm thư mục" />}
         <div className="library-menu-folders">
           {matchingFolders.map(folder => {
             const current = folder.id === item.folderId;
@@ -155,6 +155,7 @@ export default function LibraryItemActions({ item, folders }: Readonly<{ item: L
       {mode === "rename" && <form onSubmit={event => { event.preventDefault(); if (title.trim()) void run(() => renameLibraryItem(item.id, title.trim())); }}>
         <label htmlFor={`rename-${item.id}`}>Đổi tên mô phỏng</label>
         <input id={`rename-${item.id}`} value={title} maxLength={160} disabled={busy} onChange={event => setTitle(event.target.value)} />
+        {(inSchool(item) || inCommunity(item)) && <p className="library-menu-label">Bài đã duyệt sẽ tạm ẩn và chờ duyệt lại sau khi đổi tên.</p>}
         <div className="library-menu-footer"><button type="button" disabled={busy} onClick={() => setMode("actions")}>Hủy</button><button type="submit" disabled={busy || !title.trim()}>Lưu</button></div>
       </form>}
       {mode === "delete" && <>

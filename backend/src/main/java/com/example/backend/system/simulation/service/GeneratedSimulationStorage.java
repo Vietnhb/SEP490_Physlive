@@ -186,5 +186,6 @@ public class GeneratedSimulationStorage {
         entities.persist(next);
         simulation.setLatestRun(next);
         entities.flush();
+        library.sceneChanged(id, user.getId());
     }
 }

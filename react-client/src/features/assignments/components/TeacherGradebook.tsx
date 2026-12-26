@@ -1,3 +1,4 @@
+import DateField from "../../../shared/ui/DateField";
 import { gradeText } from "../../../shared/lib/decimal";
 import { useEffect, useRef, useState } from "react";
 import { Dialog } from "radix-ui";
@@ -18,7 +19,7 @@ type Selected = { student: GradeStudent; assignment: GradeAssignment; cell: Grad
 /** One student's result for one assignment; opens the grading dialog when pressed. */
 function GradeCellButton({ student, assignment, onOpen }: Readonly<{ student: GradeStudent; assignment: GradeAssignment; onOpen: (selected: Selected) => void }>) {
   const cell = student.cells.find(item => item.assignmentId === assignment.id);
-  if (!cell || cell.state === "NOT_ASSIGNED") return <td className="gb-cell"><span className="gb-na">Không được giao</span></td>;
+  if (!cell || cell.state === "NOT_ASSIGNED") return <td className="gb-cell"><span className="gb-na" title="Không được giao">—<span className="sr">Không được giao</span></span></td>;
   return <td className="gb-cell"><button type="button" className="gb-btn" data-state={cell.state} aria-haspopup="dialog"
     aria-label={`${student.fullName} - ${assignment.title}: ${cell.score == null ? STATES[cell.state] : gradeText(cell.score) + "/" + gradeText(cell.maxScore)}`} onClick={() => onOpen({ student, assignment, cell })}>
     {cell.score == null ? null : <b>{gradeText(cell.score)}<span className="muted">/{gradeText(cell.maxScore)}</span></b>}<span className={"badge " + (TONES[cell.state] ?? "")}>{STATES[cell.state] ?? cell.state}</span></button></td>;
@@ -97,8 +98,8 @@ export default function TeacherGradebook({ classId, onReviewSubmission }: Readon
   return <div ref={node => { panel.current = node; setHost(node); }} style={{ display: "flex", flexDirection: "column" }}>
     <PageActions><button type="button" className="btn btn-sm btn-ghost" disabled={busy || invalidDates} onClick={() => void resource.refresh()}>{icon("refresh")}Làm mới</button></PageActions>
     <fieldset className="toolbar" data-ui="group" aria-label="Lọc bảng điểm" style={{ flexWrap: "wrap" }}>
-      <label className="search"><span className="sr">Tìm học sinh</span>{icon("search")}<input className="input" type="search" placeholder="Tìm học sinh…" value={query} onChange={event => { setQuery(event.target.value); setPage(0); setSelected(null); }} /></label>
-      <label className="search"><span className="sr">Tìm bài tập</span>{icon("file")}<input className="input" type="search" placeholder="Tìm bài tập…" value={title} onChange={event => { setTitle(event.target.value); setAssignmentId("ALL"); resetPages(); }} /></label>
+      <label className="search"><span className="sr">Tìm học sinh</span>{icon("search")}<input className="input" type="search" maxLength={160} placeholder="Tìm học sinh…" value={query} onChange={event => { setQuery(event.target.value); setPage(0); setSelected(null); }} /></label>
+      <label className="search"><span className="sr">Tìm bài tập</span>{icon("file")}<input className="input" type="search" maxLength={160} placeholder="Tìm bài tập…" value={title} onChange={event => { setTitle(event.target.value); setAssignmentId("ALL"); resetPages(); }} /></label>
       <select className="input" style={{ width: 170 }} aria-label="Thành viên lớp" value={membership} onChange={event => { setMembership(event.target.value); setPage(0); setSelected(null); }}>
         <option value="CURRENT">Đang học trong lớp</option><option value="FORMER">Đã rời lớp</option><option value="ALL">Tất cả học sinh</option></select>
       <select className="input" style={{ width: 200 }} aria-label="Xem riêng một bài" value={assignmentId} onChange={event => { setAssignmentId(event.target.value); resetPages(); }}>
@@ -106,8 +107,8 @@ export default function TeacherGradebook({ classId, onReviewSubmission }: Readon
     </fieldset>
     <fieldset className="toolbar gb-dates" data-ui="group" aria-label="Khoảng ngày giao" style={{ borderTop: 0, paddingTop: 0, flexWrap: "wrap" }}>
       <span className="muted" style={{ fontSize: 13 }}>Ngày giao</span>
-      <span className="date-range"><input className="input" type="date" aria-label="Ngày giao từ" value={from} max={to || undefined} onChange={event => { setFrom(event.target.value); setAssignmentId("ALL"); resetPages(); }} /><span className="muted">–</span>
-        <input className="input" type="date" aria-label="Ngày giao đến" value={to} min={from || undefined} onChange={event => { setTo(event.target.value); setAssignmentId("ALL"); resetPages(); }} /></span>
+      <span className="date-range"><DateField className="input" aria-label="Ngày giao từ" value={from} max={to || undefined} onChange={value => { setFrom(value); setAssignmentId("ALL"); resetPages(); }} /><span className="muted">–</span>
+        <DateField className="input" aria-label="Ngày giao đến" value={to} min={from || undefined} onChange={value => { setTo(value); setAssignmentId("ALL"); resetPages(); }} /></span>
       <fieldset className="seg" data-ui="group" aria-label="Chọn nhanh tháng"><button type="button" aria-pressed={false} onClick={() => month(0)}>Tháng này</button><button type="button" aria-pressed={false} onClick={() => month(-1)}>Tháng trước</button></fieldset>
       {filtered && <button type="button" className="btn btn-sm btn-ghost" onClick={clear}>{icon("x")}Xóa bộ lọc</button>}
     </fieldset>

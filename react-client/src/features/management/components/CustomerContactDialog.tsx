@@ -1,3 +1,4 @@
+import { ShimmerRows } from "../../../shared/ui/Shimmer";
 import { useState } from "react";
 import { Button, Dialog, IconButton } from "@radix-ui/themes";
 import { Cross2Icon } from "@radix-ui/react-icons";
@@ -27,7 +28,7 @@ export default function CustomerContactDialog({ schoolId, onClose }: Readonly<{
       </header>
       <div className={modal.body}>
         {resource.error && <p role="alert" className={s.error}>{resource.error}</p>}
-        <LoadedValue loading={Boolean(resource.loading)} value={school} loadingView={<p aria-live="polite" aria-atomic="true">Đang tải thông tin liên hệ…</p>} emptyView={<Button onClick={() => void resource.refresh()}>Thử lại</Button>}>{info => <>
+        <LoadedValue loading={Boolean(resource.loading)} value={school} loadingView={<ShimmerRows rows={4} label="Đang tải thông tin liên hệ…" />} emptyView={<Button onClick={() => void resource.refresh()}>Thử lại</Button>}>{info => <>
             <section className={s.info}>
               <div><small>Người phụ trách</small><strong>{info.contactName || "Chưa cập nhật"}</strong><span>{info.code}</span></div>
               <div><small>Email liên hệ</small><strong>{info.email || "Chưa cập nhật"}</strong>

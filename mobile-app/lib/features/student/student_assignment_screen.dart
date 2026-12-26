@@ -8,6 +8,7 @@ import 'package:physlive_mobile/core/session.dart';
 import 'package:physlive_mobile/ui/theme.dart';
 import 'package:physlive_mobile/ui/widgets.dart';
 import 'package:physlive_mobile/features/student/lab_notebook.dart';
+import 'package:physlive_mobile/features/student/work_draft.dart';
 import 'package:physlive_mobile/features/simulation/formulas.dart';
 import 'package:physlive_mobile/features/simulation/player.dart';
 import 'package:physlive_mobile/features/simulation/scene.dart';
@@ -40,6 +41,11 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
   late final ApiClient _api = SessionScope.api(context);
   late final LabNotebook _notebook = LabNotebook(_a);
   String get _account => '${SessionScope.read(context).user?.id}';
+  late final WorkDraft _draft = WorkDraft(_account, _a.id);
+  late final Map<String, TextEditingController> _typed = {
+    'answer': _prediction, 'reasoning': _reasoning, 'estimate': _estimate, 'conclusion': _conclusion,
+  };
+  Timer? _keeping;
 
   @override
   void initState() {
@@ -51,11 +57,12 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
       final estimate = asDouble(previous['estimatedValue']);
       // the exact number handed in, never rounded (a score format would turn 57.19 into 57.2)
       if (estimate != null) _estimate.text = plainNumber(estimate);
-    } else {
-      _conclusion.text = asString(previous['conclusion']) ?? '';
     }
+    // work handed back starts from the last attempt
+    _conclusion.text = asString(previous['conclusion']) ?? '';
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _log('ASSIGNMENT_OPENED');
+      unawaited(_resumeDraft());
       if (_notebook.used) {
         unawaited(_notebook.restore(_account).then((_) {
           if (mounted) setState(() {});
@@ -66,8 +73,46 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
     });
   }
 
+  /// What was typed before comes back; from then on every change is kept a moment after it is made.
+  Future<void> _resumeDraft() async {
+    if (_a.done) return _draft.clear();
+    final kept = await _draft.read();
+    if (!mounted) return;
+    setState(() {
+      for (final e in _typed.entries) {
+        if (kept[e.key] != null) e.value.text = kept[e.key]!;
+      }
+    });
+    for (final field in _typed.values) {
+      field.addListener(_keepSoon);
+    }
+  }
+
+  void _keepSoon() {
+    _keeping?.cancel();
+    _keeping = Timer(const Duration(milliseconds: 400), _keep);
+  }
+
+  void _keep() {
+    _keeping?.cancel();
+    if (!_a.done) unawaited(_draft.write({for (final e in _typed.entries) e.key: e.value.text}));
+  }
+
+  /// The work had already been received (another device, a request sent again after a lost answer): show it as it is now.
+  Future<bool> _reopenReceived(Object error) async {
+    if (error is! ApiException || error.status != 409) return false;
+    final all = asJsonList(await _api.get('/assignments/mine/student')).map(Assignment.new);
+    final now = all.where((x) => x.id == _a.id).firstOrNull;
+    if (now == null || !mounted) return false;
+    setState(() => _a = now);
+    if (now.done) unawaited(_draft.clear());
+    if (_scene == null && !now.needsPrediction) unawaited(_loadSimulation());
+    return true;
+  }
+
   @override
   void dispose() {
+    if (_keeping?.isActive ?? false) _keep();
     _prediction.dispose();
     _reasoning.dispose();
     _estimate.dispose();
@@ -154,9 +199,9 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
             'feedback': submission['feedback'],
             'gradingStatus': submission['gradingStatus'],
           }));
-      _conclusion.clear();
       unawaited(_loadSimulation());
     } catch (error) {
+      if (await _reopenReceived(error).catchError((_) => false)) return;
       if (mounted) setState(() => _predictionError = errorText(error));
     } finally {
       if (mounted) setState(() => _sendingPrediction = false);
@@ -217,8 +262,11 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
             'gradingStatus': submission['gradingStatus'],
             'retryAllowed': false,
           }));
+      _keeping?.cancel();
+      unawaited(_draft.clear());
       showMessage(context, 'Đã nộp bài.');
     } catch (error) {
+      if (await _reopenReceived(error).catchError((_) => false)) return;
       if (mounted) setState(() => _submitError = errorText(error));
     } finally {
       if (mounted) setState(() => _submitting = false);

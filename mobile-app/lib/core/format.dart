@@ -2,6 +2,7 @@
 library;
 
 import 'dart:math' show ln10, log;
+import 'package:physlive_mobile/core/server_clock.dart';
 
 const _superscript = {
   '-': '⁻', '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹',
@@ -116,7 +117,7 @@ String formatDay(DateTime value, {DateTime? today}) {
 
 /// "còn 2 ngày", "còn 5 giờ", "quá hạn 1 ngày".
 String formatDue(DateTime due) {
-  final difference = due.difference(DateTime.now());
+  final difference = due.difference(serverNow());
   final late = difference.isNegative;
   final span = difference.abs();
   final text = span.inDays >= 1

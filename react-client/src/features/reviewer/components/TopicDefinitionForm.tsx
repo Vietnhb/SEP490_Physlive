@@ -25,7 +25,7 @@ const unsavedPillStyle = {
   marginLeft: 6,
   padding: "1px 7px",
   borderRadius: 999,
-  fontSize: 11,
+  fontSize: 12,
   fontWeight: 600,
   background: "var(--amber-4)",
   color: "var(--amber-12)",

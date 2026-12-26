@@ -8,9 +8,6 @@ import java.nio.charset.CodingErrorAction;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -79,11 +76,7 @@ public final class SchoolCsvParser {
         for (int column = 0; column < header.size(); column++) {
             String name = header.get(column);
             String value = values.get(column);
-            data.put(name, switch (name) {
-                case "initialPassword" -> value;
-                case "dateOfBirth" -> isoDate(value.trim());
-                default -> value.trim();
-            });
+            data.put(name, name.equals("initialPassword") ? value : value.trim());
         }
         return new Row(line, data);
     }
@@ -109,19 +102,6 @@ public final class SchoolCsvParser {
         if (semicolon > comma && semicolon >= tab) return ';';
         if (tab > comma && tab > semicolon) return '\t';
         return ',';
-    }
-
-    // strict: 31/02/2010 is not a date; the default (smart) resolver would quietly read it as 28/02/2010
-    private static final DateTimeFormatter DAY_FIRST = DateTimeFormatter.ofPattern("d/M/uuuu").withResolverStyle(java.time.format.ResolverStyle.STRICT);
-
-    /** A birth date written day first (15/09/2010, 15-09-2010, 15.09.2010) as yyyy-MM-dd; anything else is kept for validation. */
-    static String isoDate(String value) {
-        if (!value.matches("\\d{1,2}[/.-]\\d{1,2}[/.-]\\d{4}")) return value;
-        try {
-            return LocalDate.parse(value.replace('.', '/').replace('-', '/'), DAY_FIRST).toString();
-        } catch (DateTimeParseException ex) {
-            return value;
-        }
     }
 
     /** Reads the text one character at a time; a doubled quote inside a quoted cell, and "\r\n", are read as one pair. */

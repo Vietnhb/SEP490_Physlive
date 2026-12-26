@@ -1,9 +1,13 @@
+import { failedLoads } from "../../../shared/hooks/failedLoad";
+import LoadFailed from "../../../shared/ui/LoadFailed";
+import PageArt from "../../../shared/ui/PageArt";
+import Figures, { type Figure } from "../../../shared/ui/Figures";
+import { ShimmerBars, ShimmerChart, ShimmerRows } from "../../../shared/ui/Shimmer";
 import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { ReloadIcon } from "@radix-ui/react-icons";
 import { useResource } from "../../../shared/hooks/operationsData";
 import type { ReviewerAccess, ReviewerView } from "../model/reviewerAccess";
-import { ReviewerSpringArt } from "./ReviewerSpringArt";
 import s from "./ReviewerOverview.module.css";
 
 type SchemaSummary = {
@@ -11,7 +15,7 @@ type SchemaSummary = {
   schemaId: string;
   name: string;
   lifecycleStatus: string;
-  definition?: { grade?: string | number } | null;
+  grade?: string | null;
 };
 
 type PersonalUsageReport = {
@@ -68,15 +72,18 @@ function DonutChart({
   centerValue,
   centerLabel,
   emptyText,
+  loading,
 }: Readonly<{
   slices: DonutSlice[];
   centerValue: string;
   centerLabel: string;
   emptyText: string;
+  loading?: boolean;
 }>) {
+  if (loading) return <ShimmerRows rows={1} thumb={{ width: 124, height: 124 }} rowHeight={124} />;
   const total = slices.reduce((sum, item) => sum + item.value, 0);
   if (total <= 0) {
-    return <p style={{ fontSize: 13, color: "var(--gray-10)", margin: "12px 0 0" }}>{emptyText}</p>;
+    return <p style={{ fontSize: 13, color: "var(--gray-11)", margin: "12px 0 0" }}>{emptyText}</p>;
   }
 
   const radius = 44;
@@ -130,7 +137,7 @@ function DonutChart({
           <span style={{ fontSize: 16, fontWeight: 700, fontVariantNumeric: "tabular-nums", lineHeight: 1.15 }}>
             {centerValue}
           </span>
-          <span style={{ fontSize: 11, color: "var(--gray-10)", marginTop: 2 }}>{centerLabel}</span>
+          <span style={{ fontSize: 12, color: "var(--gray-11)", marginTop: 2 }}>{centerLabel}</span>
         </div>
       </div>
 
@@ -139,7 +146,7 @@ function DonutChart({
           <div key={seg.label} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, fontSize: 12.5 }}>
             <span style={{ display: "inline-flex", alignItems: "center", gap: 7, minWidth: 0 }}>
               <span style={{ width: 9, height: 9, borderRadius: 999, background: seg.color, flexShrink: 0 }} />
-              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{seg.label}</span>
+              <span title={seg.label} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{seg.label}</span>
             </span>
             <span style={{ fontVariantNumeric: "tabular-nums", color: "var(--gray-11)", whiteSpace: "nowrap" }}>
               {number(seg.value)} ({seg.pct}%)
@@ -160,7 +167,7 @@ export function ReviewerOverview({
   const canHandleComplaints = access.canReview && !access.isManager;
 
   const usageResource = useResource<PersonalUsageReport>("/reviewer/ai-usage?month=ALL", access.canEdit);
-  const schemasResource = useResource<SchemaSummary[]>("/reviewer/schemas", access.canEdit);
+  const schemasResource = useResource<SchemaSummary[]>("/reviewer/schemas/summary", access.canEdit);
   const sandboxResource = useResource<SandboxItem[]>("/reviewer/sandbox-simulations", access.canEdit);
   const libraryCountsResource = useResource<LibraryCounts>("/reviewer/library/counts", access.canReview);
   const complaintCountsResource = useResource<ComplaintCounts>("/support/complaints/counts", canHandleComplaints);
@@ -213,7 +220,7 @@ export function ReviewerOverview({
     const drafts = schemas.filter(item => item.lifecycleStatus === "DRAFT");
     const byGrade = new Map<string, number>();
     approved.forEach(item => {
-      const g = item.definition?.grade != null ? String(item.definition.grade).trim() : "";
+      const g = item.grade?.trim() ?? "";
       const label = g === "10" || g === "11" || g === "12" ? `Lớp ${g}` : "Chưa gắn lớp";
       byGrade.set(label, (byGrade.get(label) ?? 0) + 1);
     });
@@ -234,79 +241,24 @@ export function ReviewerOverview({
   }, [usage?.bySchema]);
   const maxTestedTokens = Math.max(1, ...testedTopics.map(t => t.tokens));
 
-  const permissions: string[] = [];
-  if (access.canReview) permissions.push("Kiểm duyệt nội dung");
-  if (canHandleComplaints) permissions.push("Hỗ trợ giáo viên");
-  if (access.canEdit) permissions.push("Biên soạn dữ liệu chuẩn");
-
-  const quickLinks: Array<{
-    title: string;
-    desc: string;
-    badge?: string;
-    highlight?: "amber" | "indigo" | "teal";
-    onClick: () => void;
-  }> = [
-    ...(access.canReview
-      ? [
-          {
-            title: "Mô phỏng chờ duyệt",
-            desc: pendingModeration > 0 ? "Có mô phỏng chia sẻ cộng đồng từ giáo viên cần duyệt" : "Chưa có yêu cầu duyệt mới",
-            badge: pendingModeration > 0 ? `${number(pendingModeration)} chờ duyệt` : undefined,
-            highlight: pendingModeration > 0 ? ("amber" as const) : undefined,
-            onClick: () => onOpen("moderation"),
-          },
-        ]
-      : []),
-    ...(canHandleComplaints
-      ? [
-          {
-            title: "Khiếu nại mô phỏng",
-            desc: openComplaints > 0 ? "Có phản hồi từ giáo viên đang chờ xem" : "Không có khiếu nại mới",
-            badge: openComplaints > 0 ? `${number(openComplaints)} đang mở` : undefined,
-            highlight: openComplaints > 0 ? ("amber" as const) : undefined,
-            onClick: () => onOpen("complaints"),
-          },
-        ]
-      : []),
-    ...(access.canEdit
-      ? [
-          {
-            title: "Định luật cần rà soát",
-            desc: openGaps > 0 ? "Định luật hệ thống gợi ý bổ sung thêm" : "Các định luật đang đầy đủ",
-            badge: openGaps > 0 ? `${number(openGaps)} cần rà soát` : undefined,
-            highlight: openGaps > 0 ? ("indigo" as const) : undefined,
-            onClick: () => onOpen("gaps"),
-          },
-          {
-            title: "Chủ đề vật lý",
-            desc: `${number(topicStats.approvedCount)} đang dùng · ${number(topicStats.draftCount)} bản nháp`,
-            badge: topicStats.draftCount > 0 ? `${number(topicStats.draftCount)} bản nháp` : undefined,
-            highlight: topicStats.draftCount > 0 ? ("teal" as const) : undefined,
-            onClick: () => onOpen("topics"),
-          },
-          {
-            title: "Mô phỏng thử nghiệm",
-            desc: `${number(sandboxes.length)} bản lưu cá nhân của bạn`,
-            onClick: () => navigate("/reviewer/sandbox-simulations"),
-          },
-          {
-            title: "Token AI cá nhân",
-            desc: `${number(usage?.currentMonthTokens ?? 0)} token tháng này`,
-            onClick: () => navigate("/reviewer/ai-usage"),
-          },
-        ]
-      : []),
+  const known = (loading: boolean, value: number) => loading ? null : value;
+  const waitingWork: Figure[] = [
+    ...(access.canReview ? [{ art: "sim" as const, label: "Mô phỏng chờ duyệt", value: pendingModeration, attention: pendingModeration > 0, to: "/reviewer/moderation" }] : []),
+    ...(canHandleComplaints ? [{ art: "work" as const, label: "Khiếu nại đang mở", value: openComplaints, attention: openComplaints > 0, to: "/reviewer/complaints" }] : []),
+    ...(access.canEdit ? [
+      { art: "law" as const, label: "Định luật cần rà soát", value: openGaps, attention: openGaps > 0, to: "/reviewer/gaps" },
+      { art: "topic" as const, label: "Chủ đề còn nháp", value: known(schemasResource.loading, topicStats.draftCount), attention: topicStats.draftCount > 0, to: "/reviewer/topics" },
+    ] : []),
   ];
 
+  const failed = failedLoads(usageResource, schemasResource, sandboxResource, libraryCountsResource, complaintCountsResource, gapCountsResource);
+  if (failed.length) return <div className={s.page}><LoadFailed title="Tổng quan" parts={failed} /></div>;
   return (
     <div className={s.page} data-testid="reviewer-dashboard" data-analytics="dashboard" data-dashboard-role="reviewer">
       {/* Calm Personal Hero */}
       <header className={s.hero}>
         <div className={s.heroText}>
-          <h1 className={s.heroTitle}>Chào {shortGreetingName(name)},</h1>
-          <p className={s.heroSub}>
-            Tổng quan không gian làm việc cá nhân — theo dõi hoạt động biên soạn, thử nghiệm mô phỏng và mức dùng AI của riêng tài khoản bạn.
-          </p>
+          <h1 className={s.heroTitle}>Chào {shortGreetingName(name)}</h1>
         </div>
 
         <div className={s.heroRight}>
@@ -325,19 +277,20 @@ export function ReviewerOverview({
               Mở Chủ đề vật lý
             </button>
           )}
-          <ReviewerSpringArt />
-        </div>
+        <PageArt name="spring" /></div>
       </header>
+
+      <Figures label="Việc đang chờ" items={waitingWork} />
 
       {/* Personal Visual Charts Grid */}
       {access.canEdit && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: 16, marginBottom: 16 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, max(340px, 40%)), 1fr))", gap: 16, marginBottom: 16 }}>
           {/* Vertical Bar Chart: Personal Monthly Tokens */}
           <section className={s.card} aria-labelledby="ov-monthly-tokens">
             <div className={s.cardHeader}>
               <div>
                 <h2 className={s.cardTitle} id="ov-monthly-tokens">Token AI của bạn theo tháng</h2>
-                <p style={{ fontSize: 12, color: "var(--gray-10)", margin: "2px 0 0" }}>
+                <p style={{ fontSize: 12, color: "var(--gray-11)", margin: "2px 0 0" }}>
                   {monthFull(usage?.currentMonth)}: {number(usage?.currentMonthTokens ?? 0)} token ({number(usage?.currentMonthCalls ?? 0)} lượt) · Tổng: {number(usage?.totalTokens ?? 0)}
                 </p>
               </div>
@@ -351,8 +304,9 @@ export function ReviewerOverview({
               </button>
             </div>
             <div style={{ padding: "12px 18px 18px" }}>
-              {monthlyBars.length === 0 ? (
-                <p style={{ fontSize: 13, color: "var(--gray-10)", margin: 0 }}>
+              {usageResource.loading && <ShimmerChart height={150} label="Đang tải số token theo tháng…" />}
+              {!usageResource.loading && (monthlyBars.length === 0 ? (
+                <p style={{ fontSize: 13, color: "var(--gray-11)", margin: 0 }}>
                   Chưa có lượt gọi AI kiểm thử nào từ tài khoản của bạn.
                 </p>
               ) : (
@@ -366,7 +320,7 @@ export function ReviewerOverview({
                         style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 6, height: "100%", justifyContent: "flex-end" }}
                         title={`${monthFull(item.month)}: ${number(item.tokens)} token (${number(item.calls)} lượt)`}
                       >
-                        <span style={{ fontSize: 11, color: "var(--gray-11)", fontVariantNumeric: "tabular-nums" }}>
+                        <span style={{ fontSize: 12, color: "var(--gray-11)", fontVariantNumeric: "tabular-nums" }}>
                           {item.tokens >= 1000 ? `${(item.tokens / 1000).toFixed(1)}k` : number(item.tokens)}
                         </span>
                         <div
@@ -379,12 +333,12 @@ export function ReviewerOverview({
                             transition: "height 0.25s ease",
                           }}
                         />
-                        <span style={{ fontSize: 11.5, color: "var(--gray-10)" }}>{monthShort(item.month)}</span>
+                        <span style={{ fontSize: 12, color: "var(--gray-11)" }}>{monthShort(item.month)}</span>
                       </div>
                     );
                   })}
                 </div>
-              )}
+              ))}
             </div>
           </section>
 
@@ -392,10 +346,11 @@ export function ReviewerOverview({
           <section className={s.card} aria-labelledby="ov-model-donut">
             <div className={s.cardHeader}>
               <h2 className={s.cardTitle} id="ov-model-donut">Phân bố Token theo Model của bạn</h2>
-              <span style={{ fontSize: 12, color: "var(--gray-10)" }}>{number(usage?.totalCalls ?? 0)} lượt gọi</span>
+              <span style={{ fontSize: 12, color: "var(--gray-11)" }}>{number(usage?.totalCalls ?? 0)} lượt gọi</span>
             </div>
             <div style={{ padding: "14px 18px 18px" }}>
               <DonutChart
+                loading={usageResource.loading}
                 slices={modelSlices}
                 centerValue={usage?.totalTokens ? (usage.totalTokens >= 1000 ? `${(usage.totalTokens / 1000).toFixed(1)}k` : number(usage.totalTokens)) : "0"}
                 centerLabel="tổng token"
@@ -408,12 +363,13 @@ export function ReviewerOverview({
           <section className={s.card} aria-labelledby="ov-topics-grade">
             <div className={s.cardHeader}>
               <h2 className={s.cardTitle} id="ov-topics-grade">Chủ đề vật lý theo khối lớp</h2>
-              <span style={{ fontSize: 12, color: "var(--gray-10)" }}>
+              <span style={{ fontSize: 12, color: "var(--gray-11)" }}>
                 {number(topicStats.approvedCount)} đang dùng · {number(topicStats.draftCount)} bản nháp
               </span>
             </div>
             <div style={{ padding: "14px 18px 18px" }}>
               <DonutChart
+                loading={schemasResource.loading}
                 slices={topicStats.slices}
                 centerValue={number(topicStats.approvedCount)}
                 centerLabel="đang dùng"
@@ -426,13 +382,14 @@ export function ReviewerOverview({
           <section className={s.card} aria-labelledby="ov-tested-topics">
             <div className={s.cardHeader}>
               <h2 className={s.cardTitle} id="ov-tested-topics">Chủ đề bạn kiểm thử gần đây</h2>
-              <span style={{ fontSize: 12, color: "var(--gray-10)" }}>
+              <span style={{ fontSize: 12, color: "var(--gray-11)" }}>
                 {number(sandboxes.length)} mô phỏng đã lưu
               </span>
             </div>
             <div style={{ padding: "14px 18px 18px", display: "flex", flexDirection: "column", gap: 10 }}>
-              {testedTopics.length === 0 ? (
-                <p style={{ fontSize: 13, color: "var(--gray-10)", margin: 0 }}>
+              {usageResource.loading && <ShimmerBars rows={3} label="Đang tải chủ đề đã kiểm thử…" />}
+              {!usageResource.loading && (testedTopics.length === 0 ? (
+                <p style={{ fontSize: 13, color: "var(--gray-11)", margin: 0 }}>
                   Chưa có chủ đề nào được chạy thử từ tài khoản của bạn.
                 </p>
               ) : (
@@ -458,96 +415,12 @@ export function ReviewerOverview({
                     </div>
                   </div>
                 ))
-              )}
+              ))}
             </div>
           </section>
         </div>
       )}
 
-      {/* Calm Quick Access Workspace Strip */}
-      <section className={s.card} aria-labelledby="ov-shortcuts">
-        <div className={s.cardHeader}>
-          <h2 className={s.cardTitle} id="ov-shortcuts">Lối tắt không gian làm việc</h2>
-          {permissions.length > 0 && (
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-              {permissions.map(perm => (
-                <span key={perm} className={s.permBadge}>{perm}</span>
-              ))}
-            </div>
-          )}
-        </div>
-        <div style={{ padding: "14px 18px 18px", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 }}>
-          {quickLinks.map(link => {
-            const bg =
-              link.highlight === "amber"
-                ? "var(--amber-2)"
-                : link.highlight === "indigo"
-                  ? "var(--indigo-2)"
-                  : link.highlight === "teal"
-                    ? "var(--teal-2)"
-                    : "var(--gray-2)";
-            const border =
-              link.highlight === "amber"
-                ? "1px solid var(--amber-6)"
-                : link.highlight === "indigo"
-                  ? "1px solid var(--indigo-6)"
-                  : link.highlight === "teal"
-                    ? "1px solid var(--teal-6)"
-                    : "1px solid var(--gray-4)";
-            const pillBg =
-              link.highlight === "amber"
-                ? "var(--amber-4)"
-                : link.highlight === "indigo"
-                  ? "var(--indigo-4)"
-                  : "var(--teal-4)";
-            const pillColor =
-              link.highlight === "amber"
-                ? "var(--amber-12)"
-                : link.highlight === "indigo"
-                  ? "var(--indigo-12)"
-                  : "var(--teal-12)";
-            return (
-              <button
-                key={link.title}
-                type="button"
-                onClick={link.onClick}
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  alignItems: "flex-start",
-                  gap: 4,
-                  padding: "12px 14px",
-                  borderRadius: 10,
-                  border,
-                  background: bg,
-                  cursor: "pointer",
-                  textAlign: "left",
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%", gap: 8 }}>
-                  <span style={{ fontSize: 13.5, fontWeight: 600, color: "var(--gray-12)" }}>{link.title}</span>
-                  {link.badge && (
-                    <span
-                      style={{
-                        padding: "2px 8px",
-                        borderRadius: 999,
-                        fontSize: 11,
-                        fontWeight: 600,
-                        background: pillBg,
-                        color: pillColor,
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {link.badge}
-                    </span>
-                  )}
-                </div>
-                <span style={{ fontSize: 12, color: "var(--gray-11)" }}>{link.desc}</span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
     </div>
   );
 }

@@ -1,3 +1,7 @@
+import { failedLoads } from "../../../shared/hooks/failedLoad";
+import LoadFailed from "../../../shared/ui/LoadFailed";
+import { PageLoading, ShimmerBars } from "../../../shared/ui/Shimmer";
+import Figures from "../../../shared/ui/Figures";
 import { gradeText } from "../../../shared/lib/decimal";
 import StudentProfileDialog from "../components/StudentProfileDialog";
 import EditAssignmentDialog from "../components/EditAssignmentDialog";
@@ -5,9 +9,11 @@ import { useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useResource } from "../../../shared/hooks/operationsData";
 import { queryClient } from "../../../shared/api/queryClient";
+import { byGivenName, initialsOf } from "../../../shared/lib/personName";
 import PageActions from "../../../shared/layout/PageActions";
 import type { Assignment, AssignmentSubmission, StudentOption, TeacherClassOption } from "../../../shared/types/physlive";
 import { TeacherSubmissionTable } from "../components/TeacherSubmissionTable";
+import NoClass from "../components/NoClass";
 import StudioTableSkeleton from "../components/StudioTableSkeleton";
 import { downloadAssignmentGrades, gradeAssignmentSubmission, reopenAssignmentSubmission, setAssignmentOpen } from "../api/assignmentApi";
 import { classReportUrl, type ClassReport } from "../api/classReportApi";
@@ -29,7 +35,6 @@ const ALL_TIME = { query: "", status: "ALL", from: "", to: "" };
 const PAGE = 9;
 
 /** Teacher classes — the canvas artboards "Lớp phụ trách" and "Chi tiết lớp", markup for markup. */
-const initialsOf = (name: string) => name.trim().split(/\s+/).slice(-2).map(part => part[0]).join("").toUpperCase();
 
 export default function TeacherClassesPage() {
   const { classId } = useParams();
@@ -39,8 +44,10 @@ export default function TeacherClassesPage() {
   const refresh = () => { void classes.refresh(); void work.refresh(); void progress.refresh(); };
   const byId = useMemo(() => new Map((progress.data ?? []).map(item => [item.assignmentId, item])), [progress.data]);
   const classroom = classes.data?.find(item => item.id === classId);
+  const failed = failedLoads(classes, work, progress);
+  if (failed.length) return <main className="page"><LoadFailed title="Lớp học" parts={failed} /></main>;
   if (classId) {
-    if (classes.loading) return <main className="page"><section className="card"><StudioTableSkeleton headers={["Học sinh", "Email"]} label="Đang tải lớp…" /></section></main>;
+    if (classes.loading) return <PageLoading />;
     if (!classroom) return <main className="page"><section className="card"><div className="card-b" style={{ display: "flex", flexDirection: "column", gap: 8, alignItems: "flex-start" }}>
       <h1 className="h1" style={{ fontSize: 22 }}>Không truy cập được lớp</h1><p className="muted" style={{ margin: 0 }}>Lớp không thuộc danh sách bạn đang phụ trách hoặc đã ngừng hoạt động.</p>
       <Link className="btn" to="/lab/classes">{icon("back")}Về danh sách lớp</Link></div></section></main>;
@@ -70,13 +77,12 @@ function ClassList({ classes, loading, error, work, workLoading, progress, onRef
   const students = classes.reduce((sum, item) => sum + item.students.length, 0);
   const open = work.filter(item => item.status === "ACTIVE");
   const openDone = open.reduce((acc, item) => { const p = progress.get(item.id); return p ? { s: acc.s + p.submitted, r: acc.r + p.recipients } : acc; }, { s: 0, r: 0 });
-  const dash = (busy: boolean, value: string | number) => busy ? "—" : value;
   // the most recent open assignment of each class: how far it has got
   const latest = classes.map(item => ({ item, lesson: open.filter(lesson => lesson.classId === item.id).sort((a, b) => Date.parse(b.assignedAt) - Date.parse(a.assignedAt))[0] }))
     .filter(entry => entry.lesson && progress.get(entry.lesson.id)).slice(0, 6);
 
   const renderLoading = () => {
-    if (loading) return <StudioTableSkeleton headers={["Lớp", "Học sinh", "Bài đã giao", ""]} label="Đang tải lớp…" />;
+    if (loading) return <StudioTableSkeleton headers={["Lớp", "Học sinh", "Bài đã giao", ""]} rows={3} rowHeight={61} columns={[52, 15, 17, 16]} label="Đang tải lớp…" />;
     if (filtered.length) return <div className="table-scroll"><table className="table">
             <thead><tr><th scope="col">Lớp</th><th scope="col" className="num">Học sinh</th><th scope="col" className="num">Bài đã giao</th><th scope="col"><span className="sr">Thao tác</span></th></tr></thead>
             <tbody>{filtered.slice((current - 1) * PAGE, current * PAGE).map(item => <tr key={item.id}>
@@ -87,22 +93,24 @@ function ClassList({ classes, loading, error, work, workLoading, progress, onRef
               <td className="num"><Link className="btn btn-sm" to={"/lab/classes/" + item.id}>Xem lớp</Link></td>
             </tr>)}</tbody>
           </table></div>;
-    return <p className="muted" style={{ padding: 20, margin: 0 }}>{classes.length ? "Không tìm thấy lớp phù hợp. Thử đổi từ khóa hoặc khối lớp." : "Chưa có lớp được phân công. Các lớp do nhà trường phân công sẽ xuất hiện ở đây."}</p>;
+    return <p className="muted" style={{ padding: 20, margin: 0 }}>Không tìm thấy lớp phù hợp. Thử đổi từ khóa hoặc khối lớp.</p>;
   };
+  const noOpenWork = loading || workLoading ? <ShimmerBars rows={2} /> : <span className="muted">Chưa có bài đang mở.</span>;
+  const noClasses = loading ? <ShimmerBars rows={2} /> : <span className="muted">Chưa có lớp.</span>;
   return <main className="page">
     <PageActions><button type="button" className="btn btn-sm btn-ghost" onClick={onRefresh}>{icon("refresh")}Làm mới</button></PageActions>
-    <div className="ph ph-spot" style={{ "--spot": "url(/studio/il-classes.svg)" } as React.CSSProperties}><div><h1 className="h1">Lớp học</h1><p className="sub">Chọn một lớp để xem học sinh, bài tập và chấm bài, bảng điểm và báo cáo.</p></div><Link className="btn btn-primary" to="/assignments/workspace">{icon("plus")}Giao bài mới</Link></div>
-    <section className="stats" aria-label="Chỉ số">
-      <div className="stat"><i className="stat-ic" data-k="Lớp phụ trách" aria-hidden="true"></i><span className="stat-l">Lớp phụ trách</span><span className="stat-v">{dash(loading, classes.length)}</span><span className="stat-h">{grades.length ? "Khối " + grades.join(", ") : "Chưa có lớp"}</span></div>
-      <div className="stat"><i className="stat-ic" data-k="Học sinh" aria-hidden="true"></i><span className="stat-l">Học sinh</span><span className="stat-v">{dash(loading, students)}</span><span className="stat-h">Trung bình {classes.length ? Math.round(students / classes.length) : 0} em một lớp</span></div>
-      <div className="stat"><i className="stat-ic" data-k="Bài đã giao" aria-hidden="true"></i><span className="stat-l">Bài đã giao</span><span className="stat-v">{dash(workLoading, work.length)}</span><span className="stat-h">{open.length} bài đang mở</span></div>
-      <div className="stat"><i className="stat-ic" data-k="Tỉ lệ nộp" aria-hidden="true"></i><span className="stat-l">Tỉ lệ nộp</span><span className="stat-v">{dash(workLoading, pct(openDone.s, openDone.r) + "%")}</span><span className="stat-h">Trên các bài đang mở</span></div>
-    </section>
+    <div className="ph ph-spot" style={{ "--spot": "url(/studio/il-classes.svg)" } as React.CSSProperties}><div><h1 className="h1">Lớp học</h1></div><Link className="btn btn-primary" to="/assignments/workspace">{icon("plus")}Giao bài mới</Link></div>
+    <Figures flush label="Chỉ số" loading={loading} items={[
+      { art: "class", label: "Lớp phụ trách", value: classes.length },
+      { art: "students", label: "Học sinh", value: students },
+      { art: "paper", label: "Bài đang mở", value: workLoading ? null : open.length, unit: workLoading ? undefined : `/ ${work.length}` },
+      { art: "handed", label: "Đã nộp ở các bài đang mở", value: workLoading || !openDone.r ? null : pct(openDone.s, openDone.r) + "%" },
+    ]} />
     {error && <p className="badge b-danger" role="alert" style={{ alignSelf: "flex-start" }}>{error}</p>}
-    <div className="split"><div className="col" style={{ flex: "2.4 1 560px", gap: 16 }}>
+    {!loading && !error && classes.length === 0 ? <NoClass /> : <div className="split"><div className="col" style={{ flex: "2.4 1 560px", gap: 16 }}>
       <section className="card" aria-label="Danh sách lớp phụ trách">
         <div className="toolbar">
-          <label className="search"><span className="sr">Tìm lớp phụ trách</span>{icon("search")}<input className="input" type="search" placeholder="Tìm lớp, khối hoặc năm học" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} /></label>
+          <label className="search"><span className="sr">Tìm lớp phụ trách</span>{icon("search")}<input className="input" type="search" maxLength={160} placeholder="Tìm lớp, khối hoặc năm học" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} /></label>
           <select className="input" style={{ width: 150 }} aria-label="Lọc theo khối" value={grade} onChange={event => { setGrade(event.target.value); setPage(1); }}><option value="ALL">Tất cả khối</option>{grades.map(value => <option key={value} value={value}>Khối {value}</option>)}</select>
         </div>
         {renderLoading()}
@@ -114,10 +122,10 @@ function ClassList({ classes, loading, error, work, workLoading, progress, onRef
         <div className="card-b form" style={{ gap: 14 }}>{latest.length ? latest.map(({ item, lesson }, index) => { const p = progress.get(lesson.id)!; return <div className="hrow" key={item.id}>
           <span><span title={lesson.title}>{item.name} · {lesson.title.length > 28 ? lesson.title.slice(0, 28) + "…" : lesson.title}</span><b>{p.submitted}/{p.recipients}</b></span>
           <span className="bar"><i style={{ width: pct(p.submitted, p.recipients) + "%", animationDelay: index * 70 + "ms" }}></i></span></div>; })
-          : <span className="muted">Chưa có bài đang mở.</span>}</div></section>
+          : noOpenWork}</div></section>
       <section className="card"><div className="card-h"><h2 className="h2">Điểm trung bình</h2><span className="muted" style={{ fontSize: 12 }}>Thang 10 · điểm chính thức</span></div>
-        <div className="card-b form" style={{ gap: 14 }}>{classes.length ? classes.slice(0, 6).map(item => <ClassAverage key={item.id} classroom={item} max={10} />) : <span className="muted">Chưa có lớp.</span>}</div></section>
-    </aside></div>
+        <div className="card-b form" style={{ gap: 14 }}>{classes.length ? classes.slice(0, 6).map(item => <ClassAverage key={item.id} classroom={item} max={10} />) : noClasses}</div></section>
+    </aside></div>}
   </main>;
 }
 
@@ -132,7 +140,7 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
   const [studentQuery, setStudentQuery] = useState("");
   const [profileId, setProfileId] = useState<number | null>(null);
   const [page, setPage] = useState(1);
-  const [size, setSize] = useState(10);
+  const [size, setSize] = useState(30);
   const [submissionQuery, setSubmissionQuery] = useState("");
   const [lessonQuery, setLessonQuery] = useState("");
   const exportLock = useRef(false);
@@ -148,7 +156,7 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
   );
   const report = useResource<ClassReport>(classReportUrl(classroom.id, ALL_TIME, 0, 1));
   const submittedCount = new Set((submissions.data ?? []).filter(item => item.completedAt && selected?.studentIds.includes(item.studentId)).map(item => item.studentId)).size;
-  const matchingStudents = classroom.students.filter(student => (student.fullName + " " + (student.email ?? "")).toLocaleLowerCase("vi").includes(studentQuery.trim().toLocaleLowerCase("vi")));
+  const matchingStudents = classroom.students.filter(student => (student.fullName + " " + (student.email ?? "")).toLocaleLowerCase("vi").includes(studentQuery.trim().toLocaleLowerCase("vi"))).sort(byGivenName);
   const pages = Math.max(1, Math.ceil(matchingStudents.length / size));
   const current = Math.min(page, pages);
   const open = assignments.filter(item => item.status === "ACTIVE").length;
@@ -209,12 +217,12 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
     const renderContent = () => {
       if (submissions.error) return <div className="card-b" role="alert" style={{ display: "flex", gap: 12, alignItems: "center" }}>{submissions.error}<button type="button" className="btn btn-sm" onClick={() => void submissions.refresh()}>Thử lại</button></div>;
       if (submissions.loading) return <StudioTableSkeleton headers={["Học sinh", "Kết luận / bài làm", "Nộp lúc", "Trạng thái", "Thao tác"]} label="Đang tải bài nộp…" />;
-      return submissions.data && <TeacherSubmissionTable canvas key={selected.id} record={{ assignment: selected, submissions: submissions.data }} students={students} filter={filter} query={submissionQuery} onGrade={save} onReopen={reopen} />;
+      return submissions.data && <TeacherSubmissionTable key={selected.id} record={{ assignment: selected, submissions: submissions.data }} students={students} filter={filter} query={submissionQuery} onGrade={save} onReopen={reopen} />;
     };
     if (selected) return <div className="split">
         <section className="card" style={{ flex: "0 1 320px", minWidth: 0 }} aria-label="Bài tập của lớp">
           <div className="card-h"><h2 className="h2">Bài tập của lớp</h2><span className="muted" style={{ fontSize: 12 }}>{ordered.length} bài</span></div>
-          {ordered.length > 6 && <div className="toolbar" style={{ padding: "10px 12px" }}><label className="search" style={{ width: "100%" }}><span className="sr">Tìm bài tập của lớp</span>{icon("search")}<input className="input" type="search" placeholder="Tìm bài tập…" value={lessonQuery} onChange={event => setLessonQuery(event.target.value)} /></label></div>}
+          {ordered.length > 6 && <div className="toolbar" style={{ padding: "10px 12px" }}><label className="search" style={{ width: "100%" }}><span className="sr">Tìm bài tập của lớp</span>{icon("search")}<input className="input" type="search" maxLength={160} placeholder="Tìm bài tập…" value={lessonQuery} onChange={event => setLessonQuery(event.target.value)} /></label></div>}
           {/* the list scrolls on its own, so a class with many assignments keeps the submissions beside it in view */}
           <ul className="rows lesson-list">{ordered.filter(item => item.id === selected.id || item.title.toLocaleLowerCase("vi").includes(lessonQuery.trim().toLocaleLowerCase("vi"))).map(item => { const s = state(item), p = progress.get(item.id), on = item.id === selected.id; return <li key={item.id}>
             <a className="row" href={"?tab=assignments&assignment=" + encodeURIComponent(item.id)} aria-current={on ? "true" : undefined} style={{ background: on ? "var(--row-selected)" : "transparent" }}
@@ -240,7 +248,7 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
           </div>
           <div className="toolbar" style={{ borderTop: "1px solid var(--border)" }}>
             <fieldset className="seg" data-ui="group" aria-label="Lọc bài nộp của lớp">{filters.map(([value, label, count]) => <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>{label} {submissions.loading || submissions.error ? "" : count}</button>)}</fieldset>
-            <label className="search"><span className="sr">Tìm học sinh để chấm</span>{icon("search")}<input className="input" type="search" placeholder="Tìm tên học sinh…" value={submissionQuery} onChange={event => setSubmissionQuery(event.target.value)} /></label>
+            <label className="search"><span className="sr">Tìm học sinh để chấm</span>{icon("search")}<input className="input" type="search" maxLength={160} placeholder="Tìm tên học sinh…" value={submissionQuery} onChange={event => setSubmissionQuery(event.target.value)} /></label>
           </div>
           {renderContent()}
         </section>
@@ -268,32 +276,27 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
       <span className="actions" style={{ gap: 8 }}><Link className="btn btn-primary" to={"/assignments/workspace?classId=" + encodeURIComponent(classroom.id)}>{icon("plus")}Giao bài cho lớp này</Link></span>
     </div>
     {/* the report tab has its own figures, filtered by date and status: the class ones would repeat them */}
-    {tab !== "report" && <section className="stats" aria-label={"Chỉ số lớp " + classroom.name}>
-      <div className="stat"><i className="stat-ic" data-k="Học sinh đang học" aria-hidden="true"></i><span className="stat-l">Học sinh đang học</span><span className="stat-v">{classroom.students.length}</span><span className="stat-h">Khối {classroom.gradeLevel} · môn {classroom.subject || "Vật lý"}</span></div>
-      <div className="stat"><i className="stat-ic" data-k="Bài đã giao" aria-hidden="true"></i><span className="stat-l">Bài đã giao</span><span className="stat-v">{assignmentsLoading ? "—" : assignments.length}</span><span className="stat-h">{open} bài đang mở</span></div>
-      <div className="stat"><i className="stat-ic" data-k="Tỉ lệ nộp" aria-hidden="true"></i><span className="stat-l">Tỉ lệ nộp</span><span className="stat-v">{recent.length ? recentRate + "%" : "—"}</span><span className="stat-h">{recent.length} bài gần nhất của lớp</span></div>
-      <div className="stat"><i className="stat-ic" data-k="Điểm trung bình" aria-hidden="true"></i><span className="stat-l">Điểm trung bình</span><span className="stat-v">{gradeText(report.data?.summary.average10)}</span><span className="stat-h">Trên các bài đã chấm</span></div>
-    </section>}
+    {tab !== "report" && <Figures flush label={"Chỉ số lớp " + classroom.name} items={[
+      { art: "students", label: "Học sinh", value: classroom.students.length },
+      { art: "paper", label: "Bài đang mở", value: assignmentsLoading ? null : open, unit: assignmentsLoading ? undefined : `/ ${assignments.length}` },
+      { art: "handed", label: "Tỉ lệ nộp", value: recent.length ? recentRate + "%" : null, note: recent.length ? `${recent.length} bài gần nhất` : undefined },
+      { art: "score", label: "Điểm trung bình", value: gradeText(report.data?.summary.average10) },
+    ]} />}
     <div className="tabs" role="tablist">{tabs.map(([value, label]) => <button key={value} role="tab" type="button" aria-selected={tab === value} onClick={() => { navigateTab(value); setSubmissionQuery(""); }}>{label}</button>)}</div>
 
     {tab === "students" && <section className="card" aria-label={"Danh sách học sinh " + classroom.name}>
       <div className="toolbar" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
-        <label className="search"><span className="sr">Tìm học sinh trong lớp</span>{icon("search")}<input className="input" type="search" placeholder="Tìm theo tên hoặc email…" value={studentQuery} onChange={event => { setStudentQuery(event.target.value); setPage(1); }} /></label>
-        <span className="muted" style={{ fontSize: 13, minWidth: 0 }}>{classroom.students.length} học sinh đang học · bấm tên để xem hồ sơ</span>
+        <label className="search"><span className="sr">Tìm học sinh trong lớp</span>{icon("search")}<input className="input" type="search" maxLength={160} placeholder="Tìm theo tên hoặc email…" value={studentQuery} onChange={event => { setStudentQuery(event.target.value); setPage(1); }} /></label>
+        <span className="muted" style={{ fontSize: 13, minWidth: 0 }}>{classroom.students.length} học sinh</span>
       </div>
       {matchingStudents.length === 0 ? <p className="muted" style={{ padding: 20, margin: 0 }}>Không có học sinh phù hợp.</p>
-        : <div className="table-scroll"><table className="table">
-          <thead><tr><th scope="col" className="num" style={{ width: 56 }}>STT</th><th scope="col">Họ và tên</th><th scope="col">Email</th></tr></thead>
-          <tbody>{matchingStudents.slice((current - 1) * size, current * size).map((student, index) => <tr key={student.id}>
-            <td className="num muted">{(current - 1) * size + index + 1}</td>
-            <th scope="row"><button type="button" className="student-cell" onClick={() => setProfileId(student.id)}>
-              {student.avatarUrl ? <img className="avatar" src={student.avatarUrl} alt="" loading="lazy" /> : <span className="avatar r-student" aria-hidden="true">{initialsOf(student.fullName)}</span>}
-              <span className="clamp-1">{student.fullName}</span></button></th>
-            <td className="muted">{student.email || "—"}</td>
-          </tr>)}</tbody>
-        </table></div>}
+        : <ul className="people">{matchingStudents.slice((current - 1) * size, current * size).map(student => <li key={student.id}>
+          <button type="button" className="student-cell" title={"Xem hồ sơ " + student.fullName} onClick={() => setProfileId(student.id)}>
+            {student.avatarUrl ? <img className="avatar" src={student.avatarUrl} alt="" loading="lazy" /> : <span className="avatar r-student" aria-hidden="true">{initialsOf(student.fullName)}</span>}
+            <span className="row-sub"><span className="clamp-1">{student.fullName}</span><small className="clamp-1">{student.email || "Chưa có email"}</small></span></button>
+        </li>)}</ul>}
       <div className="pager"><span>Hiển thị {matchingStudents.length ? (current - 1) * size + 1 : 0}–{Math.min(current * size, matchingStudents.length)} / {matchingStudents.length} học sinh</span>
-        <span className="actions" style={{ gap: 8, alignItems: "center" }}><label className="pager-size">Số dòng <select className="input" style={{ width: 72 }} value={size} onChange={event => { setSize(Number(event.target.value)); setPage(1); }}>{[10, 25, 50].map(value => <option key={value} value={value}>{value}</option>)}</select></label>
+        <span className="actions" style={{ gap: 8, alignItems: "center" }}><label className="pager-size">Số dòng <select className="input" style={{ width: 72 }} value={size} onChange={event => { setSize(Number(event.target.value)); setPage(1); }}>{[30, 60].map(value => <option key={value} value={value}>{value}</option>)}</select></label>
           <button type="button" className="btn btn-sm" disabled={current === 1} onClick={() => setPage(current - 1)}>Trước</button><span>Trang {current} / {pages}</span><button type="button" className="btn btn-sm" disabled={current === pages} onClick={() => setPage(current + 1)}>Sau</button></span></div>
     </section>}
 

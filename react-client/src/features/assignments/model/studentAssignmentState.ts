@@ -1,7 +1,8 @@
 import type { Assignment } from "../../../shared/types/physlive";
+import { serverNow } from "../../../shared/lib/serverClock.ts";
 import { missedDeadline } from "./assignmentDeadline.ts";
 
-export function studentAssignmentState(item: Assignment, now = Date.now()) {
+export function studentAssignmentState(item: Assignment, now = serverNow()) {
   if (missedDeadline(item, now)) return { key: "expired", label: "Quá hạn · 0 điểm", color: "red", action: "Xem kết quả", actionable: false } as const;
   if (item.submissionCompleted && !item.retryAllowed) {
     if (item.gradingStatus === "TEACHER_CONFIRMED") return { key: "graded", label: "Đã chấm", color: "green", action: "Xem bài", actionable: false } as const;
@@ -15,7 +16,7 @@ export function studentAssignmentState(item: Assignment, now = Date.now()) {
   return { key: "todo", label: "Chưa làm", color: "gray", action: "Làm bài", actionable: true } as const;
 }
 
-export function studentAssignmentSummary(items: Assignment[], now = Date.now()) {
+export function studentAssignmentSummary(items: Assignment[], now = serverNow()) {
   const states = items.map(item => studentAssignmentState(item, now));
   return {
     total: items.length,

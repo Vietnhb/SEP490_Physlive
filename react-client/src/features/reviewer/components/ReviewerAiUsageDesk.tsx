@@ -1,3 +1,7 @@
+import { failedLoads } from "../../../shared/hooks/failedLoad";
+import LoadFailed from "../../../shared/ui/LoadFailed";
+import Figures from "../../../shared/ui/Figures";
+import { TableLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Badge, Button, Card, Heading, Text, TextField } from "@radix-ui/themes";
@@ -16,32 +20,44 @@ type AiSettingsResponse = {
   visualModel: string;
 };
 
-const PROVIDER_PRESETS: Record<string, { label: string; baseUrl: string; keyHint: string; suggestedModels: string[] }> = {
+type ProviderPreset = { label: string; baseUrl: string; keyHint: string; /** The models proposed for analysing a problem and for drawing it. */ reads: string; draws: string; suggestedModels: string[] };
+
+const PROVIDER_PRESETS: Record<string, ProviderPreset> = {
   gemini: {
     label: "Google AI Studio (Gemini)",
-    baseUrl: "https://generativelanguage.googleapis.com/v1beta/models",
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
     keyHint: "Lấy API Key tại aistudio.google.com/api-keys",
+    reads: "gemini-3.5-flash-lite",
+    draws: "gemini-4-hydrogen",
     suggestedModels: ["gemini-4-hydrogen", "gemini-helium", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"],
   },
   anthropic: {
     label: "Anthropic (Claude)",
     baseUrl: "https://api.anthropic.com",
     keyHint: "Lấy API Key tại console.anthropic.com",
+    reads: "claude-opus-5-5",
+    draws: "claude-sonnet-5-5",
     suggestedModels: ["claude-opus-5-5", "claude-sonnet-5-5"],
   },
   openai_compatible: {
     label: "OpenAI / Groq / Tùy chỉnh",
     baseUrl: "https://api.openai.com/v1",
     keyHint: "Nhập API Key và địa chỉ máy chủ tương thích OpenAI",
+    reads: "gpt-4.1",
+    draws: "gpt-4.1-mini",
     suggestedModels: ["gpt-4.1", "gpt-4.1-mini"],
   },
   openrouter: {
     label: "OpenRouter",
     baseUrl: "https://openrouter.ai/api/v1",
     keyHint: "Lấy API Key tại openrouter.ai/keys",
+    reads: "anthropic/claude-sonnet-4",
+    draws: "google/gemini-2.5-pro",
     suggestedModels: ["anthropic/claude-sonnet-4", "google/gemini-2.5-pro"],
   },
 };
+
+const DEFAULT_PROVIDER = "gemini";
 
 type MonthlyPoint = { month: string; tokens: number; calls: number };
 type BucketStat = { key: string; label?: string; tokens: number; calls: number };
@@ -76,8 +92,6 @@ type UsageReport = {
   availableProviders?: string[];
   availableModels?: string[];
   monthlyHistory: MonthlyPoint[];
-  allTimeByProvider?: BucketStat[];
-  allTimeByModel?: BucketStat[];
   byProvider?: BucketStat[];
   byModel?: BucketStat[];
   byOperation: BucketStat[];
@@ -86,15 +100,11 @@ type UsageReport = {
   recent: RecentEntry[];
 };
 
+/** What the use was counted under: a provider of the list, one reached through a compatible address, or the system's own. */
 function providerDisplay(key?: string | null): string {
   if (!key || key === "system") return "Mặc định hệ thống";
-  const lower = key.toLowerCase();
-  if (lower === "gemini") return "Google AI Studio (Gemini)";
-  if (lower === "anthropic") return "Anthropic (Claude)";
-  if (lower === "openrouter") return "OpenRouter";
-  if (lower === "groq") return "Groq";
-  if (lower === "openai_compatible") return "OpenAI-compatible";
-  return key;
+  if (key === "groq") return "Groq";
+  return PROVIDER_PRESETS[key]?.label ?? key;
 }
 
 const num = (v: number) => v.toLocaleString("vi-VN");
@@ -143,7 +153,7 @@ function BarRow({ label, sub, value, max, accent = false, tag }: Readonly<{
       <div className={s.hrowTop} style={{ gap: 8 }}>
         <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
           <span title={label} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</span>
-          {sub && <span style={{ color: "var(--gray-10)", fontSize: 12, whiteSpace: "nowrap" }}>{sub}</span>}
+          {sub && <span style={{ color: "var(--gray-11)", fontSize: 12, whiteSpace: "nowrap" }}>{sub}</span>}
           {tag && <Badge color="teal" variant="soft" size="1">{tag}</Badge>}
         </span>
         <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 500, whiteSpace: "nowrap" }}>{num(value)}</span>
@@ -196,10 +206,11 @@ export function ReviewerAiUsageDesk() {
   const [apiKeyInput, setApiKeyInput] = useState("");
 
   const savedCfg = settingsResource.data;
-  const provider = draft.provider ?? savedCfg?.provider ?? "gemini";
-  const baseUrl = draft.baseUrl ?? savedCfg?.baseUrl ?? PROVIDER_PRESETS[provider]?.baseUrl ?? PROVIDER_PRESETS.gemini.baseUrl;
-  const textModel = draft.textModel ?? (savedCfg?.textModel || "gemini-3.5-flash-lite");
-  const visualModel = draft.visualModel ?? (savedCfg?.visualModel || "gemini-4-hydrogen");
+  const provider = draft.provider ?? (savedCfg?.provider || DEFAULT_PROVIDER);
+  const currentPreset = PROVIDER_PRESETS[provider] ?? PROVIDER_PRESETS[DEFAULT_PROVIDER];
+  const baseUrl = draft.baseUrl ?? (savedCfg?.baseUrl || currentPreset.baseUrl);
+  const textModel = draft.textModel ?? (savedCfg?.textModel || currentPreset.reads);
+  const visualModel = draft.visualModel ?? (savedCfg?.visualModel || currentPreset.draws);
 
   const setBaseUrl = (val: string) => setDraft(prev => ({ ...prev, baseUrl: val }));
   const setTextModel = (val: string) => setDraft(prev => ({ ...prev, textModel: val }));
@@ -211,8 +222,8 @@ export function ReviewerAiUsageDesk() {
       ...prev,
       provider: nextProvider,
       baseUrl: preset ? preset.baseUrl : prev.baseUrl,
-      textModel: preset?.suggestedModels[0] ?? prev.textModel,
-      visualModel: preset?.suggestedModels[1] ?? preset?.suggestedModels[0] ?? prev.visualModel,
+      textModel: preset?.reads ?? prev.textModel,
+      visualModel: preset?.draws ?? prev.visualModel,
     }));
   };
 
@@ -237,8 +248,8 @@ export function ReviewerAiUsageDesk() {
       await api.delete("/reviewer/ai-settings");
       settingsResource.setData({
         configured: false,
-        provider: "gemini",
-        baseUrl: PROVIDER_PRESETS.gemini.baseUrl,
+        provider: "",
+        baseUrl: "",
         maskedApiKey: "",
         textModel: "",
         visualModel: "",
@@ -249,7 +260,6 @@ export function ReviewerAiUsageDesk() {
     if (ok) void settingsResource.refresh();
   };
 
-  const currentPreset = PROVIDER_PRESETS[provider] ?? PROVIDER_PRESETS.gemini;
 
   const monthChoices = useMemo(() => {
     const set = new Set<string>();
@@ -363,14 +373,13 @@ export function ReviewerAiUsageDesk() {
   const maxOpTokens = Math.max(1, ...opStats.map(o => o.tokens));
   const maxSchemaTokens = Math.max(1, ...(data?.bySchema ?? []).map(x => x.tokens));
 
+  const failed = failedLoads(resource);
+  if (failed.length) return <div className={s.page}><LoadFailed title="Token AI cá nhân" parts={failed} /></div>;
   return (
     <div className={s.page}>
       <header className={s.heading}>
         <div className={s.headingCopy}>
           <h1 className={s.title}>Token AI cá nhân</h1>
-          <p className={s.sub}>
-            Thống kê chi phí token riêng của tài khoản bạn khi kiểm thử chủ đề — tách biệt hoàn toàn với tài khoản khác và trường học.
-          </p>
         </div>
         <div className={s.headingRight} style={{ gap: 8, flexWrap: "wrap" }}>
           <select
@@ -406,7 +415,7 @@ export function ReviewerAiUsageDesk() {
             disabled={resource.refreshing}
             onClick={() => void resource.refresh()}
           >
-            {resource.refreshing ? "Đang tải…" : "Làm mới"}
+            Làm mới
           </Button>
         </div>
       </header>
@@ -417,44 +426,11 @@ export function ReviewerAiUsageDesk() {
         </div>
       )}
 
-      {/* 3 Clean, Filter-Synced KPI Cards */}
-      <section className={s.stats} style={{ gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }} aria-label="Tổng quan token theo bộ lọc">
-        <article className={`${s.stat} ${s.statMint}`}>
-          <span className={s.statLabel}>
-            {hasActiveFilter ? "Tổng token theo bộ lọc" : `Tổng token · ${monthLabel(activeMonth || "ALL")}`}
-          </span>
-          <strong className={s.statVal}>{num(filteredTotalTokens)}</strong>
-          <span className={s.statHint}>
-            {num(filteredTotalCalls)} lượt gọi từ tài khoản của bạn
-          </span>
-        </article>
-
-        <article className={`${s.stat} ${s.statLav}`}>
-          <span className={s.statLabel}>Trung bình mỗi lượt gọi</span>
-          <strong className={s.statVal}>{filteredTotalCalls > 0 ? num(avgTokensPerCall) : "—"}</strong>
-          <span className={s.statHint}>
-            {filteredTotalCalls > 0 ? "token / lượt trong phạm vi đang lọc" : "Chưa có lượt gọi trong phạm vi lọc"}
-          </span>
-        </article>
-
-        <article className={`${s.stat} ${s.statLav}`}>
-          <span className={s.statLabel}>Model ít token nhất theo công đoạn</span>
-          {bestModelPerOp.length === 0 ? (
-            <span className={s.statHint} style={{ marginTop: 6 }}>Chưa có dữ liệu so sánh model</span>
-          ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 6, fontSize: 12.5 }}>
-              {bestModelPerOp.slice(0, 3).map(item => (
-                <div key={item.operation} style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                  <span style={{ color: "var(--gray-11)", whiteSpace: "nowrap" }}>{operationLabel(item.operation)}:</span>
-                  <span title={item.modelName} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
-                    {item.modelName} (~{num(item.avgTokens)}/lượt)
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </article>
-      </section>
+      <Figures label="Tổng quan token theo bộ lọc" loading={resource.loading} items={[
+        { art: "token", label: hasActiveFilter ? "Token theo bộ lọc" : "Tổng token", value: filteredTotalTokens },
+        { art: "calls", label: "Lượt gọi", value: filteredTotalCalls },
+        { art: "balance", label: "Trung bình mỗi lượt", value: filteredTotalCalls > 0 ? Math.round(avgTokensPerCall) : null },
+      ]} />
 
       {/* Clean View Switcher: Lịch sử vs Phân tích & Biểu đồ */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10, marginBottom: 14 }}>
@@ -477,7 +453,7 @@ export function ReviewerAiUsageDesk() {
           </button>
         </fieldset>
         <Text size="1" color="gray">
-          Lưu ý: Token đã tiêu luôn được giữ lại trong thống kê kể cả khi bản nháp sau đó bị xóa.
+          Xóa bản nháp không làm giảm token đã tính.
         </Text>
       </div>
 
@@ -489,7 +465,7 @@ export function ReviewerAiUsageDesk() {
                 <circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" />
               </svg>
               <input
-                type="search"
+                type="search" maxLength={160}
                 className={s.searchInput}
                 aria-label="Tìm trong lịch sử token"
                 placeholder="Tìm chủ đề, model, nhà cung cấp…"
@@ -541,7 +517,7 @@ export function ReviewerAiUsageDesk() {
             )}
           </div>
           <div className={s.scroll}>
-            <table className={s.table}>
+            {resource.loading ? <TableLoadingSkeleton headers={["Thời gian", "Chủ đề & Trạng thái", "Nhà cung cấp / Model", "Công đoạn", "Token"]} rows={pageSize} widths={[14.6, 28.6, 24.8, 21.8, 10.2]} right={[4]} head={44} headSize={12.5} rowHeight={72} phone={{ width: 691, rowHeight: 91, widths: [16.7, 22.5, 24.3, 25, 11.5] }} footer={60} label="Đang tải lịch sử chạy thử…" /> : <table className={s.table}>
               <thead>
                 <tr>
                   <th>Thời gian</th>
@@ -565,9 +541,6 @@ export function ReviewerAiUsageDesk() {
                             </span>
                             {schemaStatusBadge(row.schemaStatus)}
                           </div>
-                          {row.schemaId && row.topicName && row.topicName !== row.schemaId && (
-                            <span className={s.codeMono}>{row.schemaId}</span>
-                          )}
                         </div>
                       ) : "—"}
                     </td>
@@ -590,7 +563,7 @@ export function ReviewerAiUsageDesk() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table>}
             {!resource.loading && filteredRecent.length === 0 && (
               <p className={s.empty}>
                 {hasActiveFilter ? "Không có lượt gọi AI nào khớp với bộ lọc hiện tại." : "Chưa có lượt gọi AI nội bộ nào trong kỳ này."}
@@ -669,7 +642,7 @@ export function ReviewerAiUsageDesk() {
                     </div>
                     <div style={{ textAlign: "right", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
                       <Badge color="teal" variant="soft" size="1">~{num(item.avgTokens)} / lượt</Badge>
-                      <div style={{ fontSize: 11, color: "var(--gray-10)", marginTop: 2 }}>{num(item.calls)} lượt</div>
+                      <div style={{ fontSize: 12, color: "var(--gray-11)", marginTop: 2 }}>{num(item.calls)} lượt</div>
                     </div>
                   </div>
                 ))}
@@ -800,14 +773,14 @@ export function ReviewerAiUsageDesk() {
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 12, marginBottom: 10 }}>
             <label className="reviewer-field">
               <span>Model phân tích đề</span>
-              <TextField.Root size="2" value={textModel} onChange={e => setTextModel(e.target.value)} placeholder="gemini-3.5-flash-lite, gemini-3.1-flash-lite" />
+              <TextField.Root size="2" value={textModel} onChange={e => setTextModel(e.target.value)} placeholder={currentPreset.reads} />
               <Text size="1" color="gray">
                 Nhập nhiều model cách nhau bằng dấu phẩy (<strong>,</strong>) theo thứ tự ưu tiên — nếu model trước bận, hệ thống tự chuyển sang model kế tiếp.
               </Text>
             </label>
             <label className="reviewer-field">
               <span>Model dựng mô phỏng</span>
-              <TextField.Root size="2" value={visualModel} onChange={e => setVisualModel(e.target.value)} placeholder="gemini-4-hydrogen, gemini-helium, gemini-3.5-flash-lite" />
+              <TextField.Root size="2" value={visualModel} onChange={e => setVisualModel(e.target.value)} placeholder={currentPreset.suggestedModels.join(", ")} />
               <Text size="1" color="gray">
                 Đặt model mạnh hơn ở đầu, thêm model dự phòng sau dấu phẩy (<strong>,</strong>).
               </Text>
@@ -833,7 +806,7 @@ export function ReviewerAiUsageDesk() {
             ))}
           </div>
           <details style={{ marginBottom: 10 }} open={provider === "openai_compatible"}>
-            <summary style={{ cursor: "pointer", fontSize: 12.5, color: "var(--gray-10)", fontWeight: 500 }}>
+            <summary style={{ cursor: "pointer", fontSize: 12.5, color: "var(--gray-11)", fontWeight: 500 }}>
               Tùy chọn nâng cao (Địa chỉ API / Base URL)
             </summary>
             <div style={{ marginTop: 8 }}>

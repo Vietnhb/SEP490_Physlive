@@ -6,8 +6,9 @@ import { useSessionStore } from "../../../shared/auth/sessionStore";
 import type { User } from "../../../shared/auth/types";
 import { useResource } from "../../../shared/hooks/operationsData";
 import { apiMessage } from "../../../shared/lib/apiError";
+import { byGivenName, initialsOf } from "../../../shared/lib/personName";
 import PageActions from "../../../shared/layout/PageActions";
-import StudioTableSkeleton from "../../assignments/components/StudioTableSkeleton";
+import { ShimmerBlock, ShimmerRows, ShimmerText } from "../../../shared/ui/Shimmer";
 import { useStudioPortal } from "../../assignments/components/useStudioPortal";
 import { assignClassTeacher, enrollClassStudent, removeClassStudent, removeClassTeacher, replaceClassTeacher, transferClassStudent } from "../api/schoolApi";
 import type { SchoolClassDetail, SchoolClassSummary } from "../types";
@@ -23,12 +24,11 @@ type Action =
   | { kind: "remove-student"; member: Member };
 
 const icon = (name: string) => <svg className="icon" aria-hidden="true"><use href={`#i-${name}`} /></svg>;
-const initials = (name: string) => name.trim().split(/\s+/).slice(-2).map(part => part[0]).join("").toUpperCase();
 const plain = (value: string) => value.normalize("NFD").replaceAll(/[̀-ͯ]/g, "").toLocaleLowerCase("vi");
 const matches = (member: Member, query: string) => plain(member.fullName + " " + member.email).includes(plain(query.trim()));
 const Avatar = ({ member, size = 32 }: { member: Member; size?: number }) => member.avatarUrl
   ? <img className="avatar" src={member.avatarUrl} alt="" loading="lazy" style={{ width: size, height: size, objectFit: "cover" }} />
-  : <span className="avatar r-student" aria-hidden="true" style={{ width: size, height: size, fontSize: size > 30 ? 12 : 11 }}>{initials(member.fullName)}</span>;
+  : <span className="avatar r-student" aria-hidden="true" style={{ width: size, height: size, fontSize: size > 30 ? 12 : 11 }}>{initialsOf(member.fullName)}</span>;
 
 /**
  * A class as the department head sees it: who teaches it and who studies in it. The head places teachers and students;
@@ -48,10 +48,10 @@ export default function DepartmentClassPage() {
   const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
-  const [size, setSize] = useState(10);
+  const [size, setSize] = useState(30);
   const classroom = detail.data;
   const editable = classroom?.active !== false;
-  const students = (classroom?.students ?? []).filter(member => matches(member, query));
+  const students = (classroom?.students ?? []).filter(member => matches(member, query)).sort(byGivenName);
   const pages = Math.max(1, Math.ceil(students.length / size));
   const current = Math.min(page, pages);
   const refresh = () => Promise.all([detail.refresh(), users.refresh(), classes.refresh()]);
@@ -60,23 +60,18 @@ export default function DepartmentClassPage() {
   if (!schoolId) return null;
   const renderStudentTable = (roomEmpty: boolean) => {
     if (roomEmpty) return <p className="muted" style={{ padding: 20, margin: 0 }}>Lớp chưa có học sinh. Bấm “Thêm học sinh” để xếp học sinh vào lớp.</p>;
-    if (students.length) return <div className="table-scroll"><table className="table">
-        <thead><tr><th scope="col" className="num" style={{ width: 56 }}>STT</th><th scope="col">Họ và tên</th><th scope="col">Email</th>{editable && <th scope="col"><span className="sr">Thao tác</span></th>}</tr></thead>
-        <tbody>{students.slice((current - 1) * size, current * size).map((member, index) => <tr key={member.id}>
-          <td className="num muted">{(current - 1) * size + index + 1}</td>
-          <th scope="row"><span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}><Avatar member={member} /><span className="clamp-1" style={{ fontWeight: 500 }}>{member.fullName}</span></span></th>
-          <td className="muted">{member.email || "—"}</td>
-          {editable && <td className="num"><span style={{ display: "inline-flex", gap: 6 }}>
-            <button type="button" className="btn btn-sm" aria-haspopup="dialog" onClick={() => { setNotice(""); setAction({ kind: "transfer", student: member }); }}>Chuyển lớp</button>
-            <button type="button" className="btn btn-sm btn-ghost" aria-haspopup="dialog" onClick={() => { setNotice(""); setAction({ kind: "remove-student", member }); }}>Gỡ</button></span></td>}
-        </tr>)}</tbody>
-      </table></div>;
+    if (students.length) return <ul className="people">{students.slice((current - 1) * size, current * size).map(member => <li key={member.id}>
+        <Avatar member={member} size={38} /><span className="row-sub"><span className="clamp-1">{member.fullName}</span><small className="clamp-1">{member.email || "Chưa có email"}</small></span>
+        {editable && <span style={{ display: "inline-flex", flex: "none", gap: 6 }}>
+          <button type="button" className="btn btn-sm" aria-haspopup="dialog" onClick={() => { setNotice(""); setAction({ kind: "transfer", student: member }); }}>Chuyển lớp</button>
+          <button type="button" className="btn btn-sm btn-ghost" aria-haspopup="dialog" onClick={() => { setNotice(""); setAction({ kind: "remove-student", member }); }}>Gỡ</button></span>}
+      </li>)}</ul>;
     return <p className="muted" style={{ padding: 20, margin: 0 }}>Không có học sinh phù hợp.</p>;
   };
   return <main className="page" ref={setHost}>
     <PageActions><button type="button" className="btn btn-sm btn-ghost" disabled={detail.refreshing} onClick={() => void refresh()}>{icon("refresh")}Làm mới</button></PageActions>
     <Link className="btn btn-sm btn-ghost" to={`${departmentBase(user)}?tab=classes`} style={{ alignSelf: "flex-start", marginLeft: -8 }}>{icon("back")}Tổ bộ môn</Link>
-    <LoadedValue loading={Boolean(detail.loading)} value={classroom} loadingView={<section className="card"><StudioTableSkeleton headers={["Học sinh", "Email", ""]} label="Đang tải lớp…" /></section>} emptyView={<section className="card"><div className="card-b" role="alert" style={{ display: "flex", gap: 12, alignItems: "center" }}>{detail.error || "Không tìm thấy lớp."}<button type="button" className="btn btn-sm" onClick={() => void detail.refresh()}>Thử lại</button></div></section>}>{room => <>
+    <LoadedValue loading={Boolean(detail.loading)} value={classroom} loadingView={<ClassLoading />} emptyView={<section className="card"><div className="card-b" role="alert" style={{ display: "flex", gap: 12, alignItems: "center" }}>{detail.error || "Không tìm thấy lớp."}<button type="button" className="btn btn-sm" onClick={() => void detail.refresh()}>Thử lại</button></div></section>}>{room => <>
         <div className="ph ph-spot" style={{ "--spot": "url(/studio/il-classes.svg)" } as React.CSSProperties}><div>
           <span style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 8 }}><span className="badge b-brand plain">Phân công lớp</span><span className={"badge " + (editable ? "b-success" : "")}>{editable ? "Hoạt động" : "Đã xóa"}</span></span>
           <h1 className="h1">{room.name}</h1>
@@ -85,26 +80,28 @@ export default function DepartmentClassPage() {
         <NoticeToast message={notice} onDismiss={() => setNotice("")} />
         {(users.error || classes.error) && <p className="badge b-danger" role="alert" style={{ alignSelf: "flex-start" }}>{users.error || classes.error}</p>}
 
+        <div className="split"><div className="col" style={{ flex: "2.4 1 680px", minWidth: 0 }}>
+        <section className="card" aria-labelledby="class-students-heading">
+          <div className="card-h"><h2 className="h2" id="class-students-heading">Học sinh <span className="muted" style={{ marginLeft: 4, fontWeight: 400 }}>{room.students.length}</span></h2>
+            {editable && <button type="button" className="btn btn-sm btn-primary" disabled={users.loading} aria-haspopup="dialog" onClick={() => { setNotice(""); setAction({ kind: "students" }); }}>{icon("plus")}Thêm học sinh</button>}</div>
+          <div className="toolbar"><label className="search"><span className="sr">Tìm học sinh trong lớp</span>{icon("search")}<input className="input" type="search" maxLength={160} placeholder="Tìm theo tên hoặc email…" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} /></label></div>
+          {renderStudentTable(room.students.length === 0)}
+          {students.length > 0 && <div className="pager"><span>Hiển thị {(current - 1) * size + 1}–{Math.min(current * size, students.length)} / {students.length} học sinh</span>
+            <span className="actions" style={{ gap: 8, alignItems: "center" }}><label className="pager-size">Số dòng <select className="input" style={{ width: 72 }} value={size} onChange={event => { setSize(Number(event.target.value)); setPage(1); }}>{[30, 60].map(value => <option key={value} value={value}>{value}</option>)}</select></label>
+              <button type="button" className="btn btn-sm" disabled={current === 1} onClick={() => setPage(current - 1)}>Trước</button><span>Trang {current} / {pages}</span><button type="button" className="btn btn-sm" disabled={current === pages} onClick={() => setPage(current + 1)}>Sau</button></span></div>}
+        </section>
+        </div><aside className="col insight-col">
         <section className="card" aria-labelledby="class-teacher-heading">
-          <div className="card-h"><div><h2 className="h2" id="class-teacher-heading">Giáo viên phụ trách</h2><p className="muted" style={{ margin: "2px 0 0", fontSize: 13 }}>Mỗi lớp có một giáo viên phụ trách giao bài và chấm điểm.</p></div>
+          <div className="card-h"><h2 className="h2" id="class-teacher-heading">Giáo viên phụ trách</h2>
             {editable && room.teachers.length <= 1 && <button type="button" className={"btn btn-sm" + (room.teachers.length ? "" : " btn-primary")} disabled={users.loading} aria-haspopup="dialog" onClick={() => { setNotice(""); setAction({ kind: "teacher" }); }}>
-              {icon(room.teachers.length ? "refresh" : "plus")}{room.teachers.length ? "Thay giáo viên" : "Phân công giáo viên"}</button>}</div>
+              {icon(room.teachers.length ? "refresh" : "plus")}{room.teachers.length ? "Thay" : "Phân công"}</button>}</div>
           {room.teachers.length > 1 && <p className="badge b-warn" role="alert" style={{ margin: "12px 16px 0" }}>Lớp có nhiều giáo viên từ phân công cũ. Hãy gỡ bớt để chỉ giữ một người phụ trách.</p>}
           {room.teachers.length === 0 ? <p className="muted" style={{ padding: 20, margin: 0 }}>Lớp chưa có giáo viên phụ trách.</p>
             : <ul className="rows" style={{ margin: 0, padding: 0, listStyle: "none" }}>{room.teachers.map(member => <li key={member.id} className="member-row">
               <Avatar member={member} size={40} /><span className="row-sub" style={{ flex: 1, minWidth: 0 }}><span className="clamp-1">{member.fullName}</span><small className="clamp-1">{member.email}</small></span>
               {editable && <button type="button" className="btn btn-sm btn-ghost" aria-haspopup="dialog" onClick={() => { setNotice(""); setAction({ kind: "remove-teacher", member }); }}>Gỡ</button>}</li>)}</ul>}
         </section>
-
-        <section className="card" aria-labelledby="class-students-heading">
-          <div className="card-h"><div><h2 className="h2" id="class-students-heading">Học sinh</h2><p className="muted" style={{ margin: "2px 0 0", fontSize: 13 }}>{room.students.length} học sinh đang học</p></div>
-            {editable && <button type="button" className="btn btn-sm btn-primary" disabled={users.loading} aria-haspopup="dialog" onClick={() => { setNotice(""); setAction({ kind: "students" }); }}>{icon("plus")}Thêm học sinh</button>}</div>
-          <div className="toolbar"><label className="search"><span className="sr">Tìm học sinh trong lớp</span>{icon("search")}<input className="input" type="search" placeholder="Tìm theo tên hoặc email…" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} /></label></div>
-          {renderStudentTable(room.students.length === 0)}
-          {students.length > 0 && <div className="pager"><span>Hiển thị {(current - 1) * size + 1}–{Math.min(current * size, students.length)} / {students.length} học sinh</span>
-            <span className="actions" style={{ gap: 8, alignItems: "center" }}><label className="pager-size">Số dòng <select className="input" style={{ width: 72 }} value={size} onChange={event => { setSize(Number(event.target.value)); setPage(1); }}>{[10, 25, 50].map(value => <option key={value} value={value}>{value}</option>)}</select></label>
-              <button type="button" className="btn btn-sm" disabled={current === 1} onClick={() => setPage(current - 1)}>Trước</button><span>Trang {current} / {pages}</span><button type="button" className="btn btn-sm" disabled={current === pages} onClick={() => setPage(current + 1)}>Sau</button></span></div>}
-        </section>
+        </aside></div>
 
         {action?.kind === "teacher" && <TeacherDialog portal={portal} schoolId={schoolId} classroom={room} users={users.data ?? []} onClose={() => setAction(null)} onDone={done} />}
         {action?.kind === "students" && <StudentsDialog portal={portal} schoolId={schoolId} classroom={room} users={users.data ?? []} onClose={() => setAction(null)} onDone={done} />}
@@ -112,6 +109,17 @@ export default function DepartmentClassPage() {
         {(action?.kind === "remove-teacher" || action?.kind === "remove-student") && <RemoveDialog portal={portal} schoolId={schoolId} classroom={room} member={action.member} teacher={action.kind === "remove-teacher"} onClose={() => setAction(null)} onDone={done} />}
       </>}</LoadedValue>
   </main>;
+}
+
+/** The class before it arrives: its name, the two columns of students and the teacher beside them. */
+function ClassLoading() {
+  const face = { width: 38, height: 38 };
+  return <>
+    <div className="ph ph-spot" style={{ "--spot": "url(/studio/il-classes.svg)" } as React.CSSProperties}><div><h1 className="h1"><ShimmerText width="4em" label="Đang tải lớp…" /></h1><p className="sub"><ShimmerText width="14em" /></p></div></div>
+    <div className="split"><div className="col" style={{ flex: "2.4 1 680px", minWidth: 0 }}><section className="card"><div className="card-h"><h2 className="h2">Học sinh</h2></div><div className="toolbar"><ShimmerBlock height={38} /></div>
+      <ul className="people">{Array.from({ length: 16 }, (_, index) => <li key={index}><ShimmerRows rows={1} thumb={face} rowHeight={40} /></li>)}</ul></section></div>
+      <aside className="col insight-col"><section className="card"><div className="card-h"><h2 className="h2">Giáo viên phụ trách</h2></div><div className="member-row"><ShimmerRows rows={1} thumb={face} rowHeight={42} /></div></section></aside></div>
+  </>;
 }
 
 type DialogProps = { portal: HTMLElement; schoolId: string; classroom: SchoolClassDetail; onClose: () => void; onDone: (message: string) => void };
@@ -154,7 +162,7 @@ function useRun(onDone: (message: string) => void) {
 }
 
 function PickSearch({ value, onChange, label }: Readonly<{ value: string; onChange: (value: string) => void; label: string }>) {
-  return <label className="search" style={{ width: "100%" }}><span className="sr">{label}</span>{icon("search")}<input className="input" type="search" data-initial-focus placeholder="Tìm theo tên hoặc email…" value={value} onChange={event => onChange(event.target.value)} /></label>;
+  return <label className="search" style={{ width: "100%" }}><span className="sr">{label}</span>{icon("search")}<input className="input" type="search" maxLength={160} data-initial-focus placeholder="Tìm theo tên hoặc email…" value={value} onChange={event => onChange(event.target.value)} /></label>;
 }
 
 function TeacherDialog({ portal, schoolId, classroom, users, onClose, onDone }: Readonly<DialogProps & { users: User[] }>) {

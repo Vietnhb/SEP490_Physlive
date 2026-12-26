@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:physlive_mobile/core/live_updates.dart';
+import 'package:physlive_mobile/core/server_clock.dart';
 
 /// A request that did not succeed, with a message the user can read.
 class ApiException implements Exception {
@@ -29,6 +30,9 @@ class ApiClient {
 
   final Uri base;
   void Function()? onUnauthorized;
+
+  /// A password change ended the token in use; this one goes on in its place.
+  void Function(String token)? onNewToken;
   String? token;
   final http.Client _http = http.Client();
 
@@ -75,6 +79,25 @@ class ApiClient {
     ),
     timeout,
   );
+
+  String _sentBody = '';
+  String _sentKey = '';
+
+  /// Creates something once: sent again unchanged because the answer was lost, the server answers with what it
+  /// already made.
+  Future<dynamic> postOnce(String path, Object body, Duration timeout) async {
+    final text = jsonEncode(body);
+    if (_sentBody != path + text) {
+      _sentBody = path + text;
+      _sentKey = '${DateTime.now().microsecondsSinceEpoch}-${text.hashCode}';
+    }
+    final result = await _send(
+      () => _http.post(_uri(path), headers: {..._headers, 'Idempotency-Key': _sentKey}, body: text),
+      timeout,
+    );
+    _sentBody = '';
+    return result;
+  }
 
   Future<dynamic> put(
     String path, [
@@ -223,6 +246,12 @@ class ApiClient {
       throw ApiException(
         'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.',
       );
+    }
+    noteServerDate(response.headers['date']);
+    final renewed = response.headers['x-new-token'];
+    if (renewed != null && renewed.isNotEmpty) {
+      token = renewed;
+      onNewToken?.call(renewed);
     }
     final text = utf8.decode(response.bodyBytes);
     dynamic data;

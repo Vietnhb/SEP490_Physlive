@@ -16,6 +16,16 @@
 }
 html {
   background: var(--bg);
+  /* a page growing past the window must not push everything sideways */
+  scrollbar-gutter: stable;
+}
+/* the workspace fills the window and never scrolls as a page */
+html:has(.workspace-embed) {
+  scrollbar-gutter: auto;
+}
+/* the room is already kept, so an open dialog adds no margin of its own */
+html:not(:has(.workspace-embed)) body[data-scroll-locked] {
+  margin-right: 0 !important;
 }
 body {
   margin: 0;
@@ -223,16 +233,6 @@ h3:where(:not(.rt-Heading)) {
   gap: 10px;
   align-items: center;
 }
-.section-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 16px;
-}
-.section-heading h2 {
-  margin: 4px 0;
-}
 /* ---- Status & feedback ---- */
 .status {
   display: inline-flex;
@@ -309,38 +309,10 @@ a.primary:hover {
 }
 
 /* ---- Actions in tables ---- */
-.page-action,
-.table-action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 34px;
-  padding: 6px 12px;
-  border-radius: var(--radius-sm);
-  font-size: 13px;
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
-}
-.table-action {
-  min-height: 30px;
-  background: var(--accent-soft);
-  color: var(--accent);
-}
 
 /* ---- Tables ---- */
-.table-wrap {
-  overflow-x: auto;
-}
 /* Phones: a .table-stack table becomes one card per row; cells name themselves with data-label. */
 @media (max-width: 600px) {
-  .table-stack table, .table-stack tbody, .table-stack tr, .table-stack td { display: block; height: auto; }
-  .table-stack thead { display: none; }
-  .table-stack tr { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; padding: 14px 2px; border-bottom: 1px solid var(--line); }
-  .table-stack td { padding: 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
-  .table-stack td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 2px; color: var(--muted); font-size: 12px; font-weight: 600; }
-  .table-stack .table-stack-title { grid-column: 1 / -1; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-  .table-stack .table-stack-action { grid-column: 1 / -1; }
   /* Radix segmented controls are as wide as their labels (min-width: max-content); on a phone they share the row */
   .rt-SegmentedControlRoot { max-width: 100%; min-width: 0; }
   .rt-SegmentedControlItem { min-width: 0; }
@@ -504,59 +476,6 @@ th:where(:not(.rt-TableCell)) {
   font-size: 12px;
   font-weight: 500;
   letter-spacing: 0;
-}
-.library-school {
-  display: block;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-/* ---- Curriculum (read-only) ---- */
-.curriculum-topic + .curriculum-topic {
-  margin-top: 40px;
-}
-.curriculum-topic > h2 {
-  margin-bottom: 14px;
-}
-.curriculum-modules {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 16px;
-}
-.curriculum-module h3 {
-  margin-bottom: 14px;
-}
-.curriculum-level + .curriculum-level {
-  margin-top: 14px;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
-}
-.curriculum-level > span {
-  display: block;
-  margin-bottom: 8px;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
-}
-.curriculum-level ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.curriculum-level li {
-  padding: 4px 10px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--surface-2);
-  color: var(--ink-2);
-  font-size: 13px;
-}
-.curriculum-level p {
-  margin: 0;
-  font-size: 13px;
 }
 
 /* ---- Effects (shared/effects) ---- */
@@ -781,4 +700,52 @@ button:where(:not(.rt-reset)):active:not(:disabled),
   padding: 0;
   border: 0;
   min-width: 0;
+}
+
+/* ---- Figures still loading: the real card stays, its numbers and notes show as bars of the same size ---- */
+[data-skeleton] :is(strong, dd, small:not([data-known]), [data-load], .stat-v, .stat-h, [class*="statHint"]) {
+  width: fit-content !important;
+  min-width: 2.6em !important;
+  max-width: 100% !important;
+  overflow: hidden;
+  /* the text keeps its full line; the bar drawn in it is a little slimmer */
+  clip-path: inset(16% 0 round 6px);
+  background: linear-gradient(90deg, color-mix(in srgb, currentColor 13%, transparent) 25%, color-mix(in srgb, currentColor 6%, transparent) 37%, color-mix(in srgb, currentColor 13%, transparent) 63%) 100% 0 / 400% 100% !important;
+  -webkit-text-fill-color: transparent;
+  animation: skeleton-sweep 1.4s ease infinite;
+}
+/* no share or colour is claimed before it is known */
+[data-skeleton] :is(.report-chart-track span, .report-chart-donut, .report-chart-distribution li > i) { background: color-mix(in srgb, currentColor 12%, transparent) !important; }
+[data-skeleton] :is(progress, .rt-ProgressRoot) { opacity: .35; }
+[data-skeleton] progress::-webkit-progress-value { background: transparent; }
+[data-skeleton] progress::-moz-progress-bar { background: transparent; }
+[data-skeleton] .rt-ProgressIndicator { visibility: hidden; }
+@keyframes skeleton-sweep { to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { [data-skeleton] * { animation: none !important; } }
+
+/* Dialogs and menus are drawn on the body: nothing of the app, its sticky bars included, may stand above them. */
+#root { isolation: isolate; }
+
+/* Small buttons are made for a mouse: a finger needs more. */
+@media (max-width: 640px) { .rt-BaseButton.rt-r-size-1:not(.rt-variant-ghost):not(.rt-IconButton) { height: 32px; } }
+
+/* On a phone a wide table scrolls sideways: the column with the row's button stays in sight at the edge. */
+@media (max-width: 760px) {
+  tbody > tr > td:last-child:not(:first-child):has(button, a) {
+    position: sticky;
+    right: 0;
+    z-index: 1;
+    background: var(--surface);
+    box-shadow: -10px 0 10px -10px rgb(16 24 40 / 28%), inset 0 -1px var(--line);
+  }
+  /* columns a phone does without: their place is the row's own page or window */
+  table[data-phone-hide] { width: 100% !important; min-width: 0 !important; }
+  table[data-phone-hide] > * > tr > :is(th, td) { min-width: 0 !important; }
+  table[data-phone-hide] > tbody > tr > td:last-child { width: 1%; }
+  table[data-phone-hide~="1"] :is(th, td, col):nth-child(1),
+  table[data-phone-hide~="2"] :is(th, td, col):nth-child(2),
+  table[data-phone-hide~="3"] :is(th, td, col):nth-child(3),
+  table[data-phone-hide~="4"] :is(th, td, col):nth-child(4),
+  table[data-phone-hide~="5"] :is(th, td, col):nth-child(5),
+  table[data-phone-hide~="6"] :is(th, td, col):nth-child(6) { display: none; }
 }

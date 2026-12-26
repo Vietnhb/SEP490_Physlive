@@ -411,7 +411,7 @@ export function TopicSandboxModal({
             )}
           </div>
         </div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 12, fontSize: 12, color: "var(--gray-10)" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 12, fontSize: 12, color: "var(--gray-11)" }}>
           <span style={{ fontWeight: currentPhase === 1 ? 700 : 500, color: currentPhase === 1 ? "var(--accent-11)" : undefined }}>
             ① Mô tả tình huống
           </span>
@@ -464,7 +464,7 @@ export function TopicSandboxModal({
 
       <label className="reviewer-field" style={{ marginBottom: 8 }}>
         <span>Đề bài / tình huống vật lý cần kiểm thử</span>
-        <TextArea
+        <TextArea maxLength={10000}
           rows={3}
           value={description}
           onChange={e => setDescription(e.target.value)}
@@ -534,7 +534,7 @@ export function TopicSandboxModal({
           {stage === "CLARIFY" && (
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               {plan.question && <Text as="p" size="2">{plan.question}</Text>}
-              <TextArea
+              <TextArea maxLength={4000}
                 rows={2}
                 value={clarifyReply}
                 onChange={e => setClarifyReply(e.target.value)}

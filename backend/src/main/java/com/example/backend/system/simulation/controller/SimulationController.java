@@ -1,9 +1,7 @@
 package com.example.backend.system.simulation.controller;
 
 import com.example.backend.system.simulation.dto.SimulationResponse;
-import com.example.backend.system.simulation.dto.SimulationSummaryResponse;
 import com.example.backend.system.simulation.service.SimulationService;
-import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -16,16 +14,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class SimulationController {
     private final SimulationService simulationService;
-
-    @GetMapping
-    public List<SimulationResponse> history() {
-        return simulationService.history();
-    }
-
-    @GetMapping("/recent")
-    public List<SimulationSummaryResponse> recent() {
-        return simulationService.recent();
-    }
 
     @GetMapping("/{id}")
     public SimulationResponse get(@PathVariable UUID id) {

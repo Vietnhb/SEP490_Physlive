@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Dialog } from "radix-ui";
 import { useResource } from "../../../shared/hooks/operationsData";
+import { initialsOf } from "../../../shared/lib/personName";
 import { useStudioPortal } from "./useStudioPortal";
 
 type Profile = {
@@ -9,7 +10,6 @@ type Profile = {
   classes: { id: string; name: string; gradeLevel: number; schoolYear: string; subject: string | null }[];
 };
 const icon = (name: string) => <svg className="icon" aria-hidden="true"><use href={`#i-${name}`} /></svg>;
-const initials = (name: string) => name.trim().split(/\s+/).slice(-2).map(part => part[0]).join("").toUpperCase();
 
 /** A student's account, as far as the teacher's class allows — the canvas dialog "Hồ sơ tài khoản". */
 function accountBadge(profile: Pick<Profile, "active" | "accountStatus">) {
@@ -31,8 +31,8 @@ export default function StudentProfileDialog({ classId, userId, onClose }: Reado
         <Dialog.Content className="dialog is-fixed" style={{ width: "min(520px, calc(100% - 32px))" }} onCloseAutoFocus={event => { if (opener?.isConnected) { event.preventDefault(); opener.focus({ preventScroll: true }); } }}>
           <div className="card-h" style={{ alignItems: "flex-start" }}>
             <div style={{ display: "flex", gap: 14, alignItems: "center", minWidth: 0 }}>
-              {profile?.avatarUrl ? <img className="avatar" src={profile.avatarUrl} alt="" style={{ width: 48, height: 48, objectFit: "cover" }} /> : <span className="avatar" style={{ width: 48, height: 48, fontSize: 16 }}>{profile ? initials(profile.fullName) : "…"}</span>}
-              <div style={{ minWidth: 0 }}><Dialog.Title className="h2">Hồ sơ tài khoản</Dialog.Title><Dialog.Description className="muted clamp-1" style={{ fontSize: 13, marginTop: 2 }}>{profile ? `${profile.fullName} · ${profile.email}` : "Đang tải…"}</Dialog.Description></div>
+              {profile?.avatarUrl ? <img className="avatar" src={profile.avatarUrl} alt="" style={{ width: 48, height: 48, objectFit: "cover" }} /> : <span className="avatar" style={{ width: 48, height: 48, fontSize: 16 }}>{profile ? initialsOf(profile.fullName) : "…"}</span>}
+              <div style={{ minWidth: 0 }}><Dialog.Title className="h2">{profile?.fullName ?? "Hồ sơ học sinh"}</Dialog.Title><Dialog.Description className="muted clamp-1" style={{ fontSize: 13, marginTop: 2 }}>{profile ? profile.email : "Đang tải…"}</Dialog.Description></div>
             </div>
             <Dialog.Close className="btn btn-sm btn-ghost" aria-label="Đóng hồ sơ">{icon("x")}</Dialog.Close>
           </div>
@@ -47,8 +47,7 @@ export default function StudentProfileDialog({ classId, userId, onClose }: Reado
                 </dl>
                 <div><b style={{ fontSize: 13, fontWeight: 500 }}>Lớp trong phạm vi phụ trách</b>
                   {profile.classes.length ? <div className="chips" style={{ marginTop: 8 }}>{profile.classes.map(item => <span key={item.id} className="badge b-info">{item.name} · {item.schoolYear}</span>)}</div>
-                    : <p className="muted" style={{ margin: "8px 0 0", fontSize: 13 }}>Học sinh đã rời lớp này. Bài nộp và kết quả cũ vẫn được giữ lại.</p>}
-                  <p className="muted" style={{ fontSize: 12, margin: "8px 0 0" }}>Bạn chỉ xem được lớp mình phụ trách. Tài khoản do quản lý trường cấp và chỉnh sửa.</p></div>
+                    : <p className="muted" style={{ margin: "8px 0 0", fontSize: 13 }}>Học sinh đã rời lớp này. Bài nộp và kết quả cũ vẫn được giữ lại.</p>}</div>
               </>}
           </div>
           <div className="card-h" style={{ borderTop: "1px solid var(--border)", borderBottom: 0, justifyContent: "flex-end", gap: 8 }}>

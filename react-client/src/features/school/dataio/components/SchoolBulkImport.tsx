@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { Badge, Button, Callout, IconButton, Select, Text, TextField } from "@radix-ui/themes";
-import { CheckCircledIcon, DownloadIcon, FileTextIcon, ReloadIcon, TrashIcon, UploadIcon } from "@radix-ui/react-icons";
+import { CheckCircledIcon, DownloadIcon, ExclamationTriangleIcon, FileTextIcon, ReloadIcon, TrashIcon, UploadIcon } from "@radix-ui/react-icons";
 import { apiMessage } from "../../../../shared/lib/apiError";
 import {
   commitImport,
@@ -14,10 +14,12 @@ import {
   type ImportPreview,
   type ImportResult,
 } from "../api/importApi";
+import PhysicsMark from "../../../../shared/ui/PhysicsMark";
 import s from "./SchoolBulkImport.module.css";
 import ImportTemplateExample from "./ImportTemplateExample";
-import { tableBlob, type ExportFormat } from "../../../../shared/lib/spreadsheet";
+import { tableBlob } from "../../../../shared/lib/spreadsheet";
 import ExportMenu from "../../../../shared/ui/ExportMenu";
+import { dayFirst } from "../model/credentialsCsv";
 
 const columnLabels: Record<string, string> = {
   fullName: "Họ và tên",
@@ -35,14 +37,12 @@ const columnLabels: Record<string, string> = {
   teacherEmail: "Email giáo viên",
 };
 
-const STEPS = ["Chọn tệp", "Kiểm tra dữ liệu", "Xem trước & xác nhận"] as const;
-const localIsoDate = () => {
-  const today = new Date();
-  const year = today.getFullYear();
-  const month = String(today.getMonth() + 1).padStart(2, "0");
-  const day = String(today.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-};
+/** What one imported row became. */
+const RESULT_NOUNS: Record<ImportKind, string> = { USERS: "tài khoản", CLASSES: "lớp học", ENROLLMENTS: "lượt xếp lớp", TEACHER_ASSIGNMENTS: "phân công giáo viên" };
+const SHOWN_ACCOUNTS = 5;
+const STEPS = ["Chọn tệp", "Kiểm tra & xác nhận"] as const;
+const savedAt = (file: File) => new Date(file.lastModified).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" });
+type RowFilter = "all" | "errors" | "warnings";
 type Props = { schoolId: string; kind: ImportKind; label?: string; disabled?: boolean; onImported?: () => void | Promise<void> };
 export type ImportCompletion = { kind: ImportKind; filename: string; imported: number; warnings: number; completedAt: string };
 type WorkflowProps = Props & { showTemplateExample?: boolean; onCompleted?: (entry: ImportCompletion) => void; onPendingChange?: (pending: boolean) => void; onBusyChange?: (busy: boolean) => void };
@@ -50,23 +50,24 @@ type WorkflowProps = Props & { showTemplateExample?: boolean; onCompleted?: (ent
 /** What the last check said about one row, as one badge. */
 function RowStatus({ errors, warnings }: Readonly<{ errors: string[]; warnings: string[] }>) {
   if (errors.length) return <Badge color="red">{errors.length} lỗi</Badge>;
-  if (warnings.length) return <Badge color="amber">{warnings.length} cảnh báo</Badge>;
-  return <Badge color="green">Hợp lệ</Badge>;
+  return <Badge color="amber">{warnings.length} cảnh báo</Badge>;
 }
 
 export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChange, onBusyChange, showTemplateExample = false, onCompleted }: Readonly<WorkflowProps>) {
   const fileRef = useRef<HTMLInputElement>(null);
   const busyRef = useRef(false);
-  const [step, setStep] = useState<1 | 2 | 3>(1);
   const [busy, setBusy] = useState(false);
   const [templateBusy, setTemplateBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [result, setResult] = useState<ImportResult | null>(null);
+  const [importedFile, setImportedFile] = useState("");
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState("");
-  const maximumDateOfBirth = localIsoDate();
+  const [filter, setFilter] = useState<RowFilter>("all");
+  const [opened, setOpened] = useState<ReadonlySet<number>>(new Set());
+  const step = preview ? 2 : 1;
 
   const pending = Boolean(selectedFile || preview) && !result;
   useEffect(() => onPendingChange?.(pending), [onPendingChange, pending]);
@@ -83,13 +84,24 @@ export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChan
 
   const reset = () => {
     if (busyRef.current) return;
-    setStep(1);
     setSelectedFile(null);
     setPreview(null);
     setResult(null);
     setDirty(false);
     setDragging(false);
     setError("");
+  };
+
+  const inspectFile = async (file: File) => {
+    if (!start()) return;
+    try {
+      const next = await previewImportFile(schoolId, kind, file);
+      setPreview(next);
+      setOpened(new Set());
+      setFilter(next.invalidRows ? "errors" : "all");
+    } catch (err) {
+      setError(apiMessage(err, "Không đọc được tệp. Nếu vừa sửa tệp, hãy chọn lại tệp đó."));
+    } finally { finish(); }
   };
 
   const selectFile = (file?: File) => {
@@ -115,7 +127,7 @@ export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChan
     setPreview(null);
     setResult(null);
     setDirty(false);
-    setStep(1);
+    void inspectFile(file);
   };
 
   const chooseFile = (event: ChangeEvent<HTMLInputElement>) => {
@@ -129,18 +141,6 @@ export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChan
     selectFile(event.dataTransfer.files?.[0]);
   };
 
-  const inspectFile = async () => {
-    if (!selectedFile || !start()) return;
-    try {
-      const next = await previewImportFile(schoolId, kind, selectedFile);
-      setPreview(next);
-      setDirty(false);
-      setStep(2);
-    } catch (err) {
-      setError(apiMessage(err, err instanceof Error ? err.message : "Không thể kiểm tra tệp."));
-    } finally { finish(); }
-  };
-
   const edit = (rowNumber: number, column: string, value: string) => {
     setPreview(current => current ? {
       ...current,
@@ -148,7 +148,7 @@ export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChan
       previewToken: null,
       rows: current.rows.map(row => row.row === rowNumber ? {
         ...row,
-        data: { ...row.data, [column]: value, ...(column === "role" ? { staffType: value === "STAFF" ? row.data.staffType || "TEACHER" : "" } : {}) },
+        data: { ...row.data, [column]: value },
       } : row),
     } : current);
     setDirty(true);
@@ -176,6 +176,7 @@ export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChan
     try {
       const next = await commitImport(schoolId, preview);
       setResult(next);
+      setImportedFile(selectedFile?.name ?? "");
       onCompleted?.({ kind, filename: selectedFile?.name ?? "Dữ liệu nhập", imported: next.imported, warnings: preview.rows.filter(row => row.warnings.length > 0).length, completedAt: new Date().toISOString() });
       setPreview(null);
       setSelectedFile(null);
@@ -188,27 +189,56 @@ export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChan
     } finally { finish(); }
   };
 
-  const template = async (format: ExportFormat) => {
+  const template = async () => {
     if (templateBusy) return;
     setTemplateBusy(true);
     setError("");
-    try { await downloadImportTemplate(schoolId, kind, format); }
+    try { await downloadImportTemplate(schoolId, kind); }
     catch (err) { setError(apiMessage(err, "Không thể tải tệp mẫu.")); }
     finally { setTemplateBusy(false); }
   };
 
   const selectOptions = (column: string, row: Record<string, string>) => { if (column === "role") { return [{ value: "STAFF", label: "Giáo viên" }, { value: "STUDENT", label: "Học sinh" }]; } if (column === "permissions" && row.role === "STAFF") { return [{ value: "TEACH", label: "Giáo viên" }, { value: "DEPARTMENT_HEAD_PHYSICS", label: "Tổ trưởng bộ môn" }, { value: "TEACH|DEPARTMENT_HEAD_PHYSICS", label: "Giáo viên + Tổ trưởng bộ môn" }]; } if (column === "gradeLevel") { return [10, 11, 12].map(value => ({ value: String(value), label: String(value) })); } return null; };
 
-  const validationRows = preview?.rows.filter(row => row.errors.length > 0 || row.warnings.length > 0) ?? [];
+  // Excel's plain "CSV" has no letters like ễ or ầ and writes a question mark in their place
+  const lostAccents = preview?.rows.some(row => row.data.fullName?.includes("?")) ?? false;
+  const errorRows = preview?.rows.filter(row => row.errors.length > 0) ?? [];
+  const warningRows = preview?.rows.filter(row => row.errors.length === 0 && row.warnings.length > 0) ?? [];
+  const byFilter: Record<RowFilter, ImportPreview["rows"]> = { all: preview?.rows ?? [], errors: errorRows, warnings: warningRows };
+  // once the last wrong row is put right, its filter has nothing left to show
+  const shownFilter: RowFilter = byFilter[filter].length ? filter : "all";
+  // an older file may still carry a photo address; the column is not worth a field when it is empty everywhere
+  const columns = preview?.columns.filter(column => column !== "avatarUrl" || preview.rows.some(row => row.data.avatarUrl)) ?? [];
+  const toggle = (rowNumber: number) => setOpened(current => {
+    const next = new Set(current);
+    if (!next.delete(rowNumber)) next.add(rowNumber);
+    return next;
+  });
 
-  if (result) return <div className={s.result} aria-live="polite" aria-atomic="true">
-    <span className={s.resultIcon}><CheckCircledIcon width="28" height="28" /></span>
-    <div><Text as="p" size="5" weight="bold">Nhập dữ liệu thành công</Text><Text as="p" size="2" color="gray">Đã nhập thành công {result.imported.toLocaleString("vi-VN")} bản ghi.</Text></div>
-    <div className={s.resultCount}><span>Đã xử lý</span><strong>{result.imported.toLocaleString("vi-VN")}</strong></div>
+  let footnote = "Chưa có dữ liệu nào được ghi.";
+  if (dirty) footnote = "Đã sửa, cần kiểm tra lại trước khi nhập.";
+  else if (errorRows.length) footnote = `Sửa hoặc xóa ${errorRows.length.toLocaleString("vi-VN")} dòng lỗi để nhập.`;
+
+  if (result) return <section className={s.result} aria-live="polite" aria-atomic="true">
+    <header className={s.resultHead}>
+      <PhysicsMark drawing="magnet" size={52} />
+      <div><h2>Đã nhập {result.imported.toLocaleString("vi-VN")} {RESULT_NOUNS[result.kind]}</h2>{importedFile && <p>Từ tệp {importedFile}</p>}</div>
+    </header>
     {error && <Callout.Root color="amber" role="alert"><Callout.Text>{error}</Callout.Text></Callout.Root>}
-    {result.credentials.length > 0 && <div className={s.credentials}><Text as="p" size="2">Hãy tải danh sách tài khoản và mật khẩu ban đầu ngay. Mật khẩu sẽ không hiển thị lại trong danh sách người dùng.</Text><ExportMenu onSelect={format => downloadBlob(tableBlob(credentialsCsv(result.credentials), format), "tai-khoan-moi." + format)}><Button><DownloadIcon />Tải tài khoản và mật khẩu</Button></ExportMenu></div>}
-    <Button variant="soft" color="gray" onClick={reset}><ReloadIcon />Nhập tệp khác</Button>
-  </div>;
+    {result.credentials.length > 0 && <>
+      <div className={s.accounts}><table>
+        <thead><tr><th>Họ và tên</th><th>Email</th><th>Vai trò</th><th>Lớp</th></tr></thead>
+        <tbody>{result.credentials.slice(0, SHOWN_ACCOUNTS).map(account => <tr key={account.email}>
+          <td>{account.fullName}</td><td>{account.email}</td><td>{account.role === "STUDENT" ? "Học sinh" : "Giáo viên"}</td><td>{account.classCode || "–"}</td></tr>)}</tbody>
+      </table>
+      {result.credentials.length > SHOWN_ACCOUNTS && <p>và {(result.credentials.length - SHOWN_ACCOUNTS).toLocaleString("vi-VN")} tài khoản khác trong tệp tải về</p>}</div>
+      <p className={s.passwordNote}><ExclamationTriangleIcon /><span><strong>Tải mật khẩu ban đầu trước khi rời trang.</strong> Hệ thống không hiển thị lại các mật khẩu này.</span></p>
+    </>}
+    <footer className={s.resultActions}>
+      <Button variant="outline" color="gray" onClick={reset}>Nhập tệp khác</Button>
+      {result.credentials.length > 0 && <ExportMenu onSelect={format => downloadBlob(tableBlob(credentialsCsv(result.credentials), format), "tai-khoan-moi." + format)}><Button className={s.download}><DownloadIcon />Tải tài khoản và mật khẩu</Button></ExportMenu>}
+    </footer>
+  </section>;
 
   return <div className={`${s.workflow} ${showTemplateExample ? s.pageWorkflow : ""}`}>
     <ol className={s.stepper} aria-label="Tiến trình nhập dữ liệu">
@@ -223,65 +253,64 @@ export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChan
     {error && <Callout.Root color="red" role="alert"><Callout.Text>{error}</Callout.Text></Callout.Root>}
 
     {step === 1 && <section className={s.stepContent} aria-labelledby="import-step-file">
-      <div className={s.sectionHeading}><div><h2 id="import-step-file">Chọn tệp {IMPORT_LABELS[kind].toLocaleLowerCase("vi")}</h2><p>Tải lên tệp CSV hoặc Excel (.xlsx) để hệ thống kiểm tra trước khi ghi dữ liệu.</p></div><ExportMenu onSelect={format => void template(format)}><Button variant="outline" loading={templateBusy} disabled={templateBusy || busy}><DownloadIcon />Tải tệp mẫu</Button></ExportMenu></div>
+      <div className={s.sectionHeading}><div><h2 id="import-step-file">Chọn tệp {IMPORT_LABELS[kind].toLocaleLowerCase("vi")}</h2><p>Tải lên tệp CSV hoặc Excel (.xlsx) để hệ thống kiểm tra trước khi ghi dữ liệu.</p></div><Button variant="outline" onClick={() => void template()} loading={templateBusy} disabled={templateBusy || busy}><DownloadIcon />Tải tệp mẫu Excel</Button></div>
       <div className={`${s.dropzone} ${dragging ? s.dropzoneActive : ""}`} onDragEnter= /* NOSONAR: drop target; the file button inside is the keyboard way to pick a file */{event => { event.preventDefault(); setDragging(true); }} onDragOver={event => event.preventDefault()} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }} onDrop={dropFile}>
         <span className={s.uploadIcon}><UploadIcon /></span>
         <strong>{selectedFile ? selectedFile.name : "Kéo và thả tệp CSV hoặc Excel vào đây"}</strong>
-        <Text size="2" color="gray">{selectedFile ? `${Math.max(1, Math.ceil(selectedFile.size / 1024)).toLocaleString("vi-VN")} KB · Sẵn sàng kiểm tra` : "hoặc chọn tệp từ máy tính"}</Text>
-        <Button type="button" variant="soft" disabled={busy} onClick={() => fileRef.current?.click()}><FileTextIcon />{selectedFile ? "Chọn tệp khác" : "Chọn tệp CSV / Excel"}</Button>
+        <Text size="2" color="gray">{selectedFile ? `${busy ? "Đang kiểm tra · " : ""}Lưu lúc ${savedAt(selectedFile)}` : "hoặc chọn tệp từ máy tính"}</Text>
+        <Button type="button" variant="soft" loading={busy} disabled={busy} onClick={() => fileRef.current?.click()}><FileTextIcon />{selectedFile ? "Chọn lại tệp" : "Chọn tệp CSV / Excel"}</Button>
         <input ref={fileRef} type="file" accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden aria-label="Chọn tệp CSV hoặc Excel" disabled={busy} onChange={chooseFile} />
       </div>
-      {showTemplateExample && <ImportTemplateExample kind={kind} />}
-      <div className={s.actions}><span /><Button size="3" disabled={!selectedFile || busy} loading={busy} onClick={() => void inspectFile()}>Tiếp tục kiểm tra</Button></div>
+      {showTemplateExample && !selectedFile && <ImportTemplateExample kind={kind} />}
     </section>}
 
-    {step === 2 && preview && <section className={s.stepContent} aria-labelledby="import-step-validation">
-      <div className={s.sectionHeading}><div><h2 id="import-step-validation">Kết quả kiểm tra dữ liệu</h2><p>Kết quả dưới đây được trả về từ API preview; chưa có dữ liệu nào được ghi.</p></div><Badge color={preview.invalidRows ? "red" : "green"} size="2">{preview.invalidRows ? "Cần chỉnh sửa" : "Sẵn sàng xem trước"}</Badge></div>
-      <div className={s.summaryGrid}>
-        <article><span>Tổng số dòng</span><strong>{preview.rows.length}</strong></article>
-        <article><span>Hợp lệ</span><strong className={s.validCount}>{preview.validRows}</strong></article>
-        <article><span>Có lỗi</span><strong className={preview.invalidRows ? s.invalidCount : ""}>{preview.invalidRows}</strong></article>
+    {preview && <section className={s.stepContent} aria-labelledby="import-step-review">
+      <div className={s.sectionHeading}>
+        <div className={s.fileLine}><FileTextIcon /><div><h2 id="import-step-review">{selectedFile?.name ?? "Dữ liệu nhập"}</h2>{selectedFile && <small>Lưu lúc {savedAt(selectedFile)}</small>}</div></div>
+        <Button variant="outline" color="gray" disabled={busy} onClick={reset}>Chọn tệp khác</Button>
       </div>
-      <div className={s.detectedColumns}><h3>Cột được nhận diện</h3><div>{preview.columns.map(column => <Badge key={column} color="gray" variant="soft">{columnLabels[column] ?? column}<small>{column}</small></Badge>)}</div></div>
-      <div className={s.validationList}><h3>Lỗi và cảnh báo</h3>{validationRows.length === 0 ? <div className={s.allValid}><CheckCircledIcon />Không phát hiện lỗi định dạng hoặc dữ liệu thiếu.</div> : validationRows.map(row => <article key={row.row}><strong>Dòng {row.row}</strong><div>{row.errors.map(message => <p className={s.errorText} key={message}>{message}</p>)}{row.warnings.map(message => <p className={s.warningText} key={message}>{message}</p>)}</div></article>)}</div>
-      <div className={s.actions}><Button variant="soft" color="gray" disabled={busy} onClick={() => setStep(1)}>Quay lại</Button><Button size="3" disabled={!preview.rows.length || busy} onClick={() => setStep(3)}>Xem trước dữ liệu</Button></div>
-    </section>}
-
-    {step === 3 && preview && <section className={s.stepContent} aria-labelledby="import-step-preview">
-      <div className={s.sectionHeading}><div><h2 id="import-step-preview">Xem trước và xác nhận</h2><p>Có thể sửa hoặc loại bỏ dòng, sau đó phải kiểm tra lại trước khi xác nhận.</p></div><Button variant="soft" onClick={() => void validate()} loading={busy} disabled={busy || !preview.rows.length}><ReloadIcon />Kiểm tra lại</Button></div>
-      <div className={s.previewMeta}><Badge color="indigo">{preview.rows.length} dòng</Badge>{dirty ? <Badge color="amber">Cần kiểm tra lại</Badge> : <><Badge color="green">{preview.validRows} hợp lệ</Badge>{preview.invalidRows > 0 && <Badge color="red">{preview.invalidRows} lỗi</Badge>}</>}</div>
-      <div className={s.rowList}>{preview.rows.map(row => {
-        const invalid = !dirty && row.errors.length > 0;
-        return <article key={row.row} className={`${s.rowCard} ${invalid ? s.rowInvalid : ""}`} aria-label={`Dòng ${row.row}`}>
+      {lostAccents && <Callout.Root color="amber" mb="4"><Callout.Icon><ExclamationTriangleIcon /></Callout.Icon><Callout.Text>
+        <strong>Excel đã làm mất dấu tiếng Việt khi lưu tệp CSV này.</strong> Chữ bị thay bằng dấu “?” nên không khôi phục được. Sửa tên ngay bên dưới, hoặc trong Excel lưu lại tệp gốc dạng .xlsx (hay “CSV UTF-8”) rồi chọn lại.
+      </Callout.Text></Callout.Root>}
+      <div className={s.filters} role="group" aria-label="Lọc dòng">
+        {([["all", "Tất cả"], ["errors", "Có lỗi"], ["warnings", "Cảnh báo"]] as const).filter(([key]) => key === "all" || byFilter[key].length > 0).map(([key, label]) =>
+          <button key={key} type="button" aria-pressed={shownFilter === key} onClick={() => setFilter(key)}>{label}<b className={key === "errors" ? s.invalidCount : undefined}>{byFilter[key].length}</b></button>)}
+      </div>
+      <div className={s.rowList}>{byFilter[shownFilter].map(row => {
+        const invalid = row.errors.length > 0;
+        const expanded = invalid || opened.has(row.row);
+        const [title, ...details] = columns.filter(column => row.data[column] && column !== "initialPassword" && column !== "permissions" && column !== "avatarUrl")
+          .map(column => selectOptions(column, row.data)?.find(option => option.value === row.data[column])?.label ?? row.data[column]);
+        return <article key={row.row} className={`${s.rowCard} ${invalid && !dirty ? s.rowInvalid : ""}`} aria-label={`Dòng ${row.row}`}>
           <header className={s.rowHead}>
-            <strong>Dòng {row.row}</strong>
-            {dirty ? <Badge color="amber">Cần kiểm tra lại</Badge> : <RowStatus errors={row.errors} warnings={row.warnings} />}
+            <span className={s.rowNumber}>Dòng {row.row}</span>
+            <div className={s.rowSummary}><strong>{title}</strong>{!expanded && <span>{details.join(" · ")}</span>}</div>
+            {!dirty && (invalid || row.warnings.length > 0) && <RowStatus errors={row.errors} warnings={row.warnings} />}
+            {!invalid && <Button variant="ghost" size="1" disabled={busy} aria-expanded={expanded} aria-label={`${expanded ? "Thu gọn" : "Sửa"} dòng ${row.row}`} onClick={() => toggle(row.row)}>{expanded ? "Thu gọn" : "Sửa"}</Button>}
             <IconButton variant="ghost" color="red" aria-label={`Xóa dòng ${row.row}`} disabled={busy} onClick={() => remove(row.row)}><TrashIcon /></IconButton>
           </header>
-          <div className={s.fieldGrid}>{preview.columns.map(column => {
+          {!dirty && (row.errors.length > 0 || row.warnings.length > 0 || row.matches.length > 0) && <div className={s.rowMessages}>
+            {row.errors.map(message => <p className={s.errorText} key={message}>{message}</p>)}
+            {row.warnings.map(message => <p className={s.warningText} key={message}>{message}</p>)}
+            {row.matches.map(match => <p key={match.id}>Trùng với: {match.fullName} · {dayFirst(match.dateOfBirth)} · {match.email}</p>)}
+          </div>}
+          {expanded && <div className={s.fieldGrid}>{columns.map(column => {
             const options = selectOptions(column, row.data);
             const label = `${columnLabels[column] ?? column}, dòng ${row.row}`;
-            const pickType = () => {
-              if (column === "initialPassword") return "password";
-              if (column === "dateOfBirth") return "date";
-              return "text";
-            };
-            const notApplicable = column === "staffType" && row.data.role !== "STAFF";
             return <div key={column} className={s.field}>
               <span className={s.fieldLabel}>{columnLabels[column] ?? column}</span>
               {options ? <Select.Root size="2" value={row.data[column] || undefined} disabled={busy} onValueChange={value => edit(row.row, column, value)}><Select.Trigger aria-label={label} placeholder="Chọn…" style={{ width: "100%" }} /><Select.Content>{options.map(option => <Select.Item key={option.value} value={option.value}>{option.label}</Select.Item>)}</Select.Content></Select.Root>
-                : <TextField.Root aria-label={label} disabled={busy || notApplicable} placeholder={notApplicable ? "Không áp dụng" : undefined} type={pickType()} min={column === "dateOfBirth" ? "1900-01-01" : undefined} max={column === "dateOfBirth" ? maximumDateOfBirth : undefined} value={row.data[column] ?? ""} onChange={event => edit(row.row, column, event.target.value)} />}
+                : <TextField.Root aria-label={label} disabled={busy} type={column === "initialPassword" ? "password" : "text"} placeholder={column === "dateOfBirth" ? "dd/mm/yyyy" : undefined} value={row.data[column] ?? ""} onChange={event => edit(row.row, column, event.target.value)} />}
             </div>;
-          })}</div>
-          {!dirty && (row.errors.length > 0 || row.warnings.length > 0 || row.matches.length > 0) && <div className={s.rowMessages}>
-            {row.errors.map(message => <Text as="p" color="red" size="2" key={message}>{message}</Text>)}
-            {row.warnings.map(message => <Text as="p" color="amber" size="2" key={message}>{message}</Text>)}
-            {row.matches.map(match => <Text as="p" size="2" color="gray" key={match.id}>Trùng với: {match.fullName} · {match.dateOfBirth} · {match.email}</Text>)}
-          </div>}
+          })}</div>}
         </article>;
       })}</div>
-      {!preview.rows.length && <Text as="p" size="2" color="gray">Không còn dòng nào. Hãy quay lại và chọn tệp khác.</Text>}
-      <div className={s.actions}><Button variant="soft" color="gray" disabled={busy} onClick={() => setStep(2)}>Quay lại</Button><Button size="3" disabled={busy || dirty || !preview.canCommit || !preview.rows.length} loading={busy} onClick={() => void commit()}><CheckCircledIcon />Xác nhận nhập {preview.rows.length} dòng</Button></div>
+      {!preview.rows.length && <Text as="p" size="2" color="gray">Không còn dòng nào. Hãy chọn tệp khác.</Text>}
+      <div className={s.actions}>
+        <Text size="2" color="gray">{footnote}</Text>
+        {dirty ? <Button size="3" disabled={busy || !preview.rows.length} loading={busy} onClick={() => void validate()}><ReloadIcon />Kiểm tra lại</Button>
+          : <Button size="3" disabled={busy || !preview.canCommit} loading={busy} onClick={() => void commit()}><CheckCircledIcon />Nhập {preview.rows.length.toLocaleString("vi-VN")} {RESULT_NOUNS[kind]}</Button>}
+      </div>
     </section>}
   </div>;
 }

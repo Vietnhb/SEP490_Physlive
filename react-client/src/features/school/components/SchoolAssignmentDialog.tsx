@@ -1,3 +1,4 @@
+import { ShimmerText } from "../../../shared/ui/Shimmer";
 import { useState } from "react";
 import { Dialog } from "radix-ui";
 import { useResource } from "../../../shared/hooks/operationsData";
@@ -79,7 +80,7 @@ export default function SchoolAssignmentDialog({ schoolId, assignmentId, portal,
       <Dialog.Content className="dialog is-fixed school-assignment-dialog" aria-describedby={undefined}>
         <div className="card-h" style={{ alignItems: "flex-start" }}>
           <div style={{ minWidth: 0 }}>
-            <Dialog.Title className="h2 clamp-2" title={detail?.title}>{detail?.title ?? "Đang tải bài tập…"}</Dialog.Title>
+            <Dialog.Title className="h2 clamp-2" title={detail?.title}>{detail?.title ?? <ShimmerText width="14em" label="Đang tải bài tập…" />}</Dialog.Title>
             {detail && <p className="muted" style={{ margin: "4px 0 0", fontSize: 13 }}>{detail.teacherName} · {[detail.className, detail.className && detail.schoolYear && `(${detail.schoolYear})`].filter(Boolean).join(" ") || "Giao trực tiếp"}</p>}
           </div>
           {detail && <span className={"badge " + (detail.status === "ACTIVE" ? "b-success" : "")} style={{ flex: "none" }}>{detail.status === "ACTIVE" ? "Đang giao" : "Đã đóng"}</span>}
@@ -105,7 +106,7 @@ export default function SchoolAssignmentDialog({ schoolId, assignmentId, portal,
               <div>
                 <p className="dialog-sub">Học sinh</p>
                 <div className="toolbar" style={{ padding: 0, border: 0, marginBottom: 10 }}>
-                  <label className="search"><span className="sr">Tìm học sinh</span>{icon("search")}<input className="input" type="search" placeholder="Tìm theo tên hoặc email…" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} /></label>
+                  <label className="search"><span className="sr">Tìm học sinh</span>{icon("search")}<input className="input" type="search" maxLength={160} placeholder="Tìm theo tên hoặc email…" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} /></label>
                   <fieldset className="seg" data-ui="group" aria-label="Lọc theo tiến độ">{([["ALL", "Tất cả"], ["WAITING", "Chờ chấm"], ["DONE", "Đã chấm"], ["OPEN", "Chưa nộp"]] as const).map(([value, label]) =>
                     <button key={value} type="button" aria-pressed={filter === value} onClick={() => { setFilter(value); setPage(1); }}>{label} <span className="muted">{counts[value]}</span></button>)}</fieldset>
                 </div>

@@ -1,3 +1,7 @@
+import { failedLoads } from "../../../shared/hooks/failedLoad";
+import LoadFailed from "../../../shared/ui/LoadFailed";
+import NoClass from "../components/NoClass";
+import { ShimmerRows, ShimmerText } from "../../../shared/ui/Shimmer";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useResource } from "../../../shared/hooks/operationsData";
@@ -98,6 +102,8 @@ export default function TeacherDashboard() {
   ].sort((a, b) => a.rank - b.rank).slice(0, 5);
   const tone = { danger: "b-danger", warn: "b-warn", info: "b-info", brand: "b-brand" };
 
+  const noClass = !loading && !classes.loading && !classes.error && !rows.length && !assignments.length;
+
   const days = Array.from({ length: DAYS }, (_, i) => { const d = new Date(now); d.setHours(0, 0, 0, 0); return d.getTime() - (DAYS - 1 - i) * DAY; });
   const flow = handIns ?? Array.from({ length: DAYS }, () => 0);
   const flowMax = Math.max(1, ...flow);
@@ -109,28 +115,30 @@ export default function TeacherDashboard() {
     { label: "Bài đang mở", value: dash(work.loading, work.error, open.length), hint: `Trong ${assignments.length} bài đã giao`, href: "/lab/classes", spark: null },
     { label: "Lớp phụ trách", value: dash(classes.loading, classes.error, rows.length), hint: `${students} học sinh`, href: "/lab/classes", spark: null },
   ];
-  const sub = loading ? "Đang tải việc cần làm…"
+  const sub = loading ? <ShimmerText width="17em" label="Đang tải việc cần làm…" />
     : [awaiting ? `${awaiting} bài nộp đang chờ chấm` : "Không có bài nộp nào đang chờ chấm", overdue.length ? `${overdue.length} bài vừa quá hạn` : ""].filter(Boolean).join(", ") + ".";
   const today = new Date(now).toLocaleDateString("vi-VN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
   const renderError = () => {
     if (work.error || progress.error) return <p className="muted" role="alert" style={{ padding: "12px 20px" }}>{String(work.error || progress.error)}</p>;
-    if (loading) return <p className="muted" style={{ padding: "12px 20px" }}>Đang tải…</p>;
+    if (loading) return <div style={{ padding: "12px 20px" }}><ShimmerRows rows={3} thumb={{ width: 32, height: 32 }} label="Đang tải việc cần làm…" /></div>;
     if (todo.length) return <ul className="rows">{todo.map(t => <li key={t.key}><Link className="row" to={t.href}>
               <span className="todo-ic" style={{ "--ic": t.kind === "brand" ? "var(--brand-text)" : `var(--${t.kind})`, "--ic-bg": `var(--${t.kind}-soft)` } as React.CSSProperties}><StudioIcon name={t.icon} /></span>
               <span className="row-t"><b>{t.title}</b><small>{t.sub}</small></span><span className={"badge " + tone[t.kind]}>{t.tag}</span><StudioIcon name="chevron" style={{ color: "var(--text-3)" }} />
             </Link></li>)}</ul>;
     return <p className="muted" style={{ padding: "12px 20px 20px" }}>Không có việc gấp: mọi bài nộp đã được chấm và chưa có bài nào sắp đến hạn.</p>;
   };
+  const failed = failedLoads(classes, work, progress);
+  if (failed.length) return <main className="page"><LoadFailed title="Tổng quan" parts={failed} /></main>;
   return <main className="page" data-analytics="dashboard" data-dashboard-role="teacher">
-    <div className="ph ph-feature art-projectile"><div><p className="eyebrow">{today.charAt(0).toUpperCase() + today.slice(1)}</p><h1 className="h1">{greeting(new Date(now).getHours())}{givenName(user?.fullName) ? ", " + givenName(user?.fullName) : ""}</h1><p className="sub">{sub}</p></div><div className="actions"><Link className="btn btn-primary" to="/lab"><StudioIcon name="check" />Chấm bài</Link></div></div>
+    <div className="ph ph-feature art-projectile"><div><p className="eyebrow">{today.charAt(0).toUpperCase() + today.slice(1)}</p><h1 className="h1">{greeting(new Date(now).getHours())}{givenName(user?.fullName) ? ", " + givenName(user?.fullName) : ""}</h1><p className="sub">{sub}</p></div><div className="actions">{noClass ? <Link className="btn btn-primary" to="/workspace"><StudioIcon name="atom" />Tạo mô phỏng</Link> : <Link className="btn btn-primary" to="/lab"><StudioIcon name="check" />Chấm bài</Link>}</div></div>
 
-    <section className="stats" aria-label="Số liệu tổng quan">{stats.map(s => <Link className="stat" to={s.href} key={s.label}>
+    <section className="stats" aria-label="Số liệu tổng quan" data-skeleton={(loading || classes.loading) || undefined}>{stats.map(s => <Link className="stat" to={s.href} key={s.label}>
       <i className="stat-ic" data-k={s.label} aria-hidden="true"></i><span className="stat-l">{s.label}</span><span className="stat-v">{s.value}</span><span className="stat-h">{s.hint}</span>
       <svg className="spark" viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true" style={{ display: s.spark ? "block" : "none" }}><path className="spark-area" d={s.spark?.ad} /><path className="spark-line" d={s.spark?.d} /></svg>
     </Link>)}</section>
 
-    <div className="split">
+    {noClass && !todo.length ? <NoClass /> : <div className="split">
       <section className="card" style={{ flex: "1.3 1 460px", minWidth: 0 }} aria-labelledby="todo">
         <div className="card-h"><h2 className="h2" id="todo">Việc cần làm</h2><span className="muted" style={{ fontSize: 12 }}>Xếp theo mức gấp</span></div>
         {renderError()}
@@ -147,9 +155,9 @@ export default function TeacherDashboard() {
             const given = mine.reduce((sum, item) => sum + (byId.get(item.id)?.recipients ?? 0), 0);
             return <li key={c.id}><Link className="row" to={"/lab/classes/" + c.id}><span className="tile">{c.gradeLevel}</span><span className="row-t"><b>{c.name}</b><small>{c.students.length} học sinh · {mine.length} bài đang mở</small></span>
               <span className="progress" style={{ width: 96 }}><small>{given ? `${done}/${given} đã nộp` : "Chưa có bài mở"}</small><span className="bar"><i style={{ width: pct(done, given) }}></i></span></span></Link></li>;
-          })}{!classes.loading && !rows.length && <li className="muted" style={{ padding: "8px 12px" }}>Bạn chưa được phân công lớp nào.</li>}</ul>
+          })}{classes.loading && <li style={{ padding: "8px 12px" }}><ShimmerRows rows={2} thumb={{ width: 32, height: 32 }} label="Đang tải lớp phụ trách…" /></li>}{!classes.loading && !rows.length && <li className="muted" style={{ padding: "8px 12px" }}>Bạn chưa được phân công lớp nào.</li>}</ul>
         </section>
       </div>
-    </div>
+    </div>}
   </main>;
 }

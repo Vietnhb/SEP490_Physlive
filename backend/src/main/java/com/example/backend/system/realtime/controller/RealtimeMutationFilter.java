@@ -1,5 +1,6 @@
 package com.example.backend.system.realtime.controller;
 
+import com.example.backend.system.realtime.dto.RealtimeViewer;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -29,7 +30,8 @@ public class RealtimeMutationFilter extends OncePerRequestFilter {
             + "|reviewer/schema-versions/dry-run"
             + "|reviewer/schema-versions/ai-extract"
             + "|reviewer/schema-versions/sandbox/.*"
-            + "|reviewer/sandbox-simulations/[^/]+/compute)");
+            + "|reviewer/sandbox-simulations/[^/]+/compute"
+            + "|(?:reviewer|schools/[^/]+)/library/simulations/[^/]+/compute)");
     private final Optional<RealtimeEvents> realtime;
 
     @Override
@@ -38,7 +40,12 @@ public class RealtimeMutationFilter extends OncePerRequestFilter {
         chain.doFilter(request, response);
         if (response.getStatus() >= 400 || !changesData(request)
                 || Boolean.TRUE.equals(request.getAttribute(RealtimeChangePublisher.PUBLISHED_ATTRIBUTE))) return;
-        realtime.ifPresent(events -> events.publish(request.getRequestURI(), request.getHeader(CLIENT_ID_HEADER)));
+        RealtimeViewer by = RealtimeViewer.of(request.getAttribute(RealtimeViewer.USER_ATTRIBUTE));
+        String client = request.getHeader(CLIENT_ID_HEADER);
+        realtime.ifPresent(events -> {
+            if (by.id() == null) events.publish(request.getRequestURI(), client);
+            else events.publish(request.getRequestURI(), client, by);
+        });
     }
 
     private boolean changesData(HttpServletRequest request) {

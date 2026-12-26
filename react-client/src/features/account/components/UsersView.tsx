@@ -1,10 +1,14 @@
+import { failedLoads } from "../../../shared/hooks/failedLoad";
+import LoadFailed from "../../../shared/ui/LoadFailed";
+import PageArt from "../../../shared/ui/PageArt";
+import Figures from "../../../shared/ui/Figures";
 import styles from "./UsersView.module.css";
-import UsersArt from "./UsersArt";
 import RefreshButton from "../../../shared/ui/RefreshButton";
 import { useResource } from "../../../shared/hooks/operationsData";
 import { useDebouncedValue } from "../../../shared/hooks/useDebouncedValue";
 import type { AccountPage } from "../../../shared/api/page";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import LearningIcon from "../../../shared/ui/LearningIcon";
 import { Button as ThemeButton, Callout, Dialog, DropdownMenu, IconButton, Select, Table, Text, TextField } from "@radix-ui/themes";
 import { DotsHorizontalIcon } from "@radix-ui/react-icons";
@@ -14,10 +18,10 @@ import { useSessionStore } from "../../../shared/auth/sessionStore";
 import { isAdminRole, isPlatformRole, canEditUser, assignableRoles, getRoleLabel } from "../../../shared/auth/roles";
 import type { User } from "../../../shared/auth/types";
 import { apiMessage } from "../../../shared/lib/apiError";
-import { AccountPermissionFields, AccountProfileFields, ResetManagedPasswordDialog } from "./ManagedAccountFields";
+import { AccountAvatarField, AccountBirthField, AccountPermissionFields, ResetManagedPasswordDialog } from "./ManagedAccountFields";
 import { accountDetails, accountDetailsPayload, blankAccountDetails, missingPermission, type AccountDetails } from "../model/accountDetailsModel";
 import { permissionSummary, permissionsForRole } from "../../../shared/auth/permissions";
-import { Loading, ErrorNotice, Button, FormField } from "../../../shared/ui/ManagementUI";
+import { Loading, ErrorNotice, FormField } from "../../../shared/ui/ManagementUI";
 import modal from "../../../shared/ui/ModalScroll.module.css";
 import tableScroll from "../../../shared/ui/TableScroll.module.css";
 import SchoolAccountProfileDialog from "./SchoolAccountProfileDialog";
@@ -47,14 +51,6 @@ function initialsOf(fullName?: string | null, email?: string | null): string {
   return (email ?? "?").slice(0, 1).toUpperCase();
 }
 
-function LockIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="4" y="11" width="16" height="10" rx="2" />
-      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-    </svg>
-  );
-}
 
 function StatusIcon({ active }: Readonly<{ active: boolean }>) {
   if (active) {
@@ -106,8 +102,12 @@ type UserForm = AccountDetails & { email: string; password: string; fullName: st
 const blankUser: UserForm = { email: "", password: "", fullName: "", role: "STUDENT", institutionId: "", ...blankAccountDetails };
 const USER_PAGE_SIZES = [10, 25, 50, 100] as const;
 
-export function UsersView({ schoolId }: Readonly<{ schoolId?: string }> = {}) {
+/** Every account of the platform, or those of one school: its own staff's page, and what the manager opens from the school list. */
+export function UsersView({ schoolId, schoolName }: Readonly<{ schoolId?: string; schoolName?: ReactNode }> = {}) {
   const actorRole = useSessionStore(state => state.user?.role);
+  const ownSchool = Boolean(schoolId) && actorRole === "SCHOOL";
+  // a manager keeps the manager's rights inside a school, so the changes go through the manager's own endpoints
+  const writeScope = ownSchool ? schoolId : undefined;
   const adminOnly = isAdminRole(actorRole);
   const canCreate = assignableRoles(actorRole).length > 0;
   const newUser = () => ({ ...blankUser, role: adminOnly ? "MANAGER" : "STUDENT", institutionId: schoolId ?? "" });
@@ -174,8 +174,8 @@ export function UsersView({ schoolId }: Readonly<{ schoolId?: string }> = {}) {
     setNotice("");
     try {
       const payload = { fullName: form.fullName.trim(), role: form.role, institutionId: form.institutionId || undefined, ...accountDetailsPayload(form, form.role) };
-      if (editing === null) await createManagedUser({ ...payload, email: form.email.trim(), password: form.password }, schoolId);
-      else await updateManagedUser(editing, payload, schoolId);
+      if (editing === null) await createManagedUser({ ...payload, email: form.email.trim(), password: form.password }, writeScope);
+      else await updateManagedUser(editing, payload, writeScope);
       if (editing === null) { setQuery(""); setSelectedRole("ALL"); setPage(1); }
       setShowForm(false);
       setEditing(null);
@@ -205,7 +205,7 @@ export function UsersView({ schoolId }: Readonly<{ schoolId?: string }> = {}) {
     setError("");
     setNotice("");
     try {
-      const updated = await setManagedUserActive(item.id, item.active === false, schoolId, reason);
+      const updated = await setManagedUserActive(item.id, item.active === false, writeScope, reason);
       void load();
       setSuspendUser(null);
       setNotice(updated.active ? "Đã mở khóa tài khoản." : "Đã tạm khóa tài khoản và lưu lý do.");
@@ -247,65 +247,6 @@ export function UsersView({ schoolId }: Readonly<{ schoolId?: string }> = {}) {
     return "—";
   };
 
-  const schoolCount = counts.SCHOOL ?? 0;
-
-  const renderSchoolScoped3 = () => {
-    if (schoolScoped) return "Tài khoản học tập";
-    if (schoolCount > 0) return `Thuộc ${schoolCount.toLocaleString("vi-VN")} trường`;
-    return "Tài khoản học tập";
-  };
-  const renderSchoolScoped2 = () => {
-    if (schoolScoped) return "Tài khoản giảng dạy";
-    if (schoolCount > 0) return `Thuộc ${schoolCount.toLocaleString("vi-VN")} trường`;
-    return "Tài khoản giảng dạy";
-  };
-  const renderSchoolScoped = () => {
-    if (schoolScoped) {
-      if (schoolCount > 0) return `Ngoài ra có ${schoolCount.toLocaleString("vi-VN")} quản lý trường (chỉ xem)`;
-      return "Tài khoản giảng dạy & học tập";
-    }
-    return "Toàn bộ tài khoản trên nền tảng";
-  };
-  const pickSchoolScoped = () => {
-    if (schoolScoped) return (counts.STAFF ?? 0) + (counts.STUDENT ?? 0);
-    return counts.total ?? 0;
-  };
-  const renderStats = () => (
-    <section className={styles.stats} aria-label="Số liệu tài khoản">
-      <button type="button" className={`${styles.stat} ${styles.indigo}`} aria-pressed={selectedRole === "ALL"} onClick={() => selectRole("ALL")}>
-        <span className={styles.statIcon}><LearningIcon name="users" /></span>
-        <span className={styles.statLabel}>{schoolScoped ? "Giáo viên & Học sinh" : "Tổng tài khoản"}</span>
-        <strong className={styles.statValue}>{known ? (pickSchoolScoped()).toLocaleString("vi-VN") : "—"}</strong>
-        <span className={styles.statHint}>{renderSchoolScoped()}</span>
-        <svg className={styles.spark} viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true">
-          <path className={styles.sparkArea} d="M0 26 C18 26 32 25 48 22 C64 18 76 6 92 14 C104 20 112 24 120 24 L120 32 L0 32 Z" />
-          <path className={styles.sparkLine} d="M0 26 C18 26 32 25 48 22 C64 18 76 6 92 14 C104 20 112 24 120 24" />
-        </svg>
-      </button>
-
-      <button type="button" className={`${styles.stat} ${styles.mint}`} aria-pressed={selectedRole === "STAFF"} onClick={() => selectRole("STAFF")}>
-        <span className={styles.statIcon}><LearningIcon name="book" /></span>
-        <span className={styles.statLabel}>Giáo viên</span>
-        <strong className={styles.statValue}>{known ? (counts.STAFF ?? 0).toLocaleString("vi-VN") : "—"}</strong>
-        <span className={styles.statHint}>{renderSchoolScoped2()}</span>
-      </button>
-
-      <button type="button" className={`${styles.stat} ${styles.blue}`} aria-pressed={selectedRole === "STUDENT"} onClick={() => selectRole("STUDENT")}>
-        <span className={styles.statIcon}><LearningIcon name="users" /></span>
-        <span className={styles.statLabel}>Học sinh</span>
-        <strong className={styles.statValue}>{known ? (counts.STUDENT ?? 0).toLocaleString("vi-VN") : "—"}</strong>
-        <span className={styles.statHint}>{renderSchoolScoped3()}</span>
-      </button>
-
-      <article className={`${styles.stat} ${styles.red}`}>
-        <span className={styles.statIcon}><LockIcon /></span>
-        <span className={styles.statLabel}>Tạm khóa</span>
-        <strong className={styles.statValue}>{known ? (counts.suspended ?? 0).toLocaleString("vi-VN") : "—"}</strong>
-        <span className={styles.statHint}>Tài khoản đang bị tạm khóa</span>
-      </article>
-    </section>
-  );
-
   const renderAccountList = () => (
     <>
       <Table.Root className={`${styles.tableWrap} ${tableScroll.viewport}`} size="2" variant="ghost">
@@ -327,7 +268,7 @@ export function UsersView({ schoolId }: Readonly<{ schoolId?: string }> = {}) {
           ) : (
             visibleItems.map(item => {
               const rc = roleClass(item.role);
-              const editable = !(schoolScoped && item.role === "SCHOOL") && canEditUser(actorRole, item.role);
+              const editable = !(ownSchool && item.role === "SCHOOL") && canEditUser(actorRole, item.role);
               const isActive = item.active !== false;
               return (
                 <Table.Row key={item.id}>
@@ -338,7 +279,7 @@ export function UsersView({ schoolId }: Readonly<{ schoolId?: string }> = {}) {
                       </span>
                       <span className={styles.personText}>
                         <span className={styles.personName}>
-                          {schoolScoped && ["STAFF", "STUDENT"].includes(item.role)
+                          {ownSchool && ["STAFF", "STUDENT"].includes(item.role)
                             ? <button type="button" className={styles.profileLink} onClick={() => setProfileId(item.id)} aria-label={"Xem hồ sơ " + (item.fullName || item.email)}>{item.fullName || "Chưa có họ tên"}</button>
                             : item.fullName || "Chưa có họ tên"}
                         </span>
@@ -370,7 +311,7 @@ export function UsersView({ schoolId }: Readonly<{ schoolId?: string }> = {}) {
                   <Table.Cell className={styles.actionCell}>
                     {editable ? (
                       <UserActionMenu
-                        onViewProfile={schoolId && actorRole === "SCHOOL" ? () => setProfileId(item.id) : undefined}
+                        onViewProfile={ownSchool ? () => setProfileId(item.id) : undefined}
                         item={item}
                         open={openActions === item.id}
                         disabled={busy}
@@ -409,44 +350,42 @@ export function UsersView({ schoolId }: Readonly<{ schoolId?: string }> = {}) {
     </>
   );
 
+  const failed = failedLoads(resource);
+  if (failed.length) return <div className={"admin-content " + styles.page}><LoadFailed title={schoolName ?? (schoolScoped ? "Tài khoản nhà trường" : "Quản lý người dùng")} parts={failed} /></div>;
   return <div className={"admin-content " + styles.page}>
     <RefreshButton disabled={resource.refreshing} onClick={() => void load()} />
     {schoolId && profileId !== null && <SchoolAccountProfileDialog schoolId={schoolId} userId={profileId} onClose={() => setProfileId(null)} />}
 
     <header className={styles.heading}>
       <div className={styles.headingText}>
-        <h1>{schoolScoped ? "Tài khoản nhà trường" : "Quản lý người dùng"}</h1>
-        <p>{schoolScoped
-          ? "Tài khoản giáo viên, học sinh và quản lý của trường. Sửa hồ sơ, đặt lại mật khẩu hoặc tạm khóa ngay trên từng dòng."
-          : "Tài khoản của các trường và đội ngũ PhysLive. Sửa hồ sơ, đặt lại mật khẩu hoặc tạm khóa ngay trên từng dòng."}
-        </p>
+        {schoolScoped && !ownSchool && <Link className={styles.back} to="/manager/schools"><LearningIcon name="back" />Trường học</Link>}
+        <h1>{schoolName ?? (schoolScoped ? "Tài khoản nhà trường" : "Quản lý người dùng")}</h1>
       </div>
       <div className={styles.headingActions}>
-        {canCreate && <ThemeButton type="button" size="3" color="teal" className={styles.createBtn} disabled={busy} onClick={openCreate}><LearningIcon name="plus" />Tạo tài khoản</ThemeButton>}
-        <div className={styles.artWrap}><UsersArt /></div>
-      </div>
+        {canCreate && <ThemeButton type="button" size="3" className={styles.createBtn} disabled={busy} onClick={openCreate}><LearningIcon name="plus" />Tạo tài khoản</ThemeButton>}
+      <PageArt name="users" /></div>
     </header>
 
+    {(counts.suspended ?? 0) > 0 && <Figures flush label="Tài khoản cần chú ý" items={[{ art: "lock", label: "Đang tạm khóa", value: counts.suspended, attention: true }]} />}
     {(error || resource.error) && <ErrorNotice error={error || resource.error || ""} onRetry={() => void load()} />}
     <NoticeToast message={notice} onDismiss={() => setNotice("")} />
 
-    {renderStats()}
-
     <Dialog.Root open={showForm} onOpenChange={open => { if (!busyRef.current) setShowForm(open); }}>
-      <Dialog.Content className={modal.dialog} maxWidth="620px" aria-describedby={undefined} onEscapeKeyDown={event => { if (busyRef.current) event.preventDefault(); }} onInteractOutside={event => { if (busyRef.current) event.preventDefault(); }}>
+      <Dialog.Content className={modal.dialog} maxWidth="620px" aria-describedby={undefined} onEscapeKeyDown={event => { if (busyRef.current) event.preventDefault(); }} onInteractOutside={event => event.preventDefault()}>
         <div className={modal.body}>
           <Dialog.Title>{editing === null ? "Tạo tài khoản" : "Cập nhật tài khoản"}</Dialog.Title>
           {error && <Callout.Root color="red" size="1" mb="4" role="alert"><Callout.Text>{error}</Callout.Text></Callout.Root>}
           <form className="admin-form-grid" onSubmit={submit}>
+            <AccountAvatarField idPrefix="managed-user" value={form} name={form.fullName} disabled={busy} onChange={updateDetails} />
             <FormField label="Email" htmlFor="managed-user-email"><TextField.Root id="managed-user-email" name="email" size="3" type="email" value={form.email} disabled={busy || editing !== null} required onChange={event => setForm({ ...form, email: event.target.value })} /></FormField>
             <FormField label="Họ và tên" htmlFor="managed-user-name"><TextField.Root id="managed-user-name" name="fullName" size="3" value={form.fullName} disabled={busy} maxLength={120} required onChange={event => setForm({ ...form, fullName: event.target.value })} /></FormField>
-            <AccountProfileFields idPrefix="managed-user" value={form} name={form.fullName} disabled={busy} onChange={updateDetails} />
-            <FormField label="Vai trò" htmlFor="managed-user-role"><Select.Root size="3" name="role" value={form.role} disabled={busy} onValueChange={role => setForm({ ...form, role, institutionId: ["ADMIN", "MANAGER", "REVIEWER"].includes(role) ? "" : form.institutionId })}><Select.Trigger id="managed-user-role" /><Select.Content>{assignableRoles(actorRole, items.find(item => item.id === editing)?.role).map(role => <Select.Item key={role} value={role}>{getRoleLabel(role)}</Select.Item>)}</Select.Content></Select.Root></FormField>
+            <AccountBirthField idPrefix="managed-user" value={form} disabled={busy} onChange={updateDetails} />
+            <FormField label="Vai trò" htmlFor="managed-user-role"><Select.Root size="3" name="role" value={form.role} disabled={busy} onValueChange={role => setForm({ ...form, role, institutionId: ["ADMIN", "MANAGER", "REVIEWER"].includes(role) ? "" : form.institutionId })}><Select.Trigger id="managed-user-role" /><Select.Content>{assignableRoles(actorRole, items.find(item => item.id === editing)?.role).filter(role => !schoolScoped || !isPlatformRole(role)).map(role => <Select.Item key={role} value={role}>{getRoleLabel(role)}</Select.Item>)}</Select.Content></Select.Root></FormField>
             <AccountPermissionFields idPrefix="managed-user" role={form.role} value={form} disabled={busy} onChange={updateDetails} />
             {!schoolId && ["STAFF", "STUDENT", "SCHOOL"].includes(form.role) && <FormField label="Trường" htmlFor="managed-user-school"><Select.Root size="3" name="institutionId" required value={form.institutionId} onValueChange={institutionId => setForm({ ...form, institutionId })}><Select.Trigger id="managed-user-school" placeholder="Chọn trường" /><Select.Content>{availableSchools.filter(item => item.active).map(item => <Select.Item key={item.id} value={item.id}>{item.name}</Select.Item>)}</Select.Content></Select.Root></FormField>}
             {editing === null && <FormField label="Mật khẩu ban đầu" htmlFor="managed-user-password"><TextField.Root id="managed-user-password" name="password" size="3" type="password" autoComplete="new-password" minLength={8} maxLength={120} disabled={busy} required value={form.password} onChange={event => setForm({ ...form, password: event.target.value })} /></FormField>}
             {editing === null && <Text size="2" color="gray" style={{ gridColumn: "1 / -1" }}>Tài khoản phải đổi mật khẩu khi đăng nhập lần đầu.</Text>}
-            <div className="admin-form-actions"><Button disabled={busy} onClick={() => setShowForm(false)}>Hủy</Button><ThemeButton type="submit" size="3" disabled={busy || missingPermission(form, form.role)} loading={busy}>{busy ? "Đang lưu…" : "Lưu tài khoản"}</ThemeButton></div>
+            <div className="admin-form-actions"><ThemeButton type="button" size="3" variant="soft" color="gray" disabled={busy} onClick={() => setShowForm(false)}>Hủy</ThemeButton><ThemeButton type="submit" size="3" disabled={busy || missingPermission(form, form.role)} loading={busy}>{busy ? "Đang lưu…" : "Lưu tài khoản"}</ThemeButton></div>
           </form>
         </div>
       </Dialog.Content>
@@ -458,13 +397,13 @@ export function UsersView({ schoolId }: Readonly<{ schoolId?: string }> = {}) {
           <button key={tab.value} type="button" role="tab" className={styles.tab} aria-selected={selectedRole === tab.value} onClick={() => selectRole(tab.value)}>
             {tab.dotClass && <i className={`${styles.dot} ${tab.dotClass}`} aria-hidden="true" />}
             {tab.label}
-            <span className={styles.tabCount}>{known ? tab.count.toLocaleString("vi-VN") : "—"}</span>
+            <span className={styles.tabCount} style={known ? undefined : { minWidth: 31 }}>{known ? tab.count.toLocaleString("vi-VN") : "—"}</span>
           </button>
         ))}
       </div>
 
       <div className={styles.toolbar}>
-        <TextField.Root type="search" size="3" className={styles.searchField} aria-label="Tìm theo email hoặc họ tên" placeholder="Tìm họ tên hoặc email…" value={query} onChange={event => { setQuery(event.target.value); setPage(1); setOpenActions(null); }}>
+        <TextField.Root type="search" maxLength={160} size="3" className={styles.searchField} aria-label="Tìm theo email hoặc họ tên" placeholder="Tìm họ tên hoặc email…" value={query} onChange={event => { setQuery(event.target.value); setPage(1); setOpenActions(null); }}>
           <TextField.Slot><LearningIcon name="search" /></TextField.Slot>
         </TextField.Root>
         <IconButton type="button" size="3" variant="surface" color="gray" className={styles.refreshBtn} aria-label="Làm mới danh sách tài khoản" disabled={resource.refreshing} onClick={() => void load()}>
@@ -473,7 +412,8 @@ export function UsersView({ schoolId }: Readonly<{ schoolId?: string }> = {}) {
       </div>
 
       {loading ? (
-        <Loading text="Đang tải danh sách tài khoản…" headers={schoolScoped ? ["Họ tên / Email", "Vai trò", "Đăng nhập gần nhất", "Trạng thái", "Thao tác"] : ["Họ tên / Email", "Vai trò", "Trường", "Đăng nhập gần nhất", "Trạng thái", "Thao tác"]} />
+        <Loading text="Đang tải danh sách tài khoản…" headers={schoolScoped ? ["Họ tên / Email", "Vai trò", "Đăng nhập gần nhất", "Trạng thái", "Thao tác"] : ["Họ tên / Email", "Vai trò", "Trường", "Đăng nhập gần nhất", "Trạng thái", "Thao tác"]}
+          rows={pageSize} shape={{ widths: schoolScoped ? [29.9, 19, 24.4, 18.4, 8.3] : [32.1, 11.1, 17.7, 16.9, 13.9, 8.3], right: [schoolScoped ? 4 : 5], head: 60, rowHeight: 61, footer: 64, phone: { footer: 124, width: schoolScoped ? 830 : 890, rowHeight: schoolScoped ? 67 : 83, widths: schoolScoped ? [35, 17, 20.5, 16.6, 10.9] : [34.8, 12.1, 9.4, 18.3, 15.1, 10.3] } }} />
       ) : (
         renderAccountList()
       )}
@@ -484,18 +424,18 @@ export function UsersView({ schoolId }: Readonly<{ schoolId?: string }> = {}) {
         <Dialog.Title>Tạm khóa tài khoản</Dialog.Title>
         <Dialog.Description>{suspendUser?.email}. Người dùng chỉ được gửi và theo dõi yêu cầu mở khóa.</Dialog.Description>
         <form onSubmit={event => { event.preventDefault(); if (suspendUser && suspendReason.trim()) void toggle(suspendUser, suspendReason.trim()); }}>
-          <FormField label="Lý do tạm khóa" htmlFor="user-suspend-reason">
+          <div style={{ marginTop: 16 }}><FormField label="Lý do tạm khóa" htmlFor="user-suspend-reason">
             <TextField.Root id="user-suspend-reason" required maxLength={2000} value={suspendReason} onChange={event => setSuspendReason(event.target.value)} disabled={busy} />
-          </FormField>
+          </FormField></div>
           {error && <p role="alert">{error}</p>}
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, marginTop: 20 }}>
-            <ThemeButton type="button" variant="soft" disabled={busy} onClick={() => setSuspendUser(null)}>Hủy</ThemeButton>
+            <ThemeButton type="button" variant="soft" color="gray" disabled={busy} onClick={() => setSuspendUser(null)}>Hủy</ThemeButton>
             <ThemeButton type="submit" color="red" loading={busy} disabled={busy || !suspendReason.trim()}>Tạm khóa</ThemeButton>
           </div>
         </form>
       </Dialog.Content>
     </Dialog.Root>
 
-    <ResetManagedPasswordDialog user={resetUser} schoolId={schoolId} onClose={() => setResetUser(null)} onUpdated={updated => { void load(); setNotice(`Đã đặt lại mật khẩu cho ${updated.email}.`); }} />
+    <ResetManagedPasswordDialog user={resetUser} schoolId={writeScope} onClose={() => setResetUser(null)} onUpdated={updated => { void load(); setNotice(`Đã đặt lại mật khẩu cho ${updated.email}.`); }} />
   </div>;
 }

@@ -1,7 +1,8 @@
 import { useResource } from "../../../shared/hooks/operationsData";
+import { PageLoading } from "../../../shared/ui/Shimmer";
 import NotificationBell from "../../../shared/ui/NotificationBell";
 import { StudioIcon } from "../components/StudioIcon";
-import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import { Fragment, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { Theme } from "@radix-ui/themes";
 import { useEffectiveTheme, useThemeStore, type ThemeMode } from "../../../shared/theme/themeStore";
 import { createPortal } from "react-dom";
@@ -115,7 +116,7 @@ export default function TeacherAreaLayout({ children, mini = false }: Readonly<{
       { to: "/lab/complaints", label: "Báo lỗi mô phỏng", icon: "message", count: answered },
     ] },
   ] : [
-    { label: "Quản lý chuyên môn", items: [{ to: "/department", label: "Tổ bộ môn", icon: "shield" }] },
+    { label: "Quản lý chuyên môn", items: [{ to: "/department", label: "Tổ bộ môn", icon: "shield" }, { to: "/community", label: "Cộng đồng", icon: "star" }] },
   ];
   const matches = (item: NavItem) => item.end ? pathname === item.to : pathname === item.to || pathname.startsWith(`${item.to}/`);
   const group = nav.find(entry => entry.items.some(matches));
@@ -137,8 +138,9 @@ export default function TeacherAreaLayout({ children, mini = false }: Readonly<{
       if (mini) return <div className="workspace-embed">{children}</div>;
       return children;
     }
-    if (ownPage) return <Outlet />;
-    return <div className="legacy learning-app"><FallbackHeading title={current?.label ?? "Giáo viên"} /><Outlet /></div>;
+    const page = <Suspense fallback={<PageLoading />}><Outlet /></Suspense>;
+    if (ownPage) return page;
+    return <div className="legacy learning-app"><FallbackHeading title={current?.label ?? "Giáo viên"} />{page}</div>;
   };
   const renderTeaches = () => {
     if (teaches) {

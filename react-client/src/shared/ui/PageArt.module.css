@@ -1,0 +1,4 @@
+.art { flex: none; width: 138px; height: 88px; object-fit: contain; }
+/* The pictures are drawn for a light page: on a dark one their ink turns light and their paper dark. */
+:global(.dark) .art { filter: invert(1) hue-rotate(180deg); }
+@media (max-width: 1280px) { .art { display: none; } }
