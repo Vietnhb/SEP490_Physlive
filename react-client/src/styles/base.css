@@ -233,16 +233,6 @@ h3:where(:not(.rt-Heading)) {
   gap: 10px;
   align-items: center;
 }
-.section-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 16px;
-}
-.section-heading h2 {
-  margin: 4px 0;
-}
 /* ---- Status & feedback ---- */
 .status {
   display: inline-flex;
@@ -319,38 +309,10 @@ a.primary:hover {
 }
 
 /* ---- Actions in tables ---- */
-.page-action,
-.table-action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 34px;
-  padding: 6px 12px;
-  border-radius: var(--radius-sm);
-  font-size: 13px;
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
-}
-.table-action {
-  min-height: 30px;
-  background: var(--accent-soft);
-  color: var(--accent);
-}
 
 /* ---- Tables ---- */
-.table-wrap {
-  overflow-x: auto;
-}
 /* Phones: a .table-stack table becomes one card per row; cells name themselves with data-label. */
 @media (max-width: 600px) {
-  .table-stack table, .table-stack tbody, .table-stack tr, .table-stack td { display: block; height: auto; }
-  .table-stack thead { display: none; }
-  .table-stack tr { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; padding: 14px 2px; border-bottom: 1px solid var(--line); }
-  .table-stack td { padding: 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
-  .table-stack td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 2px; color: var(--muted); font-size: 12px; font-weight: 600; }
-  .table-stack .table-stack-title { grid-column: 1 / -1; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-  .table-stack .table-stack-action { grid-column: 1 / -1; }
   /* Radix segmented controls are as wide as their labels (min-width: max-content); on a phone they share the row */
   .rt-SegmentedControlRoot { max-width: 100%; min-width: 0; }
   .rt-SegmentedControlItem { min-width: 0; }
@@ -514,11 +476,6 @@ th:where(:not(.rt-TableCell)) {
   font-size: 12px;
   font-weight: 500;
   letter-spacing: 0;
-}
-.library-school {
-  display: block;
-  color: var(--muted);
-  font-size: 12px;
 }
 
 /* ---- Effects (shared/effects) ---- */
@@ -771,3 +728,24 @@ button:where(:not(.rt-reset)):active:not(:disabled),
 
 /* Small buttons are made for a mouse: a finger needs more. */
 @media (max-width: 640px) { .rt-BaseButton.rt-r-size-1:not(.rt-variant-ghost):not(.rt-IconButton) { height: 32px; } }
+
+/* On a phone a wide table scrolls sideways: the column with the row's button stays in sight at the edge. */
+@media (max-width: 760px) {
+  tbody > tr > td:last-child:not(:first-child):has(button, a) {
+    position: sticky;
+    right: 0;
+    z-index: 1;
+    background: var(--surface);
+    box-shadow: -10px 0 10px -10px rgb(16 24 40 / 28%), inset 0 -1px var(--line);
+  }
+  /* columns a phone does without: their place is the row's own page or window */
+  table[data-phone-hide] { width: 100% !important; min-width: 0 !important; }
+  table[data-phone-hide] > * > tr > :is(th, td) { min-width: 0 !important; }
+  table[data-phone-hide] > tbody > tr > td:last-child { width: 1%; }
+  table[data-phone-hide~="1"] :is(th, td, col):nth-child(1),
+  table[data-phone-hide~="2"] :is(th, td, col):nth-child(2),
+  table[data-phone-hide~="3"] :is(th, td, col):nth-child(3),
+  table[data-phone-hide~="4"] :is(th, td, col):nth-child(4),
+  table[data-phone-hide~="5"] :is(th, td, col):nth-child(5),
+  table[data-phone-hide~="6"] :is(th, td, col):nth-child(6) { display: none; }
+}

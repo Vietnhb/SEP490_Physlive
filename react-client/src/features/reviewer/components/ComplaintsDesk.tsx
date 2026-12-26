@@ -606,10 +606,10 @@ export function ComplaintsDesk({ canEdit = false }: Readonly<{ canEdit?: boolean
   );
 
   const renderTable = () => {
-    if (resource.loading) return <TableLoadingSkeleton headers={["Người gửi", "Khiếu nại", "Trạng thái", "Người xử lý", "Ngày gửi", ""]} rows={3} widths={[17.6, 29, 14.3, 14.4, 10.7, 14]} head={44} headSize={12.5} rowHeight={70} phone={{ width: 701, rowHeight: 64 }} />;
+    if (resource.loading) return <TableLoadingSkeleton headers={["Người gửi", "Khiếu nại", "Trạng thái", "Người xử lý", "Ngày gửi", ""]} phoneHide="1 4 5" rows={3} widths={[17.6, 29, 14.3, 14.4, 10.7, 14]} head={44} headSize={12.5} rowHeight={70} phone={{ width: 701, rowHeight: 64 }} />;
     return (
       <div className={styles.scroll}>
-        <table className={styles.table}>
+        <table className={styles.table} data-phone-hide="1 4 5">
           <thead>
             <tr>
               <th>Người gửi</th>
@@ -776,7 +776,7 @@ export function ComplaintsDesk({ canEdit = false }: Readonly<{ canEdit?: boolean
               <circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" />
             </svg>
             <input
-              type="search"
+              type="search" maxLength={160}
               className={styles.searchInput}
               aria-label="Tìm khiếu nại"
               placeholder="Mã, tiêu đề, tên, email hoặc người xử lý…"

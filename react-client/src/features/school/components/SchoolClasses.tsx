@@ -1,3 +1,4 @@
+import { currentSchoolYear, schoolYearChoices } from "../../../shared/lib/schoolYear";
 import { failedLoads } from "../../../shared/hooks/failedLoad";
 import LoadFailed from "../../../shared/ui/LoadFailed";
 import PageArt from "../../../shared/ui/PageArt";
@@ -30,11 +31,7 @@ type ClassStatistics = {
 };
 const number = (value: number) => value.toLocaleString("vi-VN", { maximumFractionDigits: 1 });
 
-const blankClass = (): SchoolClassRequest => {
-  const today = new Date();
-  const year = today.getMonth() >= 7 ? today.getFullYear() : today.getFullYear() - 1;
-  return { name: "", gradeLevel: 10, schoolYear: `${year}-${year + 1}`, subject: "Vật lý" };
-};
+const blankClass = (): SchoolClassRequest => ({ name: "", gradeLevel: 10, schoolYear: currentSchoolYear(), subject: "Vật lý" });
 
 export default function SchoolClasses() {
   const reducedMotion = useReducedMotion();
@@ -61,7 +58,7 @@ export default function SchoolClasses() {
     if (!schoolId || busy || createLock.current) return;
     createLock.current = true; setBusy(true); setFormError(""); setNotice("");
     try {
-      const created = await createSchoolClass(schoolId, { ...form, name: form.name.trim(), schoolYear: form.schoolYear.trim(), subject: form.subject.trim() });
+      const created = await createSchoolClass(schoolId, { ...form, name: form.name.trim(), schoolYear: form.schoolYear, subject: form.subject.trim() });
       load();
       setQuery(""); setGrade("ALL"); setSchoolYear("ALL"); setStatus("ACTIVE"); setClassPage(1);
       setShowCreate(false); setForm(blankClass());
@@ -149,7 +146,7 @@ export default function SchoolClasses() {
     <motion.div className="school-classes-grid" initial={reducedMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reducedMotion ? 0 : .18 }}>
       <Card asChild size="3"><section className={`admin-panel ${s.listPanel}`} aria-label="Danh sách lớp học">
         <div className={`${s.filters} ${s.classFilters}`}>
-          <TextField.Root type="search" value={query} onChange={event => updateQuery(event.target.value)} placeholder="Tìm theo tên lớp hoặc môn học…" aria-label="Tìm lớp học">
+          <TextField.Root type="search" maxLength={160} value={query} onChange={event => updateQuery(event.target.value)} placeholder="Tìm theo tên lớp hoặc môn học…" aria-label="Tìm lớp học">
             <TextField.Slot><MagnifyingGlassIcon /></TextField.Slot>
           </TextField.Root>
           <Select.Root value={grade} onValueChange={updateGrade}>
@@ -216,7 +213,7 @@ export default function SchoolClasses() {
           <form className="admin-form-grid" onSubmit={submitClass}>
             <FormField label="Tên lớp" htmlFor="create-class-name"><TextField.Root size="3" id="create-class-name" required maxLength={100} disabled={busy} value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} placeholder="Ví dụ: 10A1" /></FormField>
             <FormField label="Khối" htmlFor="create-class-grade"><Select.Root size="3" value={String(form.gradeLevel)} disabled={busy} onValueChange={value => setForm({ ...form, gradeLevel: Number(value) })}><Select.Trigger id="create-class-grade" /><Select.Content position="popper" align="start">{[10, 11, 12].map(value => <Select.Item key={value} value={String(value)}>Khối {value}</Select.Item>)}</Select.Content></Select.Root></FormField>
-            <FormField label="Năm học" htmlFor="create-class-year"><TextField.Root size="3" id="create-class-year" required maxLength={20} pattern="[0-9]{4}-[0-9]{4}" title="Nhập năm học dạng 2026-2027" disabled={busy} value={form.schoolYear} onChange={event => setForm({ ...form, schoolYear: event.target.value })} /></FormField>
+            <FormField label="Năm học" htmlFor="create-class-year"><Select.Root size="3" value={form.schoolYear} disabled={busy} onValueChange={value => setForm({ ...form, schoolYear: value })}><Select.Trigger id="create-class-year" /><Select.Content position="popper" align="start">{schoolYearChoices().map(value => <Select.Item key={value} value={value}>{value}</Select.Item>)}</Select.Content></Select.Root></FormField>
             <FormField label="Môn học" htmlFor="create-class-subject"><TextField.Root size="3" id="create-class-subject" maxLength={50} disabled={busy} value={form.subject} onChange={event => setForm({ ...form, subject: event.target.value })} /></FormField>
             <div className="admin-form-actions"><Button type="button" size="3" variant="soft" color="gray" disabled={busy} onClick={() => setShowCreate(false)}>Hủy</Button><Button type="submit" size="3" loading={busy} disabled={busy}>Tạo lớp</Button></div>
           </form>

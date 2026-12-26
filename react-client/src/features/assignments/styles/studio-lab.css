@@ -86,12 +86,10 @@
 
 /* buttons: canvas .btn / .btn-primary */
 .studio-root.app .workspace-embed .teacher-workspace-m3 .simulation-primary-button,
-.studio-root.app .workspace-embed .teacher-workspace-m3 .learn-save-button,
 .studio-root.app .workspace-embed .teacher-workspace-m3 .simulation-composer__send {
   height: 36px; padding: 0 14px; border: 0; border-radius: var(--r-md); background: var(--primary); color: var(--primary-fg); font: 500 14px var(--font); box-shadow: none;
 }
-.studio-root.app .workspace-embed .teacher-workspace-m3 .simulation-primary-button:hover,
-.studio-root.app .workspace-embed .teacher-workspace-m3 .learn-save-button:hover { background: var(--primary-hover); }
+.studio-root.app .workspace-embed .teacher-workspace-m3 .simulation-primary-button:hover { background: var(--primary-hover); }
 .studio-root.app .workspace-embed .teacher-workspace-m3 .sim-action,
 .studio-root.app .workspace-embed .teacher-workspace-m3 .simulation-actions button:not(.simulation-primary-button),
 .studio-root.app .workspace-embed .teacher-workspace-m3 .simulation-composer__attach {
@@ -135,7 +133,8 @@
 .studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-tree .learn-library-item > button.active:first-child,
 .studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-tree .learn-library-item > button[aria-current]:first-child { background: var(--subtle); color: var(--text); }
 .studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-tree .library-item-meta { font-size: 12px; color: var(--text-3); }
-.studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-tree .library-share-tag { padding: 0 6px; border-radius: 999px; background: var(--h-teal-bg); color: var(--brand-text); font-size: 12px; }
+.studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-tree .library-share-tag { padding: 0 6px; border-radius: 999px; font-size: 12px; }
+.studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-tree .library-share-tag[data-state="APPROVED"] { background: var(--h-teal-bg); color: var(--brand-text); }
 .studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-tree .library-more { color: var(--text-3); background: transparent; border: 0; }
 .studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-folder-name {
   display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border: 0; border-radius: var(--r-sm); background: transparent;

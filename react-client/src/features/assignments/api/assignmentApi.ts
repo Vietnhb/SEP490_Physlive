@@ -12,8 +12,11 @@ import type { TeacherPresentation } from "../../simulation/model/teacherPresenta
  * Handles assignment creation, submission, and student management
  */
 
-export const createAssignment = (request: CreateAssignment) => 
-  axiosClient.post<Assignment>("/assignments", request).then(r => r.data);
+/** Sent with the same key again, the server answers with the assignment it already gave instead of giving it twice. */
+export const createAssignment = (request: CreateAssignment, sendingKey: string) =>
+  axiosClient.post<Assignment>("/assignments", request, { headers: { "Idempotency-Key": sendingKey } }).then(r => r.data);
+
+export const newSendingKey = () => `${Date.now()}-${Array.from(crypto.getRandomValues(new Uint8Array(8)), byte => byte.toString(16)).join("")}`;
 
 /** Checks every student's version and solves its answer on the server before sending; nothing is stored. */
 export const previewPersonalization = (request: { libraryItemId: string; questions: AssignmentQuestions; studentIds: number[]; personalization: PersonalizationRequest }) =>

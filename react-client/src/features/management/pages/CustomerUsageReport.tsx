@@ -124,7 +124,7 @@ export default function CustomerUsageReport() {
       <Choice label="Năm báo cáo" value={draft.year} onChange={year => setDraft({ ...draft, year })} options={Array.from({ length: localYear() - 1999 }, (_, i) => [String(localYear() - i), String(localYear() - i)])} />
       <Choice label="Tháng" value={draft.month || "ALL"} onChange={month => setDraft({ ...draft, month: month === "ALL" ? "" : month })} options={[["ALL", "Cả năm"], ...Array.from({ length: 12 }, (_, i): [string, string] => [String(i + 1), "Tháng " + (i + 1)])]} />
       <Choice label="Gói hiện tại" value={draft.plan || "ALL"} onChange={plan => setDraft({ ...draft, plan: plan === "ALL" ? "" : plan })} options={[["ALL", "Tất cả gói"], ...(data?.plans ?? []).map((p): [string, string] => [p, p])]} />
-      <label className={s.field + " " + s.search}><span>Trường học</span><span className={s.searchInput}><LearningIcon name="search" /><input type="search" maxLength={200} placeholder="Tìm tên hoặc mã trường…" value={draft.query} onChange={e => setDraft({ ...draft, query: e.target.value })} /></span></label>
+      <label className={s.field + " " + s.search}><span>Trường học</span><span className={s.searchInput}><LearningIcon name="search" /><input type="search" maxLength={160} placeholder="Tìm tên hoặc mã trường…" value={draft.query} onChange={e => setDraft({ ...draft, query: e.target.value })} /></span></label>
       <Button type="submit">Áp dụng</Button><Button variant="ghost" type="button" onClick={() => { setDraft(initial); setFilter(initial); setPage(0); }}>Đặt lại</Button>
     </form>
     {(error || notice) && <p role={error ? "alert" : "status"} className={error ? s.error : s.notice}>{error || notice}</p>}

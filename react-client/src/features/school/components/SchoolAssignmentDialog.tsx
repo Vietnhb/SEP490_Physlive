@@ -106,7 +106,7 @@ export default function SchoolAssignmentDialog({ schoolId, assignmentId, portal,
               <div>
                 <p className="dialog-sub">Học sinh</p>
                 <div className="toolbar" style={{ padding: 0, border: 0, marginBottom: 10 }}>
-                  <label className="search"><span className="sr">Tìm học sinh</span>{icon("search")}<input className="input" type="search" placeholder="Tìm theo tên hoặc email…" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} /></label>
+                  <label className="search"><span className="sr">Tìm học sinh</span>{icon("search")}<input className="input" type="search" maxLength={160} placeholder="Tìm theo tên hoặc email…" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} /></label>
                   <fieldset className="seg" data-ui="group" aria-label="Lọc theo tiến độ">{([["ALL", "Tất cả"], ["WAITING", "Chờ chấm"], ["DONE", "Đã chấm"], ["OPEN", "Chưa nộp"]] as const).map(([value, label]) =>
                     <button key={value} type="button" aria-pressed={filter === value} onClick={() => { setFilter(value); setPage(1); }}>{label} <span className="muted">{counts[value]}</span></button>)}</fieldset>
                 </div>

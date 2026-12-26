@@ -212,7 +212,7 @@ export function ReviewerSandboxLibraryDesk() {
               <circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" />
             </svg>
             <input
-              type="search"
+              type="search" maxLength={160}
               className={s.searchInput}
               aria-label="Tìm mô phỏng thử nghiệm"
               placeholder="Tìm theo tiêu đề, mô tả hoặc chủ đề"
@@ -223,7 +223,7 @@ export function ReviewerSandboxLibraryDesk() {
         </div>
 
         <div className={s.scroll}>
-          {resource.loading ? <TableLoadingSkeleton headers={["Mô phỏng thử nghiệm", "Chủ đề & Trạng thái", "Token", "Ngày lưu", ""]} rows={4} widths={[45.4, 20.1, 8.9, 12.5, 13.1]} right={[2, 4]} head={44} headSize={12.5} rowHeight={86} phone={{ width: 894, rowHeight: 112, widths: [47, 17.4, 9.3, 12.9, 13.4] }} label="Đang tải kho thử nghiệm…" /> : <table className={s.table}>
+          {resource.loading ? <TableLoadingSkeleton headers={["Mô phỏng thử nghiệm", "Chủ đề & Trạng thái", "Token", "Ngày lưu", ""]} phoneHide="2 3 4" rows={4} widths={[45.4, 20.1, 8.9, 12.5, 13.1]} right={[2, 4]} head={44} headSize={12.5} rowHeight={86} phone={{ width: 894, rowHeight: 112, widths: [47, 17.4, 9.3, 12.9, 13.4] }} label="Đang tải kho thử nghiệm…" /> : <table className={s.table} data-phone-hide="2 3 4">
             <thead>
               <tr>
                 <th>Mô phỏng thử nghiệm</th>
@@ -243,7 +243,7 @@ export function ReviewerSandboxLibraryDesk() {
                       type="button"
                       className={s.topicLink}
                       title={item.title}
-                      style={{ display: "block", maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "left" }}
+                      style={{ display: "-webkit-box", maxWidth: "100%", overflow: "hidden", WebkitBoxOrient: "vertical", WebkitLineClamp: 2, textAlign: "left" }}
                       onClick={() => void openPreview(item)}
                     >
                       {item.title}

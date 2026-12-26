@@ -1,3 +1,4 @@
+import { schoolYearChoices } from "../../../shared/lib/schoolYear";
 import { failedLoads } from "../../../shared/hooks/failedLoad";
 import LoadFailed from "../../../shared/ui/LoadFailed";
 import { useResource } from "../../../shared/hooks/operationsData";
@@ -56,7 +57,7 @@ function AccountPicker({ value, disabled, label, placeholder, emptyLabel, option
   return <Popover.Root open={open} onOpenChange={next => { setOpen(next); if (!next) setQuery(""); }}>
     <Popover.Trigger><Button type="button" variant="surface" color="gray" className="admin-search-picker-trigger" disabled={disabled} aria-label={label} aria-expanded={open}><span>{selected?.label ?? placeholder}</span><ChevronDownIcon /></Button></Popover.Trigger>
     <Popover.Content className="admin-search-picker-content" align="start" sideOffset={6} collisionPadding={16}>
-      <TextField.Root autoFocus type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Tìm theo tên hoặc email…" aria-label={`Tìm trong ${label.toLocaleLowerCase("vi")}`}><TextField.Slot><MagnifyingGlassIcon /></TextField.Slot></TextField.Root>
+      <TextField.Root autoFocus type="search" maxLength={160} value={query} onChange={event => setQuery(event.target.value)} placeholder="Tìm theo tên hoặc email…" aria-label={`Tìm trong ${label.toLocaleLowerCase("vi")}`}><TextField.Slot><MagnifyingGlassIcon /></TextField.Slot></TextField.Root>
       <div className="admin-search-picker-options" role="listbox" /* NOSONAR: filterable picker whose options are buttons with name and email, <select> cannot render them */ aria-label={label}>{filtered.length === 0 ? <p>{emptyLabel}</p> : filtered.map(option => <button type="button" role="option" aria-selected={option.value === value} key={option.value} onClick={() => { onValueChange(option.value); setOpen(false); setQuery(""); }}><span>{option.label}</span>{option.value === value && <CheckIcon />}</button>)}</div>
       <small>{filtered.length}/{options.length} tài khoản</small>
     </Popover.Content>
@@ -172,7 +173,7 @@ export default function SchoolClassDetailPage() {
     <section className={layout.card} aria-labelledby="detail-students-heading">
       <div className={layout.toolbar}>
         <h2 id="detail-students-heading">{classroom.active === false ? "Học sinh từng học" : "Học sinh"}<span>{filteredStudents.length}</span></h2>
-        <TextField.Root className={layout.search} type="search" aria-label="Tìm học sinh trong lớp" placeholder="Tìm tên hoặc email…" value={studentQuery} onChange={event => { setStudentQuery(event.target.value); setStudentPage(1); }}><TextField.Slot><LearningIcon name="search" /></TextField.Slot></TextField.Root>
+        <TextField.Root className={layout.search} type="search" maxLength={160} aria-label="Tìm học sinh trong lớp" placeholder="Tìm tên hoặc email…" value={studentQuery} onChange={event => { setStudentQuery(event.target.value); setStudentPage(1); }}><TextField.Slot><LearningIcon name="search" /></TextField.Slot></TextField.Root>
         <ExportMenu onSelect={format => void exportStudents(format)}><Button type="button" variant="soft" loading={exporting} disabled={busy || exporting || classroom.students.length === 0} title={classroom.students.length ? "Xuất toàn bộ học sinh của lớp, gồm cả các trang khác" : "Lớp chưa có học sinh để xuất"}><LearningIcon name="download" />Xuất danh sách</Button></ExportMenu>
       </div>
       {editMode && <div className={layout.addMember}><div className="admin-member-add"><AccountPicker value={studentId} disabled={busy} label="Chọn học sinh" placeholder="Chọn học sinh" emptyLabel="Không tìm thấy học sinh phù hợp." options={students.filter(user => !classroom.students.some(item => item.id === user.id)).map(user => ({ value: String(user.id), label: `${user.fullName} · ${user.email}` }))} onValueChange={setStudentId} /><Button variant="soft" color="cyan" disabled={!studentId || busy} onClick={() => void runAction(async () => { await enrollClassStudent(schoolId, classroom.id, Number(studentId)); setStudentId(""); }, "Đã thêm học sinh vào lớp.")}>Thêm vào lớp</Button></div></div>}
@@ -240,7 +241,7 @@ export default function SchoolClassDetailPage() {
       {editMode && form && <form className={`${layout.card} ${layout.form}`} onSubmit={saveClass}>
         <label>Tên lớp<TextField.Root required maxLength={100} value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} /></label>
         <label>Khối<Select.Root value={String(form.gradeLevel)} onValueChange={value => setForm({ ...form, gradeLevel: Number(value) })}><Select.Trigger /><Select.Content position="popper" side="bottom" align="start" sideOffset={6}>{[10, 11, 12].map(value => <Select.Item key={value} value={String(value)}>Khối {value}</Select.Item>)}</Select.Content></Select.Root></label>
-        <label>Năm học<TextField.Root required maxLength={20} value={form.schoolYear} onChange={event => setForm({ ...form, schoolYear: event.target.value })} /></label>
+        <label>Năm học<Select.Root value={form.schoolYear} onValueChange={value => setForm({ ...form, schoolYear: value })}><Select.Trigger /><Select.Content position="popper" side="bottom" align="start" sideOffset={6}>{schoolYearChoices(detail.schoolYear).map(value => <Select.Item key={value} value={value}>{value}</Select.Item>)}</Select.Content></Select.Root></label>
         <label>Môn học<TextField.Root maxLength={50} value={form.subject} onChange={event => setForm({ ...form, subject: event.target.value })} /></label>
         <Button type="submit" loading={busy} disabled={busy}>Lưu thông tin</Button>
       </form>}

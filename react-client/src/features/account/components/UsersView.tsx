@@ -403,7 +403,7 @@ export function UsersView({ schoolId, schoolName }: Readonly<{ schoolId?: string
       </div>
 
       <div className={styles.toolbar}>
-        <TextField.Root type="search" size="3" className={styles.searchField} aria-label="Tìm theo email hoặc họ tên" placeholder="Tìm họ tên hoặc email…" value={query} onChange={event => { setQuery(event.target.value); setPage(1); setOpenActions(null); }}>
+        <TextField.Root type="search" maxLength={160} size="3" className={styles.searchField} aria-label="Tìm theo email hoặc họ tên" placeholder="Tìm họ tên hoặc email…" value={query} onChange={event => { setQuery(event.target.value); setPage(1); setOpenActions(null); }}>
           <TextField.Slot><LearningIcon name="search" /></TextField.Slot>
         </TextField.Root>
         <IconButton type="button" size="3" variant="surface" color="gray" className={styles.refreshBtn} aria-label="Làm mới danh sách tài khoản" disabled={resource.refreshing} onClick={() => void load()}>

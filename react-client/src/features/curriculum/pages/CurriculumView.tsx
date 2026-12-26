@@ -277,7 +277,7 @@ export function CurriculumView() {
           <div className={s.toolbar}>
             <TextField.Root
               size="3"
-              type="search"
+              type="search" maxLength={160}
               className={s.searchField}
               value={query}
               onChange={event => setQuery(event.target.value)}

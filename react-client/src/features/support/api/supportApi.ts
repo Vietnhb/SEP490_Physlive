@@ -15,7 +15,9 @@ export type ComplaintCounts = {
   over48h: number;
   oldestOpenCreatedAt?: string | null;
 };
-export const updateSupportItem = (id: string, status: SupportStatus, response?: string) => axiosClient.put<SupportItem>(`/support/admin/${id}`, { status, response }).then(r => r.data);
+/** `seen` is the request as it was when the answer was written, so an answer given meanwhile by someone else is not overwritten. */
+export const updateSupportItem = (seen: Pick<SupportItem, "id" | "status" | "respondedAt">, status: SupportStatus, response?: string) =>
+  axiosClient.put<SupportItem>(`/support/admin/${seen.id}`, { status, response, expectedStatus: seen.status, expectedRespondedAt: seen.respondedAt ?? undefined }).then(r => r.data);
 /** Simulation complaints: sent by teachers, answered by reviewers. */
 export type SimulationComplaint = SupportItem & {
   simulationId?: string | null;

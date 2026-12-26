@@ -177,7 +177,6 @@
 .studio-root :is(.side,.topbar,.page) .vbars b{font-size:12px;font-weight:500;color:var(--text-2);text-align:center}
 @keyframes grow{from{transform:scaleY(0)}}
 @keyframes growx{from{transform:scaleX(0)}}
-.studio-root :is(.side,.topbar,.page) .lc{display:grid;grid-template-columns:44px minmax(0,1fr);grid-template-rows:140px 24px;column-gap:10px}
 .studio-root :is(.side,.topbar,.page) .ring{flex:none}
 @keyframes ring{from{stroke-dashoffset:251.3}}
 @keyframes swing{from{transform:rotate(12.1deg)}to{transform:rotate(-3.9deg)}}
@@ -247,12 +246,6 @@
 .studio-root.app :is(.side,.topbar,.page) b, .studio-root.app :is(.side,.topbar,.page) strong, .studio-root :is(.side,.topbar,.page) .table th, .studio-root :is(.side,.topbar,.page) .row-sub>span:first-child, .studio-root :is(.side,.topbar,.page) .rcard b{text-wrap:balance}
 .studio-root :is(.side,.topbar,.page) .flow{display:flex;align-items:center}
 .studio-root :is(.side,.topbar,.page) .flow.v{flex-direction:column;align-items:stretch}
-.studio-root :is(.side,.topbar,.page) .fnode{display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface);font-size:13px;line-height:1.35;min-width:0}
-.studio-root :is(.side,.topbar,.page) .fnode .todo-ic{width:30px;height:30px;border-radius:8px}
-.studio-root :is(.side,.topbar,.page) .fnode b{display:block;font-weight:600}
-.studio-root :is(.side,.topbar,.page) .fnode small{font-size:12px;color:var(--text-3)}
-.studio-root :is(.side,.topbar,.page) .fnode.on{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
-.studio-root :is(.side,.topbar,.page) .fnode .n{margin-left:auto;font-weight:600;font-size:14px}
 .studio-root :is(.side,.topbar,.page) .edge{position:relative;flex:1;min-width:28px;height:2px;background:repeating-linear-gradient(90deg,var(--border-strong) 0 4px,transparent 4px 8px)}
 .studio-root :is(.side,.topbar,.page) .edge i{position:absolute;top:-3px;left:0;width:8px;height:8px;border-radius:50%;background:var(--brand);animation:travelX 2.2s linear infinite}
 .studio-root :is(.side,.topbar,.page) .flow.v .edge{flex:none;align-self:flex-start;margin-left:26px;width:2px;height:16px;min-width:0;background:repeating-linear-gradient(180deg,var(--border-strong) 0 4px,transparent 4px 8px)}
@@ -441,7 +434,6 @@
 .studio-root :is(.side,.topbar,.page) .badge.b-danger{background:var(--danger-soft);border-color:var(--danger-line);color:var(--danger);--bi:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222.2%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%229%22/%3E%3Cpath d=%22m9.2 9.2 5.6 5.6M14.8 9.2l-5.6 5.6%22/%3E%3C/svg%3E")}
 .studio-root :is(.side,.topbar,.page) .badge.b-success::before,.studio-root :is(.side,.topbar,.page) .badge.b-info::before,.studio-root :is(.side,.topbar,.page) .badge.b-warn::before,.studio-root :is(.side,.topbar,.page) .badge.b-danger::before{flex:none;width:14px;height:14px;border-radius:0;background:currentColor;-webkit-mask:var(--bi) center/14px no-repeat;mask:var(--bi) center/14px no-repeat}
 .studio-root :is(.side,.topbar,.page) .badge:not([class*="b-"]):not(.plain){padding:0 10px 0 8px;border:1px solid var(--border);background:var(--subtle);color:var(--text-2)}
-.studio-root :is(.side,.topbar,.page) .lc .grid{fill:none;stroke:var(--border);stroke-width:1;vector-effect:non-scaling-stroke;stroke-dasharray:3 4}
 .studio-root :is(.side,.topbar,.page) .vbars i{display:block;background:#6F89A6;transform-origin:bottom;animation:grow .7s cubic-bezier(.2,.8,.2,1) both;border-radius:6px 6px 2px 2px}
 .studio-root :is(.side,.topbar,.page) .delta{padding:2px 7px;border-radius:6px;background:var(--success-soft);color:var(--success);font-size:12px;font-weight:600}
 .studio-root :is(.side,.topbar,.page) .barcode{display:flex;gap:3px;height:56px;margin:14px 0 6px}
@@ -546,4 +538,3 @@
 .studio-root .page .table tbody th{font-size:14px;color:var(--text)}
 .studio-root .legacy{padding:20px 28px 40px;min-width:0}
 .studio-root .legacy.learning-app{height:auto;min-height:0;display:block;grid-template-rows:none;overflow:visible;background:transparent}
-

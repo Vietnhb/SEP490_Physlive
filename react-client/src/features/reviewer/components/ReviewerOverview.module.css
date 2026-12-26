@@ -46,19 +46,6 @@
 }
 
 /* Error Notice */
-.errorBar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: 12px 16px;
-  border-radius: 12px;
-  border: 1px solid #fecaca;
-  background: #fef2f2;
-  color: #b91c1c;
-  font-size: 13.5px;
-}
 
 /* Main Split */
 .split {
@@ -75,14 +62,6 @@
   box-shadow: 0 1px 2px rgba(9, 9, 11, 0.04);
   overflow: hidden;
   min-width: 0;
-}
-
-.tasksCard {
-  flex: 1.35 1 480px;
-}
-
-.chartCard {
-  flex: 1 1 360px;
 }
 
 .cardHeader {
@@ -103,106 +82,11 @@
   color: var(--gray-12);
 }
 
-.trendDelta {
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--gray-11);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
 /* Task Rows */
-.taskList {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.taskList li {
-  border-top: 1px solid var(--gray-a3);
-}
-
-.taskList li:first-child {
-  border-top: 0;
-}
-
-.taskRow {
-  position: relative;
-  display: flex;
-  align-items: flex-start;
-  gap: 16px;
-  padding: 14px 20px;
-  transition: background-color 140ms ease;
-  cursor: pointer;
-}
 
 /* The row's button: its hit area stretches over the whole row, so a click anywhere on the row opens the task. */
-.taskOpen::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-}
-
-.taskRow:hover {
-  background: #f2f8f6;
-}
-
-.taskCount {
-  width: 42px;
-  flex-shrink: 0;
-  font-size: 24px;
-  line-height: 1.15;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-  color: var(--gray-12);
-}
-
-.countHot {
-  color: #b45309;
-}
-
-.taskCopy {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.taskCopy b {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--gray-12);
-}
-
-.taskCopy small {
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--gray-11);
-}
-
-.taskActions {
-  flex-shrink: 0;
-  align-self: center;
-}
 
 /* Card Footer (Permissions) */
-.cardFooter {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  min-height: 46px;
-  padding: 10px 20px;
-  border-top: 1px solid var(--gray-a3);
-}
-
-.permLabel {
-  font-size: 12px;
-  color: var(--gray-11);
-  margin-right: 2px;
-}
 
 /* Buttons (explicitly override global button:hover) */
 button.primaryBtn {
@@ -236,13 +120,6 @@ button.primaryBtn:hover:not(:disabled) {
 button.primaryBtn:active:not(:disabled) {
   background: #09595f;
   transform: none;
-}
-
-button.primaryBtnSm {
-  height: 30px;
-  padding: 0 12px;
-  border-radius: 8px;
-  font-size: 13px;
 }
 
 button.surfaceBtn {
@@ -323,164 +200,16 @@ button.iconBtn:disabled {
 }
 
 /* 14-day Backlog Line Chart */
-.chartBody {
-  padding: 12px 20px 22px;
-}
-
-.lc {
-  display: grid;
-  grid-template-columns: 38px minmax(0, 1fr);
-  grid-template-rows: 152px 26px;
-  column-gap: 10px;
-  margin-top: 8px;
-}
-
-.lcY {
-  position: relative;
-}
-
-.lcY span {
-  position: absolute;
-  right: 0;
-  transform: translateY(-50%);
-  font-size: 12px;
-  color: var(--gray-11);
-  font-variant-numeric: tabular-nums;
-}
-
-.lcPlot {
-  position: relative;
-}
-
-.lcPlot svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-
-.lcGrid {
-  fill: none;
-  stroke: var(--gray-a4);
-  stroke-width: 1;
-  stroke-dasharray: 3 4;
-  vector-effect: non-scaling-stroke;
-}
-
-.lcArea {
-  fill: url(#rev-backlog-area);
-}
-
-.lcLine {
-  fill: none;
-  stroke: #23919a;
-  stroke-width: 2.5;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-  vector-effect: non-scaling-stroke;
-}
-
-.lcHit {
-  fill: transparent;
-  cursor: pointer;
-}
-
-.lcDot {
-  position: absolute;
-  width: 12px;
-  height: 12px;
-  margin: -6px 0 0 -6px;
-  border-radius: 50%;
-  background: #23919a;
-  box-shadow: 0 0 0 3px var(--color-panel-solid), 0 0 0 7px rgba(35, 145, 154, 0.18);
-  pointer-events: none;
-  transition: left 120ms ease, top 120ms ease;
-}
-
-.lcVal {
-  position: absolute;
-  transform: translate(calc(-100% + 18px), calc(-100% - 14px));
-  padding: 5px 10px;
-  border-radius: 8px;
-  background: #15191b;
-  color: #ffffff;
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-  box-shadow: 0 10px 24px -10px rgba(9, 9, 11, 0.45);
-  pointer-events: none;
-  font-variant-numeric: tabular-nums;
-}
-
-.lcVal::after {
-  content: "";
-  position: absolute;
-  right: 12px;
-  bottom: -4px;
-  width: 8px;
-  height: 8px;
-  background: inherit;
-  transform: rotate(45deg);
-}
-
-.lcX {
-  grid-column: 2;
-  position: relative;
-}
-
-.lcX span {
-  position: absolute;
-  top: 7px;
-  transform: translateX(-50%);
-  font-size: 12px;
-  color: var(--gray-11);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.lcX span:first-child {
-  transform: translateX(0);
-}
-
-.lcX span:last-child {
-  transform: translateX(-100%);
-  color: var(--gray-12);
-  font-weight: 600;
-}
 
 /* Dark Mode */
 :global(.dark) .hero {
   background: linear-gradient(100deg, var(--color-panel-solid) 55%, rgba(63, 179, 188, 0.09));
 }
 
-:global(.dark) .taskRow:hover {
-  background: rgba(63, 179, 188, 0.08);
-}
-
-:global(.dark) .countHot {
-  color: #fbbf24;
-}
-
-:global(.dark) .lcVal {
-  background: #f4f4f5;
-  color: #09090b;
-}
-
-:global(.dark) .errorBar {
-  border-color: #4a1c1c;
-  background: #250f0f;
-  color: #f87171;
-}
-
 @media (max-width: 820px) {
   .hero {
     flex-direction: column;
     align-items: flex-start;
-  }
-
-  .taskRow {
-    flex-wrap: wrap;
   }
 }
 

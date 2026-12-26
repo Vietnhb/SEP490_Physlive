@@ -561,7 +561,7 @@ export function VersionEditorModal({
     <div className="reviewer-form-row">
       <label className="reviewer-field" style={unsavedFieldStyle(name !== initialMeta.name)}>
         <span>Tên chủ đề *{name !== initialMeta.name && <Badge color="amber" variant="soft" size="1" style={{ marginLeft: 6 }}>Chưa lưu</Badge>}</span>
-        <TextField.Root size="3" name="name" required value={name} onChange={event => handleNameChange(event.target.value)} placeholder="Động học" />
+        <TextField.Root maxLength={120} size="3" name="name" required value={name} onChange={event => handleNameChange(event.target.value)} placeholder="Động học" />
         {duplicateName && <Text size="1" color="amber">Tên chủ đề này đã tồn tại trong danh sách.</Text>}
       </label>
       <label className="reviewer-field" style={unsavedFieldStyle(schemaId !== initialMeta.schemaId)}>
@@ -611,7 +611,7 @@ export function VersionEditorModal({
           </select>
         ) : (
           <div style={{ display: "flex", gap: 8 }}>
-            <TextField.Root
+            <TextField.Root maxLength={32}
               size="3"
               name="topic"
               required

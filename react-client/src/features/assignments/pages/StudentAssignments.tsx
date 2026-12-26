@@ -7,6 +7,7 @@ import { AssignmentList } from "../components/StudentAssignmentList";
 import { StudentClassOverview } from "../components/StudentClassOverview";
 import { StudentJourney } from "../components/StudentJourney";
 import { StudentUpNext } from "../components/StudentUpNext";
+import { NoticeToast } from "../../../shared/ui/NoticeToast";
 import { usePageBreadcrumb } from "../../../shared/layout/PageBreadcrumbContext";
 const AssignmentWorkbench = lazy(() => import("../components/StudentAssignmentWorkbench").then(module => ({ default: module.AssignmentWorkbench })));
 const ResourceDiscovery = lazy(() => import("../../library/components/ResourceDiscovery").then(module => ({ default: module.ResourceDiscovery })));
@@ -96,8 +97,10 @@ export function StudentAssignmentsPage() {
     const item = assignments.find(assignment => assignment.id === wanted);
     if (item) select(item);
   }, [wanted, openId, assignments, close, select]);
-  const missing = Boolean(wanted && !list.loading && !list.error && !assignments.some(assignment => assignment.id === wanted));
-  useEffect(() => { if (missing) setParams({}, { replace: true }); }, [missing, setParams]);
+  // work already open stays open when the teacher closes it; a link to work no longer given leads to the list
+  const missing = Boolean(wanted && wanted !== openId && !list.loading && !list.error && !assignments.some(assignment => assignment.id === wanted));
+  const gone = Boolean((useLocation().state as { gone?: boolean } | null)?.gone);
+  useEffect(() => { if (missing) setParams({}, { replace: true, state: { gone: true } }); }, [missing, setParams]);
   const workbench = practice.workbench?.assignment.id === wanted
     ? { ...practice.workbench, onBack: () => setParams({}) } : null;
   // the open assignment's title becomes the last breadcrumb, after "Bài tập được giao"
@@ -112,6 +115,7 @@ export function StudentAssignmentsPage() {
     return <AssignmentList {...list} onSelect={assignment => setParams({ bai: assignment.id })} />;
   };
   return <StudentPage layout="assigned">
+    <NoticeToast message={gone ? "Bài này đã đóng hoặc không còn được giao cho bạn." : ""} tone="error" duration={7000} onDismiss={() => setParams(params, { replace: true })} />
     {renderWorkbench()}
   </StudentPage>;
 }

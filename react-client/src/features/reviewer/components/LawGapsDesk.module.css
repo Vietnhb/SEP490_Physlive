@@ -618,13 +618,6 @@ button.ghostBtn:hover:not(:disabled) {
   color: #FCD34D; /* NOSONAR: dark theme only; on the dark surface this tint gives at least 5.3:1 */
 }
 
-.hrow {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 13px;
-}
-
 .hrowTop {
   display: flex;
   align-items: center;
@@ -662,13 +655,6 @@ button.ghostBtn:hover:not(:disabled) {
 }
 
 /* Vertical bar chart (weekly resolved) */
-.vbars {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-  height: 136px;
-  padding-top: 12px;
-}
 
 .emptyCard {
   padding: 36px 20px;

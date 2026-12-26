@@ -38,11 +38,16 @@ export function affectedBy(read: string, write?: string) {
   if (/payments|billing/.test(write)) return /payments|billing|analytics|license|schools/.test(read);
   if (/schemas|curriculum|topics|laws/.test(write)) return /schemas|curriculum|topics|laws|reviewer/.test(read);
   if (/assignments|submissions|grades/.test(write)) return /assignments|student|reports|classes/.test(read);
-  if (/library|simulations|problems|evaluations|reviewer/.test(write)) return /library|simulations|problems|evaluations|reviewer|validation|analytics/.test(read);
+  if (/library|simulations|simulation\/saved|problems|evaluations|reviewer/.test(write)) return /library|simulations|problems|evaluations|reviewer|validation|analytics/.test(read);
   return read.split("?")[0] === write.split("?")[0];
 }
-export function invalidateServerData(path?: string) {
+/** Sent as POST, but they only solve, check or sign in; the server announces none of them either. */
+const CHANGES_NOTHING = /\/simulation\/(compute|adjust|render-diagnostics)$|\/compute$|\/(personal-preview|imports\/preview|dry-run|auth\/login|auth\/google|billing\/quote|school-checkout\/check)$/;
+export const changesData = (write?: string) => !write || !CHANGES_NOTHING.test(write.split("?")[0]);
+export function invalidateServerData(path?: string) { invalidateChanges([path]); }
+/** Several changes at once: a page affected by many of them is read again once. */
+export function invalidateChanges(paths: readonly (string | undefined)[]) {
   void queryClient.invalidateQueries({ predicate: query => query.queryKey[0] === "api"
-    && affectedBy(String(query.queryKey[2]), path) });
-  announce(new CustomEvent<DataChange>("physlive:data-change", { detail: { path } }));
+    && paths.some(path => affectedBy(String(query.queryKey[2]), path)) });
+  for (const path of paths) announce(new CustomEvent<DataChange>("physlive:data-change", { detail: { path } }));
 }

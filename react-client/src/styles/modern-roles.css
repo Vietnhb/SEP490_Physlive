@@ -355,28 +355,6 @@
 
 /* Quick Role Switcher Bar */
 
-.role-switch-pill {
-  padding: 3px 10px;
-  border-radius: var(--radius-full);
-  border: 1px solid transparent;
-  background: transparent;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  color: var(--text-muted);
-  transition: all 0.15s ease;
-}
-
-.role-switch-pill:hover {
-  background: var(--bg-surface-subtle);
-  color: var(--text-primary);
-}
-
-.role-switch-pill.active {
-  background: var(--text-primary);
-  color: var(--surface);
-}
-
 /* Modern Modal */
 
 /* ==========================================================================
@@ -424,22 +402,6 @@
 .student-layout-assigned .modern-card,
 .student-layout-library .modern-card {
   width: 100%;
-}
-
-.student-empty-icon {
-  display: grid;
-  width: 48px;
-  height: 48px;
-  margin: 0 auto 14px;
-  place-items: center;
-  border-radius: 14px;
-  background: var(--role-student-subtle);
-  color: var(--role-student);
-}
-
-.student-empty-icon .learn-icon {
-  width: 24px;
-  height: 24px;
 }
 
 @media (max-width: 768px) {

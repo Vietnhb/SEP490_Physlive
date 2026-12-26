@@ -1,11 +1,15 @@
 import DateField from "../../../shared/ui/DateField";
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Dialog } from "radix-ui";
-import type { Assignment, AssignmentActivityType, AssignmentQuestions, LibraryItem, StudentOption } from "../../../shared/types/physlive";
+import type { Assignment, AssignmentActivityType, AssignmentQuestions, LibraryItem, Simulation, StudentOption } from "../../../shared/types/physlive";
 import { useResource } from "../../../shared/hooks/operationsData";
 import { apiMessage } from "../../../shared/lib/apiError";
 import { updateAssignment } from "../api/assignmentApi";
-import { ACTIVITIES, localDateTime } from "./assignmentComposer";
+import { getSimulation } from "../../simulation/api/simulationApi";
+import { serverNow } from "../../../shared/lib/serverClock";
+import { ACTIVITIES, activityQuestions, activityReady, latestDueAt, localDateTime, scoreValid, settingsFor, settingsOf, type ActivitySettings } from "./assignmentComposer";
+import ActivityConfig from "./ActivityConfig";
+import { teacherTemplate } from "../model/personalVersions";
 import { questionPrompt } from "../model/teacherAssignmentUtils";
 import { useStudioPortal } from "./useStudioPortal";
 import { DecimalInput } from "../../../shared/ui/DecimalInput";
@@ -40,7 +44,13 @@ export default function EditAssignmentDialog({ assignment, students, onClose, on
   const [dueAt, setDueAt] = useState(toLocalInput(assignment.dueAt));
   const [allowLate, setAllowLate] = useState(assignment.allowLateSubmission !== false);
   const [description, setDescription] = useState(assignment.description ?? "");
-  const [selectedIds, setSelectedIds] = useState<number[]>(() => [...assignment.studentIds]);
+  // someone who has left the class cannot be given work: they go when the assignment is saved, unless it has started
+  const members = useMemo(() => new Set(students.map(student => student.id)), [students]);
+  const left = students.length ? assignment.studentIds.filter(id => !members.has(id)).length : 0;
+  const [selectedIds, setSelectedIds] = useState<number[]>(() => locked || !students.length ? [...assignment.studentIds] : assignment.studentIds.filter(id => members.has(id)));
+  const [settings, setSettings] = useState<ActivitySettings>({ targetSeriesSource: "", sampleTime: "", measurementTolerance: "0.1", investigationParameter: "", investigationOutcome: "", ...settingsOf(qObj) });
+  const [simulation, setSimulation] = useState<Simulation | null>(null);
+  const [simulationState, setSimulationState] = useState<"loading" | "ready" | "missing">("loading");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -52,6 +62,28 @@ export default function EditAssignmentDialog({ assignment, students, onClose, on
     }
     return valid;
   }, [libraryResource.data, assignment.libraryItemId, assignment.libraryItemTitle]);
+
+  const simulationId = simulations.find(item => item.id === libraryItemId)?.simulationId;
+  const libraryRead = !libraryResource.loading;
+  useEffect(() => {
+    if (locked || !libraryRead) return;
+    let active = true;
+    setSimulation(null);
+    setSimulationState(simulationId ? "loading" : "missing");
+    if (simulationId) void getSimulation(simulationId).then(loaded => {
+      if (!active) return;
+      setSimulation(loaded);
+      setSettings(current => settingsFor(loaded, current, current.measurementTolerance));
+      setSimulationState("ready");
+    }).catch(() => { if (active) setSimulationState("missing"); });
+    return () => { active = false; };
+  }, [locked, libraryRead, simulationId]);
+
+  const originalActivity = qObj.activityType ?? "PREDICT_OBSERVE_EXPLAIN";
+  const needsSettings = activityType === "MEASUREMENT" || activityType === "PARAMETER_INVESTIGATION";
+  // each student's numbers belong to one simulation, one activity and one parameter under study
+  const losesVersions = Boolean(teacherTemplate(assignment.personal)) && !locked && (libraryItemId !== assignment.libraryItemId || activityType !== originalActivity
+    || (activityType === "PARAMETER_INVESTIGATION" && simulationState === "ready" && settings.investigationParameter !== qObj.investigation?.parameterKey));
 
   const originalSet = new Set(assignment.studentIds);
 
@@ -67,13 +99,17 @@ export default function EditAssignmentDialog({ assignment, students, onClose, on
     if (!locked) {
       if (!title.trim()) { setError("Vui lòng nhập tiêu đề bài tập."); return; }
       if (!prompt.trim()) { setError("Vui lòng nhập yêu cầu cho học sinh."); return; }
-      const scoreNum = Number(maxScore);
-      if (!Number.isFinite(scoreNum) || scoreNum <= 0) { setError("Thang điểm phải lớn hơn 0."); return; }
+      if (!scoreValid(maxScore)) { setError("Thang điểm phải lớn hơn 0 và không quá 99999,999."); return; }
+      if (needsSettings && simulationState === "ready" && !activityReady(activityType, settings, simulation)) { setError(activityType === "MEASUREMENT" ? "Kiểm tra lại phép đo: đại lượng, thời điểm trong thời gian mô phỏng và sai số không âm." : "Chọn tham số khảo sát và đại lượng cần quan sát."); return; }
+      if (needsSettings && simulationState !== "ready" && activityType !== originalActivity) { setError("Chưa mở được mô phỏng nên chưa đổi được sang hình thức này."); return; }
     }
     if (selectedIds.length === 0) { setError("Chọn ít nhất một học sinh nhận bài."); return; }
 
-    const dueIso = dueAt ? new Date(dueAt).toISOString() : null;
-    if (dueIso && dueIso !== (assignment.dueAt ?? null) && new Date(dueIso).getTime() <= Date.now()) {
+    // a deadline left as it was may be in the past already: late work can still be allowed after it
+    const dueChanged = dueAt !== toLocalInput(assignment.dueAt);
+    let dueIso = assignment.dueAt ?? null;
+    if (dueChanged) dueIso = dueAt ? new Date(dueAt).toISOString() : null;
+    if (dueChanged && dueIso && new Date(dueIso).getTime() <= serverNow()) {
       setError("Hạn nộp mới phải ở tương lai.");
       return;
     }
@@ -91,12 +127,9 @@ export default function EditAssignmentDialog({ assignment, students, onClose, on
             libraryItemId: libraryItemId || assignment.libraryItemId,
             title: title.trim(),
             description: description.trim() || null,
-            questions: {
-              ...qObj,
-              prompt: prompt.trim(),
-              activityType,
-            },
-            maxScore: Number(maxScore) || 10,
+            questions: simulationState === "ready" ? activityQuestions(prompt, activityType, settings, simulation) : { ...qObj, prompt: prompt.trim(), activityType },
+            personalization: losesVersions ? {} : undefined,
+            maxScore: Number(maxScore),
             dueAt: dueIso,
             allowLateSubmission: allowLate,
             studentIds: selectedIds,
@@ -187,9 +220,14 @@ export default function EditAssignmentDialog({ assignment, students, onClose, on
                 </select>
               </label>
 
+              {!locked && needsSettings && (simulationState === "missing"
+                ? <span className="hint">Mô phỏng gốc không còn mở được từ thư viện nên phép đo hoặc khảo sát được giữ như cũ.</span>
+                : <ActivityConfig activityType={activityType} simulation={simulation} loading={simulationState === "loading"} settings={settings} onChange={change => setSettings(current => ({ ...current, ...change }))} />)}
+              {losesVersions && <span className="err" role="alert">Thay đổi này sẽ bỏ đề riêng của từng em, cả lớp làm chung một đề. Muốn giữ đề riêng, hãy tạo bản sao rồi bốc lại đề.</span>}
+
               <label className="field">
                 <span>Yêu cầu / câu hỏi cho học sinh</span>
-                <textarea className="input" rows={3} value={prompt} disabled={busy || locked} onChange={e => setPrompt(e.target.value)} style={{ height: "auto", padding: "8px 10px" }} />
+                <textarea maxLength={4000} className="input" rows={3} value={prompt} disabled={busy || locked} onChange={e => setPrompt(e.target.value)} style={{ height: "auto", padding: "8px 10px" }} />
               </label>
 
               <div className="form-row">
@@ -199,7 +237,7 @@ export default function EditAssignmentDialog({ assignment, students, onClose, on
                 </label>
                 <label className="field">
                   <span>Hạn nộp (bỏ trống = không giới hạn)</span>
-                  <DateField time className="input" value={dueAt} disabled={busy} onChange={value => setDueAt(value)} />
+                  <DateField time className="input" max={latestDueAt(serverNow())} value={dueAt} disabled={busy} onChange={value => setDueAt(value)} />
                 </label>
               </div>
 
@@ -210,12 +248,13 @@ export default function EditAssignmentDialog({ assignment, students, onClose, on
 
               <label className="field">
                 <span>Lời dặn thêm</span>
-                <input className="input" value={description} disabled={busy} placeholder="Không bắt buộc" onChange={e => setDescription(e.target.value)} />
+                <input maxLength={2000} className="input" value={description} disabled={busy} placeholder="Không bắt buộc" onChange={e => setDescription(e.target.value)} />
               </label>
 
               {students.length > 0 && (
                 <div className="field">
-                  <span>Học sinh nhận bài ({selectedIds.length}/{students.length}){locked ? " · chỉ có thể thêm học sinh mới" : ""}</span>
+                  <span>Học sinh nhận bài ({selectedIds.filter(id => members.has(id)).length}/{students.length}){locked ? " · chỉ có thể thêm học sinh mới" : ""}</span>
+                  {left > 0 && <span className="hint">{left} học sinh đã rời lớp {locked ? "vẫn giữ bài đã giao." : "sẽ được rút khỏi bài khi lưu."}</span>}
                   <div style={{ maxHeight: 160, overflowY: "auto", border: "1px solid var(--border)", borderRadius: 10, padding: "6px 10px", display: "grid", gap: 6 }}>
                     {students.map(s => {
                       const checked = selectedIds.includes(s.id);
@@ -233,7 +272,7 @@ export default function EditAssignmentDialog({ assignment, students, onClose, on
             </div>
             <div className="card-h" style={{ borderTop: "1px solid var(--border)", borderBottom: 0, justifyContent: "flex-end", gap: 8 }}>
               <Dialog.Close type="button" className="btn btn-ghost" disabled={busy}>Hủy</Dialog.Close>
-              <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? "Đang lưu…" : "Lưu thay đổi"}</button>
+              <button type="submit" className="btn btn-primary" disabled={busy || (!locked && needsSettings && simulationState === "loading")}>{busy ? "Đang lưu…" : "Lưu thay đổi"}</button>
             </div>
           </form>
         </Dialog.Content>

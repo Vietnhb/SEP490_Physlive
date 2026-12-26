@@ -45,13 +45,14 @@ function Cell({ column, last, row, tall }: Readonly<{ column: number; last: bool
 }
 
 /** The list's own column names above rows as tall as the filled ones. */
-export function TableLoadingSkeleton({ headers, rows = 6, label = "Đang tải danh sách…", widths, right = [], head = 46, headSize = 13, tinted = false, pad = 16, rowHeight = 61, footer, phone }: LoadingProps & TableShape & Readonly<{
+export function TableLoadingSkeleton({ headers, rows = 6, label = "Đang tải danh sách…", widths, right = [], head = 46, headSize = 13, tinted = false, pad = 16, rowHeight = 61, footer, phone, phoneHide }: LoadingProps & TableShape & Readonly<{
   headers: readonly string[]; rows?: number;
+  /** Columns left out on a phone, as in the filled table: "2 3". */ phoneHide?: string;
 }>) {
   const side = (column: number) => right.includes(column) ? styles.right : undefined;
   const phoneWidths = phone && "widths" in phone ? phone.widths : undefined;
   return <LoadingStatus label={label}>
-    <div className={styles.tableWrap}><table className={styles.table} data-phone-cards={(phone && "card" in phone) || undefined} style={{ "--pad": `${pad}px`, "--head": `${head}px`, "--row": `${rowHeight}px`, ...phoneSize(phone) } as CSSProperties}>
+    <div className={styles.tableWrap}><table className={styles.table} data-phone-hide={phoneHide} data-phone-cards={(phone && "card" in phone) || undefined} style={{ "--pad": `${pad}px`, "--head": `${head}px`, "--row": `${rowHeight}px`, ...phoneSize(phone) } as CSSProperties}>
       {widths && <colgroup>{headers.map((header, column) => <col key={`${header} ${column}`} style={{ "--col": `${widths[column]}%`, "--phone-col": `${(phoneWidths ?? widths)[column]}%` } as CSSProperties} />)}</colgroup>}
       <thead><tr data-tinted={tinted || undefined}>{headers.map((header, column) => <th key={`${header} ${column}`} className={side(column)} style={{ fontSize: headSize }}>{header}</th>)}</tr></thead>
       <tbody>{list(rows).map(row => <tr key={row}>

@@ -10,5 +10,4 @@
 .support-table small { display: block; color: var(--gray-11); margin-top: 4px; }
 .support-field { display: grid; gap: 8px; margin: 16px 0; font-size: 14px; font-weight: 500; }
 .support-body { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
-.support-page .support-success { color: var(--green-11); }
 @media (max-width: 600px) { .support-page { padding: 16px; } .support-panel { padding: 16px; } }

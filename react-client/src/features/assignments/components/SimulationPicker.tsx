@@ -51,7 +51,7 @@ export default function SimulationPicker({ items, value, onChange, disabled = fa
       <StudioIcon name="chevron-down" />
     </button>
     {open && <div className="simpick-panel">
-      <label className="search"><StudioIcon name="search" /><input ref={search} className="input" type="search" placeholder="Tìm theo đề bài hoặc chủ đề…" aria-label="Tìm mô phỏng"
+      <label className="search"><StudioIcon name="search" /><input ref={search} className="input" type="search" maxLength={160} placeholder="Tìm theo đề bài hoặc chủ đề…" aria-label="Tìm mô phỏng"
         role="combobox" aria-expanded="true" aria-controls={id} aria-activedescendant={shown[active] ? `${id}-${shown[active].id}` : undefined}
         value={query} onChange={event => { setQuery(event.target.value); setActive(0); }} onKeyDown={keys} /></label>
       <ul className="simpick-list" role="listbox" /* NOSONAR: searchable listbox of rich options (picture, title, topic), <select> cannot render them */ id={id} ref={list} aria-label="Mô phỏng trong thư viện">

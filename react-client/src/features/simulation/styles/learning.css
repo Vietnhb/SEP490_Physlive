@@ -278,29 +278,6 @@
   min-width: 0;
 }
 
-.learn-save-button{
-  display: inline-flex;
-  min-height: 32px;
-  align-items: center;
-  padding: 6px 11px;
-  border: 0;
-  border-radius: 7px;
-  background: var(--accent);
-  color: var(--surface);
-  box-shadow: 0 4px 10px rgb(37 99 235 / 20%);
-  font-size: 12px;
-  font-weight: 650;
-  text-decoration: none;
-}
-.learn-save-button:hover{
-  background: var(--accent);
-  box-shadow: 0 5px 12px rgb(37 99 235 / 28%);
-}
-.learn-save-button.active {
-  background: var(--accent);
-  box-shadow: none;
-}
-
 .learn-layout {
   position: relative;
   display: grid;
@@ -650,7 +627,7 @@
 .learn-library-empty p {
   margin-top: 4px;
 }
-.learn-library-folder.legacy {
+.learn-library-folder.unsorted {
   margin-top: 14px;
   padding-top: 8px;
   border-top: 1px dashed var(--line-strong);
@@ -784,12 +761,6 @@
   outline: 2px solid var(--accent);
   outline-offset: -3px;
 }
-
-.learn-inspector-nav .learn-save-button {
-  flex: 0 0 auto;
-  min-height: 30px;
-  padding: 5px 9px;
-}
 .learn-inspector-body {
   overflow: auto;
   min-height: 0;
@@ -807,7 +778,7 @@
 .simulation-shortcuts { margin-top: 24px; }
 .simulation-shortcuts h3 { margin: 0 0 8px; font-size: 14px; }
 .simulation-shortcuts > .simulation-muted { margin: 0 0 12px; font-size: 12px; line-height: 1.6; }
-.simulation-shortcut-list { display: grid; gap: 8px; }
+.simulation-shortcut-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .learning-app .simulation-shortcut {
   display: flex; align-items: flex-start; gap: 10px; width: 100%;
   padding: 12px; border: 1px solid var(--learn-line); border-radius: 12px;
@@ -818,7 +789,7 @@
 .simulation-shortcut strong, .simulation-shortcut small {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
 }
-.simulation-shortcut strong { font-size: 12px; line-height: 1.6; }
+.simulation-shortcut strong { font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
 .simulation-shortcut small { margin-top: 4px; font-size: 12px; line-height: 1.6; color: var(--muted); }
 .simulation-shortcut:hover:not(:disabled), .simulation-shortcut[aria-current="true"] { border-color: var(--learn-blue); }
 .simulation-shortcut:focus-visible { outline: 2px solid var(--learn-blue); outline-offset: 2px; }

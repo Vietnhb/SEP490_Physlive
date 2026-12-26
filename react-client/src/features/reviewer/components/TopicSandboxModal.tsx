@@ -464,7 +464,7 @@ export function TopicSandboxModal({
 
       <label className="reviewer-field" style={{ marginBottom: 8 }}>
         <span>Đề bài / tình huống vật lý cần kiểm thử</span>
-        <TextArea
+        <TextArea maxLength={10000}
           rows={3}
           value={description}
           onChange={e => setDescription(e.target.value)}
@@ -534,7 +534,7 @@ export function TopicSandboxModal({
           {stage === "CLARIFY" && (
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               {plan.question && <Text as="p" size="2">{plan.question}</Text>}
-              <TextArea
+              <TextArea maxLength={4000}
                 rows={2}
                 value={clarifyReply}
                 onChange={e => setClarifyReply(e.target.value)}

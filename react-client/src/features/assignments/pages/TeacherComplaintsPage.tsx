@@ -59,15 +59,15 @@ export default function TeacherComplaintsPage() {
   const open = (event: React.MouseEvent<HTMLButtonElement>, id: string) => { opener.current = event.currentTarget; setSelectedId(id); };
 
   const renderLoading = () => {
-    if (resource.loading) return <StudioTableSkeleton headers={["Báo lỗi", "Nội dung", "Trạng thái", "Ngày gửi", ""]} rows={3} rowHeight={62} minWidth={740} columns={[22.4, 26.8, 18.5, 17, 15.3]} label="Đang tải báo lỗi…" />;
-    if (filtered.length) return <div className="table-scroll"><table className="table">
+    if (resource.loading) return <StudioTableSkeleton headers={["Báo lỗi", "Nội dung", "Trạng thái", "Ngày gửi", ""]} phoneHide="2 4" rows={3} rowHeight={62} minWidth={740} columns={[22.4, 26.8, 18.5, 17, 15.3]} label="Đang tải báo lỗi…" />;
+    if (filtered.length) return <div className="table-scroll"><table className="table" data-phone-hide="2 4">
             <thead><tr><th scope="col">Báo lỗi</th><th scope="col">Nội dung</th><th scope="col">Trạng thái</th><th scope="col">Ngày gửi</th><th scope="col"><span className="sr">Thao tác</span></th></tr></thead>
             <tbody>{filtered.slice(start, start + size).map(item => <tr key={item.id}>
               <th scope="row" style={{ minWidth: 170, whiteSpace: "normal" }}><span className="row-sub"><span className="clamp-2" title={item.subject}>{item.subject}</span><small className="mono">{code(item.id)}</small></span></th>
               <td className="muted" style={{ minWidth: 160, whiteSpace: "normal", textWrap: "pretty", lineHeight: 1.45 }}><span className="clamp-2">{contents(item.content).detail.trim()}</span></td>
               <td><span className={"badge " + tone(item.status)}>{COMPLAINT_STATUS[item.status]}</span></td>
               <td className="muted" style={{ whiteSpace: "nowrap" }}><time dateTime={item.createdAt}>{date(item.createdAt)}</time></td>
-              <td className="num"><button type="button" className="btn btn-sm" aria-haspopup="dialog" onClick={event => open(event, item.id)}>Xem chi tiết</button></td>
+              <td className="num"><button type="button" className="btn btn-sm" aria-haspopup="dialog" onClick={event => open(event, item.id)}>Xem</button></td>
             </tr>)}</tbody>
           </table></div>;
     return <p className="muted" style={{ padding: 20, margin: 0 }}>{items.length === 0 && !hasFilters ? <>Bạn chưa gửi báo lỗi nào. <Link className="link" to="/workspace">Mở mô phỏng để báo lỗi</Link>.</> : "Không có báo lỗi phù hợp bộ lọc."}</p>;
@@ -88,7 +88,7 @@ export default function TeacherComplaintsPage() {
     <div className="split"><div className="col" style={{ flex: "2.4 1 560px", gap: 16 }}>
       <section className="card" aria-label="Danh sách báo lỗi">
         <fieldset className="toolbar" data-ui="group" aria-label="Bộ lọc báo lỗi">
-          <label className="search"><span className="sr">Tìm kiếm</span>{icon("search")}<input className="input" type="search" placeholder="Tìm mã hoặc tiêu đề…" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} /></label>
+          <label className="search"><span className="sr">Tìm kiếm</span>{icon("search")}<input className="input" type="search" maxLength={160} placeholder="Tìm mã hoặc tiêu đề…" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} /></label>
           <select className="input" style={{ width: 170 }} aria-label="Trạng thái báo lỗi" value={status} onChange={event => { setStatus(event.target.value); setPage(1); }}>
             <option value="ALL">Tất cả trạng thái</option>{Object.entries(COMPLAINT_STATUS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
           <span className="date-range"><DateField className="input" aria-label="Báo lỗi từ ngày" value={from} max={to || undefined} onChange={value => { setFrom(value); setPage(1); }} /><span className="muted">–</span>

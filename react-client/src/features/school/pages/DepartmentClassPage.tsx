@@ -84,7 +84,7 @@ export default function DepartmentClassPage() {
         <section className="card" aria-labelledby="class-students-heading">
           <div className="card-h"><h2 className="h2" id="class-students-heading">Học sinh <span className="muted" style={{ marginLeft: 4, fontWeight: 400 }}>{room.students.length}</span></h2>
             {editable && <button type="button" className="btn btn-sm btn-primary" disabled={users.loading} aria-haspopup="dialog" onClick={() => { setNotice(""); setAction({ kind: "students" }); }}>{icon("plus")}Thêm học sinh</button>}</div>
-          <div className="toolbar"><label className="search"><span className="sr">Tìm học sinh trong lớp</span>{icon("search")}<input className="input" type="search" placeholder="Tìm theo tên hoặc email…" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} /></label></div>
+          <div className="toolbar"><label className="search"><span className="sr">Tìm học sinh trong lớp</span>{icon("search")}<input className="input" type="search" maxLength={160} placeholder="Tìm theo tên hoặc email…" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} /></label></div>
           {renderStudentTable(room.students.length === 0)}
           {students.length > 0 && <div className="pager"><span>Hiển thị {(current - 1) * size + 1}–{Math.min(current * size, students.length)} / {students.length} học sinh</span>
             <span className="actions" style={{ gap: 8, alignItems: "center" }}><label className="pager-size">Số dòng <select className="input" style={{ width: 72 }} value={size} onChange={event => { setSize(Number(event.target.value)); setPage(1); }}>{[30, 60].map(value => <option key={value} value={value}>{value}</option>)}</select></label>
@@ -162,7 +162,7 @@ function useRun(onDone: (message: string) => void) {
 }
 
 function PickSearch({ value, onChange, label }: Readonly<{ value: string; onChange: (value: string) => void; label: string }>) {
-  return <label className="search" style={{ width: "100%" }}><span className="sr">{label}</span>{icon("search")}<input className="input" type="search" data-initial-focus placeholder="Tìm theo tên hoặc email…" value={value} onChange={event => onChange(event.target.value)} /></label>;
+  return <label className="search" style={{ width: "100%" }}><span className="sr">{label}</span>{icon("search")}<input className="input" type="search" maxLength={160} data-initial-focus placeholder="Tìm theo tên hoặc email…" value={value} onChange={event => onChange(event.target.value)} /></label>;
 }
 
 function TeacherDialog({ portal, schoolId, classroom, users, onClose, onDone }: Readonly<DialogProps & { users: User[] }>) {

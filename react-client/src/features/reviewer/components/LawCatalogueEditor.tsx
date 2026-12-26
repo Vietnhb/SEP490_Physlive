@@ -209,7 +209,7 @@ export function LawBook({ value, shared, onChange, autoOpenParts, changedLawKeys
   // The book sits inside the topic form: Enter in one of its boxes must not save the whole topic.
   return <fieldset className="lawbook" data-ui="group" aria-label="Bộ định luật" onKeyDown= /* NOSONAR: stops Enter in the book's inputs from submitting the surrounding topic form */{event => { if (event.key === "Enter" && (event.target as HTMLElement).tagName === "INPUT") event.preventDefault(); }}>
     <div className="lawbook-bar">
-      <input className="lawbook-input lawbook-search" type="search" placeholder="Tìm định luật, công thức hoặc đại lượng…" value={query} onChange={event => setQuery(event.target.value)} aria-label="Tìm định luật" />
+      <input className="lawbook-input lawbook-search" type="search" maxLength={160} placeholder="Tìm định luật, công thức hoặc đại lượng…" value={query} onChange={event => setQuery(event.target.value)} aria-label="Tìm định luật" />
       <span className="lawbook-count">{laws.length} định luật · {new Set(laws.map(partOf)).size} phần{unfinished > 0 && <b> · {unfinished} cần bổ sung</b>}</span>
       {partKeys.length > 1 && !isSearching && (
         <button type="button" className="lawbook-button" onClick={toggleAllParts}>
@@ -701,7 +701,7 @@ function RoleDictionary({ value, allRoles, laws, changedRoleKeys, onChange }: Re
       <div className="lawbook-bar">
         <input
           className="lawbook-input lawbook-search"
-          type="search"
+          type="search" maxLength={160}
           value={filterQuery}
           placeholder="Tìm đại lượng hoặc kí hiệu…"
           aria-label="Tìm đại lượng trong danh mục"

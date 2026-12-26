@@ -126,7 +126,7 @@ function Assignments({ schoolId, portal, onRefresh }: Readonly<{ schoolId: strin
   const turn = (next: number) => { setTeacher("ALL"); setPage(next); };
   return <section className="card" aria-label="Phân công bài tập">
     <PageActions><button type="button" className="btn btn-sm btn-ghost" disabled={resource.refreshing} onClick={() => { void resource.refresh(); onRefresh(); }}>{icon("refresh")}Làm mới</button></PageActions>
-    <div className="toolbar"><label className="search"><span className="sr">Tìm bài tập trong trang</span>{icon("search")}<input className="input" type="search" placeholder="Tìm bài tập, lớp hoặc giáo viên trong trang" value={query} onChange={event => setQuery(event.target.value)} /></label>
+    <div className="toolbar"><label className="search"><span className="sr">Tìm bài tập trong trang</span>{icon("search")}<input className="input" type="search" maxLength={160} placeholder="Tìm bài tập, lớp hoặc giáo viên trong trang" value={query} onChange={event => setQuery(event.target.value)} /></label>
       <select className="input" style={{ width: 220 }} aria-label="Giáo viên trong trang" value={teacher} onChange={event => setTeacher(event.target.value)}><option value="ALL">Tất cả giáo viên trong trang</option>{teachers.map(([id, name]) => <option key={id} value={String(id)}>{name}</option>)}</select></div>
     {resource.error && resource.data && <p className="badge b-danger" role="alert" style={{ margin: "12px 16px 0" }}>{resource.error}</p>}
     <LoadedContent loading={resource.loading} empty={!rows.length} loadingView={<StudioTableSkeleton headers={["Bài tập", "Hạn nộp", "Trạng thái"]} label="Đang tải bài tập…" />}
@@ -164,14 +164,14 @@ function Classes({ schoolId }: Readonly<{ schoolId: string }>) {
   return <section className="card" aria-label="Lớp học trong trường">
     <PageActions><button type="button" className="btn btn-sm btn-ghost" disabled={resource.refreshing} onClick={() => void resource.refresh()}>{icon("refresh")}Làm mới</button></PageActions>
     <div className="toolbar">
-      <label className="search"><span className="sr">Tìm lớp học</span>{icon("search")}<input className="input" type="search" placeholder="Tìm theo tên lớp hoặc môn học…" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} /></label>
+      <label className="search"><span className="sr">Tìm lớp học</span>{icon("search")}<input className="input" type="search" maxLength={160} placeholder="Tìm theo tên lớp hoặc môn học…" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} /></label>
       <select className="input" style={{ width: 130 }} aria-label="Lọc theo khối" value={grade} onChange={event => { setGrade(event.target.value); setPage(1); }}><option value="ALL">Tất cả khối</option>{[10, 11, 12].map(value => <option key={value} value={value}>Khối {value}</option>)}</select>
       <select className="input" style={{ width: 150 }} aria-label="Lọc theo năm học" value={year} onChange={event => { setYear(event.target.value); setPage(1); }}><option value="ALL">Tất cả năm học</option>{(resource.data?.years ?? []).map(value => <option key={value} value={value}>{value}</option>)}</select>
       <select className="input" style={{ width: 160 }} aria-label="Lọc theo trạng thái lớp" value={status} onChange={event => { setStatus(event.target.value); setPage(1); }}><option value="ACTIVE">Đang hoạt động</option><option value="INACTIVE">Đã xóa</option><option value="ALL">Tất cả trạng thái</option></select>
     </div>
     <p className="muted" style={{ margin: 0, padding: "10px 16px", fontSize: 13, borderBottom: "1px solid var(--border)" }}>{icon("lock")} Bạn phân công giáo viên và xếp học sinh vào lớp. Tạo, sửa, xóa hoặc mở lại lớp do tài khoản trường thực hiện.</p>
     {resource.error && resource.data && <p className="badge b-danger" role="alert" style={{ margin: "12px 16px 0" }}>{resource.error}</p>}
-    <LoadedContent loading={Boolean(resource.loading)} empty={!items.length} loadingView={<StudioTableSkeleton headers={["Lớp", "Giáo viên", "Học sinh", "Trạng thái", ""]} label="Đang tải lớp học…" />} emptyView={failedLoads(resource).length ? <LoadFailed parts={[resource]} /> : <p className="muted" style={{ padding: 20, margin: 0 }}>Không tìm thấy lớp phù hợp với bộ lọc.</p>}>{() => <div className="table-scroll"><table className="table">
+    <LoadedContent loading={Boolean(resource.loading)} empty={!items.length} loadingView={<StudioTableSkeleton headers={["Lớp", "Giáo viên", "Học sinh", "Trạng thái", ""]} phoneHide="3 4" label="Đang tải lớp học…" />} emptyView={failedLoads(resource).length ? <LoadFailed parts={[resource]} /> : <p className="muted" style={{ padding: 20, margin: 0 }}>Không tìm thấy lớp phù hợp với bộ lọc.</p>}>{() => <div className="table-scroll"><table className="table" data-phone-hide="3 4">
         <thead><tr><th scope="col">Lớp</th><th scope="col">Giáo viên</th><th scope="col" className="num">Học sinh</th><th scope="col">Trạng thái</th><th scope="col"><span className="sr">Thao tác</span></th></tr></thead>
         <tbody>{items.map(item => <tr key={item.id}>
           <th scope="row"><span style={{ display: "flex", alignItems: "center", gap: 10 }}><span className="tile" style={{ width: 28, height: 28, fontSize: 12 }}>{item.gradeLevel}</span>
@@ -220,12 +220,12 @@ function Moderation({ schoolId, portal, onChanged }: Readonly<{ schoolId: string
   };
   return <section className="card" aria-label="Nội dung nội bộ cần duyệt">
     <PageActions><button type="button" className="btn btn-sm btn-ghost" disabled={resource.refreshing} onClick={() => { void resource.refresh(); onChanged(); }}>{icon("refresh")}Làm mới</button></PageActions>
-    <div className="toolbar"><label className="search"><span className="sr">Tìm nội dung chia sẻ</span>{icon("search")}<input className="input" type="search" placeholder="Tìm tiêu đề, chủ đề hoặc người chia sẻ" value={query} onChange={event => setQuery(event.target.value)} /></label>
+    <div className="toolbar"><label className="search"><span className="sr">Tìm nội dung chia sẻ</span>{icon("search")}<input className="input" type="search" maxLength={160} placeholder="Tìm tiêu đề, chủ đề hoặc người chia sẻ" value={query} onChange={event => setQuery(event.target.value)} /></label>
       <fieldset className="seg" data-ui="group" aria-label="Lọc trạng thái nội dung">{["PENDING", "APPROVED", "REJECTED", "REMOVED"].map(value => <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>{MODERATION[value]}</button>)}</fieldset></div>
     <NoticeToast message={notice} onDismiss={() => setNotice("")} />
     {(error && !decision || resource.error && resource.data) && <p className="badge b-danger" role="alert" style={{ margin: "12px 16px 0" }}>{error || resource.error}</p>}
-    <LoadedContent loading={resource.loading} empty={!rows.length} loadingView={<StudioTableSkeleton headers={["Nội dung", "Người chia sẻ", "Trạng thái", ""]} label="Đang tải nội dung…" />}
-      emptyView={failedLoads(resource).length ? <LoadFailed parts={[resource]} /> : <p className="muted" style={{ padding: 20, margin: 0 }}>{moderationEmpty(query, filter)}</p>}>{() => <div className="table-scroll"><table className="table">
+    <LoadedContent loading={resource.loading} empty={!rows.length} loadingView={<StudioTableSkeleton headers={["Nội dung", "Người chia sẻ", "Trạng thái", ""]} phoneHide="2 3" label="Đang tải nội dung…" />}
+      emptyView={failedLoads(resource).length ? <LoadFailed parts={[resource]} /> : <p className="muted" style={{ padding: 20, margin: 0 }}>{moderationEmpty(query, filter)}</p>}>{() => <div className="table-scroll"><table className="table" data-phone-hide="2 3">
         <thead><tr><th scope="col">Nội dung</th><th scope="col">Người chia sẻ</th><th scope="col">Trạng thái</th><th scope="col"><span className="sr">Thao tác</span></th></tr></thead>
         <tbody>{rows.map(item => {
           return <tr key={item.id}>

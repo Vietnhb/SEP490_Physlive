@@ -21,6 +21,10 @@ export const setToken = (token: string, remember = true) => {
 export const getToken = () => {
     return read(localStorage, KEY) ?? read(sessionStorage, KEY);
 }
+/** The same person goes on with a new token, kept where the old one was. */
+export const renewToken = (token: string) => {
+    write(read(localStorage, KEY) === null ? sessionStorage : localStorage, KEY, token);
+}
 export const clearToken = () => {
     resetServerState();
     write(localStorage, KEY, null);

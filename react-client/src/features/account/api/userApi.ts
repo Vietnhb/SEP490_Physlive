@@ -2,6 +2,7 @@ import { readData } from "../../../shared/api/readData";
 import type { User } from "../../../shared/auth/types";
 import type { PermissionCode } from "../../../shared/auth/permissions";
 import axiosClient from "../../../shared/api/client";
+import { renewToken } from "../../../shared/lib/token";
 
 export const getMe = (): Promise<User> => readData<User>("/user/me", 0);
 export const updateProfile = async (payload: { fullName: string; dateOfBirth?: string }) => {
@@ -16,6 +17,9 @@ export const updateAvatar = async (avatarUrl: string) => {
 
 export const changePassword = async (currentPassword: string, newPassword: string) => {
     const res = await axiosClient.put<User>("/user/me/password", { currentPassword, newPassword });
+    // the change ends every sign-in, this one included; the answer carries the token that goes on
+    const token: unknown = res.headers["x-new-token"];
+    if (typeof token === "string" && token) renewToken(token);
     return res.data;
 };
 

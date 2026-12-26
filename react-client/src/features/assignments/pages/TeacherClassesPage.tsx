@@ -110,7 +110,7 @@ function ClassList({ classes, loading, error, work, workLoading, progress, onRef
     {!loading && !error && classes.length === 0 ? <NoClass /> : <div className="split"><div className="col" style={{ flex: "2.4 1 560px", gap: 16 }}>
       <section className="card" aria-label="Danh sách lớp phụ trách">
         <div className="toolbar">
-          <label className="search"><span className="sr">Tìm lớp phụ trách</span>{icon("search")}<input className="input" type="search" placeholder="Tìm lớp, khối hoặc năm học" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} /></label>
+          <label className="search"><span className="sr">Tìm lớp phụ trách</span>{icon("search")}<input className="input" type="search" maxLength={160} placeholder="Tìm lớp, khối hoặc năm học" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} /></label>
           <select className="input" style={{ width: 150 }} aria-label="Lọc theo khối" value={grade} onChange={event => { setGrade(event.target.value); setPage(1); }}><option value="ALL">Tất cả khối</option>{grades.map(value => <option key={value} value={value}>Khối {value}</option>)}</select>
         </div>
         {renderLoading()}
@@ -217,12 +217,12 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
     const renderContent = () => {
       if (submissions.error) return <div className="card-b" role="alert" style={{ display: "flex", gap: 12, alignItems: "center" }}>{submissions.error}<button type="button" className="btn btn-sm" onClick={() => void submissions.refresh()}>Thử lại</button></div>;
       if (submissions.loading) return <StudioTableSkeleton headers={["Học sinh", "Kết luận / bài làm", "Nộp lúc", "Trạng thái", "Thao tác"]} label="Đang tải bài nộp…" />;
-      return submissions.data && <TeacherSubmissionTable canvas key={selected.id} record={{ assignment: selected, submissions: submissions.data }} students={students} filter={filter} query={submissionQuery} onGrade={save} onReopen={reopen} />;
+      return submissions.data && <TeacherSubmissionTable key={selected.id} record={{ assignment: selected, submissions: submissions.data }} students={students} filter={filter} query={submissionQuery} onGrade={save} onReopen={reopen} />;
     };
     if (selected) return <div className="split">
         <section className="card" style={{ flex: "0 1 320px", minWidth: 0 }} aria-label="Bài tập của lớp">
           <div className="card-h"><h2 className="h2">Bài tập của lớp</h2><span className="muted" style={{ fontSize: 12 }}>{ordered.length} bài</span></div>
-          {ordered.length > 6 && <div className="toolbar" style={{ padding: "10px 12px" }}><label className="search" style={{ width: "100%" }}><span className="sr">Tìm bài tập của lớp</span>{icon("search")}<input className="input" type="search" placeholder="Tìm bài tập…" value={lessonQuery} onChange={event => setLessonQuery(event.target.value)} /></label></div>}
+          {ordered.length > 6 && <div className="toolbar" style={{ padding: "10px 12px" }}><label className="search" style={{ width: "100%" }}><span className="sr">Tìm bài tập của lớp</span>{icon("search")}<input className="input" type="search" maxLength={160} placeholder="Tìm bài tập…" value={lessonQuery} onChange={event => setLessonQuery(event.target.value)} /></label></div>}
           {/* the list scrolls on its own, so a class with many assignments keeps the submissions beside it in view */}
           <ul className="rows lesson-list">{ordered.filter(item => item.id === selected.id || item.title.toLocaleLowerCase("vi").includes(lessonQuery.trim().toLocaleLowerCase("vi"))).map(item => { const s = state(item), p = progress.get(item.id), on = item.id === selected.id; return <li key={item.id}>
             <a className="row" href={"?tab=assignments&assignment=" + encodeURIComponent(item.id)} aria-current={on ? "true" : undefined} style={{ background: on ? "var(--row-selected)" : "transparent" }}
@@ -248,7 +248,7 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
           </div>
           <div className="toolbar" style={{ borderTop: "1px solid var(--border)" }}>
             <fieldset className="seg" data-ui="group" aria-label="Lọc bài nộp của lớp">{filters.map(([value, label, count]) => <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>{label} {submissions.loading || submissions.error ? "" : count}</button>)}</fieldset>
-            <label className="search"><span className="sr">Tìm học sinh để chấm</span>{icon("search")}<input className="input" type="search" placeholder="Tìm tên học sinh…" value={submissionQuery} onChange={event => setSubmissionQuery(event.target.value)} /></label>
+            <label className="search"><span className="sr">Tìm học sinh để chấm</span>{icon("search")}<input className="input" type="search" maxLength={160} placeholder="Tìm tên học sinh…" value={submissionQuery} onChange={event => setSubmissionQuery(event.target.value)} /></label>
           </div>
           {renderContent()}
         </section>
@@ -286,7 +286,7 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
 
     {tab === "students" && <section className="card" aria-label={"Danh sách học sinh " + classroom.name}>
       <div className="toolbar" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
-        <label className="search"><span className="sr">Tìm học sinh trong lớp</span>{icon("search")}<input className="input" type="search" placeholder="Tìm theo tên hoặc email…" value={studentQuery} onChange={event => { setStudentQuery(event.target.value); setPage(1); }} /></label>
+        <label className="search"><span className="sr">Tìm học sinh trong lớp</span>{icon("search")}<input className="input" type="search" maxLength={160} placeholder="Tìm theo tên hoặc email…" value={studentQuery} onChange={event => { setStudentQuery(event.target.value); setPage(1); }} /></label>
         <span className="muted" style={{ fontSize: 13, minWidth: 0 }}>{classroom.students.length} học sinh</span>
       </div>
       {matchingStudents.length === 0 ? <p className="muted" style={{ padding: 20, margin: 0 }}>Không có học sinh phù hợp.</p>

@@ -244,7 +244,7 @@ export default function AdminPayments() {
             <button type="button" role="tab" aria-selected={activeTab === "ALL"} onClick={() => { setActiveTab("ALL"); setPage(1); }}>Tất cả <span>{analytics.kpis.totalTransactions}</span></button>
             {(["PAID", "PENDING", "REQUIRES_REVIEW", "FAILED"] as PaymentStatus[]).map(status => <button key={status} type="button" role="tab" aria-selected={activeTab === status} data-tone={status.toLowerCase()} onClick={() => { setActiveTab(status); setPage(1); }}>{STATUS_CONFIG[status].label} <span>{statusCount(status)}</span></button>)}
           </div>
-          <TextField.Root className={styles.search} type="search" size="3" aria-label="Tìm giao dịch" placeholder="Tìm trường, email, gói hoặc mã giao dịch…" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }}><TextField.Slot><LearningIcon name="search" /></TextField.Slot></TextField.Root>
+          <TextField.Root className={styles.search} type="search" maxLength={160} size="3" aria-label="Tìm giao dịch" placeholder="Tìm trường, email, gói hoặc mã giao dịch…" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }}><TextField.Slot><LearningIcon name="search" /></TextField.Slot></TextField.Root>
         </div>
 
         {loading ? <TableLoadingSkeleton headers={TRANSACTION_COLUMNS} rows={pageSize} {...TRANSACTION_SHAPE} label="Đang cập nhật danh sách giao dịch…" /> : <>

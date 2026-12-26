@@ -1,7 +1,8 @@
-import { invalidateServerData } from "./queryClient";
+import { changesData, invalidateServerData } from "./queryClient";
 import axios, { type InternalAxiosRequestConfig } from "axios";
 import { API_URL } from "../../config/api";
 import { clearToken, getToken } from "../lib/token";
+import { noteServerDate } from "../lib/serverClock";
 import { useSessionStore } from "../auth/sessionStore";
 
 /** This tab's id, so it can tell its own changes from other tabs' in realtime events. */
@@ -35,8 +36,9 @@ const currentAuthorization = () => {
     return token ? `Bearer ${token}` : undefined;
 };
 axiosClient.interceptors.response.use(response => {
+    noteServerDate(response.headers.date);
     if (["post", "put", "patch", "delete"].includes(response.config.method ?? "")
-      && !/\/(auth\/login|billing\/quote)$/.test(response.config.url ?? "")) invalidateServerData(response.config.url);
+      && changesData(response.config.url)) invalidateServerData(response.config.url);
     return response;
 }, async (error: unknown) => {
     if (!axios.isAxiosError(error) || axios.isCancel(error)) throw error;

@@ -190,7 +190,7 @@ export default function SimulationInspector({ experiment, explanation, save, lib
             {intent && (
               <form className="simulation-revision-form" onSubmit={handleRevision}>
                 <label htmlFor="inspector-simulation-change">Cần điều chỉnh gì?</label>
-                <textarea
+                <textarea maxLength={20000}
                   id="inspector-simulation-change"
                   rows={2}
                   value={revision}

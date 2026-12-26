@@ -497,13 +497,13 @@ export function AiTopicBatchCreatorModal({
                     </div>
 
                     <div style={{ display: "grid", gridTemplateColumns: "1.4fr 1.2fr 0.7fr", gap: 8, marginBottom: 8 }}>
-                      <TextField.Root
+                      <TextField.Root maxLength={120}
                         size="2"
                         value={item.name}
                         onChange={e => updateStaged(item.localId, { name: e.target.value })}
                         placeholder="Tên chủ đề"
                       />
-                      <TextField.Root
+                      <TextField.Root maxLength={80}
                         size="2"
                         value={item.schemaId}
                         onChange={e => updateStaged(item.localId, { schemaId: e.target.value })}

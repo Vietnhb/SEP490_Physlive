@@ -109,7 +109,7 @@ export default function TeacherCommunity() {
       </nav>}
       <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 16 }}>
         <div className="toolbar" style={{ padding: 0, border: 0 }}>
-          <label className="search"><span className="sr">Tìm tài nguyên</span>{icon("search")}<input className="input" type="search" placeholder="Tìm mô phỏng, bài học, giáo viên…" value={query} onChange={event => setQuery(event.target.value)} /></label>
+          <label className="search"><span className="sr">Tìm tài nguyên</span>{icon("search")}<input className="input" type="search" maxLength={160} placeholder="Tìm mô phỏng, bài học, giáo viên…" value={query} onChange={event => setQuery(event.target.value)} /></label>
           <fieldset className="seg" data-ui="group" aria-label="Phạm vi chia sẻ">{([["ALL", "Tất cả"], ["PUBLIC", "Toàn hệ thống"], ["SHARED", "Trong trường"]] as const).map(([value, label]) =>
             <button key={value} type="button" aria-pressed={scope === value} onClick={() => setScope(value)}>{label}</button>)}</fieldset>
           <select className="input" style={{ width: 140 }} aria-label="Sắp xếp tài nguyên" value={sort} onChange={event => setSort(event.target.value as Sort)}><option value="latest">Mới nhất</option><option value="featured">Nổi bật</option><option value="title">Tên A–Z</option></select>

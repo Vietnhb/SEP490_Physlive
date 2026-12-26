@@ -19,7 +19,7 @@ export function AccountBirthField({ value, onChange, disabled, idPrefix }: Reado
   const today = new Date();
   const maximumDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
   return <FormField label="Ngày sinh" htmlFor={`${idPrefix}-dob`}>
-    <DateField radix="3" id={`${idPrefix}-dob`} name="dateOfBirth" max={maximumDate} value={value.dateOfBirth} disabled={disabled} onChange={value => onChange({ dateOfBirth: value })} />
+    <DateField radix="3" id={`${idPrefix}-dob`} name="dateOfBirth" min="1900-01-01" max={maximumDate} value={value.dateOfBirth} disabled={disabled} onChange={value => onChange({ dateOfBirth: value })} />
   </FormField>;
 }
 

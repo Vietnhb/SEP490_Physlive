@@ -2,7 +2,6 @@ import { ResourceDiscovery } from "../components/ResourceDiscovery";
 import { useCommunityLibrary } from "../hooks/useCommunityLibrary";
 import PageContainer from "../../../shared/layout/PageContainer";
 import styles from "./CommunityLibrary.module.css";
-import "../../assignments/styles/assignment-flow.css";
 import { useSessionStore } from "../../../shared/auth/sessionStore";
 import { canTeach } from "../../../shared/auth/permissions";
 

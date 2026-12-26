@@ -142,7 +142,7 @@ export function AssignmentList({ assignments, loading, error, onRefresh, onSelec
         <div className={s.toolbar}>
           <SegmentedControl.Root value={filter} onValueChange={value => { setFilter(value as Filter); setPage(1); }} size="3" aria-label="Trạng thái bài tập">{([["todo", "Cần làm"], ["submitted", "Đã nộp"], ["expired", "Quá hạn"], ["all", "Tất cả"]] as const).map(([value, label]) => <SegmentedControl.Item key={value} value={value}>{label}<span className={s.count}>{loading ? "–" : counts[value]}</span></SegmentedControl.Item>)}</SegmentedControl.Root>
           <div className={s.search}>
-            <TextField.Root type="search" size="3" aria-label="Tìm bài tập" placeholder="Tìm bài tập, lớp học…" value={search} onChange={event => { setSearch(event.target.value); setPage(1); }}><TextField.Slot><LearningIcon name="search" /></TextField.Slot></TextField.Root>
+            <TextField.Root type="search" maxLength={160} size="3" aria-label="Tìm bài tập" placeholder="Tìm bài tập, lớp học…" value={search} onChange={event => { setSearch(event.target.value); setPage(1); }}><TextField.Slot><LearningIcon name="search" /></TextField.Slot></TextField.Root>
             {classes.length > 0 && <Select.Root size="3" value={classFilter || "all"} onValueChange={value => { setClassFilter(value === "all" ? "" : value); setPage(1); }}><Select.Trigger aria-label="Lọc theo lớp học" /><Select.Content><Select.Item value="all">Tất cả lớp</Select.Item>{classes.map(([id, label]) => <Select.Item key={id} value={id}>{label}</Select.Item>)}</Select.Content></Select.Root>}
             <RefreshButton disabled={loading} onClick={onRefresh} />
           </div>

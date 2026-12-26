@@ -383,7 +383,7 @@ export function VersionsTab() {
               <circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" />
             </svg>
             <input
-              type="search"
+              type="search" maxLength={160}
               className={s.searchInput}
               aria-label="Tìm chủ đề"
               placeholder="Tìm tên hoặc mã chủ đề"
@@ -412,7 +412,7 @@ export function VersionsTab() {
         {!resource.loading && (
           <>
             <div className={s.scroll}>
-              <table className={s.table}>
+              <table className={s.table} data-phone-hide="3">
                 <thead>
                   <tr>
                     <th>Chủ đề</th>

@@ -345,7 +345,7 @@ export function useSimulationWorkspace(libraryState: LibraryWorkspaceState) {
         } catch (cause) {
           throw new Error(`Chưa lưu được thiết kế mới; bài đã lưu vẫn giữ cảnh trước đó. ${getError(cause)}`);
         }
-        setSavedMessage("Đã cập nhật hình ảnh trong thư viện.");
+        setSavedMessage("Đã cập nhật hình ảnh trong thư viện. Nếu đang chia sẻ, bài sẽ chờ duyệt lại.");
       }
       setValues(previous => renderDiagnostics ? previous : paramValues);
       setRunValues(previous => renderDiagnostics ? previous : paramValues);

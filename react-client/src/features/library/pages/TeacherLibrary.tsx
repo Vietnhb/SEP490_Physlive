@@ -85,8 +85,8 @@ export default function TeacherLibrary() {
   const hrow = (label: string, value: number, max: number, index: number) => <div className="hrow" key={label}><span><span>{label}</span><b>{value}</b></span><span className="bar"><i style={{ width: (max ? Math.round(value / max * 100) : 0) + "%", animationDelay: index * 70 + "ms" }}></i></span></div>;
 
   const renderLoading = () => {
-    if (loading) return <StudioTableSkeleton headers={headers} rows={10} rowHeight={82} columns={[46, 21, 13, 20]} label="Đang tải thư viện…" />;
-    if (rows.length) return <div className="table-scroll"><table className="table">
+    if (loading) return <StudioTableSkeleton headers={headers} phoneHide="2 3" rows={10} rowHeight={82} columns={[46, 21, 13, 20]} label="Đang tải thư viện…" />;
+    if (rows.length) return <div className="table-scroll"><table className="table" data-phone-hide="2 3">
             <thead><tr>{headers.map(header => <th scope="col" key={header || "actions"}>{header || <span className="sr">Thao tác</span>}</th>)}</tr></thead>
             <tbody>{rows.map(item => {
               const v = verification(item), s = sharing(item, tab === "mine");

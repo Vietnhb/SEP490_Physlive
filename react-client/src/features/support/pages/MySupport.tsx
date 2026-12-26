@@ -163,7 +163,7 @@ export default function MySupport() {
       <section className={s.panel} aria-label="Danh sách yêu cầu" aria-busy={loading}>
         <div className={s.panelHead}><h2>{renderCategory()}</h2><span aria-live="polite">{loading ? <ShimmerText width="5em" /> : !failed.length && `${filtered.length} yêu cầu`}</span></div>
         <div className={s.filters}>
-          <TextField.Root size="2" type="search" aria-label="Tìm theo tiêu đề hoặc mã" value={query} onChange={e => { setQuery(e.target.value); setPage(1); }} placeholder="Tìm theo tiêu đề hoặc mã…"><TextField.Slot><MagnifyingGlassIcon /></TextField.Slot></TextField.Root>
+          <TextField.Root size="2" type="search" maxLength={160} aria-label="Tìm theo tiêu đề hoặc mã" value={query} onChange={e => { setQuery(e.target.value); setPage(1); }} placeholder="Tìm theo tiêu đề hoặc mã…"><TextField.Slot><MagnifyingGlassIcon /></TextField.Slot></TextField.Root>
           <Select.Root size="2" value={phase} onValueChange={value => { setPhase(value as Phase); setPage(1); }}><Select.Trigger aria-label="Trạng thái yêu cầu" /><Select.Content position="popper"><Select.Item value="ALL">Tất cả trạng thái</Select.Item><Select.Item value="WAITING">Chờ xử lý</Select.Item><Select.Item value="PROCESSING">Đang xử lý</Select.Item><Select.Item value="DONE">Đã hoàn tất</Select.Item></Select.Content></Select.Root>
           {filtering && <Button type="button" variant="ghost" color="gray" onClick={resetFilters}>Xóa bộ lọc</Button>}
         </div>

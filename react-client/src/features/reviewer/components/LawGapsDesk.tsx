@@ -401,7 +401,7 @@ export function LawGapsDesk() {
             <circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" />
           </svg>
           <input
-            type="search"
+            type="search" maxLength={160}
             className={ts.searchInput}
             aria-label="Tìm trong lịch sử xử lý định luật"
             placeholder="Tìm chủ đề, đại lượng, người nhận / người sửa…"
@@ -628,7 +628,7 @@ export function LawGapsDesk() {
                   <circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" />
                 </svg>
                 <input
-                  type="search"
+                  type="search" maxLength={160}
                   className={s.searchInput}
                   aria-label="Tìm mục cần rà soát"
                   placeholder="Tìm đại lượng, công thức, mô tả…"
@@ -774,7 +774,7 @@ export function LawGapsDesk() {
                         <span className={s.fieldLabel}>
                           Ghi chú xử lý <span className={s.fieldHint}>(không bắt buộc)</span>
                         </span>
-                        <input
+                        <input maxLength={2000}
                           type="text"
                           className={s.noteInput}
                           placeholder="Đã thêm định luật … vào chủ đề …"

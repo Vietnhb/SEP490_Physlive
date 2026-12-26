@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Badge, Button, Heading, Progress, Select, Text } from "@radix-ui/themes";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { Button, Select } from "@radix-ui/themes";
+import s from "./StudentWorkbench.module.css";
 import LearningIcon from "../../../shared/ui/LearningIcon";
 import { useSessionStore } from "../../../shared/auth/sessionStore";
 import type { ExplorationTrial, InvestigationTrial } from "../../../shared/types/physlive";
@@ -66,7 +66,6 @@ export function StudentLabNotebook({ assignmentId, parameters, values, timeline,
   onRecorded: (settings: Record<string, number>) => void;
   onInsert: (text: string) => void;
 }>) {
-  const reducedMotion = useReducedMotion();
   const fields = useMemo(() => Object.keys(timeline?.frames.at(-1)?.values ?? {}).filter(key => !/(^|\.)(t|time|elapsed_time)$/i.test(key)), [timeline]);
   const teacherOutcome = outcomeKey?.replace(/^timeline\./, "");
   const [chosen, setChosen] = useState<string>("");
@@ -130,35 +129,30 @@ export function StudentLabNotebook({ assignmentId, parameters, values, timeline,
     trend ? "Nhận xét: " + trend : "",
   ].filter(Boolean).join("\n");
 
-  return <section className="student-notebook" aria-label="Sổ thí nghiệm">
-    <header className="student-panel-heading"><Heading as="h2" size="4"><LearningIcon name="book" /> Sổ thí nghiệm</Heading>
-      <Badge color={done ? "green" : "amber"} size="2">{done ? "Đủ dữ liệu" : `${Math.min(distinct, GOAL)}/${GOAL} lần thử`}</Badge></header>
-    <div className="student-notebook-goal">
-      <Text as="p" size="2"><strong>Gợi ý:</strong> thử ít nhất {GOAL} {exploration ? "bộ thông số khác nhau" : <>giá trị khác nhau của <strong>{focusLabel}</strong></>}, mỗi lần bấm “Ghi lại lần thử”. Các lần thử được gửi kèm bài nộp.</Text>
-      <Progress size="2" value={Math.min(distinct, GOAL) / GOAL * 100} color={done ? "green" : "amber"} aria-label="Tiến độ nhiệm vụ" />
-    </div>
-    {!teacherOutcome && fields.length > 1 && <label className="student-notebook-pick"><Text size="2" color="gray">Đại lượng theo dõi</Text>
+  return <section className={s.part} aria-label="Sổ thí nghiệm">
+    <div className={s.partHead}><h3>Sổ thí nghiệm</h3><span data-done={done || undefined}>{done ? `Đã ghi ${distinct} lần thử` : `${distinct}/${GOAL} lần thử`}</span></div>
+    {!teacherOutcome && fields.length > 1 && <label className={s.pick}><small>Đại lượng theo dõi</small>
       <Select.Root size="2" value={outcome} onValueChange={setChosen}><Select.Trigger aria-label="Đại lượng theo dõi" />
         <Select.Content position="popper">{fields.map(key => <Select.Item key={key} value={key}>{fieldName(fieldMeta, key)}{fieldMeta[key]?.unit ? ` (${fieldMeta[key]?.unit})` : ""}</Select.Item>)}</Select.Content></Select.Root></label>}
-    <div className="student-notebook-now">
-      <span><small>{focusName}</small><strong>{number(current)}{focusUnit}</strong></span>
-      <span aria-hidden="true">→</span>
-      <span><small>{outcomeName} lúc kết thúc</small><strong>{number(series.at(-1) ?? Number.NaN)}{unit}</strong></span>
-      <Button type="button" size="2" onClick={record} disabled={busy || !series.length || alreadyRecorded}><LearningIcon name="check" />{alreadyRecorded ? "Đã ghi lần này" : "Ghi lại lần thử"}</Button>
+    <div className={s.now}>
+      <div className={s.reading}>
+        <span><small>{focusName}</small><strong>{number(current)}{focusUnit}</strong></span><i aria-hidden="true">→</i>
+        <span><small>{outcomeName}, lúc kết thúc</small><strong>{number(series.at(-1) ?? Number.NaN)}{unit}</strong></span>
+      </div>
+      <Button type="button" size="2" onClick={record} disabled={busy || !series.length || alreadyRecorded}>{alreadyRecorded ? "Đã ghi lần thử này" : "Ghi lại lần thử"}</Button>
     </div>
-    {trials.length > 0 ? <table className="student-notebook-table">
-      <thead><tr><th scope="col">#</th><th scope="col">{exploration ? "Bộ thông số" : `${focusName}${bracketed(focusUnit)}`}</th><th scope="col">Lúc kết thúc{bracketed(unit)}</th><th scope="col">Nhỏ nhất</th><th scope="col">Lớn nhất</th><th scope="col"><span className="sr-only">Xoá</span></th></tr></thead>
-      <tbody><AnimatePresence initial={false}>{trials.map((trial, index) => <motion.tr key={trial.id} layout={!reducedMotion}
-        initial={reducedMotion ? false : { opacity: 0, backgroundColor: "rgba(34,197,94,.18)" }} animate={{ opacity: 1, backgroundColor: "rgba(0,0,0,0)" }} exit={{ opacity: 0 }} transition={{ duration: .5 }}>
+    {trials.length > 0 ? <table className={s.runs}>
+      <caption>{outcomeName}{bracketed(unit)} theo {exploration ? "bộ thông số" : focusLabel + bracketed(focusUnit)}</caption>
+      <thead><tr><th scope="col">#</th><th scope="col">Đã đặt</th><th scope="col">Kết thúc</th><th scope="col">Nhỏ nhất</th><th scope="col">Lớn nhất</th><th scope="col"><span className="sr-only">Xóa</span></th></tr></thead>
+      <tbody>{trials.map((trial, index) => <tr key={trial.id}>
         <td>{index + 1}</td><td>{setup(trial)}</td><td><strong>{number(trial.end)}</strong></td><td>{number(trial.min)}</td><td>{number(trial.max)}</td>
-        <td><button type="button" className="student-notebook-remove" aria-label={`Xoá lần thử ${index + 1}`} onClick={() => setTrials(list => list.filter(item => item.id !== trial.id))}>×</button></td>
-      </motion.tr>)}</AnimatePresence></tbody>
-    </table> : <Text as="p" size="2" color="gray">Chưa có lần thử nào. Kéo thanh trượt {exploration ? "bất kỳ" : `“${focusName}”`}, chờ mô phỏng chạy rồi bấm “Ghi lại lần thử”.</Text>}
-    <AnimatePresence>{trend && <motion.p key={trend} className={`student-notebook-trend${done ? " is-done" : ""}`} initial={reducedMotion ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
-      <LearningIcon name="activity" /> {trend}</motion.p>}</AnimatePresence>
-    {trials.length > 0 && <div className="student-notebook-actions">
-      <Button type="button" size="2" variant="soft" onClick={() => onInsert(tableText())}><LearningIcon name="edit" />Chèn bảng vào kết luận</Button>
-      <Button type="button" size="2" variant="ghost" color="gray" onClick={() => setTrials(list => exploration ? [] : list.filter(trial => (trial.field ?? outcome) !== outcome))}>Xoá các lần thử này</Button>
+        <td><button type="button" aria-label={`Xóa lần thử ${index + 1}`} onClick={() => setTrials(list => list.filter(item => item.id !== trial.id))}>×</button></td>
+      </tr>)}</tbody>
+    </table> : <small>Kéo thanh trượt {exploration ? "bất kỳ" : `“${focusName}”`}, chờ mô phỏng chạy rồi bấm “Ghi lại lần thử”. Nên thử ít nhất {GOAL} {exploration ? "bộ thông số" : "giá trị"} khác nhau; các lần thử được gửi kèm bài nộp.</small>}
+    {trend && <p className={s.trend}><LearningIcon name="activity" />{trend}</p>}
+    {trials.length > 0 && <div className={s.links}>
+      <button type="button" onClick={() => onInsert(tableText())}>Chèn bảng vào kết luận</button>
+      <button type="button" data-quiet onClick={() => setTrials(list => exploration ? [] : list.filter(trial => (trial.field ?? outcome) !== outcome))}>Xóa các lần thử</button>
     </div>}
   </section>;
 }

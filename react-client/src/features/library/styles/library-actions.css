@@ -45,7 +45,7 @@
 .library-share-option em { flex: 0 0 auto; margin-left: auto; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-style: normal; font-weight: 600; }
 .library-action-popover button.library-share-option[aria-current="true"]:disabled { opacity: 1; cursor: default; }
 /* Library row: the topic, then a small badge saying who sees the item (none for a private one). */
-.learn-library-items button small.library-item-meta { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.learn-library-items button small.library-item-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 12px; }
 .library-item-meta > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .library-share-tag {
   flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border-radius: 999px;

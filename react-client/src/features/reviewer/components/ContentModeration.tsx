@@ -247,7 +247,7 @@ export function ContentModeration() {
                 <path d="m21 21-4.3-4.3" />
               </svg>
               <input
-                type="search"
+                type="search" maxLength={160}
                 className={s.searchInput}
                 aria-label="Tìm mô phỏng"
                 placeholder="Tìm tiêu đề, chủ đề, giáo viên, trường"
@@ -468,7 +468,7 @@ function ReviewChecklist({ itemId, checked, onCheck, note, onNote }: Readonly<{
       <label htmlFor={`mod-note-${itemId}`} className={s.sectionLabel}>
         Ghi chú kiểm duyệt <span className={s.sectionHint}>(không bắt buộc)</span>
       </label>
-      <textarea
+      <textarea maxLength={4000}
         id={`mod-note-${itemId}`}
         className={s.textarea}
         rows={2}
@@ -529,7 +529,7 @@ function ReasonForm({ asking, reason, busy, onReason, onBack, onSubmit }: Readon
         </button>
       ))}
     </div>
-    <textarea
+    <textarea maxLength={4000}
       className={s.textarea}
       rows={3}
       required

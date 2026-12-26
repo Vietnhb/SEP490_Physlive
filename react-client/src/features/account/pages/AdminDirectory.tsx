@@ -111,7 +111,7 @@ export default function AdminDirectory() {
     <NoticeToast message={notice} onDismiss={() => setNotice("")} />
     <section className={s.list} aria-label="Danh sách tài khoản">
       <div className={s.toolbar}>
-        <TextField.Root size="3" type="search" aria-label="Tìm tài khoản" placeholder="Tìm tên, email, mã hoặc trường…" maxLength={200} value={query} onChange={event => { setQuery(event.target.value); setPage(1); }}><TextField.Slot><LearningIcon name="search" /></TextField.Slot></TextField.Root>
+        <TextField.Root size="3" type="search" aria-label="Tìm tài khoản" placeholder="Tìm tên, email, mã hoặc trường…" maxLength={160} value={query} onChange={event => { setQuery(event.target.value); setPage(1); }}><TextField.Slot><LearningIcon name="search" /></TextField.Slot></TextField.Root>
         <Select.Root size="3" value={role} onValueChange={value => filter("role", value)}><Select.Trigger aria-label="Vai trò" /><Select.Content position="popper">
           <Select.Item value={ALL}>{withCount("Tất cả vai trò", counts?.total)}</Select.Item>
           {ROLES.map(item => <Select.Item key={item} value={item}>{withCount(ROLE_LABELS[item], counts && (counts[item] ?? 0))}</Select.Item>)}

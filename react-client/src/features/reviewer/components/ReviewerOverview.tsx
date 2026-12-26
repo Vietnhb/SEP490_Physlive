@@ -15,7 +15,7 @@ type SchemaSummary = {
   schemaId: string;
   name: string;
   lifecycleStatus: string;
-  definition?: { grade?: string | number } | null;
+  grade?: string | null;
 };
 
 type PersonalUsageReport = {
@@ -167,7 +167,7 @@ export function ReviewerOverview({
   const canHandleComplaints = access.canReview && !access.isManager;
 
   const usageResource = useResource<PersonalUsageReport>("/reviewer/ai-usage?month=ALL", access.canEdit);
-  const schemasResource = useResource<SchemaSummary[]>("/reviewer/schemas", access.canEdit);
+  const schemasResource = useResource<SchemaSummary[]>("/reviewer/schemas/summary", access.canEdit);
   const sandboxResource = useResource<SandboxItem[]>("/reviewer/sandbox-simulations", access.canEdit);
   const libraryCountsResource = useResource<LibraryCounts>("/reviewer/library/counts", access.canReview);
   const complaintCountsResource = useResource<ComplaintCounts>("/support/complaints/counts", canHandleComplaints);
@@ -220,7 +220,7 @@ export function ReviewerOverview({
     const drafts = schemas.filter(item => item.lifecycleStatus === "DRAFT");
     const byGrade = new Map<string, number>();
     approved.forEach(item => {
-      const g = item.definition?.grade != null ? String(item.definition.grade).trim() : "";
+      const g = item.grade?.trim() ?? "";
       const label = g === "10" || g === "11" || g === "12" ? `Lớp ${g}` : "Chưa gắn lớp";
       byGrade.set(label, (byGrade.get(label) ?? 0) + 1);
     });

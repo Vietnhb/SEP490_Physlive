@@ -1,6 +1,4 @@
 import StudentProfileDialog from "./StudentProfileDialog";
-import profileStyles from "./StudentAvatar.module.css";
-import StudentAvatar from "./StudentAvatar";
 import { useMemo, useRef, useState, type FormEvent } from "react";
 import { Dialog, Tabs } from "radix-ui";
 import type { AssignmentSubmission } from "../../../shared/types/physlive";
@@ -73,14 +71,6 @@ function answerSummary(submission: AssignmentSubmission | undefined, missed: boo
   return text || "—";
 }
 
-/** Status dot colour of the classic table. */
-function classicTone(submission: AssignmentSubmission | undefined, missed: boolean, completed: boolean) {
-  if (!submission) return "waiting";
-  if (missed) return "pending";
-  if (!completed) return "progress";
-  return submission.gradingStatus === "TEACHER_CONFIRMED" ? "submitted" : "pending";
-}
-
 /** The grade line the teacher sees when the submission cannot be graded here. */
 function resultText(submission: AssignmentSubmission, maxScore: number) {
   if (!submission.completedAt) return "Học sinh chưa nộp bài nên chưa thể chấm điểm.";
@@ -102,7 +92,6 @@ type RowProps = Readonly<{
   measurementTolerance?: number;
   /** The student's version number when each student has their own, shown before they start too. */
   versionCode?: number;
-  avatarUrl?: string | null;
   onProfile: (studentId: number) => void;
   onOpen: (submission: AssignmentSubmission, view?: string) => void;
 }>;
@@ -124,33 +113,6 @@ function CanvasRow({ studentId, studentName, submission, dueAt, hasProfile, canM
     <td className="num">{submission && !missed ? <span className="actions" style={{ justifyContent: "flex-end", gap: 6 }}>
       <button type="button" className={"btn btn-sm" + (grade ? " btn-primary" : "")} aria-haspopup="dialog" onClick={() => onOpen(submission)}>{actionLabel(canManage, completed, submission)}</button>
     </span> : <span className="muted">—</span>}</td>
-  </tr>;
-}
-
-/** The student's answer in the classic table: a reason when there is none, otherwise its first lines. */
-function ClassicAnswer({ submission, missed, label, preview }: Readonly<{ submission?: AssignmentSubmission; missed: boolean; label: string; preview: string }>) {
-  if (missed) return "Không nộp trước hạn";
-  if (!submission) return "Chưa bắt đầu";
-  return <div className="lab-answer-preview"><small>{label}</small><p>{preview}</p></div>;
-}
-
-/** One student in the classic table. */
-function ClassicRow({ studentId, studentName, submission, dueAt, hasProfile, canManage, maxScore, avatarUrl, onProfile, onOpen }: RowProps) {
-  const details = predictionDetails(submission?.predictions);
-  const text = (details.conclusion || details.answer).replaceAll(/\s+/g, " ").trim();
-  const preview = text.length > 160 ? text.slice(0, 160) + "…" : text;
-  const completed = Boolean(submission?.completedAt);
-  const missed = submission?.gradingStatus === "MISSED_DEADLINE";
-  const tone = classicTone(submission, missed, completed);
-  return <tr>
-    <td data-label="Học sinh"><button type="button" className={"lab-student-cell " + profileStyles.profileButton} disabled={!hasProfile} aria-label={"Xem hồ sơ " + studentName} onClick={()=>onProfile(studentId)}><StudentAvatar src={avatarUrl} /><span><strong title={studentName}>{studentName}</strong></span></button></td>
-    <td data-label="Kết luận" className={submission ? "" : "lab-muted-cell"}><ClassicAnswer submission={submission} missed={missed} label={details.conclusion ? "Kết luận" : "Dự đoán"} preview={preview} /></td>
-    <td data-label="Nộp lúc">{submission?.completedAt ? <><time dateTime={submission.completedAt}>{formatDateTime(submission.completedAt)}</time>{submittedLate(submission, dueAt) && <small className="lab-late-badge">Nộp muộn</small>}</> : "—"}</td>
-    <td data-label="Trạng thái"><div className="lab-grade-status"><span className={`lab-status ${tone}`}><span className="lab-status-dot" aria-hidden="true" />{submission ? gradingLabel(submission) : "Chưa bắt đầu"}</span>{(completed || missed) && submission?.score != null && <strong>{gradeText(submission.score)}/{gradeText(submission.maxScore ?? maxScore)}</strong>}</div></td>
-    <td data-label="Thao tác" className="lab-grade-action">{submission && !missed ? <div className="lab-row-actions">
-      <button type="button" className="lab-grade-button" aria-haspopup="dialog" onClick={() => onOpen(submission)}>{actionLabel(canManage, completed, submission)}</button>
-      <button type="button" className="lab-history-button" aria-label="Lịch sử điểm" aria-haspopup="dialog" onClick={() => onOpen(submission, "history")}>Lịch sử</button>
-    </div> : <span className="lab-muted-cell">—</span>}</td>
   </tr>;
 }
 
@@ -207,10 +169,12 @@ function SubmittedWork({ submission, details, reference, criteria, measurement, 
 }
 
 /** The grading form's buttons: save the grade, or hand the work back after a confirmation. */
-function GradeActions({ confirming, busy, studentName, canReturn, onAsk, onCancel, onConfirm }: Readonly<{
-  confirming: boolean; busy: boolean; studentName: string; canReturn: boolean; onAsk: () => void; onCancel: () => void; onConfirm: () => void;
+function GradeActions({ confirming, busy, studentName, before, canReturn, onAsk, onCancel, onConfirm }: Readonly<{
+  confirming: boolean; busy: boolean; studentName: string;
+  /** The strict deadline the work has to be handed in again before. */
+  before?: string; canReturn: boolean; onAsk: () => void; onCancel: () => void; onConfirm: () => void;
 }>) {
-  if (confirming) return <fieldset className="grade-confirm" data-ui="group" aria-label="Xác nhận trả bài"><p>Trả bài cho {studentName} làm lại? Điểm và nhận xét trước đó được lưu trong lịch sử; học sinh sẽ cần nộp lại.</p>
+  if (confirming) return <fieldset className="grade-confirm" data-ui="group" aria-label="Xác nhận trả bài"><p>Trả bài cho {studentName} làm lại? Điểm và nhận xét trước đó được lưu trong lịch sử; học sinh sẽ cần nộp lại{before ? <> <b>trước {formatDateTime(before)}</b>, quá hạn là 0 điểm vì bài không nhận nộp trễ</> : null}.</p>
     <span className="actions" style={{ gap: 8, justifyContent: "flex-end" }}><button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={onCancel}>Hủy</button><button type="button" className="btn btn-sm btn-danger" disabled={busy} onClick={onConfirm}>Xác nhận trả bài</button></span></fieldset>;
   return <div className="actions" style={{ gap: 8, justifyContent: "space-between" }}>{canReturn ? <button type="button" className="btn btn-ghost" disabled={busy} onClick={onAsk}>Trả bài làm lại</button> : <span />}
     <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? "Đang lưu…" : "Xác nhận điểm"}</button></div>;
@@ -232,7 +196,7 @@ function canvasTone(submission?: AssignmentSubmission) {
   return "b-warn";
 }
 
-export function TeacherSubmissionTable({ record, students, filter, query, onGrade, onReopen, canvas = false }: Readonly<SubmissionTableProps & { canvas?: boolean }>) {
+export function TeacherSubmissionTable({ record, students, filter, query, onGrade, onReopen }: Readonly<SubmissionTableProps>) {
   const [gradingId, setGradingId] = useState("");
   const [profileId, setProfileId] = useState<number | null>(null);
   const [tab, setTab] = useState("work");
@@ -330,22 +294,14 @@ export function TeacherSubmissionTable({ record, students, filter, query, onGrad
   return <>
     <NoticeToast message={notice} onDismiss={() => setNotice("")} />
     {profileId != null && record.assignment.classId && <StudentProfileDialog classId={record.assignment.classId} userId={profileId} onClose={()=>setProfileId(null)} />}
-    {canvas ? <><div className="table-scroll"><table className="table">
+    <div className="table-scroll"><table className="table">
       <thead><tr><th scope="col">Học sinh</th><th scope="col">Kết luận / bài làm</th><th scope="col">Nộp lúc</th><th scope="col">Trạng thái</th><th scope="col"><span className="sr">Thao tác</span></th></tr></thead>
       <tbody>{rows.slice((current - 1) * size, current * size).map(({ studentId, studentName, submission }) =>
         <CanvasRow key={studentId} studentId={studentId} studentName={studentName} submission={submission} versionCode={template?.students[String(studentId)]?.code} {...rowShared} />)}{rows.length === 0 && <tr><td colSpan={5} className="muted">Không có học sinh phù hợp với bộ lọc hiện tại.</td></tr>}</tbody>
     </table></div>
       {rows.length > 0 && <div className="pager"><span aria-live="polite">Hiển thị {(current - 1) * size + 1}–{Math.min(current * size, rows.length)} / {rows.length} học sinh</span>
         <span className="actions" style={{ gap: 8, alignItems: "center" }}><label className="pager-size">Số dòng <select className="input" style={{ width: 72 }} aria-label="Số học sinh mỗi trang" value={size} onChange={event => { setSize(Number(event.target.value)); setPage(1); }}>{[10, 25, 50].map(value => <option key={value} value={value}>{value}</option>)}</select></label>
-          <button type="button" className="btn btn-sm" disabled={current <= 1} onClick={() => setPage(current - 1)}>Trước</button><span>Trang {current} / {pages}</span><button type="button" className="btn btn-sm" disabled={current >= pages} onClick={() => setPage(current + 1)}>Sau</button></span></div>}</> : <div className="modern-table-wrapper lab-submission-table-wrapper">
-      <table className="modern-table lab-submission-table">
-        <colgroup><col style={{ width: "22%" }} /><col style={{ width: "28%" }} /><col style={{ width: "18%" }} /><col style={{ width: "17%" }} /><col style={{ width: "15%" }} /></colgroup>
-        <thead><tr><th scope="col">Học sinh</th><th scope="col">Kết luận / bài làm</th><th scope="col">Nộp lúc</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th></tr></thead>
-        <tbody>{rows.map(({ studentId, studentName, submission }) =>
-          <ClassicRow key={studentId} studentId={studentId} studentName={studentName} submission={submission}
-            avatarUrl={submission?.studentAvatarUrl || students.get(studentId)?.avatarUrl} {...rowShared} />)}{rows.length === 0 && <tr><td colSpan={5} className="lab-muted-cell">Không có học sinh phù hợp với bộ lọc hiện tại.</td></tr>}</tbody>
-      </table>
-    </div>}
+          <button type="button" className="btn btn-sm" disabled={current <= 1} onClick={() => setPage(current - 1)}>Trước</button><span>Trang {current} / {pages}</span><button type="button" className="btn btn-sm" disabled={current >= pages} onClick={() => setPage(current + 1)}>Sau</button></span></div>}
     <span ref={setAnchor} hidden />
     <Dialog.Root open={!!selected} onOpenChange={open => { if (!open && !busy) setGradingId(""); }}>
       <Dialog.Portal container={portal.isConnected ? portal : undefined}>
@@ -367,7 +323,7 @@ export function TeacherSubmissionTable({ record, students, filter, query, onGrad
                   <label className="field"><span>{selected.gradingStatus === "TEACHER_CONFIRMED" ? "Lý do thay đổi điểm / trả bài (bắt buộc)" : "Lý do / ghi chú (không bắt buộc)"}</span>
                     <textarea className="input" rows={2} maxLength={2000} disabled={busy} required={selected.gradingStatus === "TEACHER_CONFIRMED"} value={reason} onChange={event => setReason(event.target.value)} placeholder="Nêu lý do để lưu trong lịch sử…" /></label>
                   {actionError && <p className="badge b-danger" role="alert" style={{ margin: 0, whiteSpace: "normal" }}>{actionError}</p>}
-                  <GradeActions confirming={confirmReturn} busy={busy} studentName={selectedName} canReturn={record.assignment.status === "ACTIVE"}
+                  <GradeActions confirming={confirmReturn} busy={busy} studentName={selectedName} before={record.assignment.allowLateSubmission === false ? record.assignment.dueAt : undefined} canReturn={record.assignment.status === "ACTIVE"}
                     onAsk={() => setConfirmReturn(true)} onCancel={() => setConfirmReturn(false)} onConfirm={() => void reopen()} />
                 </form> : <GradeResult submission={selected} maxScore={maxScore} />}
               </div>}

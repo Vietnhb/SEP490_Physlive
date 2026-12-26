@@ -189,6 +189,6 @@ export type PersonalizationRequest = {
 
 export type CreateAssignment = { libraryItemId: string; classId?: string; title: string; description?: string; questions: AssignmentQuestions; studentIds: number[]; dueAt?: string; allowLateSubmission?: boolean; gradingCriteria?: { expectedValue?: number; tolerance?: number; seriesSource?: string; sampleTime?: number; unit?: string }; maxScore?: number; personalization?: PersonalizationRequest };
 
-export type UpdateAssignment = { libraryItemId?: string; title?: string; description?: string | null; questions?: AssignmentQuestions; studentIds?: number[]; dueAt?: string | null; allowLateSubmission?: boolean; maxScore?: number };
+export type UpdateAssignment = { libraryItemId?: string; title?: string; description?: string | null; questions?: AssignmentQuestions; studentIds?: number[]; dueAt?: string | null; allowLateSubmission?: boolean; maxScore?: number; /** {} gives everyone the same numbers again; left out, the versions stay */ personalization?: Record<string, never> };
 
 export type AssignmentSubmission = { id: string; assignmentId: string; studentId: number; studentName: string; studentAvatarUrl?: string | null; predictions: unknown; submittedAt: string; completedAt?: string | null; score?: number | null; maxScore?: number | null; feedback?: string | null; gradingStatus?: "PENDING" | "AI_GRADED" | "TEACHER_CONFIRMED" | "RETURNED" | "MISSED_DEADLINE"; gradedAt?: string | null; gradedById?: number | null; gradedByName?: string | null; retryAllowed?: boolean; personal?: PersonalVersion | null };

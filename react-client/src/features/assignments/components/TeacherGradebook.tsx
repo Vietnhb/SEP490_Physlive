@@ -98,8 +98,8 @@ export default function TeacherGradebook({ classId, onReviewSubmission }: Readon
   return <div ref={node => { panel.current = node; setHost(node); }} style={{ display: "flex", flexDirection: "column" }}>
     <PageActions><button type="button" className="btn btn-sm btn-ghost" disabled={busy || invalidDates} onClick={() => void resource.refresh()}>{icon("refresh")}Làm mới</button></PageActions>
     <fieldset className="toolbar" data-ui="group" aria-label="Lọc bảng điểm" style={{ flexWrap: "wrap" }}>
-      <label className="search"><span className="sr">Tìm học sinh</span>{icon("search")}<input className="input" type="search" placeholder="Tìm học sinh…" value={query} onChange={event => { setQuery(event.target.value); setPage(0); setSelected(null); }} /></label>
-      <label className="search"><span className="sr">Tìm bài tập</span>{icon("file")}<input className="input" type="search" placeholder="Tìm bài tập…" value={title} onChange={event => { setTitle(event.target.value); setAssignmentId("ALL"); resetPages(); }} /></label>
+      <label className="search"><span className="sr">Tìm học sinh</span>{icon("search")}<input className="input" type="search" maxLength={160} placeholder="Tìm học sinh…" value={query} onChange={event => { setQuery(event.target.value); setPage(0); setSelected(null); }} /></label>
+      <label className="search"><span className="sr">Tìm bài tập</span>{icon("file")}<input className="input" type="search" maxLength={160} placeholder="Tìm bài tập…" value={title} onChange={event => { setTitle(event.target.value); setAssignmentId("ALL"); resetPages(); }} /></label>
       <select className="input" style={{ width: 170 }} aria-label="Thành viên lớp" value={membership} onChange={event => { setMembership(event.target.value); setPage(0); setSelected(null); }}>
         <option value="CURRENT">Đang học trong lớp</option><option value="FORMER">Đã rời lớp</option><option value="ALL">Tất cả học sinh</option></select>
       <select className="input" style={{ width: 200 }} aria-label="Xem riêng một bài" value={assignmentId} onChange={event => { setAssignmentId(event.target.value); resetPages(); }}>
