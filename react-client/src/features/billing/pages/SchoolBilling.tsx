@@ -170,7 +170,7 @@ export default function SchoolBilling() {
   return <motion.div className={`admin-content ${s.billing}`} initial={reducedMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reducedMotion ? 0 : .18 }}>
     <RefreshButton onClick={() => void load()} disabled={loading || busy} />
     <header className={s.pageHeading}><h1>Mua & gia hạn gói</h1><PageArt name="billing" /></header>
-    {user?.billingRequired && <div className="admin-error-banner" aria-live="polite" aria-atomic="true">Trường chưa có gói còn hiệu lực. Hãy chọn gói và hoàn tất thanh toán để mở các chức năng quản lý.</div>}
+    {user?.billingRequired && <div className="admin-error-banner" aria-live="polite" aria-atomic="true">Trường chưa có gói còn hiệu lực. Hãy chọn gói và thanh toán để thêm, sửa tài khoản, lớp học và để giáo viên tạo mô phỏng bằng AI.</div>}
     {error && <div className="admin-error-banner" role="alert">{error}<Button variant="soft" color="red" onClick={() => void load()}>Tải lại</Button></div>}
     {loading ? <BillingLoading /> : billing && <>
       {renderCurrentPlan(billing)}

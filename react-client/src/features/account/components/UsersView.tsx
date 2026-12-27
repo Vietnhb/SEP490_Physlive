@@ -1,3 +1,4 @@
+import { usePlanEnded } from "../../../shared/hooks/useSchoolPlan";
 import { failedLoads } from "../../../shared/hooks/failedLoad";
 import LoadFailed from "../../../shared/ui/LoadFailed";
 import PageArt from "../../../shared/ui/PageArt";
@@ -152,6 +153,7 @@ export function UsersView({ schoolId, schoolName }: Readonly<{ schoolId?: string
   const visibleItems = items;
   const updateDetails = (details: Partial<AccountDetails>) => setForm(current => ({ ...current, ...details }));
 
+  const planEnded = usePlanEnded();
   const openCreate = () => {
     setError("");
     setNotice("");
@@ -362,7 +364,7 @@ export function UsersView({ schoolId, schoolName }: Readonly<{ schoolId?: string
         <h1>{schoolName ?? (schoolScoped ? "Tài khoản nhà trường" : "Quản lý người dùng")}</h1>
       </div>
       <div className={styles.headingActions}>
-        {canCreate && <ThemeButton type="button" size="3" className={styles.createBtn} disabled={busy} onClick={openCreate}><LearningIcon name="plus" />Tạo tài khoản</ThemeButton>}
+        {canCreate && <ThemeButton type="button" size="3" className={styles.createBtn} disabled={busy || planEnded} onClick={openCreate}><LearningIcon name="plus" />Tạo tài khoản</ThemeButton>}
       <PageArt name="users" /></div>
     </header>
 

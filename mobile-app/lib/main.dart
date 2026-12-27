@@ -7,7 +7,6 @@ import 'package:physlive_mobile/core/session.dart';
 import 'package:physlive_mobile/features/account/account_screens.dart';
 import 'package:physlive_mobile/features/home/home_shell.dart';
 import 'package:physlive_mobile/features/public/public_screens.dart';
-import 'package:physlive_mobile/features/school/school_billing_and_reports_screen.dart';
 import 'package:physlive_mobile/ui/theme.dart';
 
 Future<void> main() async {
@@ -121,8 +120,6 @@ class _Gate extends StatelessWidget {
       screen = const MySupportScreen(key: ValueKey('suspended-support'));
     } else if (user.mustChangePassword) {
       screen = const ChangePasswordScreen(key: ValueKey('password'), forced: true);
-    } else if (user.isSchool && user.billingRequired) {
-      screen = const SchoolBillingScreen(key: ValueKey('school-billing-required'));
     } else if (!user.usesApp) {
       screen = const WebOnlyScreen(key: ValueKey('web-only'));
     } else {

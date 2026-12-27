@@ -127,11 +127,6 @@ public class AuthService {
         String role = user.getRole() == null ? null : user.getRole().getName();
         RoleName roleName = RoleName.from(role)
                 .orElseThrow(() -> ApiException.forbidden("Tài khoản chưa được thiết lập vai trò"));
-        if (!suspended && !user.isMustChangePassword() && (roleName == RoleName.STAFF || roleName == RoleName.STUDENT)
-                && !licenseCheckService.isLicenseActive(user)) {
-            throw ApiException.forbidden("Gói của trường chưa có hiệu lực. Vui lòng liên hệ quản lý trường.");
-        }
-
         user.setLastLogin(java.time.Instant.now());
         userRepository.save(user);
 

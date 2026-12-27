@@ -1,3 +1,4 @@
+import { usePlanEnded } from "../../../shared/hooks/useSchoolPlan";
 import { ThrowIllustration } from "./PhysicsGlyph";
 import BuildingProgress, { type BuildPhase } from "./BuildingProgress";
 import { useState } from "react";
@@ -25,6 +26,7 @@ export default function SimulationStage({ input, preview, complaint, readoutsTar
     recognition, correction, setCorrection, editingRecognition, setEditingRecognition, recognitionLowConfidence,
     intent, revision, setRevision, normalize, handleRecognition, handleRevision, generate, reset, opening,
   } = input;
+  const planEnded = usePlanEnded();
   const { simulation, liveTimeline, presentation, runValues, sandboxKey, validation, renderError, setRenderError, restartPreview, recomputing } = preview;
   let currentStep: 1 | 2 | 3;
   if (intent?.stage === "EXPLAIN") currentStep = 3;
@@ -92,7 +94,7 @@ export default function SimulationStage({ input, preview, complaint, readoutsTar
         <textarea id="simulation-visual-feedback" value={visualFeedback} disabled={busy} rows={2} maxLength={3000}
           placeholder="Ví dụ: vẽ rõ ròng rọc hơn, nhãn đang che vật, đổi sang bối cảnh phòng thí nghiệm…"
           onChange={event => setVisualFeedback(event.target.value)} />
-        <button type="button" className="simulation-restart-button" disabled={busy || !visualFeedback.trim()} onClick={() => void generate({
+        <button type="button" className="simulation-restart-button" disabled={busy || planEnded || !visualFeedback.trim()} onClick={() => void generate({
           code: visualSource(shown),
           message: visualFeedback,
         })}>{busy ? "AI đang vẽ lại…" : "Vẽ lại hình minh họa"}</button>
@@ -161,7 +163,7 @@ export default function SimulationStage({ input, preview, complaint, readoutsTar
                 <button
                   type="submit"
                   className="simulation-primary-button simulation-composer__send"
-                  disabled={busy || (!sourceFile && !text.trim())}
+                  disabled={busy || planEnded || (!sourceFile && !text.trim())}
                 >
                   {busy ? "Đang đọc…" : "Tiếp tục"}
                 </button>
@@ -270,7 +272,7 @@ export default function SimulationStage({ input, preview, complaint, readoutsTar
                   <button
                     type="submit"
                     className="simulation-primary-button"
-                    disabled={busy || !revision.trim()}
+                    disabled={busy || planEnded || !revision.trim()}
                   >
                     Gửi mô tả mới
                   </button>
@@ -308,7 +310,7 @@ export default function SimulationStage({ input, preview, complaint, readoutsTar
                   value={revision}
                   onChange={(event) => setRevision(event.target.value)}
                 />
-                <button type="submit" disabled={busy || !revision.trim()}>Cập nhật</button>
+                <button type="submit" disabled={busy || planEnded || !revision.trim()}>Cập nhật</button>
               </form>
             </>
           )}

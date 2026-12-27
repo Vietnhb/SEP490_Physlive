@@ -1,3 +1,4 @@
+import { usePlanEnded } from "../../../shared/hooks/useSchoolPlan";
 import { ShimmerRows } from "../../../shared/ui/Shimmer";
 import { useState, type Ref } from "react";
 import Icon from "../../../shared/ui/LearningIcon";
@@ -19,6 +20,7 @@ export default function SimulationInspector({ experiment, explanation, save, lib
   // the admin keeps these (at most four); while they load the section simply waits
   const examples = useResource<QuickExample[]>("/quick-examples");
   const quickExamples = (examples.data ?? []).slice(0, 4);
+  const planEnded = usePlanEnded();
   const { intent, revision, setRevision, handleRevision } = explanation;
   const { busy, saveOpen, savedMessage, dismissSaved, renderError, currentSimulationId, canManageLearningContent,
     folders, onBusyChange, onFolder, onSaved, onClose, onOpen, onDiscard } = save;
@@ -197,7 +199,7 @@ export default function SimulationInspector({ experiment, explanation, save, lib
                   onChange={(event) => setRevision(event.target.value)}
                   placeholder="Ví dụ: Thay đổi vận tốc hoặc góc ném..."
                 />
-                <button type="submit" disabled={busy || !revision.trim()}>Cập nhật giải thích</button>
+                <button type="submit" disabled={busy || planEnded || !revision.trim()}>Cập nhật giải thích</button>
               </form>
             )}
           </div>

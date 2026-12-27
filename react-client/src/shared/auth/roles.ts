@@ -94,12 +94,12 @@ export function assignableRoles(actor: string | null | undefined, currentRole?: 
   return [];
 }
 
-export function roleHome(role: string | null | undefined, billingRequired = false): string {
+export function roleHome(role: string | null | undefined): string {
   switch (role) {
     case 'ADMIN': return '/admin';
     case 'MANAGER': return '/manager';
     case 'REVIEWER': return '/reviewer';
-    case 'SCHOOL': return billingRequired ? '/school/billing' : '/school';
+    case 'SCHOOL': return '/school';
     case 'STAFF': return '/teacher';
     case 'STUDENT': return '/student';
     default: return '/';

@@ -369,6 +369,7 @@ th:where(:not(.rt-TableCell)) {
   font-size: 13px;
   line-height: 1.5;
 }
+.license-notice a { margin-left: 4px; color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
 .license-notice button {
   display: inline-flex;
   align-items: center;

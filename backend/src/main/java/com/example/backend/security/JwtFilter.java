@@ -26,8 +26,11 @@ public class JwtFilter extends OncePerRequestFilter {
     private static final String CURRENT_USER_ROUTE = "/api/user/me";
     private static final String SCHOOL_DISABLED_MESSAGE =
             "Trường đã bị vô hiệu hóa. Vui lòng liên hệ quản trị viên.";
-    private static final String LICENSE_REQUIRED_MESSAGE =
-            "Gói của trường chưa có hiệu lực. Vui lòng liên hệ quản lý trường.";
+    private static final List<String> AI_ROUTES = List.of("/api/simulation/understand", "/api/simulation/revise", "/api/simulation/generate");
+    private static final String AI_NEEDS_PLAN_MESSAGE =
+            "Gói của trường đã hết hiệu lực nên chưa tạo được mô phỏng bằng AI. Các chức năng khác vẫn dùng bình thường.";
+    private static final String MANAGING_NEEDS_PLAN_MESSAGE =
+            "Gói của trường đã hết hiệu lực nên hiện chỉ xem được. Vui lòng gia hạn gói để thêm hoặc sửa.";
 
     private final JwtUtil jwtUtil;
     private final UserRepository userRepository;
@@ -110,41 +113,25 @@ public class JwtFilter extends OncePerRequestFilter {
             writePasswordChangeRequired(response);
             return false;
         }
-        boolean licenseActive = licenseCheckService.isLicenseActive(user);
-        if (!passwordLifecyclePath && (RoleName.STAFF.matches(role) || RoleName.STUDENT.matches(role)) && !licenseActive) {
-            writeForbidden(response, LICENSE_REQUIRED_MESSAGE);
-            return false;
-        }
-        if (!passwordLifecyclePath && RoleName.SCHOOL.matches(role) && !licenseActive && !isManagerBillingPath(path)) {
-            writeForbidden(response, "Vui lòng mua hoặc gia hạn gói để tiếp tục sử dụng PhysLive.");
-            return false;
-        }
-        boolean schoolRole = RoleName.from(role).map(RoleName::isSchoolRole).orElse(false);
         boolean write = !List.of("GET", "HEAD", "OPTIONS").contains(method);
-        if (schoolRole && write && needsLicenceToWrite(role, method, path) && !licenseActive) {
-            writeForbidden(response, "Gói sử dụng của trường hiện không cho phép thay đổi dữ liệu");
-            return false;
-        }
-        return true;
+        if (!write || passwordLifecyclePath) return true;
+        // only a request the plan decides about has to look at the plan
+        String refusal = null;
+        if (RoleName.SCHOOL.matches(role) && managesSchool(path)) refusal = MANAGING_NEEDS_PLAN_MESSAGE;
+        else if (RoleName.STAFF.matches(role) && AI_ROUTES.contains(path)) refusal = AI_NEEDS_PLAN_MESSAGE;
+        if (refusal == null || licenseCheckService.isLicenseActive(user)) return true;
+        writeForbidden(response, refusal);
+        return false;
     }
 
-    /** API writes need a licence, except sign-in, the account's own settings and the manager renewing the plan. */
-    private static boolean needsLicenceToWrite(String role, String method, String path) {
-        boolean managerRenewalRequest = RoleName.SCHOOL.matches(role)
-                && "POST".equals(method)
-                && ("/api/school/billing/quote".equals(path)
-                        || "/api/school/billing/checkout".equals(path));
-        return path.startsWith("/api/")
-                && !path.startsWith("/api/auth/") && !path.startsWith("/api/user/me/")
-                && !managerRenewalRequest;
-    }
-
-    private static boolean isManagerBillingPath(String path) {
-        return path.startsWith("/api/auth/")
-                || CURRENT_USER_ROUTE.equals(path)
-                || "/api/user/me/license".equals(path)
-                || "/api/school/billing".equals(path)
-                || path.startsWith("/api/school/billing/");
+    /**
+     * What the school's own account may not do without a plan in force: any change but its own settings, renewing the
+     * plan and asking for support. Teaching goes on without a plan; only making simulations with AI waits for one.
+     */
+    private static boolean managesSchool(String path) {
+        return path.startsWith("/api/") && !path.startsWith("/api/auth/") && !path.startsWith("/api/user/me/")
+                && !path.startsWith("/api/notifications/read") && !path.startsWith("/api/support/")
+                && !path.startsWith("/api/school/billing/") && !path.endsWith("/compute");
     }
 
     private static boolean isSuspendedPortalPath(String method, String path) {

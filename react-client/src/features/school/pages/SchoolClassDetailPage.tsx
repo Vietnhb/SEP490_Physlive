@@ -1,3 +1,4 @@
+import { usePlanEnded } from "../../../shared/hooks/useSchoolPlan";
 import { schoolYearChoices } from "../../../shared/lib/schoolYear";
 import { failedLoads } from "../../../shared/hooks/failedLoad";
 import LoadFailed from "../../../shared/ui/LoadFailed";
@@ -65,6 +66,7 @@ function AccountPicker({ value, disabled, label, placeholder, emptyLabel, option
 }
 
 export default function SchoolClassDetailPage() {
+  const planEnded = usePlanEnded();
   const { classId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const editRequested = searchParams.get("mode") === "edit";
@@ -211,7 +213,7 @@ export default function SchoolClassDetailPage() {
           <p>{detail ? `Khối ${detail.gradeLevel} · ${detail.schoolYear} · ${detail.subject || "Chưa cập nhật môn học"}` : <ShimmerText width="13em" />}</p>
         </div>
         <div className={layout.headerActions}>
-          {!gradeMode && detail?.active !== false && <Button size="3" disabled={!detail} variant={editMode ? "soft" : "solid"} onClick={() => changeMode(!editMode)}>{editMode ? "Xong" : <><LearningIcon name="edit" />Chỉnh sửa</>}</Button>}
+          {!gradeMode && detail?.active !== false && <Button size="3" disabled={!detail || planEnded} variant={editMode ? "soft" : "solid"} onClick={() => changeMode(!editMode)}>{editMode ? "Xong" : <><LearningIcon name="edit" />Chỉnh sửa</>}</Button>}
           <PageArt name="classroom" />
         </div>
       </div>

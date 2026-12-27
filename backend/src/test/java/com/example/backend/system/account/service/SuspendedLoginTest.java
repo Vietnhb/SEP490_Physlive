@@ -43,11 +43,11 @@ class SuspendedLoginTest {
         assertThrows(ApiException.class, () -> service.login(user.getEmail(), "wrong"));
         verifyNoInteractions(jwt);
     }
-    @Test void unknownLegacyFlagAndActiveExpiredStudentRemainBlocked() {
+    @Test void unknownLegacyFlagRemainsBlockedAndAnExpiredPlanStillSignsInToRead() {
         setup("STUDENT", null);
         assertThrows(ApiException.class, () -> service.login(user.getEmail(), "correct"));
-        user.setActive(true); user.setMustChangePassword(false);
-        assertThrows(ApiException.class, () -> service.login(user.getEmail(), "correct"));
         verifyNoInteractions(jwt);
+        user.setActive(true); user.setMustChangePassword(false);
+        assertEquals("token", service.login(user.getEmail(), "correct").getToken());
     }
 }

@@ -1,3 +1,4 @@
+import { usePlanEnded } from "../../../../shared/hooks/useSchoolPlan";
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { Badge, Button, Callout, IconButton, Select, Text, TextField } from "@radix-ui/themes";
 import { CheckCircledIcon, DownloadIcon, ExclamationTriangleIcon, FileTextIcon, ReloadIcon, TrashIcon, UploadIcon } from "@radix-ui/react-icons";
@@ -57,6 +58,7 @@ export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChan
   const fileRef = useRef<HTMLInputElement>(null);
   const busyRef = useRef(false);
   const [busy, setBusy] = useState(false);
+  const planEnded = usePlanEnded();
   const [templateBusy, setTemplateBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -309,7 +311,7 @@ export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChan
       <div className={s.actions}>
         <Text size="2" color="gray">{footnote}</Text>
         {dirty ? <Button size="3" disabled={busy || !preview.rows.length} loading={busy} onClick={() => void validate()}><ReloadIcon />Kiểm tra lại</Button>
-          : <Button size="3" disabled={busy || !preview.canCommit} loading={busy} onClick={() => void commit()}><CheckCircledIcon />Nhập {preview.rows.length.toLocaleString("vi-VN")} {RESULT_NOUNS[kind]}</Button>}
+          : <Button size="3" disabled={busy || planEnded || !preview.canCommit} loading={busy} onClick={() => void commit()}><CheckCircledIcon />Nhập {preview.rows.length.toLocaleString("vi-VN")} {RESULT_NOUNS[kind]}</Button>}
       </div>
     </section>}
   </div>;
