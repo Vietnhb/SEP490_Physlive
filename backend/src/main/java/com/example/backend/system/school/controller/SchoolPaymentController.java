@@ -52,10 +52,10 @@ public class SchoolPaymentController {
         return Map.of("status", payments.status(id));
     }
 
-    /** The buyer is back from VNPAY: the payment is checked with VNPAY at once. */
+    /** The buyer is back from VNPAY, with what VNPAY wrote on the address of the page: the payment is settled at once. */
     @PostMapping("/api/auth/payments/{id}/confirm")
-    public Map<String, String> confirm(@PathVariable String id) {
-        return Map.of("status", payments.confirm(id));
+    public Map<String, String> confirm(@PathVariable String id, @RequestBody(required = false) Map<String, String> returned) {
+        return Map.of("status", payments.confirm(id, returned));
     }
 
     @GetMapping("/api/admin/payment-notifications")

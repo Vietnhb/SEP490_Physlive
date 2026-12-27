@@ -84,7 +84,7 @@ public class SchoolPaymentService {
     private final ApplicationEventPublisher events;
     private final org.springframework.transaction.support.TransactionTemplate transactions;
     /** How long a payment VNPAY could not be asked about keeps being asked about before an administrator has to look. */
-    private static final java.time.Duration ASKED_FOR = java.time.Duration.ofHours(6);
+    private static final java.time.Duration ASKED_FOR = java.time.Duration.ofMinutes(30);
     private static final java.time.Duration BETWEEN_QUESTIONS = java.time.Duration.ofSeconds(8);
     private final Map<UUID, Instant> lastAsked = new java.util.concurrent.ConcurrentHashMap<>();
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
@@ -227,8 +227,7 @@ public class SchoolPaymentService {
 
     @Transactional
     public Map<String, String> ipn(Map<String, String> fields) {
-        if (vnpay.hashSecret().isBlank() || !MessageDigest.isEqual(sign(canonicalIpn(fields)).getBytes(StandardCharsets.US_ASCII),
-            fields.getOrDefault(VNP_SECURE_HASH, "").toLowerCase(Locale.ROOT).getBytes(StandardCharsets.US_ASCII))) return reply("97", "Invalid signature");
+        if (!signedByProvider(fields)) return reply("97", "Invalid signature");
         if (!vnpay.tmnCode().equals(fields.get(VNP_TMN_CODE))) return reply("97", "Invalid merchant");
         UUID id = parsePaymentId(fields.get(VNP_TXN_REF)).orElse(null);
         if (id == null) return reply("01", ORDER_NOT_FOUND);
@@ -242,11 +241,20 @@ public class SchoolPaymentService {
         entityManager.refresh(payment);
         if (!Long.toString(payment.getAmountVnd() * 100).equals(fields.get(VNP_AMOUNT))) return reply("04", "Invalid amount");
         boolean success = "00".equals(fields.get(VNP_RESPONSE_CODE)) && "00".equals(fields.get(VNP_TRANSACTION_STATUS));
-        if (!PENDING.equals(payment.getStatus()) && !(FAILED.equals(payment.getStatus()) && success)) return reply("02", "Order already confirmed");
+        // money that arrives late still opens the plan, whatever the payment was taken for in the meantime
+        if (!open(payment) && !(FAILED.equals(payment.getStatus()) && success)) return reply("02", "Order already confirmed");
         if ("00".equals(fields.get(VNP_RESPONSE_CODE)) && "00".equals(fields.get(VNP_TRANSACTION_STATUS))) {
             activate(payment, fields.get(VNP_TRANSACTION_NO));
         } else if ("02".equals(fields.get(VNP_TRANSACTION_STATUS))) payment.setStatus(FAILED);
         return reply("00", "Confirm success");
+    }
+
+    /** VNPAY signs its call with the values as they are, and the address it sends the buyer back to with them encoded. */
+    private boolean signedByProvider(Map<String, String> fields) {
+        if (vnpay.hashSecret().isBlank()) return false;
+        byte[] claimed = fields.getOrDefault(VNP_SECURE_HASH, "").toLowerCase(Locale.ROOT).getBytes(StandardCharsets.US_ASCII);
+        return MessageDigest.isEqual(sign(canonicalIpn(fields)).getBytes(StandardCharsets.US_ASCII), claimed)
+                || MessageDigest.isEqual(sign(canonical(fields)).getBytes(StandardCharsets.US_ASCII), claimed);
     }
 
     private static Map<String, String> reply(String code, String message) { return Map.of("RspCode", code, "Message", message); }
@@ -468,9 +476,20 @@ public class SchoolPaymentService {
         return payments.findLockedById(id).map(payment -> { entityManager.refresh(payment); return payment; });
     }
 
-    /** The result page asks for its payment to be checked now, whether or not VNPAY's own call has come. */
-    public String confirm(String providerRef) {
+    /**
+     * The result page asks for its payment to be settled now, whether or not VNPAY's own call has come. What VNPAY wrote
+     * on the address the buyer came back to is signed like that call and counts as much; VNPAY itself is asked only
+     * without it, as it does not answer every server.
+     */
+    public String confirm(String providerRef, Map<String, String> returned) {
         UUID id = parsePaymentId(providerRef).orElseThrow(() -> ApiException.badRequest("Mã giao dịch không hợp lệ."));
+        String before = statusOf(id);
+        if (returned != null && id.equals(parsePaymentId(returned.get(VNP_TXN_REF)).orElse(null)) && signedByProvider(returned)) {
+            transactions.executeWithoutResult(status -> ipn(returned));
+            String after = statusOf(id);
+            if (!before.equals(after)) events.publishEvent(new RealtimeEvent.Change("/api/auth/payments/" + id, "vnpay-return"));
+            if (!PENDING.equals(after)) return after;
+        }
         Instant now = Instant.now();
         if (lastAsked.size() > 1_000) lastAsked.values().removeIf(at -> at.plus(BETWEEN_QUESTIONS).isBefore(now));
         boolean[] ask = { false };
