@@ -20,8 +20,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
 public class AccountCapabilityInterceptor implements HandlerInterceptor {
     /** Routes this interceptor must be registered for. */
     public static final List<String> PATHS = List.of("/api/reviewer/**", "/api/schemas/**",
-        "/api/simulation/**", "/api/problems/**", "/api/specifications/**", "/api/exports/**",
-        "/api/assignments", "/api/assignments/**", "/api/user/students", "/api/library", "/api/library/**");
+        "/api/simulation/**", "/api/assignments", "/api/assignments/**", "/api/library", "/api/library/**");
     private static final List<String> READ_METHODS = List.of("GET", "HEAD", "OPTIONS");
     private static final Pattern COMMUNITY_INTERACTION = Pattern.compile("^/api/library/[^/]+/(comments(/[^/]+)?|reaction)$");
 
@@ -45,8 +44,7 @@ public class AccountCapabilityInterceptor implements HandlerInterceptor {
 
     /** Simulation authoring, personal library management, class assignments and grading. */
     private static boolean teaching(String path, boolean read) {
-        if (path.startsWith("/api/simulation/") || path.startsWith("/api/problems") || path.startsWith("/api/specifications")
-                || path.startsWith("/api/exports") || path.startsWith("/api/assignments") || path.equals("/api/user/students")
+        if (path.startsWith("/api/simulation/") || path.startsWith("/api/assignments")
                 || path.startsWith("/api/library/folders") || path.equals("/api/library/mine")) return true;
         return path.startsWith("/api/library") && !read && !COMMUNITY_INTERACTION.matcher(path).matches();
     }

@@ -7,9 +7,7 @@ import com.example.backend.system.account.model.entity.User;
 import com.example.backend.system.account.model.enums.RoleName;
 import com.example.backend.system.account.repository.UserRepository;
 import com.example.backend.system.school.dto.LicenseStatusResponse;
-import com.example.backend.system.school.dto.SchoolClassContracts.StudentOptionResponse;
 import com.example.backend.system.school.service.LicenseCheckService;
-import java.util.List;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -88,25 +86,5 @@ public class UserService {
 
     private static String normalizeEmail(String email) {
         return email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
-    }
-
-    private List<StudentOptionResponse> getActiveStudents() {
-        return userRepository.findActiveByRoleName(RoleName.STUDENT.name()).stream()
-                .map(user -> new StudentOptionResponse(user.getId(), user.getFullName()))
-                .toList();
-    }
-
-    @Transactional(readOnly = true)
-    public List<StudentOptionResponse> getAssignableStudents() {
-        User requester = currentUserService.requireCurrentUser();
-        if (requester.getRole() != null && RoleName.MANAGER.matches(requester.getRole().getName())) {
-            return getActiveStudents();
-        }
-        return userRepository.findActiveStudentsAssignableByTeacher(requester.getId()).stream()
-                .filter(student -> requester.getSchool() != null
-                        && student.getSchool() != null
-                        && requester.getSchool().getId().equals(student.getSchool().getId()))
-                .map(student -> new StudentOptionResponse(student.getId(), student.getFullName()))
-                .toList();
     }
 }

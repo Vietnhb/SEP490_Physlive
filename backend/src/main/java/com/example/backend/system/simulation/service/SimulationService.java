@@ -264,7 +264,7 @@ public class SimulationService {
             boolean passed, String message) {
         JsonNode validationNode = result.path("validation");
         ValidationResponse validation = new ValidationResponse(runId, passed,
-                simulation.getSchemaId(), validationNode.path("tolerance").asDouble(0), List.of(),
+                simulation.getSchemaId(), validationNode.path("tolerance").asDouble(0),
                 validationNode.path("errors").findValuesAsText("message"), 0);
         JsonNode end = result.path("resolvedEnd");
         ResolvedEnd resolved = end.isObject() ? new ResolvedEnd(end.path("time").asDouble(0),

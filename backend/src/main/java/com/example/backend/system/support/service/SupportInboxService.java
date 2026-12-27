@@ -71,10 +71,6 @@ public class SupportInboxService {
         return new Handler(actor, actor.getSchool().getId());
     }
 
-    public InboxPage page(int page, int size, String kind, String handler, String status, String search) {
-        return page(page, size, new InboxFilter(kind, handler, status, search, null, null));
-    }
-
     /** What the inbox is narrowed to; ALL (or an empty search, or no date) leaves that filter out. */
     public record InboxFilter(String kind, String handler, String status, String search, java.time.LocalDate fromDate, java.time.LocalDate toDate) { }
 

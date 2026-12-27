@@ -1,5 +1,8 @@
 package com.example.backend.system.reviewer.controller;
 
+import com.example.backend.system.jobs.service.LongJobs;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.http.ResponseEntity;
 import com.example.backend.base.crud.model.enums.LifecycleStatus;
 import com.example.backend.exception.ApiException;
 import com.example.backend.system.physics.dto.SchemaContracts;
@@ -45,6 +48,7 @@ public class ReviewerVersionsController {
     private final SandboxAi sandbox;
     private final TopicExtraction extraction;
     private final ObjectMapper json;
+    private final LongJobs jobs;
 
     public record SandboxUnderstandRequest(
             String schemaId,
@@ -89,11 +93,6 @@ public class ReviewerVersionsController {
         return service.allHistory();
     }
 
-    @GetMapping("/schemas/{schemaId}/history")
-    public List<SchemaContracts.FamilyAudit> familyHistory(@PathVariable String schemaId) {
-        return service.familyHistory(schemaId);
-    }
-
     @GetMapping("/schema-versions/{id}/history")
     public List<SchemaContracts.Audit> schemaHistory(@PathVariable UUID id) {
         return service.schemaHistory(id);
@@ -121,18 +120,22 @@ public class ReviewerVersionsController {
     }
 
     @PostMapping("/schema-versions/sandbox/understand")
-    public ObjectNode sandboxUnderstand(@RequestBody SandboxUnderstandRequest request) {
+    public ResponseEntity<Object> sandboxUnderstand(@RequestBody SandboxUnderstandRequest request,
+            @RequestHeader(name = LongJobs.ID_HEADER, required = false) UUID job) {
         if (request == null) throw ApiException.badRequest("Thiếu dữ liệu thử nghiệm chủ đề");
         SchemaVersion pinned = buildTransientSchema(request.schemaId(), request.version(), request.name(), request.topic(), request.definition());
-        return sandbox.ask(SandboxAi.Step.ANALYSE, pinned.getSchemaId(), pinned.getVersion(), client -> aiService.understandWithin(pinned, request.description(), client));
+        return jobs.run(job, "SANDBOX", null, () -> sandbox.ask(SandboxAi.Step.ANALYSE, pinned.getSchemaId(), pinned.getVersion(),
+                client -> aiService.understandWithin(pinned, request.description(), client)));
     }
 
     @PostMapping("/schema-versions/sandbox/generate")
-    public ObjectNode sandboxGenerate(@RequestBody SandboxGenerateRequest request) {
+    public ResponseEntity<Object> sandboxGenerate(@RequestBody SandboxGenerateRequest request,
+            @RequestHeader(name = LongJobs.ID_HEADER, required = false) UUID job) {
         if (request == null || request.plan() == null || !request.plan().isObject())
             throw ApiException.badRequest("Thiếu kế hoạch mô phỏng đã phân tích để dựng thử");
         SchemaVersion pinned = buildTransientSchema(request.schemaId(), request.version(), request.name(), request.topic(), request.definition());
-        return sandbox.ask(SandboxAi.Step.DRAW, pinned.getSchemaId(), pinned.getVersion(), client -> aiService.generateWithin(pinned, request.plan(), client));
+        return jobs.run(job, "SANDBOX", null, () -> sandbox.ask(SandboxAi.Step.DRAW, pinned.getSchemaId(), pinned.getVersion(),
+                client -> aiService.generateWithin(pinned, request.plan(), client)));
     }
 
     @PostMapping("/schema-versions/sandbox/compute")
@@ -146,7 +149,7 @@ public class ReviewerVersionsController {
     private static final Set<String> IMAGE_TYPES = Set.of("image/png", "image/jpeg", "image/webp", "image/gif");
 
     @PostMapping(path = "/schema-versions/ai-extract", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ObjectNode aiExtractTopic(
+    public ResponseEntity<Object> aiExtractTopic(
             @RequestPart(value = "file", required = false) MultipartFile file,
             @RequestParam(required = false) String notes,
             @RequestParam(required = false) String schemaId,
@@ -154,7 +157,8 @@ public class ReviewerVersionsController {
             @RequestParam(required = false) Integer pageFrom,
             @RequestParam(required = false) Integer pageTo,
             @RequestParam(required = false) String mode,
-            @RequestParam(required = false) String currentStateJson) {
+            @RequestParam(required = false) String currentStateJson,
+            @RequestHeader(name = LongJobs.ID_HEADER, required = false) UUID job) {
         StringBuilder docText = new StringBuilder();
         if (notes != null && !notes.isBlank()) docText.append(notes.trim());
         byte[] imageBytes = null;
@@ -209,7 +213,8 @@ public class ReviewerVersionsController {
         }
         boolean multi = "multi".equalsIgnoreCase(mode);
         TopicExtraction.Picture picture = imageBytes == null || imageBytes.length == 0 ? null : new TopicExtraction.Picture(imageBytes, imageMediaType);
-        return extraction.extract(schemaId, version, docText.toString(), picture, currentState, multi);
+        JsonNode state = currentState;
+        return jobs.run(job, "SANDBOX", null, () -> extraction.extract(schemaId, version, docText.toString(), picture, state, multi));
     }
 
     private static String extractPdfText(MultipartFile file, Integer pageFrom, Integer pageTo) throws IOException {

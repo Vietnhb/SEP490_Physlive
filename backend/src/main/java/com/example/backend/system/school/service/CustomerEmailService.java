@@ -18,7 +18,7 @@ public class CustomerEmailService {
  static Instant instant(ResultSet r,String column)throws SQLException{
   return r.getTimestamp(column)==null?null:r.getTimestamp(column).toInstant();
  }
- static final RowMapper<Mail> MAIL=(r,i)->new Mail(r.getObject("id",UUID.class),r.getString("actor_name"),r.getString("recipient"),r.getString("subject"),r.getString("body"),r.getString("reason"),r.getString("status"),r.getString("last_error"),r.getInt("attempts"),instant(r,"created_at"),instant(r,"sent_at"),instant(r,"status_at"),false);
+ static final RowMapper<Mail> MAIL=(r,i)->new Mail(r.getObject("id",UUID.class),r.getString("actor_name"),r.getString("recipient"),r.getString("subject"),r.getString("body"),r.getString("reason"),r.getString("status"),r.getString("last_error"),r.getInt("attempts"),instant(r,"created_at"),instant(r,"sent_at"),instant(r,"status_at"));
  static final String SELECT="SELECT e.* FROM school_customer_emails e ";
  static boolean validAddress(String address){
   return address!=null&&address.length()<=255&&wellFormed(address)&&!address.contains("\r")&&!address.contains("\n")&&!address.toLowerCase(Locale.ROOT).endsWith(".invalid");
@@ -54,13 +54,5 @@ public class CustomerEmailService {
  @Transactional(readOnly=true) public Mail detail(UUID schoolId,UUID emailId){
   contacts.manager();
   return find(schoolId,emailId);
- }
- @Transactional public Mail compose(UUID schoolId,Compose input){
-  contacts.manager();
-  throw ApiException.forbidden("Email nhắc được gửi tự động. Manager chỉ được xem nhật ký.");
- }
- @Transactional public Mail retry(UUID schoolId,UUID id){
-  contacts.manager();
-  throw ApiException.forbidden("Hệ thống tự thử lại email. Manager chỉ được xem nhật ký.");
  }
 }

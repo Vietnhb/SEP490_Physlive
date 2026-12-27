@@ -5,8 +5,4 @@ public final class SchemaCompilationException extends IllegalArgumentException {
     public SchemaCompilationException(String message) {
         super(message);
     }
-
-    public SchemaCompilationException(String message, Throwable cause) {
-        super(message, cause);
-    }
 }

@@ -5,7 +5,6 @@ import com.example.backend.system.account.model.entity.User;
 import com.example.backend.system.account.model.enums.RoleName;
 import com.example.backend.system.account.repository.UserRepository;
 import com.example.backend.system.account.service.CurrentUserService;
-import com.example.backend.system.assignment.dto.AssignmentContracts.AssignmentReport;
 import com.example.backend.system.assignment.dto.AssignmentContracts.AssignmentResponse;
 import com.example.backend.system.assignment.dto.AssignmentContracts.AssignmentSubmissionResponse;
 import com.example.backend.system.assignment.dto.AssignmentContracts.CompleteAssignmentRequest;
@@ -346,7 +345,6 @@ public class AssignmentService {
             if (!RoleName.STUDENT.matches(student.getRole()))
                 throw ApiException.badRequest("Tất cả người được giao bài phải có vai trò học sinh");
         }
-        if (teacher.getRole() != null && RoleName.MANAGER.matches(teacher.getRole().getName())) return;
         UUID school = teacher.getSchool() == null ? null : teacher.getSchool().getId();
         if (school == null || found.values().stream().anyMatch(student -> !school.equals(student.getSchoolId())))
             throw ApiException.forbidden("Giáo viên và học sinh phải thuộc cùng một trường");
@@ -354,11 +352,10 @@ public class AssignmentService {
             throw ApiException.forbidden("Giáo viên chưa được phân công vào lớp của học sinh");
     }
 
-    /** The chosen class: the teacher (or a manager) must teach it, and every chosen student must be enrolled in it. */
+    /** The chosen class: the teacher must teach it, and every chosen student must be enrolled in it. */
     private SchoolClass targetClass(User teacher, UUID classId, Set<Integer> studentIds) {
         if (classTeacherAssignments == null || classEnrollments == null
-                || (!RoleName.MANAGER.matches(teacher.getRole() == null ? null : teacher.getRole().getName())
-                && !classTeacherAssignments.existsBySchoolClassIdAndTeacherIdAndIsActiveTrue(classId, teacher.getId())))
+                || !classTeacherAssignments.existsBySchoolClassIdAndTeacherIdAndIsActiveTrue(classId, teacher.getId()))
             throw ApiException.forbidden("Giáo viên chưa được phân công vào lớp đã chọn");
         SchoolClass targetClass = classTeacherAssignments.findByClassIdAndIsActiveTrue(classId).stream()
                 .map(item -> item.getSchoolClass()).findFirst()
@@ -528,7 +525,7 @@ public class AssignmentService {
 
     /** The assignments a teacher looks after, newest first: their own and those of the classes they teach. */
     private List<Assignment> managedAssignments(User teacher) {
-        if (!isTeachingStaff(teacher) && (teacher.getRole() == null || !RoleName.MANAGER.matches(teacher.getRole().getName())))
+        if (!isTeachingStaff(teacher))
             throw ApiException.forbidden("Tài khoản không có quyền giảng dạy.");
         java.util.Map<UUID, Assignment> visible = new java.util.LinkedHashMap<>();
         assignmentRepository.findByTeacherIdOrderByCreatedAtDesc(teacher.getId()).forEach(item -> visible.put(item.getId(), item));
@@ -981,26 +978,6 @@ public class AssignmentService {
         return AssignmentGradeCsv.render(assignment, recipients, work, Instant.now());
     }
 
-    @Transactional(readOnly = true)
-    public AssignmentReport report(java.util.UUID assignmentId) {
-        User teacher = currentUserService.requireCurrentUser();
-        Assignment assignment = assignmentRepository.findById(assignmentId)
-                .orElseThrow(() -> ApiException.notFound(ASSIGNMENT_NOT_FOUND));
-        if (!canReadAssignment(teacher, assignment))
-            throw ApiException.forbidden("Chỉ giáo viên giao bài mới được xem báo cáo");
-        List<AssignmentSubmission> rows = submissionRepository.findByAssignmentIdOrderBySubmittedAtDesc(assignmentId);
-        List<AssignmentSubmission> completed = rows.stream().filter(row -> row.getCompletedAt() != null).toList();
-        Set<Integer> completedIds = completed.stream().map(row -> row.getStudent().getId()).collect(java.util.stream.Collectors.toSet());
-        long missed = AssignmentDeadlinePolicy.expired(assignment, Instant.now()) ? assignment.getAssignedStudentIds().stream().filter(id -> !completedIds.contains(id)).count() : 0;
-        BigDecimal total = completed.stream().map(AssignmentSubmission::getScore).filter(java.util.Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add);
-        long graded = completed.stream().filter(row -> row.getScore() != null).count() + missed;
-        long confirmed = completed.stream().filter(row -> row.getGradingStatus() == GradingStatus.TEACHER_CONFIRMED).count();
-        return new AssignmentReport(assignment.getAssignedStudentIds().size(), completed.size(),
-                (long) assignment.getAssignedStudentIds().size() - completed.size(), graded, confirmed,
-                AssignmentDeadlinePolicy.expired(assignment, Instant.now()) ? 0 : rows.stream().filter(AssignmentSubmission::isRetryAllowed).count(),
-                graded == 0 ? null : total.divide(BigDecimal.valueOf(graded), 3, java.math.RoundingMode.HALF_UP), assignment.getMaxScore());
-    }
-
     private AssignmentResponse toResponse(Assignment item) {
         User current = currentUserService.requireCurrentUser();
         AssignmentSubmission ownSubmission = current.getRole() != null && RoleName.STUDENT.matches(current.getRole().getName())
@@ -1144,7 +1121,6 @@ public class AssignmentService {
 
     /** {@code teachesClass} tells whether the actor holds an active teaching link to a class. */
     private boolean canManageAssignment(User actor, Assignment assignment, java.util.function.Predicate<UUID> teachesClass) {
-        if (actor.getRole() != null && RoleName.MANAGER.matches(actor.getRole().getName())) return true;
         if (!isTeachingStaff(actor)) return false;
         SchoolClass classroom = assignment.getSchoolClass();
         if (classroom == null) return assignment.getTeacher().getId().equals(actor.getId());

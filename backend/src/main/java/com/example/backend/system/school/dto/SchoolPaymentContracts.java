@@ -50,7 +50,7 @@ public final class SchoolPaymentContracts {
     public record Quote(String planCode, String purpose, long amountVnd, LocalDate licenseStart, LocalDate licenseEnd) { }
     public record PaymentRow(UUID id, String planCode, String previousPlanCode, String purpose, Long amountVnd, String status, Instant createdAt, Instant paidAt) { }
     public record AdminPaymentRow(UUID id, String schoolName, String managerEmail, String planCode, String previousPlanCode, String purpose, Long amountVnd, String status, Instant createdAt, Instant paidAt) { }
-    public record RevenueSummary(long paidTransactions, long pendingTransactions, long reviewTransactions, long grossPaidVnd) { }
+
     public record PaymentKpis(long grossPaidVnd, long paidTransactions, long pendingTransactions,
                               long reviewTransactions, long failedTransactions, long totalTransactions) { }
     public record RevenuePoint(String key, String label, long revenueVnd, long transactions) { }

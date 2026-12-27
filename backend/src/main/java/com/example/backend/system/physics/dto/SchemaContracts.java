@@ -43,11 +43,4 @@ public final class SchemaContracts {
     public record FamilyAudit(UUID id, UUID schemaVersionId, String schemaId, String topicName, String version,
                               String actorName, String actorEmail, String action,
                               LifecycleStatus fromStatus, LifecycleStatus toStatus, String note, Instant createdAt) {}
-    public record ModuleRelease(UUID id, String topic, String moduleName, String schemaId,
-                                String schemaVersion, LifecycleStatus lifecycleStatus) {
-        public static ModuleRelease from(SchemaVersion schema) {
-            return new ModuleRelease(schema.getId(), schema.getTopic(), schema.getName(), schema.getSchemaId(),
-                    schema.getVersion(), schema.getLifecycleStatus());
-        }
-    }
 }

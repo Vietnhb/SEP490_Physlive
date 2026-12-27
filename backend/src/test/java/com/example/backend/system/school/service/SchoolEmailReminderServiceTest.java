@@ -1,6 +1,5 @@
 package com.example.backend.system.school.service;
 import com.example.backend.config.*;
-import com.example.backend.exception.ApiException;
 import com.example.backend.system.realtime.controller.RealtimeChangePublisher;
 import java.time.*;
 import java.util.*;
@@ -66,11 +65,6 @@ class SchoolEmailReminderServiceTest {
   assertFalse(service(true).shouldSend(Map.of("attempts",1)));
   assertTrue(service(true).shouldSend(Map.of("reminder_key","AI_QUOTA:2026-11-01:95","attempts",2)));
   verifyNoInteractions(jdbc);
- }
- @Test void managerCannotSendOrRetryEvenByCallingApiDirectly(){
-  var service=new CustomerEmailService(contacts,jdbc,bridge);
-  assertThrows(ApiException.class,()->service.compose(UUID.randomUUID(),null));
-  assertThrows(ApiException.class,()->service.retry(UUID.randomUUID(),UUID.randomUUID()));verifyNoInteractions(jdbc,changes);
  }
  @Test void publicApplicationUrlMustBeValid(){assertFalse(new SchoolEmailReminderProperties(true,"").validUrl());assertFalse(new SchoolEmailReminderProperties(true,"javascript:alert(1)").validUrl());assertTrue(new SchoolEmailReminderProperties(true,"http://localhost:5173").validUrl());}
  @Test void configurationBindsCommaSeparatedDemoScope(){

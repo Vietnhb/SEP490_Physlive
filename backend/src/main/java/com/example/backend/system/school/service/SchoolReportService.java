@@ -54,10 +54,6 @@ public class SchoolReportService {
     private final TokenUsageAuditRepository tokenAudits;
     private final ClassAssignmentReportService assignments;
 
-    public Summary summary(UUID schoolId) {
-        return summary(schoolId, null, null);
-    }
-
     public Summary summary(UUID schoolId, String month, Integer year) {
         requireAccess(schoolId); School school = school(schoolId);
         long teachers = users.countReportAccounts(schoolId, RoleName.STAFF.name());
@@ -190,10 +186,6 @@ public class SchoolReportService {
         return assignments.csv(classes.findBySchoolIdOrderByNameAsc(schoolId), period.from(), period.to());
     }
 
-    public List<com.example.backend.system.school.dto.SchoolReportContracts.MonthlyTokenRow> monthlyTokens(UUID schoolId) {
-        return monthlyTokens(schoolId, null, null);
-    }
-
     public List<com.example.backend.system.school.dto.SchoolReportContracts.MonthlyTokenRow> monthlyTokens(UUID schoolId, String month, Integer year) {
         requireAccess(schoolId);
         School school = school(schoolId);
@@ -222,12 +214,6 @@ public class SchoolReportService {
         }).toList();
     }
 
-    public List<TokenRow> tokenAudit(UUID schoolId) {
-        requireAccess(schoolId);
-        return tokenAudits.findTop200BySchoolIdOrderByRecordedAtDesc(schoolId).stream()
-                .map(row -> new TokenRow(row.getUser().getEmail(), row.getOperation(), row.getTokens(), row.getUsageMonth(), row.getRecordedAt())).toList();
-    }
-
     public List<ClassRow> filteredClasses(UUID schoolId, Integer grade, String year, String query) {
         String needle = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
         return classes(schoolId).stream().filter(row -> grade == null || grade.equals(row.gradeLevel()))
@@ -238,10 +224,6 @@ public class SchoolReportService {
     public TokenOptions tokenOptions(UUID schoolId) {
         requireAccess(schoolId);
         return new TokenOptions(tokenAudits.operations(schoolId), tokenAudits.months(schoolId));
-    }
-
-    public TokenPage tokenPage(UUID schoolId, int page, int size, String query, String operation, String month) {
-        return tokenPage(schoolId, page, size, query, operation, month, null);
     }
 
     public TokenPage tokenPage(UUID schoolId, int page, int size, String query, String operation, String month, Integer year) {
@@ -296,5 +278,4 @@ public class SchoolReportService {
             throw ApiException.forbidden("Bạn không có quyền truy cập trường này");
         }
     }
-
 }

@@ -34,8 +34,6 @@ public class RealtimeEvents {
 
     public long currentSupportRevision() { return supportRevision.get(); }
 
-    public SseEmitter connect() { return connect(RealtimeViewer.UNKNOWN); }
-
     public SseEmitter connect(RealtimeViewer viewer) {
         SseEmitter emitter = new SseEmitter(STREAM_TIMEOUT_MS);
         emitters.put(emitter, viewer);

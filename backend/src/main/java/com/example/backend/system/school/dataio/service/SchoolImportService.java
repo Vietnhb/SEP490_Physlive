@@ -40,11 +40,16 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Preview is read-only; commit revalidates the complete bounded batch in one transaction. */
 @Service
@@ -76,6 +81,8 @@ public class SchoolImportService {
     private final AdminService admin;
     private final SchoolClassService classService;
     private final EntityManager entityManager;
+    private final PasswordEncoder passwordEncoder;
+    private final TransactionTemplate transactions;
     private final byte[] previewSecret = randomBytes(32);
 
     private static final List<String> STAFF_PERMISSIONS = PermissionCode.forRole(RoleName.STAFF).stream().map(Enum::name).toList();
@@ -196,9 +203,35 @@ public class SchoolImportService {
         return validate(schoolId, actor, school, request);
     }
 
-    @Transactional
+    /**
+     * Hashing a password is slow on purpose, so a file of accounts is hashed before the transaction that writes it: the
+     * school is not locked, and no database connection is held, for that long.
+     */
     public SchoolImport.Result commit(UUID schoolId, SchoolImport.Request request) {
         checkRequest(request);
+        transactions.executeWithoutResult(status -> requirePreview(schoolId, requireAccess(schoolId, request.kind()), request));
+        Map<String, String> hashes = request.kind() == SchoolImport.Kind.USERS ? hashPasswords(request) : Map.of();
+        return transactions.execute(status -> write(schoolId, request, hashes));
+    }
+
+    /** Each different first password once: a file usually gives one to everybody, and it must be changed at first sign-in. */
+    private Map<String, String> hashPasswords(SchoolImport.Request request) {
+        List<String> passwords = request.rows().stream().map(row -> row.data().getOrDefault(INITIAL_PASSWORD, "")).distinct().toList();
+        int atOnce = Math.min(passwords.size(), Math.max(2, Runtime.getRuntime().availableProcessors() / 2));
+        Map<String, String> hashes = new HashMap<>();
+        try (ExecutorService workers = Executors.newFixedThreadPool(atOnce)) {
+            List<Future<String>> pending = passwords.stream().map(password -> workers.submit(() -> passwordEncoder.encode(password))).toList();
+            for (int i = 0; i < passwords.size(); i++) hashes.put(passwords.get(i), pending.get(i).get());
+            return hashes;
+        } catch (InterruptedException stopped) {
+            Thread.currentThread().interrupt();
+            throw ApiException.unavailable("Máy chủ đang khởi động lại. Vui lòng thử lại.");
+        } catch (java.util.concurrent.ExecutionException failed) {
+            throw new IllegalStateException("Cannot hash the passwords of an import", failed);
+        }
+    }
+
+    private SchoolImport.Result write(UUID schoolId, SchoolImport.Request request, Map<String, String> hashes) {
         User actor = requireAccess(schoolId, request.kind());
         School school = schools.findByIdForUpdate(schoolId).orElseThrow(() -> ApiException.notFound("Không tìm thấy trường."));
         entityManager.refresh(school, LockModeType.PESSIMISTIC_WRITE);
@@ -216,7 +249,7 @@ public class SchoolImportService {
                     LocalDate birthDate = ImportDate.read(data.get(DATE_OF_BIRTH)).orElseThrow();
                     var created = admin.createUser(new CreateManagedUserRequest(data.get(EMAIL), data.get(INITIAL_PASSWORD),
                             data.get(FULL_NAME), data.get("role"), schoolId.toString(), birthDate,
-                            null, permissionCodes(data.get(PERMISSIONS)).orElse(null)));
+                            null, permissionCodes(data.get(PERMISSIONS)).orElse(null)), hashes.get(data.get(INITIAL_PASSWORD)));
                     if (!data.get(CLASS_CODE).isBlank()) {
                         SchoolClass target = findClass(schoolId, data.get(CLASS_CODE), data.get(SCHOOL_YEAR));
                         if (RoleName.STUDENT.matches(data.get("role"))) classService.enrollStudent(schoolId, target.getId(), created.id());

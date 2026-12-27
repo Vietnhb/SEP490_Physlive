@@ -26,7 +26,9 @@ class SchoolTeacherImportTest {
     private final SchoolClassService classService = mock(SchoolClassService.class);
     private final SchoolImportService service = new SchoolImportService(schools, classes,
             mock(ClassEnrollmentRepository.class), assignments, users, currentUser, roles, access,
-            mock(LicenseCheckService.class), mock(AdminService.class), classService, mock(EntityManager.class));
+            mock(LicenseCheckService.class), mock(AdminService.class), classService, mock(EntityManager.class),
+            mock(org.springframework.security.crypto.password.PasswordEncoder.class),
+            new org.springframework.transaction.support.TransactionTemplate(mock(org.springframework.transaction.PlatformTransactionManager.class)));
     private final UUID schoolId = UUID.randomUUID();
     private final SchoolClass first = new SchoolClass(), second = new SchoolClass();
 

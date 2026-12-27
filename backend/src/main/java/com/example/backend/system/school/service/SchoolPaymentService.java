@@ -19,7 +19,6 @@ import com.example.backend.system.school.dto.SchoolPaymentContracts.Notification
 import com.example.backend.system.school.dto.SchoolPaymentContracts.PaymentRow;
 import com.example.backend.system.school.dto.SchoolPaymentContracts.PlanChoice;
 import com.example.backend.system.school.dto.SchoolPaymentContracts.Quote;
-import com.example.backend.system.school.dto.SchoolPaymentContracts.RevenueSummary;
 import com.example.backend.system.school.dto.SchoolPaymentContracts.SchoolPaymentRecoveryRequest;
 import com.example.backend.system.school.dto.SchoolPaymentContracts.SchoolRegistrationRequest;
 import com.example.backend.system.school.model.entity.LicensePlan;
@@ -53,7 +52,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
-@Service @RequiredArgsConstructor
+@lombok.extern.slf4j.Slf4j @Service @RequiredArgsConstructor
 public class SchoolPaymentService {
     private static final String RENEWAL = "RENEWAL";
     private static final String PENDING = "PENDING";
@@ -83,6 +82,11 @@ public class SchoolPaymentService {
     private final SecurityProperties security;
     private final HttpClient http;
     private final ApplicationEventPublisher events;
+    private final org.springframework.transaction.support.TransactionTemplate transactions;
+    /** How long a payment VNPAY could not be asked about keeps being asked about before an administrator has to look. */
+    private static final java.time.Duration ASKED_FOR = java.time.Duration.ofHours(6);
+    private static final java.time.Duration BETWEEN_QUESTIONS = java.time.Duration.ofSeconds(8);
+    private final Map<UUID, Instant> lastAsked = new java.util.concurrent.ConcurrentHashMap<>();
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
 
     @Transactional
@@ -168,6 +172,8 @@ public class SchoolPaymentService {
         // Each payment URL gets a fresh 15-minute window. Reusing the
         // registration record must not reuse the timestamp of an older bill.
         var now = ZonedDateTime.now(vnpay.zoneId());
+        // VNPAY finds a payment again by the time written on its bill, which for a new one is when it was made
+        if (payment.getCreatedAt() != null && payment.getCreatedAt().plusSeconds(30).isAfter(now.toInstant())) now = payment.getCreatedAt().atZone(vnpay.zoneId());
         var format = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
         Map<String, String> params = new TreeMap<>();
         params.put("vnp_Version", "2.1.0"); params.put(VNP_COMMAND, "pay"); params.put(VNP_TMN_CODE, vnpay.tmnCode());
@@ -232,6 +238,8 @@ public class SchoolPaymentService {
         var found = payments.findLockedById(id);
         if (found.isEmpty()) return reply("01", ORDER_NOT_FOUND);
         var payment = found.get();
+        // read again under the lock: the result page may have confirmed it while this call waited
+        entityManager.refresh(payment);
         if (!Long.toString(payment.getAmountVnd() * 100).equals(fields.get(VNP_AMOUNT))) return reply("04", "Invalid amount");
         boolean success = "00".equals(fields.get(VNP_RESPONSE_CODE)) && "00".equals(fields.get(VNP_TRANSACTION_STATUS));
         if (!PENDING.equals(payment.getStatus()) && !(FAILED.equals(payment.getStatus()) && success)) return reply("02", "Order already confirmed");
@@ -391,15 +399,20 @@ public class SchoolPaymentService {
         } catch (java.io.IOException ex) { throw ApiException.unavailable("Không thể xác minh giao dịch với VNPAY. Vui lòng thử lại."); }
     }
 
-    void reconcile(SchoolPayment payment) {
-        var fields = queryProvider(payment);
+    void reconcile(SchoolPayment payment) { settle(payment, queryProvider(payment)); }
+
+    /** Acts on VNPAY's signed answer about a payment; one it does not know yet may still be on its way until the bill runs out. */
+    private void settle(SchoolPayment payment, Map<String, String> fields) {
         String input = java.util.stream.Stream.of("vnp_ResponseId", VNP_COMMAND, VNP_RESPONSE_CODE, "vnp_Message", VNP_TMN_CODE, VNP_TXN_REF, VNP_AMOUNT, "vnp_BankCode", "vnp_PayDate", VNP_TRANSACTION_NO, "vnp_TransactionType", VNP_TRANSACTION_STATUS, VNP_ORDER_INFO, "vnp_PromotionCode", "vnp_PromotionAmount")
             .map(key -> Objects.toString(fields.get(key), "")).collect(Collectors.joining("|"));
         if (!MessageDigest.isEqual(sign(input).getBytes(StandardCharsets.US_ASCII), fields.getOrDefault(VNP_SECURE_HASH, "").toLowerCase(Locale.ROOT).getBytes(StandardCharsets.US_ASCII))
             || !vnpay.tmnCode().equals(fields.get(VNP_TMN_CODE))
             || !payment.getId().equals(parsePaymentId(fields.get(VNP_TXN_REF)).orElse(null)))
             throw ApiException.upstream("Phản hồi VNPAY không hợp lệ.");
-        if ("91".equals(fields.get(VNP_RESPONSE_CODE))) { payment.setStatus(FAILED); return; }
+        if ("91".equals(fields.get(VNP_RESPONSE_CODE))) {
+            if (!payment.getCreatedAt().plusSeconds(900).isAfter(Instant.now())) payment.setStatus(FAILED);
+            return;
+        }
         if (!"00".equals(fields.get(VNP_RESPONSE_CODE)) || !Long.toString(payment.getAmountVnd() * 100).equals(fields.get(VNP_AMOUNT)))
             throw ApiException.upstream("VNPAY chưa xác minh được giao dịch.");
         if ("00".equals(fields.get(VNP_TRANSACTION_STATUS)) && "01".equals(fields.get("vnp_TransactionType"))) activate(payment, fields.get(VNP_TRANSACTION_NO));
@@ -407,24 +420,79 @@ public class SchoolPaymentService {
     }
 
     @Scheduled(fixedDelayString = "${VNPAY_RECONCILE_DELAY_MS}")
-    @Transactional
     public void reconcileExpiredPayments() {
         if (vnpay.tmnCode().isBlank() || vnpay.hashSecret().isBlank()) return;
-        Instant cutoff = Instant.now().minusSeconds(900);
-        for (SchoolPayment payment : payments.findByStatusAndCreatedAtBefore(PENDING, cutoff)) {
-            String before = payment.getStatus();
-            try { reconcile(payments.findLockedById(payment.getId()).orElse(payment)); }
-            catch (RuntimeException ex) { payment.setStatus(REQUIRES_REVIEW); payments.save(payment); }
-            if (!Objects.equals(before, payment.getStatus()))
-                events.publishEvent(new RealtimeEvent.Change("/api/auth/payments/" + payment.getId(), "scheduler"));
+        // two minutes, not the whole bill: someone who paid and closed the page is served even if VNPAY's call never came
+        for (SchoolPayment payment : payments.findByStatusAndCreatedAtBefore(PENDING, Instant.now().minusSeconds(120))) {
+            try { askProvider(payment.getId()); }
+            catch (RuntimeException ex) {
+                log.warn("Payment {} could not be checked with VNPAY: {}", payment.getId(), ex.getMessage());
+                // one failed call says nothing about the payment, so it is asked about again; only a lasting silence needs a person
+                if (payment.getCreatedAt().plus(ASKED_FOR).isBefore(Instant.now())) giveToAdministrator(payment.getId());
+            }
         }
     }
 
-    @Transactional
+    private void giveToAdministrator(UUID id) {
+        transactions.executeWithoutResult(status -> locked(id).filter(payment -> PENDING.equals(payment.getStatus())).ifPresent(payment -> {
+            payment.setStatus(REQUIRES_REVIEW);
+            events.publishEvent(new RealtimeEvent.Change("/api/auth/payments/" + id, "scheduler"));
+        }));
+    }
+
+    /**
+     * Asks VNPAY about a payment whose outcome is open and acts on the answer. The question is asked outside any
+     * transaction; the answer is applied under the same locks, taken in the same order, as VNPAY's own call, so the two
+     * may arrive together and the plan is still opened once.
+     */
+    private void askProvider(UUID id) {
+        SchoolPayment asked = payments.findById(id).orElseThrow(() -> ApiException.notFound("Không tìm thấy giao dịch."));
+        if (!open(asked)) return;
+        Map<String, String> answer = queryProvider(asked);
+        transactions.executeWithoutResult(status -> locked(id).filter(SchoolPaymentService::open).ifPresent(payment -> {
+            String before = payment.getStatus();
+            settle(payment, answer);
+            if (!Objects.equals(before, payment.getStatus()))
+                events.publishEvent(new RealtimeEvent.Change("/api/auth/payments/" + id, "vnpay-query"));
+        }));
+    }
+
+    /** Waiting for VNPAY, or set aside because VNPAY could not be asked; one already known as paid is not asked about again. */
+    private static boolean open(SchoolPayment payment) {
+        return PENDING.equals(payment.getStatus()) || REQUIRES_REVIEW.equals(payment.getStatus()) && payment.getPaidAt() == null;
+    }
+
+    /** The payment as it is now, held until the transaction ends; its school is taken first, as everywhere. */
+    private Optional<SchoolPayment> locked(UUID id) {
+        payments.findById(id).map(SchoolPayment::getSchool).ifPresent(school -> lockedSchool(school.getId()));
+        return payments.findLockedById(id).map(payment -> { entityManager.refresh(payment); return payment; });
+    }
+
+    /** The result page asks for its payment to be checked now, whether or not VNPAY's own call has come. */
+    public String confirm(String providerRef) {
+        UUID id = parsePaymentId(providerRef).orElseThrow(() -> ApiException.badRequest("Mã giao dịch không hợp lệ."));
+        Instant now = Instant.now();
+        if (lastAsked.size() > 1_000) lastAsked.values().removeIf(at -> at.plus(BETWEEN_QUESTIONS).isBefore(now));
+        boolean[] ask = { false };
+        // the page is public: however often it is asked, VNPAY is not asked more than once in a while about one payment
+        lastAsked.compute(id, (key, last) -> {
+            ask[0] = last == null || last.plus(BETWEEN_QUESTIONS).isBefore(now);
+            return ask[0] ? now : last;
+        });
+        if (ask[0]) {
+            try { askProvider(id); }
+            catch (ApiException unavailable) {
+                if (unavailable.getStatus() == org.springframework.http.HttpStatus.NOT_FOUND) throw unavailable;
+                log.warn("Payment {} could not be checked with VNPAY yet: {}", id, unavailable.getMessage());
+            }
+        }
+        return statusOf(id);
+    }
+
+    /** For an administrator, who is told why when VNPAY cannot be asked. */
     public String reconcilePayment(UUID id) {
-        SchoolPayment payment = payments.findLockedById(id).orElseThrow(() -> ApiException.notFound("Không tìm thấy giao dịch."));
-        if (PENDING.equals(payment.getStatus())) reconcile(payment);
-        return payment.getStatus();
+        askProvider(id);
+        return payments.findById(id).orElseThrow().getStatus();
     }
 
     @Transactional(readOnly = true)
@@ -453,13 +521,6 @@ public class SchoolPaymentService {
                     payment.getSchool() == null ? payment.getRegistrationSchoolName() : payment.getSchool().getName(),
                     payment.getManager() == null ? payment.getRegistrationEmail() : payment.getManager().getEmail(),
                     payment.getPlanCode(), payment.getPreviousPlanCode(), payment.getPurpose(), payment.getAmountVnd(), payment.getStatus(), payment.getCreatedAt(), payment.getPaidAt())).toList();
-    }
-
-    @Transactional(readOnly = true)
-    public RevenueSummary revenueSummary() {
-        var totals = payments.summarizeRevenue();
-        return new RevenueSummary(totals.getPaidTransactions(), totals.getPendingTransactions(),
-                totals.getReviewTransactions(), totals.getGrossPaidVnd());
     }
 
     private String statusOf(UUID id) {

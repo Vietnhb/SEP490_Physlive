@@ -43,15 +43,7 @@ public class SchemaService {
         this(schemaRepository, null, schemaDefinitions, access, currentUser);
     }
 
-    @Transactional(readOnly = true)
-    public List<SchemaContracts.Response> listVisible(boolean enabledOnly) {
-        boolean privileged = access.canEditContext(currentUser.requireCurrentUser());
-        return listSchemas(enabledOnly).stream()
-                .filter(schema -> privileged || schema.getLifecycleStatus() == LifecycleStatus.APPROVED)
-                .map(SchemaContracts.Response::from).toList();
-    }
-
-    /** The names screens show for topic codes; the same versions as {@link #listVisible}, only three columns of each. */
+    /** The names screens show for topic codes: three columns, no definitions. Only editors also see versions not approved. */
     @Transactional(readOnly = true)
     public List<SchemaContracts.TopicName> topicNames() {
         boolean privileged = access.canEditContext(currentUser.requireCurrentUser());
@@ -128,17 +120,6 @@ public class SchemaService {
         SchemaVersion saved = schemaRepository.save(schema);
         recordAudit(saved, "CREATE_DRAFT", null, LifecycleStatus.DRAFT, null);
         return saved;
-    }
-
-    @Transactional
-    public SchemaVersion changeLifecycle(String schemaId, LifecycleStatus status) {
-        if (status == null) throw ApiException.badRequest("Vui lòng chọn trạng thái");
-        List<SchemaVersion> family = schemaRepository.lockFamily(schemaId.trim());
-        SchemaVersion schema = family.stream().max(java.util.Comparator.comparing(SchemaVersion::getCreatedAt,
-                java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder())))
-                .orElseThrow(() -> ApiException.notFound("Không tìm thấy mô hình"));
-        transition(schema, status, family);
-        return schemaRepository.save(schema);
     }
 
     @Transactional
@@ -243,16 +224,6 @@ public class SchemaService {
             return List.of();
         }
         return auditRepository.recentHistory(org.springframework.data.domain.PageRequest.of(0, 200)).stream()
-                .map(SchemaService::familyAudit)
-                .toList();
-    }
-
-    @Transactional(readOnly = true)
-    public List<SchemaContracts.FamilyAudit> familyHistory(String schemaId) {
-        if (auditRepository == null || schemaId == null || schemaId.isBlank()) {
-            return List.of();
-        }
-        return auditRepository.familyHistory(schemaId.trim(), org.springframework.data.domain.PageRequest.of(0, 100)).stream()
                 .map(SchemaService::familyAudit)
                 .toList();
     }

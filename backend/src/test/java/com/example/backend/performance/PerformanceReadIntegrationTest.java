@@ -149,13 +149,13 @@ class PerformanceReadIntegrationTest {
     @Test void schoolInboxCannotReadAnotherSchoolAndManagerOwnerFilterPrecedesPagination() {
         var a = user("studentA", "STUDENT", school); var b = user("studentB", "STUDENT", other);
         appeal(a, school, "SCHOOL"); appeal(b, other, "SCHOOL"); em.flush();
-        var own = inbox().page(0, 10, "ALL", "ALL", "ALL", "");
+        var own = inbox().page(0, 10, new SupportInboxService.InboxFilter("ALL", "ALL", "ALL", "", null, null));
         assertEquals(1, own.totalElements()); assertEquals(a.getId(), own.appeals().getFirst().userId());
         assertEquals(1, inbox().pendingCount());
         actor = user("manager", "MANAGER", null); when(current.requireCurrentUser()).thenReturn(actor);
         SupportItem item = new SupportItem(); item.setSender(a); item.setKind(SupportKind.COMPLAINT); item.setSubject("Simulation issue"); item.setContent("Details"); support.save(item); em.flush();
-        assertEquals(2, inbox().page(0, 1, "ALL", "SCHOOL", "ALL", "").totalElements());
-        assertEquals(1, inbox().page(0, 1, "ALL", "REVIEWER", "ALL", "").totalElements());
+        assertEquals(2, inbox().page(0, 1, new SupportInboxService.InboxFilter("ALL", "SCHOOL", "ALL", "", null, null)).totalElements());
+        assertEquals(1, inbox().page(0, 1, new SupportInboxService.InboxFilter("ALL", "REVIEWER", "ALL", "", null, null)).totalElements());
         assertEquals(0, inbox().pendingCount());
     }
     @Test void paymentPageUsesPaidAtAndKeepsAggregateTotalsIndependentOfPage() {
@@ -167,10 +167,9 @@ class PerformanceReadIntegrationTest {
         em.flush();
         var rows = payments.findAdminPage(now.minusSeconds(1), now.plusSeconds(1), "PAID", "%", PageRequest.of(0, 10));
         assertEquals(12, rows.getTotalElements()); assertEquals(10, rows.getContent().size());
-        assertEquals(1200, payments.summarizeRevenue().getGrossPaidVnd());
         assertEquals(1200, payments.dashboardPlans().getFirst().getAmount());
         assertEquals(3, payments.dashboardRecent(PageRequest.of(0, 3)).size());
-        assertEquals(0, runs.readValidationPage(PageRequest.of(0, 10)).getTotalElements());
+        assertEquals(0, runs.readValidationPage("", "ALL", now.minusSeconds(1), now.plusSeconds(1), PageRequest.of(0, 10)).getTotalElements());
         var totals = payments.dashboardTotals(now.plusSeconds(1), now.minusSeconds(86400 * 7), now.minusSeconds(86400 * 30),
                 now.minusSeconds(86400 * 7), now.minusSeconds(86400 * 14), now.minusSeconds(86400 * 21));
         assertEquals(1200, totals.getTotalVnd()); assertEquals(12, totals.getPaidCount());

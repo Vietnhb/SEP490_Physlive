@@ -50,23 +50,6 @@ public interface SchoolPaymentRepository extends JpaRepository<SchoolPayment, UU
         Instant getPaidAt();
     }
 
-    interface RevenueTotals {
-        Long getPaidTransactions();
-        Long getPendingTransactions();
-        Long getReviewTransactions();
-        Long getGrossPaidVnd();
-    }
-
-    @Query("""
-            select
-                coalesce(sum(case when p.status = 'PAID' then 1L else 0L end), 0L) as paidTransactions,
-                coalesce(sum(case when p.status = 'PENDING' then 1L else 0L end), 0L) as pendingTransactions,
-                coalesce(sum(case when p.status = 'REQUIRES_REVIEW' then 1L else 0L end), 0L) as reviewTransactions,
-                coalesce(sum(case when p.status = 'PAID' then p.amountVnd else 0L end), 0L) as grossPaidVnd
-            from SchoolPayment p
-            """)
-    RevenueTotals summarizeRevenue();
-
     @Query("""
             select p.planCode as planCode, p.amountVnd as amountVnd, p.status as status,
                    p.createdAt as createdAt, p.paidAt as paidAt

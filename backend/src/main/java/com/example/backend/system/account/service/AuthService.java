@@ -29,9 +29,10 @@ public class AuthService {
 
     /**
      * Checking a password is slow on purpose (a good part of a second of processor). When a class signs in at once the
-     * checks queue here, in order, instead of taking the processor from everyone who is already working.
+     * checks queue here, in order, instead of taking the processor from everyone who is already working. One for each
+     * processor: with half, the last of 180 waited 45 s and some were turned away, while those working gained nothing.
      */
-    private final Semaphore passwordChecks = new Semaphore(Math.max(1, Runtime.getRuntime().availableProcessors() / 2), true);
+    private final Semaphore passwordChecks = new Semaphore(Runtime.getRuntime().availableProcessors(), true);
     private final UserRepository userRepository;
     private final JwtUtil jwtUtil;
     private final PasswordEncoder passwordEncoder;

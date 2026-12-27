@@ -191,8 +191,6 @@ public final class AssignmentContracts {
         }
     }
 
-    public record AssignmentReport(long assigned, long submitted, long pending, long graded, long confirmed,
-                                   long retryAllowed, BigDecimal averageScore, BigDecimal maxScore) { }
     public record TeacherClassStudent(Integer id, String fullName, String email, String avatarUrl) { }
     public record TeacherClassOption(UUID id, String name, Integer gradeLevel, String schoolYear,
                                      String subject, List<TeacherClassStudent> students) { }

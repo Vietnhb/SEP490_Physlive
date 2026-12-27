@@ -123,7 +123,7 @@ public class AdminService {
 
     /** Accounts by role, in total and suspended; a school counts only its own school, staff and student accounts. */
     private java.util.Map<String, Long> accountCounts(java.util.UUID schoolId) {
-        java.util.Map<String, Long> counts = new java.util.HashMap<>();
+        java.util.Map<String, Long> counts = new java.util.HashMap<>(java.util.Map.of("total", 0L, "suspended", 0L));
         for (var count : userRepository.accountCounts(schoolId)) {
             if (schoolId != null && !java.util.Set.of(SCHOOL, STAFF, STUDENT).contains(count.getRole())) continue;
             counts.merge(count.getRole() == null ? "UNKNOWN" : count.getRole(), count.getTotal(), Long::sum);
@@ -156,7 +156,7 @@ public class AdminService {
     public UserStatusResponse createUserForSchool(java.util.UUID schoolId, CreateManagedUserRequest request) {
         requireSchoolAccess(schoolId);
         return insertUser(new CreateManagedUserRequest(request.email(), request.password(), request.fullName(),
-                request.role(), schoolId.toString(), request.dateOfBirth(), request.avatarUrl(), request.permissions()));
+                request.role(), schoolId.toString(), request.dateOfBirth(), request.avatarUrl(), request.permissions()), null);
     }
 
     @Transactional
@@ -180,10 +180,16 @@ public class AdminService {
 
     @Transactional
     public UserStatusResponse createUser(CreateManagedUserRequest request) {
-        return insertUser(request);
+        return insertUser(request, null);
     }
 
-    private UserStatusResponse insertUser(CreateManagedUserRequest request) {
+    /** For an import, which hashes the first passwords of the whole file beforehand. */
+    @Transactional
+    public UserStatusResponse createUser(CreateManagedUserRequest request, String hashedPassword) {
+        return insertUser(request, hashedPassword);
+    }
+
+    private UserStatusResponse insertUser(CreateManagedUserRequest request, String hashedPassword) {
         if (userRepository.findFirstByEmailIgnoreCase(request.email().trim()).isPresent()) {
             throw ApiException.conflict("Email đã tồn tại");
         }
@@ -204,7 +210,7 @@ public class AdminService {
         validatePassword(request.password());
         User user = new User();
         user.setEmail(request.email().trim().toLowerCase(java.util.Locale.ROOT));
-        user.setPassword(passwordEncoder.encode(request.password()));
+        user.setPassword(hashedPassword == null ? passwordEncoder.encode(request.password()) : hashedPassword);
         user.setMustChangePassword(true);
         user.setFullName(request.fullName().trim());
         user.setRole(role);
