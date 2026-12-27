@@ -1627,16 +1627,6 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
   }
 }
 
-class ComplaintDetailScreen extends StatelessWidget {
-  const ComplaintDetailScreen({required this.item, super.key});
-  final Json item;
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Chi tiết báo lỗi mô phỏng')),
-    body: _ComplaintReplySheet(item: SupportItem(item)),
-  );
-}
-
 class _ComplaintReplySheet extends StatefulWidget {
   const _ComplaintReplySheet({required this.item});
   final SupportItem item;

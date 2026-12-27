@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:physlive_mobile/core/format.dart';
 import 'package:physlive_mobile/core/models.dart';
+import 'package:physlive_mobile/core/server_clock.dart';
 import 'package:physlive_mobile/core/session.dart';
 import 'package:physlive_mobile/ui/theme.dart';
 import 'package:physlive_mobile/ui/widgets.dart';
@@ -1030,6 +1031,7 @@ class _TeacherDepartmentScreenState extends State<TeacherDepartmentScreen> {
                             () {
                               final active = asString(a['status']) == 'ACTIVE';
                               final dueAt = asDate(a['dueAt']);
+                              final late = active && dueAt != null && dueAt.isBefore(serverNow());
                               return ListCard(
                                 leading: Avatar(
                                   name: asString(a['teacherName']) ?? 'GV',
@@ -1039,8 +1041,8 @@ class _TeacherDepartmentScreenState extends State<TeacherDepartmentScreen> {
                                 subtitle:
                                     '${asString(a['teacherName']) ?? '—'} · ${asString(a['className']) ?? 'Giao trực tiếp'} · ${asInt(a['studentCount']) ?? 0} HS',
                                 trailing: Pill(
-                                  active ? 'Đang giao' : 'Đã đóng',
-                                  tone: active ? Tone.success : Tone.neutral,
+                                  !active ? 'Đã đóng' : late ? 'Quá hạn' : 'Đang mở',
+                                  tone: !active ? Tone.neutral : late ? Tone.danger : Tone.success,
                                 ),
                                 footer: MetaLine(
                                   icon: Icons.schedule_rounded,
