@@ -38,7 +38,7 @@ function StudentArea({ user }: Readonly<{ user: User | null }>) {
       { to: "/student/community", label: "Kho cộng đồng", icon: "atom" },
     ] },
   ];
-  return <AppSidebarLayout id="student" subtitle="Học tập" home="/student" groups={groups} contentClassName="student-area">
+  return <AppSidebarLayout subtitle="Học tập" home="/student" groups={groups} contentClassName="student-area">
     <Outlet context={{ user, practice, resources } satisfies StudentContext} />
   </AppSidebarLayout>;
 }

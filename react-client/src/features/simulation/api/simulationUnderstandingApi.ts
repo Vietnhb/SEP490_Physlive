@@ -1,4 +1,5 @@
 import axiosClient from "../../../shared/api/client";
+import type { JobHeaders } from "../../../shared/api/longJob";
 import type { SolverTimeline, PixiVisualProgram } from "../model/svgScene";
 import type { TeacherPresentation } from "../model/teacherPresentation";
 import type { LibraryItem } from "../../../shared/types/physlive";
@@ -101,26 +102,27 @@ export const updateSavedSimulationVisual = (id: string, simulation: GeneratedSim
 export const reportSimulationRenderFailure = (simulation: GeneratedSimulationResult, message: string,
   parameters?: Record<string, number>, timeline?: SolverTimeline) =>
   axiosClient.post<void>("/simulation/render-diagnostics", { simulation, message, ...(parameters ? { runtime: { parameters, timeline } } : {}) });
-export const understandSimulationText = (description: string) =>
-  axiosClient.post<IntentResult>("/simulation/understand", { description }).then(response => response.data);
+// The four below ask the AI, which takes longer than a page may stay open: `job` names the work (see longJob.ts).
+export const understandSimulationText = (description: string) => (job: JobHeaders) =>
+  axiosClient.post<IntentResult>("/simulation/understand", { description }, { headers: job });
 
-export const recognizeSimulationImage = (file: File, text?: string) => {
+export const recognizeSimulationImage = (file: File, text?: string) => (job: JobHeaders) => {
   const body = new FormData(); body.append("file", file);
   if (text?.trim()) body.append("text", text.trim());
-  return axiosClient.post<RecognitionResult>("/simulation/understand", body).then(response => response.data);
+  return axiosClient.post<RecognitionResult>("/simulation/understand", body, { headers: job });
 };
-export const confirmSimulationInput = (sessionId: string, recognizedText: string, correctedText?: string) =>
+export const confirmSimulationInput = (sessionId: string, recognizedText: string, correctedText?: string) => (job: JobHeaders) =>
   axiosClient.post<RecognitionResult | IntentResult>("/simulation/understand", {
     sessionId, recognizedText, ...(correctedText === undefined ? {} : { correctedText }),
-  }).then(response => response.data);
+  }, { headers: job });
 
-export const reviseSimulationIntent = (intent: IntentResult, text: string) =>
-  axiosClient.post<IntentResult>("/simulation/revise", { intent, text }).then(response => response.data);
+export const reviseSimulationIntent = (intent: IntentResult, text: string) => (job: JobHeaders) =>
+  axiosClient.post<IntentResult>("/simulation/revise", { intent, text }, { headers: job });
 
-export const confirmSimulationExplanation = (intent: IntentResult, renderDiagnostics?: { code: string; message: string }) =>
+export const confirmSimulationExplanation = (intent: IntentResult, renderDiagnostics?: { code: string; message: string }) => (job: JobHeaders) =>
   axiosClient.post<GeneratedSimulationResult>("/simulation/generate", {
     ...intent, ...(renderDiagnostics ? { renderDiagnostics } : {}),
-  }).then(response => response.data);
+  }, { headers: job });
 
 export const recomputeSimulation = (simulation: GeneratedSimulationResult, parameters: Record<string, number>, signal: AbortSignal) =>
   axiosClient.post<{ solverTimeline: SolverTimeline; validation: SimulationValidation; presentation: TeacherPresentation }>("/simulation/compute", {

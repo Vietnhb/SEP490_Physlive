@@ -17,5 +17,5 @@ export default function SchoolLayout() {
       ] },
       { label: "Gói dịch vụ", items: [{ to: "/school/billing", label: "Mua & gia hạn gói", icon: "activity" }] },
     ];
-  return <AppSidebarLayout id="school" subtitle="Quản lý trường" home="/school" groups={groups} contentClassName="admin-shell school-shell" />;
+  return <AppSidebarLayout subtitle="Quản lý trường" home="/school" groups={groups} contentClassName="admin-shell school-shell" />;
 }

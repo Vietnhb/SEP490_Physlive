@@ -4,7 +4,7 @@ import { Button } from "@radix-ui/themes";
 import type { Assignment } from "../../../shared/types/physlive";
 import { PhysicsPoster } from "../../library/components/PhysicsPoster";
 import LearningIcon from "../../../shared/ui/LearningIcon";
-import { useAssignmentClock } from "../hooks/useAssignmentClock";
+import { useAssignmentClock } from "../../../shared/hooks/useAssignmentClock";
 import { activityLabels } from "../model/activityLabels";
 import { activityOf, assignmentKind, dueDistance, dueMoment } from "../model/assignmentPresentation";
 import { compareStudentWork, studentAssignmentState } from "../model/studentAssignmentState";

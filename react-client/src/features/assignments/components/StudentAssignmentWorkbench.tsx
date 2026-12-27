@@ -1,6 +1,6 @@
 import { ShimmerBlock } from "../../../shared/ui/Shimmer";
 import { missedDeadline } from "../model/assignmentDeadline";
-import { useAssignmentClock } from "../hooks/useAssignmentClock";
+import { useAssignmentClock } from "../../../shared/hooks/useAssignmentClock";
 import { Badge, Button, Callout, Heading, IconButton, Text, TextArea } from "@radix-ui/themes";
 import s from "./StudentWorkbench.module.css";
 import PhysicsScene from "../../simulation/components/BackendSimulationView";

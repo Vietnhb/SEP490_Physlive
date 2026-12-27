@@ -2,6 +2,8 @@ import { ShimmerText } from "../../../shared/ui/Shimmer";
 import { useState } from "react";
 import { Dialog } from "radix-ui";
 import { useResource } from "../../../shared/hooks/operationsData";
+import { useAssignmentClock } from "../../../shared/hooks/useAssignmentClock";
+import { assignmentState } from "../../assignments/model/assignmentState";
 
 type Student = {
   id: number; fullName: string; email: string; avatarUrl: string | null;
@@ -41,6 +43,8 @@ function progress(student: Student) {
 export default function SchoolAssignmentDialog({ schoolId, assignmentId, portal, onClose }: Readonly<{ schoolId: string; assignmentId: string; portal: HTMLElement; onClose: () => void }>) {
   const resource = useResource<Detail>(`/schools/${schoolId}/assignments/${assignmentId}`);
   const detail = resource.data;
+  const now = useAssignmentClock([detail?.status === "ACTIVE" ? detail.dueAt : undefined]);
+  const state = detail && assignmentState(detail, now);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("ALL");
   const [page, setPage] = useState(1);
@@ -83,7 +87,7 @@ export default function SchoolAssignmentDialog({ schoolId, assignmentId, portal,
             <Dialog.Title className="h2 clamp-2" title={detail?.title}>{detail?.title ?? <ShimmerText width="14em" label="Đang tải bài tập…" />}</Dialog.Title>
             {detail && <p className="muted" style={{ margin: "4px 0 0", fontSize: 13 }}>{detail.teacherName} · {[detail.className, detail.className && detail.schoolYear && `(${detail.schoolYear})`].filter(Boolean).join(" ") || "Giao trực tiếp"}</p>}
           </div>
-          {detail && <span className={"badge " + (detail.status === "ACTIVE" ? "b-success" : "")} style={{ flex: "none" }}>{detail.status === "ACTIVE" ? "Đang giao" : "Đã đóng"}</span>}
+          {state && <span className={"badge " + state.tone} style={{ flex: "none" }}>{state.label}</span>}
           <Dialog.Close className="btn btn-sm btn-ghost" aria-label="Đóng">{icon("x")}</Dialog.Close>
         </div>
         <div className="card-b dialog-scroll">

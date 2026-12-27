@@ -3,7 +3,7 @@ import { Badge } from "@radix-ui/themes";
 import { gradeText } from "../../../shared/lib/decimal";
 import type { Assignment } from "../../../shared/types/physlive";
 import { PhysicsPoster } from "../../library/components/PhysicsPoster";
-import { useAssignmentClock } from "../hooks/useAssignmentClock";
+import { useAssignmentClock } from "../../../shared/hooks/useAssignmentClock";
 import { assignmentKind } from "../model/assignmentPresentation";
 import { studentAssignmentState } from "../model/studentAssignmentState";
 import s from "./StudentHome.module.css";

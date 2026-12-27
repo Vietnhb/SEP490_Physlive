@@ -1,6 +1,6 @@
 import { studentVersion } from "../model/personalVersions";
 import { studentAssignmentSummary } from "../model/studentAssignmentState";
-import { useAssignmentClock } from "./useAssignmentClock";
+import { useAssignmentClock } from "../../../shared/hooks/useAssignmentClock";
 import { missedDeadline } from "../model/assignmentDeadline";
 import { useResource } from "../../../shared/hooks/operationsData";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";

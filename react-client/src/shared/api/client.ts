@@ -5,16 +5,19 @@ import { clearToken, getToken } from "../lib/token";
 import { noteServerDate } from "../lib/serverClock";
 import { useSessionStore } from "../auth/sessionStore";
 
-/** This tab's id, so it can tell its own changes from other tabs' in realtime events. */
-function newClientId(): string {
+export function newId(): string {
   const random = globalThis.crypto;
   if (typeof random.randomUUID === "function") return random.randomUUID();
   // randomUUID needs a secure context (https or localhost); getRandomValues works everywhere
   const bytes = random.getRandomValues(new Uint8Array(16));
-  return `client-${Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("")}`;
+  // the same shape as randomUUID, version 4
+  bytes[6] = (bytes[6] & 0x0f) | 0x40; bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
 }
 
-export const realtimeClientId = newClientId();
+/** This tab's id, so it can tell its own changes from other tabs' in realtime events. */
+export const realtimeClientId = newId();
 
 const axiosClient = axios.create({
     baseURL: API_URL
@@ -37,7 +40,8 @@ const currentAuthorization = () => {
 };
 axiosClient.interceptors.response.use(response => {
     noteServerDate(response.headers.date);
-    if (["post", "put", "patch", "delete"].includes(response.config.method ?? "")
+    // accepted only: the change comes with the end of the work (see longJob.ts)
+    if (response.status !== 202 && ["post", "put", "patch", "delete"].includes(response.config.method ?? "")
       && changesData(response.config.url)) invalidateServerData(response.config.url);
     return response;
 }, async (error: unknown) => {

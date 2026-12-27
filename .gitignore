@@ -51,7 +51,6 @@ Thumbs.db
 # Local Claude outputs and frontend tests/previews
 /Claude outputs/
 /react-client/test-results/
-/react-client/playwright-report/
 
 # Local agent settings and dev-server launch configs
 **/.claude/

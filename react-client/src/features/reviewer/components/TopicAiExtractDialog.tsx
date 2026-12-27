@@ -1,3 +1,4 @@
+import { runJob } from "../../../shared/api/longJob";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Badge, Button, Spinner, Text, TextArea } from "@radix-ui/themes";
@@ -85,12 +86,12 @@ export function TopicAiExtractDialog({
       if (isPdf && pageTo.trim()) form.append("pageTo", pageTo.trim());
       form.append("currentStateJson", JSON.stringify(currentState));
 
-      const response = await api.post<ExtractApiResponse>("/reviewer/schema-versions/ai-extract", form, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
-      onApply(response.data.extracted ?? {}, {
-        usedModel: response.data.usedModel,
-        tokens: response.data.sandboxUsage?.tokens,
+      const answer = await runJob(job => api.post<ExtractApiResponse>("/reviewer/schema-versions/ai-extract", form, {
+        headers: { "Content-Type": "multipart/form-data", ...job },
+      }));
+      onApply(answer.extracted ?? {}, {
+        usedModel: answer.usedModel,
+        tokens: answer.sandboxUsage?.tokens,
       });
       onClose();
     } catch (err) {

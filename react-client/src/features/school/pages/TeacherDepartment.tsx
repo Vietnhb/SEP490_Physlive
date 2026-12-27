@@ -15,6 +15,8 @@ import { useTopicName } from "../../../shared/hooks/useTopicName";
 import { apiMessage } from "../../../shared/lib/apiError";
 import PageActions from "../../../shared/layout/PageActions";
 import type { LibraryItem } from "../../../shared/types/physlive";
+import { useAssignmentClock } from "../../../shared/hooks/useAssignmentClock";
+import { assignmentState } from "../../assignments/model/assignmentState";
 import StudioTableSkeleton from "../../assignments/components/StudioTableSkeleton";
 import { useStudioPortal } from "../../assignments/components/useStudioPortal";
 import { ModerationPreview } from "../../library/components/ModerationPreview";
@@ -118,6 +120,7 @@ function Assignments({ schoolId, portal, onRefresh }: Readonly<{ schoolId: strin
   const [teacher, setTeacher] = useState("ALL");
   const resource = useResource<AssignmentPage>(`/schools/${schoolId}/assignments?page=${page - 1}&size=${PAGE}`);
   const items = resource.data?.content ?? [];
+  const now = useAssignmentClock(items.map(item => item.status === "ACTIVE" ? item.dueAt : undefined));
   const teachers = [...new Map(items.map(item => [item.teacherId, item.teacherName])).entries()];
   const rows = items.filter(item => (teacher === "ALL" || String(item.teacherId) === teacher)
     && `${item.title} ${item.teacherName} ${item.className ?? ""}`.toLocaleLowerCase("vi").includes(query.trim().toLocaleLowerCase("vi")));
@@ -135,7 +138,7 @@ function Assignments({ schoolId, portal, onRefresh }: Readonly<{ schoolId: strin
         <tbody>{rows.map(item => <tr key={item.id} className="row-clickable" onClick={event => { if (!(event.target as HTMLElement).closest("button, a")) setOpened(item.id); }}>
           <th scope="row" style={{ whiteSpace: "normal", minWidth: 260 }}><span className="row-sub"><button type="button" className="row-link clamp-2" title={item.title} aria-haspopup="dialog" onClick={() => setOpened(item.id)}>{item.title}</button><small>{item.teacherName} · {classLabel(item)} · {item.studentCount} học sinh</small></span></th>
           <td className="muted" style={{ whiteSpace: "nowrap" }}>{due(item.dueAt)}</td>
-          <td><span className={"badge " + (item.status === "ACTIVE" ? "b-success" : "")}>{item.status === "ACTIVE" ? "Đang giao" : "Đã đóng"}</span></td>
+          <td><span className={"badge " + assignmentState(item, now).tone}>{assignmentState(item, now).label}</span></td>
         </tr>)}</tbody>
       </table></div>}</LoadedContent>
     <Pager text={`${(resource.data?.totalElements ?? 0).toLocaleString("vi-VN")} bài tập trong trường`} page={Math.min(page, pages)} pages={pages} onPage={turn} />

@@ -5,7 +5,7 @@ import type { LoginResponse } from "../../../shared/auth/types";
 
 /** What the browser went to Google for: to sign in, or to link Google to the account already signed in. */
 export type GoogleIntent = { purpose: "login"; remember: boolean } | { purpose: "link" };
-export type IdentityLink = { provider: string; email: string | null; linkedAt: string; lastUsedAt: string | null };
+type IdentityLink = { provider: string; email: string | null; linkedAt: string; lastUsedAt: string | null };
 export type IdentityLinks = { googleAvailable: boolean; links: IdentityLink[] };
 
 const INTENT_KEY = "physlive.googleIntent";

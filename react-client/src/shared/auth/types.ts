@@ -1,6 +1,6 @@
 import type { PermissionCode } from './permissions';
 
-export type AccountStatus = 'ACTIVE' | 'WARNED' | 'SUSPENDED_READ_ONLY';
+type AccountStatus = 'ACTIVE' | 'WARNED' | 'SUSPENDED_READ_ONLY';
 
 export type User = {
   id: number; email: string; fullName: string; role: string; active?: boolean; isActive?: boolean;

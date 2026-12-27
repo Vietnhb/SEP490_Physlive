@@ -2,7 +2,7 @@ import DateField from "../../../shared/ui/DateField";
 import { ShimmerBar, ShimmerLines, ShimmerRows } from "../../../shared/ui/Shimmer";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { useAssignmentClock } from "../hooks/useAssignmentClock";
+import { useAssignmentClock } from "../../../shared/hooks/useAssignmentClock";
 import { StudioIcon } from "./StudioIcon";
 import SimulationPicker from "./SimulationPicker";
 import { ACTIVITIES, STEPS, assignmentChecks, latestDueAt, localDateTime, type TeacherAssignmentFormProps, measurableSeries, parameterControls, scoreValid } from "./assignmentComposer";

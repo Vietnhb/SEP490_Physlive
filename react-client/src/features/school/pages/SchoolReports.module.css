@@ -58,8 +58,8 @@
 .charts :global(.report-chart header p) { font-size:12px; }
 .charts :global(.report-chart-bars) { gap:14px; max-height:210px; overflow:auto; padding-right:4px; scrollbar-width:thin; }
 .charts :global(.report-chart-track) { height:8px; }
-.charts :global(.report-chart-donut) { width:100px; height:100px; }
-.charts :global(.report-chart-donut > span) { width:74px; height:74px; background:var(--color-panel-solid); }
+.charts :global(.report-chart-donut) { width:124px; height:124px; }
+.charts :global(.report-chart-donut > span) { width:98px; height:98px; background:var(--color-panel-solid); }
 .charts :global(.report-chart-donut strong) { font-size:23px; }
 .charts :global(.report-chart-donut small) { font-size:12px; }
 .charts :global(.report-chart-distribution ul) { min-width:0; gap:14px; }

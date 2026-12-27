@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ThrowIllustration } from "./PhysicsGlyph";
 
 export type BuildPhase = "read" | "analyse" | "build" | "open";
@@ -14,9 +14,13 @@ const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds
  * What the stage shows while the server works on a description — the canvas "đang dựng" frame: the empty stage with a
  * card that says which step is running, how long it has taken, and what is already done. Nothing is left blank.
  */
-export default function BuildingProgress({ phase }: Readonly<{ phase: BuildPhase }>) {
-  const [started] = useState(() => Date.now());
-  const [now, setNow] = useState(started);
+export default function BuildingProgress({ phase, since }: Readonly<{ phase: BuildPhase; /** When the work began, if before this page was loaded. */ since?: number }>) {
+  const card = useRef<HTMLDivElement>(null);
+  // under a long list of formulas it would run unseen, above all after a reload
+  useEffect(() => { card.current?.scrollIntoView({ block: "nearest" }); }, []);
+  const [opened] = useState(() => Date.now());
+  const started = since ?? opened;
+  const [now, setNow] = useState(opened);
   useEffect(() => {
     const timer = globalThis.setInterval(() => setNow(Date.now()), 1000);
     return () => globalThis.clearInterval(timer);
@@ -25,7 +29,7 @@ export default function BuildingProgress({ phase }: Readonly<{ phase: BuildPhase
   const steps = phase === "open" ? [{ phase, label: "Tải mô phỏng, thông số và kết quả kiểm tra", title: "Đang mở mô phỏng đã lưu…" }] : STEPS;
   const current = steps.findIndex(step => step.phase === phase);
   return <div className="simulation-stage-empty is-building" aria-atomic="true" aria-live="polite" aria-busy="true">
-    <div className="building-card">
+    <div className="building-card" ref={card}>
       <div className="building-card__head">
         <b>{steps[current].title}</b>
         <span className="building-card__clock" aria-label={`Đã chạy ${clock(Math.floor((now - started) / 1000))}`}>{clock(Math.floor((now - started) / 1000))}</span>
@@ -52,6 +56,7 @@ export default function BuildingProgress({ phase }: Readonly<{ phase: BuildPhase
           <small>{renderState2()}</small>
         </li>;
       })}</ol>
+      {phase !== "open" && <p className="building-card__note">Tải lại hay rời trang, hệ thống vẫn làm tiếp.</p>}
     </div>
   </div>;
 }

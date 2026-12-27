@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import axios from "axios";
-import { getSchoolPaymentStatus, recoverSchoolCheckout } from "../api/billingApi";
+import { confirmSchoolPayment, recoverSchoolCheckout } from "../api/billingApi";
 import "../../auth/styles/account.css";
 import BrandMark from "../../../shared/ui/BrandMark";
 import { useSessionStore } from "../../../shared/auth/sessionStore";
@@ -69,24 +69,36 @@ export default function SchoolPaymentResult() {
   const check = async () => {
     if (!id) { setError("Không tìm thấy mã giao dịch."); return; }
     setChecking(true); setError("");
-    try { setStatus((await getSchoolPaymentStatus(id)).status); }
+    try { setStatus((await confirmSchoolPayment(id)).status); }
     catch { setError("Không thể kiểm tra giao dịch. Vui lòng thử lại."); }
     finally { setChecking(false); }
   };
   useEffect(() => {
     let active = true;
     if (!id) return;
-    // Browser redirects cannot activate a subscription; wait for the verified IPN, then stop asking.
-    let settled = false;
-    const poll = () => void getSchoolPaymentStatus(id).then(value => {
-      if (!active) return;
-      setStatus(value.status); setError("");
-      settled = FINAL_STATUSES.has(value.status);
-    }).catch(() => { if (active) setError("Không thể kiểm tra giao dịch. Vui lòng thử lại."); });
-    poll();
-    const interval = globalThis.setInterval(() => { if (settled) globalThis.clearInterval(interval); else poll(); }, 3000);
-    const deadline = globalThis.setTimeout(() => globalThis.clearInterval(interval), 60000);
-    return () => { active = false; globalThis.clearInterval(interval); globalThis.clearTimeout(deadline); };
+    // The browser coming back proves nothing: the server asks VNPAY, or has been told by it. Asked again ever less often,
+    // since VNPAY may still be working on it, and at once when the page is looked at again or the network is back.
+    const waits = [3, 5, 9, 10, 15, 20, 30, 60, 60, 90];
+    let timer: ReturnType<typeof globalThis.setTimeout> | undefined;
+    let settled = false, asking = false, turn = 0;
+    const ask = async () => {
+      if (!active || settled || asking) return;
+      globalThis.clearTimeout(timer);
+      asking = true;
+      try {
+        const { status: now } = await confirmSchoolPayment(id);
+        if (!active) return;
+        setStatus(now); setError("");
+        settled = FINAL_STATUSES.has(now);
+      } catch { if (active) setError("Chưa kiểm tra được giao dịch. Hệ thống sẽ tự thử lại."); }
+      finally { asking = false; }
+      if (active && !settled && turn < waits.length) timer = globalThis.setTimeout(() => void ask(), waits[turn++] * 1000);
+    };
+    const again = () => { if (!document.hidden) void ask(); };
+    void ask();
+    document.addEventListener("visibilitychange", again);
+    globalThis.addEventListener("online", again);
+    return () => { active = false; globalThis.clearTimeout(timer); document.removeEventListener("visibilitychange", again); globalThis.removeEventListener("online", again); };
   }, [id]);
   return <main className="school-signup"><header className="school-signup-header"><Link to="/" className="school-signup-brand" aria-label="PhysLive — về trang chủ"><BrandMark size={28} caption="Dành cho nhà trường" /></Link>{signedIn ? <Link to="/school/billing">Gói dịch vụ</Link> : <Link to="/login">Đăng nhập</Link>}</header>
     <section className="school-signup-payment-result"><p className="school-signup-eyebrow">Kết quả thanh toán</p><div aria-live="polite"><h1>{resultHeading(id, status, signedIn)}</h1>

@@ -1,3 +1,4 @@
+import { runJob } from "../../../shared/api/longJob";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Badge, Button, Card, Spinner, Text, TextArea, TextField } from "@radix-ui/themes";
@@ -204,10 +205,10 @@ export function AiTopicBatchCreatorModal({
         existingTopics: existingSchemas.map(s => ({ schemaId: s.schemaId, name: s.name })),
       }));
 
-      const response = await api.post<BatchExtractResponse>("/reviewer/schema-versions/ai-extract", form, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
-      const extracted = response.data.extracted;
+      const answer = await runJob(job => api.post<BatchExtractResponse>("/reviewer/schema-versions/ai-extract", form, {
+        headers: { "Content-Type": "multipart/form-data", ...job },
+      }));
+      const extracted = answer.extracted;
       const list: ExtractedTopicPayload[] = Array.isArray(extracted?.topics) && extracted.topics.length > 0
         ? extracted.topics
         : extracted && (extracted.name || extracted.laws?.length || extracted.roles)
@@ -236,8 +237,8 @@ export function AiTopicBatchCreatorModal({
       });
 
       setStaged(nextStaged);
-      setUsedModel(response.data.usedModel);
-      setTokensUsed(response.data.sandboxUsage?.tokens ?? 0);
+      setUsedModel(answer.usedModel);
+      setTokensUsed(answer.sandboxUsage?.tokens ?? 0);
     } catch (err) {
       setError(apiErrorMessage(err, "Không thể tạo chủ đề từ tài liệu bằng AI."));
     } finally {

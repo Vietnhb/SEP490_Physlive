@@ -1,4 +1,5 @@
 import axiosClient from "../../../../shared/api/client";
+import { runJob } from "../../../../shared/api/longJob";
 import { saveFile } from "../../../../shared/lib/saveFile";
 
 export type ImportKind = "USERS" | "CLASSES" | "ENROLLMENTS" | "TEACHER_ASSIGNMENTS";
@@ -22,9 +23,9 @@ export async function previewImportFile(schoolId: string, kind: ImportKind, file
 export async function previewImportRows(schoolId: string, kind: ImportKind, rows: ImportRow[]) {
   return (await axiosClient.post<ImportPreview>(`${base(schoolId)}/preview`, { kind, rows })).data;
 }
-export async function commitImport(schoolId: string, preview: ImportPreview) {
-  return (await axiosClient.post<ImportResult>(`${base(schoolId)}/commit`, { kind: preview.kind, rows: preview.rows.map(({ row, data }) => ({ row, data })), previewToken: preview.previewToken })).data;
-}
+/** `id` names the writing at the server, which goes on if this page is left; its result carries first passwords shown nowhere else. */
+export const commitImport = (schoolId: string, preview: ImportPreview, id: string, left?: AbortSignal) => runJob<ImportResult>(job =>
+  axiosClient.post<ImportResult>(`${base(schoolId)}/commit`, { kind: preview.kind, rows: preview.rows.map(({ row, data }) => ({ row, data })), previewToken: preview.previewToken }, { headers: job }), id, left);
 export function downloadBlob(blob: Blob, filename: string) {
   saveFile(filename, blob);
 }

@@ -4,7 +4,7 @@ import { Badge, Button } from "@radix-ui/themes";
 import { Link } from "react-router-dom";
 import { useResource } from "../../../shared/hooks/operationsData";
 import s from "./CustomerEmailPanel.module.css";
-type Mail={id:string;actorName:string;recipient:string;subject:string;body:string;reason:string;status:string;lastError:string|null;createdAt:string;sentAt:string|null;canRetry:boolean};
+type Mail={id:string;actorName:string;recipient:string;subject:string;body:string;reason:string;status:string;lastError:string|null;createdAt:string;sentAt:string|null};
 type MailPage={items:Mail[];totalElements:number;page:number;size:number;totalPages:number;configured:boolean};
 const statuses:Record<string,string>={QUEUED:"Chờ gửi",SENDING:"Đang gửi",UNKNOWN:"Chưa xác định kết quả",ACCEPTED:"Đã gửi",DELAYED:"Chuyển thư chậm",DELIVERED:"Đã chuyển đến",BOUNCED:"Bị trả lại",COMPLAINED:"Bị báo spam",SKIPPED:"Đã bỏ qua",FAILED:"Gửi thất bại"};
 const date=(value:string)=>new Date(value).toLocaleString("vi-VN",{timeZone:"Asia/Ho_Chi_Minh"});

@@ -12,7 +12,7 @@ import { useState } from "react";
 import { Badge, Button, SegmentedControl, Select, TextField } from "@radix-ui/themes";
 import { motion, useReducedMotion } from "motion/react";
 import type { Assignment } from "../../../shared/types/physlive";
-import { useAssignmentClock } from "../hooks/useAssignmentClock";
+import { useAssignmentClock } from "../../../shared/hooks/useAssignmentClock";
 import LearningIcon from "../../../shared/ui/LearningIcon";
 
 type AssignmentListProps = {

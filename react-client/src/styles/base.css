@@ -750,3 +750,6 @@ button:where(:not(.rt-reset)):active:not(:disabled),
   table[data-phone-hide~="5"] :is(th, td, col):nth-child(5),
   table[data-phone-hide~="6"] :is(th, td, col):nth-child(6) { display: none; }
 }
+
+/* The server is being updated or the network is lost while a page opens. */
+.server-away { position: fixed; z-index: 1000; left: 50%; bottom: 24px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); margin: 0; padding: 10px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font-size: 14px; }

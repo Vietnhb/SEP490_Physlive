@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
-import axios from "axios";
+import axios, { type AxiosResponse } from "axios";
 import { confirmSimulationExplanation, openGeneratedSimulation, updateSavedSimulationVisual, confirmSimulationInput, recognizeSimulationImage, understandSimulationText, recomputeSimulation, reviseSimulationIntent, reportSimulationRenderFailure, type IntentResult, type SimulationParameter, type GeneratedSimulationResult, type SimulationSourceMode, type SimulationValidation, type RecognitionResult } from "../api/simulationUnderstandingApi";
 import { clearDraft, hasDraft, readDraft, writeDraft } from "../model/simulationDraft";
+import { forgetJob, rememberedJob, rememberJob } from "../model/simulationJob";
+import { getJob, jobTaken, JOB_LOST, latestJob, newJobId, runJob, waitForJob, type JobHeaders, type JobState } from "../../../shared/api/longJob";
 import type { SolverTimeline } from "../model/svgScene";
 import type { TeacherPresentation } from "../model/teacherPresentation";
 import { createLibraryFolder } from "../../library/api/libraryApi";
@@ -63,7 +65,9 @@ export function useSimulationWorkspace(libraryState: LibraryWorkspaceState) {
   const [text, setText] = useState("");
   const [sourceFile, setSourceFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [busy, setBusy] = useState(Boolean(requestedSimulationId) || restoring);
+  const [busy, setBusy] = useState(() => Boolean(requestedSimulationId) || restoring || rememberedJob(userId) !== null);
+  /** When the AI work on screen began, which may be before the page was last loaded. */
+  const [workingSince, setWorkingSince] = useState<number>();
   const [error, setError] = useState<string | null>(null);
   const [recognition, setRecognition] = useState<RecognitionResult | null>(null);
   const [correction, setCorrection] = useState("");
@@ -81,6 +85,21 @@ export function useSimulationWorkspace(libraryState: LibraryWorkspaceState) {
   const [locallyAdjusted, setLocallyAdjusted] = useState(false);
   /** True from a parameter change until the recomputed motion arrives. */
   const [recomputing, setRecomputing] = useState(false);
+
+  // The AI's work goes on at the server when this page is left. `held` is the work whose result only the server keeps:
+  // it is let go once the result is in this browser's own draft, shown as refused, or given up.
+  const held = useRef<string | null>(null);
+  const leaving = useRef(new AbortController());
+  useEffect(() => {
+    leaving.current = new AbortController();
+    const left = leaving.current;
+    return () => left.abort();
+  }, []);
+  const letGo = useCallback((id: string | null) => {
+    if (!id) return;
+    if (held.current === id) { held.current = null; forgetJob(userId); }
+    jobTaken(id).catch(cause => { console.warn("The server still offers a result this page has", cause); });
+  }, [userId]);
 
   const restoreSaved = useCallback((result: GeneratedSimulationResult, id: string) => {
     if (!result.presentation) throw new Error("Máy chủ chưa trả hợp đồng trình bày cho luồng tạo mô phỏng.");
@@ -100,37 +119,65 @@ export function useSimulationWorkspace(libraryState: LibraryWorkspaceState) {
     setSandboxKey(key => key + 1);
   }, []);
 
+  // set below, where the steps it resumes are defined
+  const resume = useRef<(job: JobState, savedId?: string) => void>(() => undefined);
   useEffect(() => {
-    if (!requestedSimulationId) return;
     let cancelled = false;
-    openGeneratedSimulation(requestedSimulationId).then(result => {
-      if (!cancelled) restoreSaved(result, requestedSimulationId);
-    }).catch(cause => { if (!cancelled) setError(getError(cause)); })
-      .finally(() => { if (!cancelled) { setBusy(false); setOpeningId(null); } });
-    return () => { cancelled = true; };
-  }, [requestedSimulationId, restoreSaved]);
-
-  useEffect(() => {
-    if (!restoring || userId === undefined) return;
-    let cancelled = false;
-    readDraft(userId).then(draft => {
+    const remembered = rememberedJob(userId);
+    // a link to a saved simulation shows that one; work of another keeps until the workspace is opened without it
+    const mayResume = userId !== undefined && (!requestedSimulationId || remembered?.savedId === requestedSimulationId);
+    const bringBack = async () => {
+      if (requestedSimulationId) {
+        try {
+          const result = await openGeneratedSimulation(requestedSimulationId);
+          if (!cancelled) restoreSaved(result, requestedSimulationId);
+        } catch (cause) { if (!cancelled) setError(getError(cause)); }
+      } else if (restoring && userId !== undefined) {
+        try {
+          const draft = await readDraft(userId);
+          if (cancelled) return;
+          if (!draft) await clearDraft(userId);
+          else {
+            setText(draft.text); setIntent(draft.intent); setSimulation(draft.simulation);
+            setLiveTimeline(draft.liveTimeline); setPresentation(draft.presentation); setValidation(draft.validation);
+            setValues(draft.values); setRunValues(draft.runValues);
+          }
+        } catch (cause) { console.error("The unsaved simulation could not be read back", cause); }
+      }
       if (cancelled) return;
-      if (!draft) return clearDraft(userId);
-      setText(draft.text); setIntent(draft.intent); setSimulation(draft.simulation);
-      setLiveTimeline(draft.liveTimeline); setPresentation(draft.presentation); setValidation(draft.validation);
-      setValues(draft.values); setRunValues(draft.runValues);
-    }).catch(cause => { console.error("The unsaved simulation could not be read back", cause); })
-      .finally(() => { if (!cancelled) { setBusy(false); setOpeningId(null); } });
+      setOpeningId(null);
+      if (!mayResume) { setBusy(false); return; }
+      // without work of this tab's own the page is ready while it asks
+      if (!remembered) setBusy(false);
+      try {
+        const job = remembered ? await getJob(remembered.id) : await latestJob("SIMULATION");
+        if (cancelled || held.current) return;
+        if (job) resume.current(job, remembered?.savedId);
+        else setBusy(false);
+      } catch (cause) {
+        if (cancelled || held.current) return;
+        setBusy(false);
+        if (!remembered) return;
+        if (axios.isAxiosError(cause) && cause.response?.status === 404) {
+          forgetJob(userId);
+          setText(current => current || remembered.text);
+          setError(JOB_LOST);
+        } else setError(getError(cause));
+      }
+    };
+    void bringBack();
     return () => { cancelled = true; };
-  }, [restoring, userId]);
+  }, [requestedSimulationId, restoring, restoreSaved, userId]);
 
   const unsaved = Boolean(simulation || intent) && !currentSimulationId;
   useEffect(() => {
     // between two states (building, recomputing) the last whole one stays kept
     if (!unsaved || userId === undefined || busy || recomputing) return;
+    const result = held.current;
     writeDraft(userId, { text, intent, simulation, liveTimeline, presentation, validation, values, runValues })
+      .then(() => letGo(result))
       .catch(cause => { console.error("The unsaved simulation could not be kept on this browser", cause); });
-  }, [unsaved, userId, busy, recomputing, text, intent, simulation, liveTimeline, presentation, validation, values, runValues]);
+  }, [unsaved, userId, busy, recomputing, letGo, text, intent, simulation, liveTimeline, presentation, validation, values, runValues]);
   const dropDraft = () => {
     if (userId !== undefined) clearDraft(userId).catch(cause => { console.error("The kept simulation could not be removed", cause); });
   };
@@ -188,6 +235,7 @@ export function useSimulationWorkspace(libraryState: LibraryWorkspaceState) {
   const reset = () => {
     if (busy || openingId) return;
     if (unsaved) dropDraft();
+    letGo(held.current);
     setSaveOpen(false);
     setSavedMessage("");
     setCurrentSimulationId("");
@@ -230,139 +278,163 @@ export function useSimulationWorkspace(libraryState: LibraryWorkspaceState) {
     try {
       const result = await openGeneratedSimulation(item.simulationId);
       if (unsaved) dropDraft();
+      letGo(held.current);
       restoreSaved(result, item.simulationId);
     } catch (cause) { setError(getError(cause)); }
     finally { setBusy(false); setOpeningId(null); }
   };
 
+  /** Waits for the AI's work named `id` and puts its result on the page, unless the page was left meanwhile. */
+  const settle = async <T,>(id: string, wait: (left: AbortSignal) => Promise<T>, show: (result: T) => void | Promise<void>) => {
+    const left = leaving.current.signal;
+    setBusy(true);
+    setError("");
+    let result: T | undefined;
+    try {
+      result = await wait(left);
+      if (left.aborted) return;
+      await show(result);
+    } catch (cause) {
+      if (left.aborted) return;
+      setError(getError(cause));
+      // a result that could not be shown or stored is still the server's to give again after a reload
+      if (result === undefined) letGo(id);
+    } finally {
+      if (!left.aborted) { setBusy(false); setWorkingSince(undefined); }
+    }
+  };
+  const work = <T,>(send: (job: JobHeaders) => Promise<AxiosResponse<T>>, show: (result: T) => void | Promise<void>, about: string, savedId?: string) => {
+    letGo(held.current);
+    const id = newJobId();
+    held.current = id;
+    rememberJob(userId, { id, text: about, savedId });
+    setWorkingSince(Date.now());
+    return settle(id, left => runJob(send, id, left), show);
+  };
+
+  /** The AI's reading of a photo, to be confirmed, or of a description. */
+  const showReading = (result: RecognitionResult | IntentResult) => {
+    if (result.stage === "RECOGNITION" || result.stage === "RECOGNITION_FAILED") {
+      const read = result as RecognitionResult;
+      setRecognition(read);
+      setCorrection(read.recognizedText || "");
+      setEditingRecognition(false);
+    } else {
+      setRecognition(null);
+      setIntent(result as IntentResult);
+      setRevision("");
+    }
+  };
+
+  const showRevision = (result: IntentResult) => {
+    setIntent(result);
+    setSimulation(null);
+    setLiveTimeline(null);
+    setPresentation(null);
+    setRunValues({});
+    setValues({});
+    setLocallyAdjusted(false);
+    setRecomputing(false);
+    setRenderError("");
+    setSaveOpen(false);
+    setSavedMessage("");
+    setCurrentSimulationId("");
+    setValidation(result.validation ?? null);
+    setRevision("");
+  };
+
+  /** `redrawn`: only the drawing is new, the simulation on screen keeps its slider values; `savedId`: it is in the library. */
+  const showSimulation = async (result: GeneratedSimulationResult, redrawn: boolean, savedId?: string) => {
+    if (!result.presentation) throw new Error("Máy chủ chưa trả hợp đồng trình bày cho luồng tạo mô phỏng.");
+    const parameters = result.parameters ?? [];
+    if (new Set(parameters.map((item) => item.name)).size !== parameters.length)
+      throw new Error("Mô phỏng được tạo có tên tham số bị trùng.");
+    const paramValues = result.presentation.parameters;
+    if (
+      Object.values(paramValues).some(
+        (value) => !Number.isFinite(value),
+      )
+    )
+      throw new Error("Mô phỏng được tạo có tham số vượt quá giới hạn chạy trên thiết bị.");
+    if (!result.simulationSpec.solverTimeline?.frames?.length)
+      throw new Error("Mô phỏng được tạo thiếu dữ liệu diễn tiến từ máy chủ.");
+    if (redrawn && savedId) {
+      try {
+        await updateSavedSimulationVisual(savedId, result);
+      } catch (cause) {
+        throw new Error(`Chưa lưu được thiết kế mới; bài đã lưu vẫn giữ cảnh trước đó. ${getError(cause)}`);
+      }
+      letGo(held.current);
+      setSavedMessage("Đã cập nhật hình ảnh trong thư viện. Nếu đang chia sẻ, bài sẽ chờ duyệt lại.");
+    }
+    setValues(previous => redrawn ? previous : paramValues);
+    setRunValues(previous => redrawn ? previous : paramValues);
+    setValidation(previous => redrawn ? previous : result.validation);
+    setSimulation(result);
+    setRenderError("");
+    setLiveTimeline(previous => redrawn ? previous : result.simulationSpec.solverTimeline!);
+    setPresentation(previous => redrawn ? previous : result.presentation!);
+    setLocallyAdjusted(redrawn);
+    setRecomputing(redrawn);
+    setSandboxKey((key) => key + 1);
+  };
+
   const normalize = async (event: FormEvent) => {
     event.preventDefault();
     if (busy) return;
-    setError("");
-    setBusy(true);
-    try {
-      if (sourceMode === "IMAGE" && sourceFile) {
-        const result = await recognizeSimulationImage(sourceFile, text || undefined);
-        setRecognition(result);
-        setCorrection(result.recognizedText || "");
-        setEditingRecognition(false);
-      } else {
-        const result = await understandSimulationText(text);
-        setRecognition(null);
-        setIntent(result);
-        setRevision("");
-      }
-    } catch (cause) {
-      setError(getError(cause));
-    } finally {
-      setBusy(false);
-    }
+    if (sourceMode === "IMAGE" && sourceFile) await work(recognizeSimulationImage(sourceFile, text || undefined), showReading, text);
+    else await work(understandSimulationText(text), showReading, text);
   };
 
   const handleRecognition = async (acceptCurrent: boolean) => {
     if (!recognition || busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      const result = await confirmSimulationInput(
-        recognition.sessionId,
-        recognition.recognizedText,
-        acceptCurrent ? undefined : correction,
-      );
-      if (result.stage === "RECOGNITION" || result.stage === "RECOGNITION_FAILED") {
-        setRecognition(result);
-        setCorrection(result.recognizedText || "");
-        if (!acceptCurrent) {
-          setEditingRecognition(false);
-        }
-      } else {
-        setRecognition(null);
-        setIntent(result as IntentResult);
-        setRevision("");
-      }
-    } catch (cause) {
-      setError(getError(cause));
-    } finally {
-      setBusy(false);
-    }
+    await work(confirmSimulationInput(recognition.sessionId, recognition.recognizedText, acceptCurrent ? undefined : correction),
+      showReading, acceptCurrent ? recognition.recognizedText : correction);
   };
 
   const handleRevision = async (event: FormEvent) => {
     event.preventDefault();
     if (!intent || !revision.trim() || busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      const result = await reviseSimulationIntent(intent, revision);
-      setIntent(result);
-      setSimulation(null);
-      setLiveTimeline(null);
-      setPresentation(null);
-      setRunValues({});
-      setValues({});
-      setLocallyAdjusted(false);
-      setRecomputing(false);
-      setRenderError("");
-      setSaveOpen(false);
-      setSavedMessage("");
-      setCurrentSimulationId("");
-      setValidation(result.validation ?? null);
-      setRevision("");
-    } catch (cause) {
-      setError(getError(cause));
-    } finally {
-      setBusy(false);
-    }
+    await work(reviseSimulationIntent(intent, revision), showRevision, intent.description ?? text);
   };
 
   const generate = async (renderDiagnostics?: { code: string; message: string }) => {
     if (intent?.stage !== "EXPLAIN" || busy) return;
-    setBusy(true);
-    setError("");
+    const savedId = renderDiagnostics && currentSimulationId ? currentSimulationId : undefined;
     if (!renderDiagnostics) {
       setSaveOpen(false);
       setSavedMessage("");
       setCurrentSimulationId("");
     }
-    try {
-      const result = await confirmSimulationExplanation(intent, renderDiagnostics);
-      if (!result.presentation) throw new Error("Máy chủ chưa trả hợp đồng trình bày cho luồng tạo mô phỏng.");
-      const parameters = result.parameters ?? [];
-      if (new Set(parameters.map((item) => item.name)).size !== parameters.length)
-        throw new Error("Mô phỏng được tạo có tên tham số bị trùng.");
-      const paramValues = result.presentation.parameters;
-      if (
-        Object.values(paramValues).some(
-          (value) => !Number.isFinite(value),
-        )
-      )
-        throw new Error("Mô phỏng được tạo có tham số vượt quá giới hạn chạy trên thiết bị.");
-      if (!result.simulationSpec.solverTimeline?.frames?.length)
-        throw new Error("Mô phỏng được tạo thiếu dữ liệu diễn tiến từ máy chủ.");
-      if (renderDiagnostics && currentSimulationId) {
-        try {
-          await updateSavedSimulationVisual(currentSimulationId, result);
-        } catch (cause) {
-          throw new Error(`Chưa lưu được thiết kế mới; bài đã lưu vẫn giữ cảnh trước đó. ${getError(cause)}`);
-        }
-        setSavedMessage("Đã cập nhật hình ảnh trong thư viện. Nếu đang chia sẻ, bài sẽ chờ duyệt lại.");
-      }
-      setValues(previous => renderDiagnostics ? previous : paramValues);
-      setRunValues(previous => renderDiagnostics ? previous : paramValues);
-      setValidation(previous => renderDiagnostics ? previous : result.validation);
-      setSimulation(result);
-      setRenderError("");
-      setLiveTimeline(previous => renderDiagnostics ? previous : result.simulationSpec.solverTimeline!);
-      setPresentation(previous => renderDiagnostics ? previous : result.presentation!);
-      setLocallyAdjusted(Boolean(renderDiagnostics));
-      setRecomputing(Boolean(renderDiagnostics));
-      setSandboxKey((key) => key + 1);
-    } catch (cause) {
-      setError(getError(cause));
-    } finally {
-      setBusy(false);
+    await work(confirmSimulationExplanation(intent, renderDiagnostics), result => showSimulation(result, Boolean(renderDiagnostics), savedId),
+      intent.description ?? text, savedId);
+  };
+
+  /** Takes up work found running, or finished, at the server: the page shows the step it belongs to and waits for it. */
+  const takeUp = (job: JobState, savedId?: string) => {
+    const wait = <T,>(show: (result: T) => void | Promise<void>, about: string) => {
+      held.current = job.id;
+      rememberJob(userId, { id: job.id, text: about, savedId });
+      setWorkingSince(Math.min(Date.now(), Date.parse(job.startedAt)));
+      void settle(job.id, left => waitForJob<T>(job.id, left), show);
+    };
+    if (job.kind === "SIMULATION_REVISE") {
+      const asked = job.asked as { intent: IntentResult; text: string };
+      setIntent(asked.intent); setText(asked.intent.description ?? ""); setRevision(asked.text);
+      wait(showRevision, asked.intent.description ?? "");
+    } else if (job.kind === "SIMULATION_GENERATE") {
+      const { renderDiagnostics, ...plan } = job.asked as IntentResult & { renderDiagnostics?: unknown };
+      setIntent(plan); setText(plan.description ?? "");
+      // a new drawing for a simulation this browser does not have is simply that simulation
+      wait<GeneratedSimulationResult>(result => showSimulation(result, Boolean(renderDiagnostics && simulation), savedId), plan.description ?? "");
+    } else {
+      const asked = job.asked as { description?: string | null; recognizedText?: string | null; correctedText?: string | null };
+      const about = asked.description || asked.correctedText || asked.recognizedText || "";
+      setText(about);
+      wait(showReading, about);
     }
   };
+  useEffect(() => { resume.current = takeUp; });
 
   /* A drawing that fails when it runs goes back to its author with the error, twice at most for one plan; the
      physics is untouched, and after that the error stays on screen with the manual redesign. */
@@ -453,6 +525,7 @@ export function useSimulationWorkspace(libraryState: LibraryWorkspaceState) {
     input: {
       sourceMode, setSourceMode, text, setText, sourceFile, previewUrl, busy, error, acceptImage, removeImage,
       recognition, correction, setCorrection, editingRecognition, setEditingRecognition, recognitionLowConfidence,
+      workingSince,
       intent, revision, setRevision, normalize, handleRecognition, handleRevision, generate, reset,
       /** A saved simulation being opened from the library or the address, before it can be shown. */
       opening: Boolean(openingId),

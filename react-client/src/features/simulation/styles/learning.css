@@ -1226,11 +1226,7 @@
   background-size: 300% 100%;
   animation: skeleton-sweep 1.4s ease-in-out infinite;
 }
-.skeleton-title { width: 46%; height: 20px; }
 .skeleton-line { width: 100%; }
-.skeleton-label { width: 28%; height: 10px; margin-top: 10px; }
-.skeleton-field { height: 42px; border-radius: 10px; }
-.skeleton-area { height: 76px; border-radius: 10px; }
 @keyframes skeleton-sweep {
   from { background-position: 100% 0; }
   to { background-position: 0 0; }
@@ -1244,28 +1240,6 @@
   padding: 18px 4px;
 }
 .learn-library-skeleton .skeleton { height: 14px; }
-.assignment-skeleton {
-  display: grid;
-  gap: 10px;
-  align-content: start;
-}
-.assignment-skeleton-steps {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-  margin: 14px 0 8px;
-}
-.assignment-skeleton-steps .skeleton { height: 34px; border-radius: 999px; }
-.assignment-skeleton-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 10px;
-}
-.assignment-skeleton-grid .skeleton { height: 64px; border-radius: 12px; }
-.assignment-history-skeleton {
-  display: grid;
-  gap: 12px;
-}
 
 /* Mid-size desktops (the common 1366-1536px laptop): slimmer side panels so the simulation gets the width. */
 @media (min-width: 1251px) and (max-width: 1599px) {

@@ -38,5 +38,5 @@ export default function AdminLayout() {
     ] },
   ];
 
-  return <AppSidebarLayout id="manager" subtitle="Vận hành" home="/manager" groups={groups} contentClassName="admin-shell" />;
+  return <AppSidebarLayout subtitle="Vận hành" home="/manager" groups={groups} contentClassName="admin-shell" />;
 }

@@ -8,5 +8,5 @@ const groups: SidebarGroup[] = [
 
 /** ADMIN sees every account and manages manager accounts through the directory. */
 export default function AdminAreaLayout() {
-  return <AppSidebarLayout id="admin" subtitle="Quản trị hệ thống" home="/admin" groups={groups} />;
+  return <AppSidebarLayout subtitle="Quản trị hệ thống" home="/admin" groups={groups} />;
 }

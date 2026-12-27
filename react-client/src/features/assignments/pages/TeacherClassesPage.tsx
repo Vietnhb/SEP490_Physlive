@@ -1,3 +1,4 @@
+import { assignmentState } from "../model/assignmentState";
 import { failedLoads } from "../../../shared/hooks/failedLoad";
 import LoadFailed from "../../../shared/ui/LoadFailed";
 import { PageLoading, ShimmerBars } from "../../../shared/ui/Shimmer";
@@ -25,7 +26,7 @@ import { apiMessage } from "../../../shared/lib/apiError";
 import { NoticeToast } from "../../../shared/ui/NoticeToast";
 import type { ExportFormat } from "../../../shared/lib/spreadsheet";
 import ExportMenu from "../../../shared/ui/ExportMenu";
-import { useAssignmentClock } from "../hooks/useAssignmentClock";
+import { useAssignmentClock } from "../../../shared/hooks/useAssignmentClock";
 
 type Progress = { assignmentId: string; recipients: number; submitted: number; awaitingGrade: number; confirmed: number };
 const icon = (name: string) => <svg className="icon" aria-hidden="true"><use href={`#i-${name}`} /></svg>;
@@ -162,10 +163,7 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
   const open = assignments.filter(item => item.status === "ACTIVE").length;
   const recent = ordered.slice(0, 4).map(item => progress.get(item.id)).filter(Boolean) as Progress[];
   const recentRate = pct(recent.reduce((s, p) => s + p.submitted, 0), recent.reduce((s, p) => s + p.recipients, 0));
-  const state = (item: Assignment) => {
-    if (item.status !== "ACTIVE") return { label: "Đã đóng", tone: "" };
-    return item.dueAt && Date.parse(item.dueAt) <= now ? { label: "Quá hạn", tone: "b-danger" } : { label: "Đang mở", tone: "b-success" };
-  };
+  const state = (item: Assignment) => assignmentState(item, now);
   const navigateTab = (value: string, assignmentId?: string) => {
     const next = new URLSearchParams(params); next.set("tab", value);
     if (assignmentId) next.set("assignment", assignmentId);

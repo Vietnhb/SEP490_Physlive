@@ -10,7 +10,7 @@ import { isAccountSuspended } from "../shared/auth/permissions";
 import { getMe } from "../features/account/api/userApi";
 
 export default function App() {
-  const authReady = useSessionBootstrap();
+  const { authReady, serverAway } = useSessionBootstrap();
   const user = useSessionStore(state => state.user);
   const setUser = useSessionStore(state => state.setUser);
   const hasUser = user !== null;
@@ -25,6 +25,7 @@ export default function App() {
     <AppShell key={sessionScope()}>
       <DocumentTitle />
       <AppRoutes authReady={authReady} />
+      {serverAway && <p className="server-away" role="status">Chưa kết nối được máy chủ. Trang sẽ tự mở lại khi có kết nối.</p>}
     </AppShell>
   );
 }

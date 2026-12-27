@@ -22,7 +22,7 @@ export default function SimulationStage({ input, preview, complaint, readoutsTar
   const [complaintOpen, setComplaintOpen] = useState(false);
   const [visualFeedback, setVisualFeedback] = useState("");
   const {
-    text, setText, sourceFile, previewUrl, busy, error, acceptImage, removeImage,
+    text, setText, sourceFile, previewUrl, busy, error, workingSince, acceptImage, removeImage,
     recognition, correction, setCorrection, editingRecognition, setEditingRecognition, recognitionLowConfidence,
     intent, revision, setRevision, normalize, handleRecognition, handleRevision, generate, reset, opening,
   } = input;
@@ -174,7 +174,7 @@ export default function SimulationStage({ input, preview, complaint, readoutsTar
       )}
 
       {/* the stage the simulation will take, waiting: the same frame as a built one, so nothing jumps when it arrives */}
-      {!recognition && !intent && waiting && <BuildingProgress key={phase} phase={phase} />}
+      {!recognition && !intent && waiting && <BuildingProgress key={phase} phase={phase} since={workingSince} />}
       {!recognition && !intent && !waiting && (
         <div className="simulation-stage-empty" aria-hidden="true">
           <ThrowIllustration />
@@ -316,7 +316,7 @@ export default function SimulationStage({ input, preview, complaint, readoutsTar
           )}
         </section>
       )}
-      {busy && (recognition || intent) && <BuildingProgress key={phase} phase={phase} />}
+      {busy && (recognition || intent) && <BuildingProgress key={phase} phase={phase} since={workingSince} />}
     </div>
   );
 
