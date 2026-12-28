@@ -45,7 +45,7 @@ class _StudentAssignmentsScreenState extends State<StudentAssignmentsScreen> {
   bool _matches(Assignment a) {
     if (_query.isEmpty) return true;
     final text = '${a.title} ${a.className ?? ''} ${a.assignedByName ?? ''} ${a.libraryItemTitle ?? ''}'.toLowerCase();
-    return text.contains(_query.toLowerCase());
+    return text.folded.contains(_query.folded);
   }
 
   @override

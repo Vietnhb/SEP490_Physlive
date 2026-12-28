@@ -75,7 +75,7 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
           final paid = scoped.where((x) => x.paid).toList();
           final failed = scoped.where((x) => x.failed).toList();
           final pending = scoped.where((x) => !x.paid && !x.failed).toList();
-          final query = _query.toLowerCase();
+          final query = _query.folded;
           final filtered =
               switch (_status) {
                     _Status.all => scoped,
@@ -87,7 +87,7 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
                     (x) =>
                         query.isEmpty ||
                         '${x.schoolName} ${x.managerEmail ?? ''} ${x.planCode}'
-                            .toLowerCase()
+                            .folded
                             .contains(query),
                   )
                   .toList();

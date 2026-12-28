@@ -5,6 +5,7 @@ import 'package:physlive_mobile/features/admin/school_classes_view.dart';
 
 import 'package:physlive_mobile/core/models.dart';
 import 'package:physlive_mobile/core/session.dart';
+import 'package:physlive_mobile/core/format.dart';
 import 'package:physlive_mobile/ui/theme.dart';
 import 'package:physlive_mobile/ui/widgets.dart';
 import 'package:physlive_mobile/features/account/account_screens.dart';
@@ -60,7 +61,7 @@ class _SchoolsScreenState extends State<SchoolsScreen> {
               .where((s) => s.active && !s.licenseActive)
               .toList();
           final paused = items.where((s) => !s.active).toList();
-          final query = _query.toLowerCase();
+          final query = _query.folded;
           final shown =
               switch (_filter) {
                     _Filter.all => items,
@@ -72,7 +73,7 @@ class _SchoolsScreenState extends State<SchoolsScreen> {
                     (s) =>
                         query.isEmpty ||
                         '${s.name} ${s.code ?? ''} ${s.province ?? ''} ${s.email ?? ''}'
-                            .toLowerCase()
+                            .folded
                             .contains(query),
                   )
                   .toList();

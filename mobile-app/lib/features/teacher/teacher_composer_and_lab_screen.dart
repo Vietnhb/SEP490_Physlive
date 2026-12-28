@@ -108,9 +108,11 @@ class _TeacherComposerScreenState extends State<TeacherComposerScreen> {
           _scene = SimulationScene(asJson(raw));
           final series = _series;
           _seriesSource = series.isEmpty ? null : series.first.$1;
-          _outcomeSource = _seriesSource;
+          final end = endQuantity(_scene!, [for (final item in series) item.$1.replaceFirst('timeline.', '')]);
+          _outcomeSource = end == null ? null : 'timeline.$end';
           _paramKey = _sliders.isEmpty ? null : _sliders.first.name;
-          _sampleTime.text = plainNumber(double.parse(_scene!.duration.toStringAsFixed(3)));
+          // half way: at the last instant many answers are zero
+          _sampleTime.text = plainNumber(double.parse((_scene!.duration / 2).toStringAsPrecision(2)));
         } else {
           _sceneError = 'Mô phỏng này dùng bản lưu cũ, chỉ giao được dạng Dự đoán – giải thích hoặc Khám phá tự do.';
         }

@@ -93,7 +93,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 children: [
                   SearchBox(
                     hint: 'Tìm mô phỏng theo tên hoặc chủ đề',
-                    onChanged: (v) => setState(() => _query = v.toLowerCase()),
+                    onChanged: (v) => setState(() => _query = v.folded),
                   ),
                   TabBar(
                     tabs: [for (final shelf in shelves) Tab(text: shelf.label)],
@@ -197,7 +197,7 @@ class _ShelfViewState extends State<_ShelfView>
               (i) =>
                   query.isEmpty ||
                   '${i.title} ${widget.topics[i.topic] ?? ''} ${i.sharedByName ?? ''}'
-                      .toLowerCase()
+                      .folded
                       .contains(query),
             )
             .toList();

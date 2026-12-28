@@ -861,26 +861,26 @@ class _TeacherDepartmentScreenState extends State<TeacherDepartmentScreen> {
                     .map((a) => asString(a['teacherName']))
                     .whereType<String>()
                     .toSet();
-                final q = _query.trim().toLowerCase();
+                final q = _query.trim().folded;
 
                 final filteredClasses = data.classes.where((c) {
                   if (q.isEmpty) return true;
                   return '${asString(c['name']) ?? ''} ${asString(c['subject']) ?? ''} ${asString(c['schoolYear']) ?? ''}'
-                      .toLowerCase()
+                      .folded
                       .contains(q);
                 }).toList();
 
                 final filteredAssignments = data.assignments.where((a) {
                   if (q.isEmpty) return true;
                   return '${asString(a['title']) ?? ''} ${asString(a['teacherName']) ?? ''} ${asString(a['className']) ?? ''}'
-                      .toLowerCase()
+                      .folded
                       .contains(q);
                 }).toList();
 
                 final filteredLibrary = data.library.where((item) {
                   if (q.isEmpty) return true;
                   return '${asString(item['title']) ?? ''} ${asString(item['sharedByName']) ?? ''}'
-                      .toLowerCase()
+                      .folded
                       .contains(q);
                 }).toList();
 

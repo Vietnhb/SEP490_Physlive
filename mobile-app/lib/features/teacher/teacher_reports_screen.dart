@@ -1049,7 +1049,7 @@ class _TeacherClassGradebookTabState extends State<TeacherClassGradebookTab> {
     final subByStudent = {
       for (final s in _submissions) asInt(s.json['studentId']): s,
     };
-    final q = _query.toLowerCase();
+    final q = _query.folded;
     final filteredStudents = _gradeStudents
         .where(
           (s) =>
@@ -1060,7 +1060,7 @@ class _TeacherClassGradebookTabState extends State<TeacherClassGradebookTab> {
           (s) =>
               q.isEmpty ||
               '${asString(s['fullName']) ?? ''} ${asString(s['email']) ?? ''}'
-                  .toLowerCase()
+                  .folded
                   .contains(q),
         )
         .toList();

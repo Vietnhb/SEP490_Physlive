@@ -1617,23 +1617,23 @@ class _ManagerCurriculumScreenState extends State<ManagerCurriculumScreen> {
                 ),
                 const SizedBox(height: 12),
                 () {
-                  final q = _query.trim().toLowerCase();
+                  final q = _query.trim().folded;
                   final filteredTopics = topics.where((t) {
                     if (q.isEmpty) return true;
                     if (_labelOf(
                       t['name'] ?? t['title'],
-                    ).toLowerCase().contains(q))
+                    ).folded.contains(q))
                       return true;
                     for (final m in asJsonList(t['modules'])) {
                       if (_labelOf(
                         m['name'] ?? m['title'],
-                      ).toLowerCase().contains(q))
+                      ).folded.contains(q))
                         return true;
                       for (final lv in asJsonList(m['levels'])) {
                         for (final ls in asJsonList(lv['lessons'])) {
                           if (_labelOf(
                             ls['name'] ?? ls['title'],
-                          ).toLowerCase().contains(q))
+                          ).folded.contains(q))
                             return true;
                         }
                       }

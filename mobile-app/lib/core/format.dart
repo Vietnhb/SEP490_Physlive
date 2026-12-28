@@ -155,3 +155,19 @@ double? readNumber(String text) {
   final value = double.tryParse(text.trim().replaceAll(',', '.').replaceAll('−', '-'));
   return value != null && value.isFinite ? value : null;
 }
+
+const _accented = 'àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ';
+const _plain = 'aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd';
+
+extension SearchText on String {
+  /// Text as a search compares it: "Đỗ Phương Đạt" becomes "do phuong dat", as on the web and the server.
+  String get folded {
+    final lower = toLowerCase();
+    final out = StringBuffer();
+    for (var i = 0; i < lower.length; i++) {
+      final at = _accented.indexOf(lower[i]);
+      out.write(at < 0 ? lower[i] : _plain[at]);
+    }
+    return out.toString();
+  }
+}

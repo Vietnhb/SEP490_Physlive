@@ -229,3 +229,16 @@ class SimulationScene {
 }
 
 enum VerificationTone { ok, info, warn, pending }
+
+/// The first of [keys] that is not back at zero when the motion ends, such as the height of a body that has landed:
+/// that one would read the same in every run. The first key when all of them are.
+String? endQuantity(SimulationScene scene, Iterable<String> keys) {
+  final frames = [for (final frame in asJsonList(scene.timeline['frames'])) asJson(frame['values'])];
+  double size(Json values, String key) => (asDouble(values[key]) ?? 0).abs();
+  for (final key in keys) {
+    if (frames.isEmpty) break;
+    final largest = frames.map((values) => size(values, key)).reduce((a, b) => a > b ? a : b);
+    if (size(frames.last, key) > 0.01 * largest) return key;
+  }
+  return keys.firstOrNull;
+}

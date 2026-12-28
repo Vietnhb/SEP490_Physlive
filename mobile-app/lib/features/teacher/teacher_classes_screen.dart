@@ -71,16 +71,16 @@ class _TeacherClassesScreenState extends State<TeacherClassesScreen> {
         skeleton: const SkeletonList(withStats: true),
         builder: (context, data, reload) {
           final classes = data.classes;
-          final query = _query.toLowerCase();
+          final query = _query.folded;
           final shown = classes
               .where(
                 (c) =>
                     query.isEmpty ||
-                    c.name.toLowerCase().contains(query) ||
-                    (c.schoolYear ?? '').toLowerCase().contains(query) ||
+                    c.name.folded.contains(query) ||
+                    (c.schoolYear ?? '').folded.contains(query) ||
                     c.students.any(
                       (s) => (asString(s['fullName']) ?? '')
-                          .toLowerCase()
+                          .folded
                           .contains(query),
                     ),
               )
@@ -300,13 +300,13 @@ class _TeacherClassScreenState extends State<TeacherClassScreen> {
     final c = widget.item;
     final students = [...c.students]
       ..sort((a, b) => _lastName(a).compareTo(_lastName(b)));
-    final query = _query.toLowerCase();
+    final query = _query.folded;
     final shown = students
         .where(
           (s) =>
               query.isEmpty ||
               '${asString(s['fullName']) ?? ''} ${asString(s['email']) ?? ''}'
-                  .toLowerCase()
+                  .folded
                   .contains(query),
         )
         .toList();

@@ -56,13 +56,13 @@ class _ManagerSupportScreenState extends State<ManagerSupportScreen> {
         final todo = requests.where((item) => !item.resolved).toList();
         final done = requests.where((item) => item.resolved).toList();
         final complaints = items.where((item) => item.isComplaint).toList();
-        final query = _query.toLowerCase();
+        final query = _query.folded;
         final shown = [todo, done, complaints][_view]
             .where(
               (i) =>
                   query.isEmpty ||
                   '${i.subject} ${i.senderName} ${i.senderEmail} ${i.content}'
-                      .toLowerCase()
+                      .folded
                       .contains(query),
             )
             .toList();

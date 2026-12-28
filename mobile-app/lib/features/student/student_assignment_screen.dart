@@ -282,7 +282,7 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
     final a = _a;
     final steps = a.activity == ActivityType.predictObserveExplain
         ? ['Dự đoán', 'Quan sát', 'Kết luận']
-        : ['Đọc nhiệm vụ', if (a.activity == ActivityType.measurement) 'Đo lường' else 'Khảo sát', 'Kết luận'];
+        : ['Đọc nhiệm vụ', if (a.activity == ActivityType.measurement) 'Đo đại lượng' else 'Khảo sát', 'Kết luận'];
     final step = a.done ? 3 : (a.needsPrediction ? 0 : (_conclusion.text.trim().isNotEmpty ? 2 : 1));
     return Scaffold(
       appBar: AppBar(title: const Text('Bài tập')),
