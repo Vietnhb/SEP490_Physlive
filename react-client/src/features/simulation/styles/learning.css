@@ -770,9 +770,9 @@
   scrollbar-color: var(--line-strong) transparent;
 }
 .learn-readouts:not(:empty) {
-  margin-bottom: 20px;
+  margin-top: 20px;
 }
-/* one line for each reading, so the sliders below stay in view */
+/* one line for each reading, so most of them are in view with the sliders */
 .learn-readouts .sim-focus-readouts {
   display: block;
 }
@@ -794,6 +794,7 @@
 }
 .learn-readouts .sim-focus-readouts dd {
   margin: 0;
+  text-align: right;
   font-size: 15px;
 }
 .learn-section-title {

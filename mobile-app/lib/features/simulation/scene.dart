@@ -43,6 +43,7 @@ class SceneField {
 class SimulationScene {
   SimulationScene(this.result) {
     _read();
+    compareFromHere();
   }
 
   /// GeneratedSimulationResult, as the API returns it.
@@ -148,6 +149,61 @@ class SimulationScene {
     return label;
   }
 
+  late Json _firstTimeline;
+  late Map<String, double> _firstValues;
+  Json? _firstRanges;
+
+  /// The values that read something else than in the first run at the same instants; null while no parameter differs.
+  Set<String>? moved;
+
+  /// Takes the run on screen as the one later runs are compared with.
+  void compareFromHere() {
+    _firstTimeline = timeline;
+    _firstValues = Map.of(values);
+    _firstRanges = null;
+    moved = null;
+  }
+
+  Map<String, double> sampleFirst(double t) => _sample(_firstTimeline, t);
+
+  static double _length(Json timeline) => asDouble(timeline['durationSeconds']) ?? 0;
+
+  void _compare() {
+    if (values.keys.every((key) => values[key] == _firstValues[key])) {
+      moved = null;
+      return;
+    }
+    if (_firstRanges == null) {
+      final ranges = <String, (double, double)>{};
+      for (final frame in asJsonList(_firstTimeline['frames'])) {
+        asJson(frame['values']).forEach((key, raw) {
+          final value = asDouble(raw);
+          if (value == null || !value.isFinite) return;
+          final was = ranges[key] ?? (value, value);
+          ranges[key] = (value < was.$1 ? value : was.$1, value > was.$2 ? value : was.$2);
+        });
+      }
+      _firstRanges = {for (final entry in ranges.entries) entry.key: {'min': entry.value.$1, 'max': entry.value.$2}};
+    }
+    final end = duration < _length(_firstTimeline) ? duration : _length(_firstTimeline);
+    final largest = <String, double>{};
+    final apart = <String, List<double>>{};
+    for (var i = 0; i <= 40; i++) {
+      final before = _sample(_firstTimeline, end * i / 40), after = _sample(timeline, end * i / 40);
+      after.forEach((key, value) {
+        final was = before[key] ?? 0;
+        final size = value.abs() > was.abs() ? value.abs() : was.abs();
+        if (size > (largest[key] ?? 0)) largest[key] = size;
+        (apart[key] ??= []).add((value - was).abs());
+      });
+    }
+    // a tenth of the instants has to differ: a sign or a step caught just as it turns is not a change
+    moved = {
+      for (final entry in apart.entries)
+        if (entry.value.where((distance) => distance > 2e-3 * (largest[entry.key] ?? 0)).length > 4) entry.key,
+    };
+  }
+
   /// A new run of the same plan, computed by the backend for other parameter values.
   void replaceRun(Json computed, Map<String, double> parameters) {
     result['simulationSpec'] = {...spec, 'solverTimeline': computed['solverTimeline']};
@@ -155,6 +211,7 @@ class SimulationScene {
     if (computed['presentation'] != null) result['presentation'] = computed['presentation'];
     result['savedParameters'] = parameters;
     _read();
+    _compare();
   }
 
   /// What the sandboxed stage needs to start drawing, in the web player's contract.
@@ -173,10 +230,15 @@ class SimulationScene {
         'observables': spec['observables'],
         'parameterInfo': result['parameters'],
         'presentation': ?presentation,
+        // the drawing keeps the scale of the first run, so a larger value is seen larger
+        'referenceRanges': moved == null ? null : _firstRanges,
       };
 
   /// Interpolated values at time t (the web's sampleTimeline).
-  Map<String, double> sample(double t) {
+  Map<String, double> sample(double t) => _sample(timeline, t);
+
+  static Map<String, double> _sample(Json timeline, double t) {
+    final duration = _length(timeline);
     final frames = asJsonList(timeline['frames']);
     if (frames.isEmpty) return const {};
     final time = t.clamp(0, duration).toDouble();

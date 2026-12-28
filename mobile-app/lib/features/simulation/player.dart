@@ -384,6 +384,7 @@ class _SimulationPlayerState extends State<SimulationPlayer> with WidgetsBinding
       builder: (context, tick, _) {
         final exact = tick.exact != null && _scene.presentation != null;
         final values = exact ? tick.exact! : _scene.sample(tick.time);
+        final first = _scene.moved == null ? null : _scene.sampleFirst(tick.time);
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       // two cards a row, equally tall: a long name wraps above while the numbers stay on one line across the row
       for (var i = 0; i < keys.length; i += 2)
@@ -391,9 +392,9 @@ class _SimulationPlayerState extends State<SimulationPlayer> with WidgetsBinding
           padding: EdgeInsets.only(top: i == 0 ? 0 : 8),
           child: IntrinsicHeight(
             child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Expanded(child: _readoutCard(p, keys[i], values[keys[i]])),
+              Expanded(child: _readoutCard(p, keys[i], values[keys[i]], first?[keys[i]])),
               const SizedBox(width: 8),
-              Expanded(child: i + 1 < keys.length ? _readoutCard(p, keys[i + 1], values[keys[i + 1]]) : const SizedBox.shrink()),
+              Expanded(child: i + 1 < keys.length ? _readoutCard(p, keys[i + 1], values[keys[i + 1]], first?[keys[i + 1]]) : const SizedBox.shrink()),
             ]),
           ),
         ),
@@ -425,7 +426,7 @@ class _SimulationPlayerState extends State<SimulationPlayer> with WidgetsBinding
     );
   }
 
-  Widget _readoutCard(Palette p, String key, double? value) => Container(
+  Widget _readoutCard(Palette p, String key, double? value, double? first) => Container(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
         decoration: BoxDecoration(
           color: p.surface,
@@ -445,6 +446,10 @@ class _SimulationPlayerState extends State<SimulationPlayer> with WidgetsBinding
                     fontSize: 17, fontWeight: FontWeight.w700, color: p.ink,
                     fontFeatures: const [FontFeature.tabularFigures()])),
           ),
+          if (_scene.moved case final moved?)
+            Text(moved.contains(key) ? 'ban đầu ${_scene.fields[key]!.read(first)}' : 'không đổi',
+                maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: moved.contains(key) ? p.accent : p.muted, fontSize: 12)),
         ]),
       );
 

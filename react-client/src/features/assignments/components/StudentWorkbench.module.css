@@ -56,6 +56,8 @@
 .bench :global(.sim-analysis) { padding:0; border:0; background:none; }
 .under { margin-top:14px; }
 .under:empty { display:none; }
+/* room for the "ban đầu…" line, so the sliders below stay where they are when it appears */
+.bench :global(.sim-focus-readouts dd) { min-height:45px; }
 .sliders { margin-top:18px; }
 .sliders > header { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:28px; }
 .sliders h3, .part h3 { margin:0; font-size:15px; line-height:1.5; font-weight:650; color:var(--ink); }

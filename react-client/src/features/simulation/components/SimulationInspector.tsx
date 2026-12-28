@@ -110,8 +110,6 @@ export default function SimulationInspector({ experiment, explanation, save, lib
         {!saveOpen && inspectorTab === "experiment" && (
           <div>
             {simulation && <>
-            {/* beside the sliders, so the readings are seen changing while one is dragged */}
-            <div className="learn-readouts" ref={readoutsRef} />
             <div className="learn-section-title">
               <h3>Thông số mô phỏng</h3>
               {simulation?.parameters?.length ? (
@@ -140,6 +138,8 @@ export default function SimulationInspector({ experiment, explanation, save, lib
             )}
 
             {adjustError && <p className="simulation-error" role="alert">{adjustError} Hình và số liệu đang là của lần tính trước.</p>}
+            {/* under the sliders: the readings are seen changing while one is dragged, and never push it away */}
+            <div className="learn-readouts" ref={readoutsRef} />
             <div style={{ marginTop: 20 }}><SimulationValidationPanel validation={validation} quantities={simulation.simulationSpec?.model?.quantities} /></div>
             </>}
             {!simulation && (busy || library.openingId) && <InspectorSkeleton />}

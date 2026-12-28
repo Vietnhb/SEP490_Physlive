@@ -62,6 +62,7 @@ export default function SimulationStage({ input, preview, complaint, readoutsTar
           program={shown.simulationSpec.visualProgram ?? { code: "" }}
           timeline={liveTimeline}
           presentation={presentation}
+          reference={shown.parameters.some(item => runValues[item.name] !== (shown.savedParameters?.[item.name] ?? item.value)) ? shown.simulationSpec.solverTimeline : undefined}
           parameters={runValues}
           parameterInfo={shown.parameters}
           models={shown.simulationSpec.physicsModels}

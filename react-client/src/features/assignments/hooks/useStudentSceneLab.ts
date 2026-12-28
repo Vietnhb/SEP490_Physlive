@@ -25,6 +25,8 @@ export function useStudentSceneLab(assignmentId: string, scene: GeneratedSimulat
   const initial = useMemo(() => ({ ...storedValues(scene), ...(personalKey ? JSON.parse(personalKey) as Record<string, number> : {}) }), [scene, personalKey]);
   const [values, setValues] = useState(initial);
   const [run, setRun] = useState<Run | null>(null);
+  /** The run of the student's own version before a slider moved: what later runs are compared with. */
+  const [ownRun, setOwnRun] = useState<SolverTimeline | null>(null);
   const [recomputing, setRecomputing] = useState(own);
   const [error, setError] = useState("");
   const [adjusted, setAdjusted] = useState(own);
@@ -36,6 +38,7 @@ export function useStudentSceneLab(assignmentId: string, scene: GeneratedSimulat
     setShownKey(personalKey);
     setValues(initial);
     setRun(null);
+    setOwnRun(null);
     setError("");
     setRecomputing(own);
     setAdjusted(own);
@@ -48,6 +51,7 @@ export function useStudentSceneLab(assignmentId: string, scene: GeneratedSimulat
       void computeAssignedSimulation(assignmentId, values, controller.signal).then(result => {
         if (controller.signal.aborted) return;
         setRun({ timeline: result.solverTimeline, presentation: result.presentation, validation: result.validation });
+        if (own && values === initial) setOwnRun(result.solverTimeline);
         setError("");
         setRecomputing(false);
       }).catch((cause: unknown) => {
@@ -57,7 +61,7 @@ export function useStudentSceneLab(assignmentId: string, scene: GeneratedSimulat
       });
     }, 100);
     return () => { globalThis.clearTimeout(timeout); controller.abort(); };
-  }, [assignmentId, scene, values, locked, adjusted, own]);
+  }, [assignmentId, scene, values, locked, adjusted, own, initial]);
 
   const update = useCallback((parameter: SimulationParameter, value: number) => {
     if (locked || !Number.isFinite(value)) return;
@@ -77,5 +81,7 @@ export function useStudentSceneLab(assignmentId: string, scene: GeneratedSimulat
   }, [initial, own, values]);
 
   const changed = Object.keys(initial).some(key => initial[key] !== values[key]);
-  return { values, run, recomputing, error, update, reset, changed };
+  // undefined: compare with the stored run; null: nothing was moved, or the own run is not there yet
+  const reference = changed ? (own ? ownRun : undefined) : null;
+  return { values, run, recomputing, error, update, reset, changed, reference };
 }

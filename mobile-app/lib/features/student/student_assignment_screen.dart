@@ -144,6 +144,7 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
         // the shared run carries the class's values: the student watches the run of their own version
         final values = {...scene.values, ...own.values};
         scene.replaceRun(await _recompute(scene, values), values);
+        scene.compareFromHere();
         if (!mounted) return;
       }
       setState(() => _scene = scene);
