@@ -251,7 +251,7 @@ export default function SimulationStage({ input, preview, complaint, readoutsTar
             <>
               <h2>Cần làm rõ một chút</h2>
               <ClarifyQuestion question={intent.question || intent.message || ""} choices={intent.choices ?? []} answer={revision}
-                onAnswerChange={setRevision} onSubmit={handleRevision} busy={busy} />
+                onAnswerChange={setRevision} onSubmit={handleRevision} onRestart={reset} busy={busy} />
             </>
           )}
           {intent.stage === "UNSUPPORTED" && (
@@ -276,6 +276,7 @@ export default function SimulationStage({ input, preview, complaint, readoutsTar
                   >
                     Gửi mô tả mới
                   </button>
+                  <button type="button" onClick={reset} disabled={busy}>Sửa lại mô tả</button>
                 </div>
               </form>
             </>

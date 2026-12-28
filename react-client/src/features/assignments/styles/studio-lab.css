@@ -361,6 +361,10 @@
 .studio-root .page .composer-actions { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:12px 20px; }
 .studio-root .page .composer-missing { margin-left:auto; font-size:13px; color:var(--text-2); text-align:right; }
 .studio-root .page .composer .err { margin:0; }
+.studio-root .page .composer-advice { display:flex; align-items:flex-start; gap:8px; color:var(--text-2); }
+.studio-root .page .composer-advice > .icon { flex:none; width:16px; height:16px; margin-top:3px; color:var(--warning); }
+.studio-root .page .composer-advice p { margin:0; font-size:13px; line-height:1.6; }
+.studio-root .page .composer-advice p > span { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
 .studio-root.app.dark .page .composer .input { color-scheme:dark; }
 
 /* simulation picker of the composer: two-line titles with topic picture, searchable */
@@ -695,3 +699,13 @@ body:has(.studio-root.app) :is(.rt-SelectContent, .rt-PopperContent) { z-index: 
 .studio-root .page .err:has(> .icon) { display: flex; align-items: flex-start; gap: 6px; }
 .studio-root .page .err > .icon { flex: none; width: 16px; height: 16px; margin-top: 2px; }
 @media (max-width: 640px) { .studio-root .page .date-range { display: flex; width: 100%; } .studio-root .page .date-range .input { width: 100%; } }
+/* phones: the first column keeps room for the name it holds, and the pager puts its count above its buttons */
+@media (max-width: 640px) {
+  .studio-root .page .table :is(td, th):first-child { min-width: 168px; }
+  .studio-root .page .table tbody :is(td, th) { padding-block: 10px; }
+  .studio-root .page .pager { flex-direction: column; align-items: stretch; gap: 8px; padding: 10px 14px; }
+  .studio-root .page .pager .actions { justify-content: space-between; }
+  .studio-root .page .people .row-sub small { white-space: normal; overflow-wrap: anywhere; display: block; }
+}
+/* number and name of a step side by side: one under the other, the name fell behind the card below */
+:root[data-theme-effective] .studio-root.app .workspace-embed .learning-app.teacher-workspace-m3 ol.simulation-steps > li { flex-direction: row; align-items: center; gap: 6px; }

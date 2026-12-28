@@ -5,6 +5,7 @@ import LearningIcon from "../../../shared/ui/LearningIcon";
 import { useSessionStore } from "../../../shared/auth/sessionStore";
 import type { ExplorationTrial, InvestigationTrial } from "../../../shared/types/physlive";
 import { explorationTrials, fieldName, investigationTrials, settingsKey, type LabFieldMeta, type LabTrial } from "../model/labTrials";
+import { TrialChart } from "./TrialChart";
 import { viNumber as number } from "../model/personalVersions";
 import { inSentence, prettyUnit, sentenceCase } from "../../simulation/model/sceneModel";
 import type { SimulationParameter } from "../../simulation/api/simulationUnderstandingApi";
@@ -70,7 +71,13 @@ export function StudentLabNotebook({ assignmentId, parameters, values, timeline,
   const teacherOutcome = outcomeKey?.replace(/^timeline\./, "");
   const [chosen, setChosen] = useState<string>("");
   // the names come in the plan's own order; a run solved again may list its values in another one
-  const usual = Object.keys(fieldMeta).find(key => fields.includes(key)) ?? fields[0] ?? "";
+  const usual = useMemo(() => {
+    const named = Object.keys(fieldMeta).filter(key => fields.includes(key));
+    const frames = timeline?.frames ?? [];
+    // a quantity that is back at zero when the motion ends (the height of a body that has landed) reads the same in every run
+    const telling = named.find(key => Math.abs(frames.at(-1)?.values[key] ?? 0) > 0.01 * Math.max(...frames.map(frame => Math.abs(frame.values[key] ?? 0))));
+    return telling ?? named[0] ?? fields[0] ?? "";
+  }, [fieldMeta, fields, timeline]);
   const outcome = teacherOutcome && fields.includes(teacherOutcome) ? teacherOutcome : chosen || usual;
   const focus = parameters.find(parameter => parameter.name === focusKey) ?? parameters[0];
   const [allTrials, setTrials] = useState<LabTrial[]>(() => readTrials(assignmentId));
@@ -149,6 +156,7 @@ export function StudentLabNotebook({ assignmentId, parameters, values, timeline,
         <td><button type="button" aria-label={`Xóa lần thử ${index + 1}`} onClick={() => setTrials(list => list.filter(item => item.id !== trial.id))}>×</button></td>
       </tr>)}</tbody>
     </table> : <small>Kéo thanh trượt {exploration ? "bất kỳ" : `“${focusName}”`}, chờ mô phỏng chạy rồi bấm “Ghi lại lần thử”. Nên thử ít nhất {GOAL} {exploration ? "bộ thông số" : "giá trị"} khác nhau; các lần thử được gửi kèm bài nộp.</small>}
+    {!exploration && <TrialChart points={trials.map(trial => ({ x: trial.value, y: trial.end }))} x={focusName + bracketed(focusUnit)} y={outcomeName + bracketed(unit)} />}
     {trend && <p className={s.trend}><LearningIcon name="activity" />{trend}</p>}
     {trials.length > 0 && <div className={s.links}>
       <button type="button" onClick={() => onInsert(tableText())}>Chèn bảng vào kết luận</button>

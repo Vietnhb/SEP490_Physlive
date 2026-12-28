@@ -1,3 +1,4 @@
+import { TrialChart } from "./TrialChart";
 import StudentProfileDialog from "./StudentProfileDialog";
 import { useMemo, useRef, useState, type FormEvent } from "react";
 import { Dialog, Tabs } from "radix-ui";
@@ -12,6 +13,8 @@ import { answerVerdict, teacherTemplate, viNumber } from "../model/personalVersi
 import { prettyUnit, taskName } from "../../simulation/model/sceneModel";
 import { DecimalInput } from "../../../shared/ui/DecimalInput";
 import { gradeText } from "../../../shared/lib/decimal";
+import { byGivenName } from "../../../shared/lib/personName";
+import { matchesSearch } from "../../../shared/lib/searchText";
 
 /** The student's own version and how close their number came, for an assignment with one version per student. */
 function versionVerdict(submission: AssignmentSubmission | undefined, measurementTolerance: number | undefined) {
@@ -25,6 +28,13 @@ function versionVerdict(submission: AssignmentSubmission | undefined, measuremen
   return { version, answer, verdict, code: "#" + String(version.code).padStart(2, "0") };
 }
 
+/** A difference far below the tolerance is only the rounding of the number the student wrote. */
+const deviationText = (difference: number, tolerance = 0) => difference < Math.max(tolerance / 100, 1e-9) ? "≈ 0" : viNumber(difference, 3);
+/** Work waiting for a grade comes first, then work already graded, then the students who have not handed in. */
+const gradingRank = (submission?: AssignmentSubmission) => {
+  if (!submission?.completedAt) return 2;
+  return submission.gradingStatus === "TEACHER_CONFIRMED" ? 1 : 0;
+};
 const capitalised = (text: string) => text.charAt(0).toLocaleUpperCase("vi") + text.slice(1);
 
 const verdictMark = (verdict: NonNullable<ReturnType<typeof answerVerdict>>) => {
@@ -116,6 +126,8 @@ function CanvasRow({ studentId, studentName, submission, dueAt, hasProfile, canM
   </tr>;
 }
 
+const trialUnit = (unit?: string) => unit ? ` (${prettyUnit(unit)})` : "";
+
 /** Everything the student handed in, as the grading dialog shows it. */
 function SubmittedWork({ submission, details, reference, criteria, measurement, parameterInvestigation, freeExploration, investigation, measurementTolerance }: Readonly<{ submission: AssignmentSubmission; details: ReturnType<typeof predictionDetails>; reference: string; criteria: MeasurementCriteria; measurement: boolean; parameterInvestigation: boolean; freeExploration: boolean; investigation: Investigation; measurementTolerance?: number }>) {
   const own = versionVerdict(submission, measurementTolerance);
@@ -136,11 +148,13 @@ function SubmittedWork({ submission, details, reference, criteria, measurement, 
       {details.estimatedValue !== undefined && <div><dt>{own?.version.challenge ? "Đáp số bí ẩn của học sinh" : "Kết quả học sinh đo"}</dt><dd>{viNumber(details.estimatedValue, 6)}{own ? "" : unit}</dd></div>}
       {own ? <div><dt>Đáp án của đề này (từ mô phỏng)</dt><dd>{viNumber(own.version.expected, 6)}{own.verdict && <span className={"badge " + verdictTone(own.verdict)} style={{ marginLeft: 8 }}>{own.verdict.label} · lệch {viNumber(own.verdict.relative, 3)}%</span>}{own.verdict && <small className="muted" style={{ display: "block", marginTop: 4 }}>{own.verdict.rule}</small>}</dd></div>
         : reference && <div><dt>Giá trị tham khảo từ mô phỏng</dt><dd>{reference}</dd></div>}
-      {!own && measurement && difference !== undefined && <div><dt>Độ sai lệch</dt><dd>{viNumber(difference, 6)}{unit} {withinTolerance === true && <span className="badge b-success">Trong sai số cho phép</span>}{withinTolerance === false && <span className="badge b-danger">Vượt sai số cho phép</span>}</dd></div>}
+      {!own && measurement && difference !== undefined && <div><dt>Độ sai lệch</dt><dd>{deviationText(difference, measurementTolerance)}{unit} {withinTolerance === true && <span className="badge b-success">Trong sai số cho phép</span>}{withinTolerance === false && <span className="badge b-danger">Vượt sai số cho phép</span>}</dd></div>}
       {!measurement && !parameterInvestigation && !freeExploration && <div><dt>Lập luận</dt><dd className={details.reasoning ? "" : "muted"}>{details.reasoning || "Chưa có lập luận."}</dd></div>}
       {parameterInvestigation && <div><dt>Tham số khảo sát</dt><dd>{investigation?.parameterLabel || "Tham số mô phỏng"}</dd></div>}
       {parameterInvestigation && <div><dt>Đại lượng quan sát</dt><dd>{investigation?.outcomeLabel ? taskName(investigation.outcomeLabel) : "Kết quả mô phỏng"}</dd></div>}
-      {parameterInvestigation && details.investigationTrials.length > 0 && <div><dt>Kết quả các lần thử</dt><dd><div className="table-scroll"><table className="table"><thead><tr><th scope="col">Lần</th><th scope="col">{investigation?.parameterLabel || "Tham số"}</th><th scope="col">{investigation?.outcomeLabel ? taskName(investigation.outcomeLabel) : "Kết quả"}</th></tr></thead><tbody>{details.investigationTrials.map((trial, index) => <tr key={`${trial.parameterValue}-${index}`}><td>{index + 1}</td><td>{viNumber(trial.parameterValue, 6)} {prettyUnit(trial.parameterUnit ?? "")}</td><td>{viNumber(trial.outcomeValue, 6)} {prettyUnit(trial.outcomeUnit ?? "")}</td></tr>)}</tbody></table></div></dd></div>}
+      {parameterInvestigation && details.investigationTrials.length > 0 && <div><dt>Kết quả các lần thử</dt><dd><div className="table-scroll"><table className="table"><thead><tr><th scope="col">Lần</th><th scope="col">{investigation?.parameterLabel || "Tham số"}</th><th scope="col">{investigation?.outcomeLabel ? taskName(investigation.outcomeLabel) : "Kết quả"}</th></tr></thead><tbody>{details.investigationTrials.map((trial, index) => <tr key={`${trial.parameterValue}-${index}`}><td>{index + 1}</td><td>{viNumber(trial.parameterValue, 6)} {prettyUnit(trial.parameterUnit ?? "")}</td><td>{viNumber(trial.outcomeValue, 6)} {prettyUnit(trial.outcomeUnit ?? "")}</td></tr>)}</tbody></table></div>
+        <TrialChart points={details.investigationTrials.map(trial => ({ x: trial.parameterValue, y: trial.outcomeValue }))}
+          x={[investigation?.parameterLabel || "Tham số", trialUnit(details.investigationTrials[0].parameterUnit)].join("")} y={[investigation?.outcomeLabel ? taskName(investigation.outcomeLabel) : "Kết quả", trialUnit(details.investigationTrials[0].outcomeUnit)].join("")} /></dd></div>}
       {parameterInvestigation && details.investigationTrials.length === 0 && <div><dt>Kết quả các lần thử</dt><dd className="muted">Học sinh không ghi lần thử nào.</dd></div>}
       {freeExploration && details.explorationTrials.length > 0 && <div><dt>Nhật ký khám phá</dt><dd className="grade-exploration-trials">
         {details.explorationTrials.map((trial, index) => <details key={trial.settings.map(item => `${item.key}=${item.value}`).join("|")} className="grade-exploration-trial">
@@ -237,14 +251,14 @@ export function TeacherSubmissionTable({ record, students, filter, query, onGrad
   const template = teacherTemplate(record.assignment.personal);
 
   const rows = useMemo(() => {
-    const normalizedQuery = query.trim().toLocaleLowerCase("vi-VN");
     const submissionsByStudent = new Map(record.submissions.map(submission => [submission.studentId, submission]));
     return record.assignment.studentIds.map(studentId => {
       const submission = submissionsByStudent.get(studentId);
       const studentName = submission?.studentName?.trim() || students.get(studentId)?.fullName?.trim() || `Học sinh #${studentId}`;
       return { studentId, studentName, submission };
     }).filter(({ submission, studentName }) => (filter === "all" || (filter === "submitted" ? Boolean(submission?.completedAt) : !submission?.completedAt))
-      && (!normalizedQuery || studentName.toLocaleLowerCase("vi-VN").includes(normalizedQuery)));
+      && matchesSearch(studentName, query))
+      .sort((a, b) => gradingRank(a.submission) - gradingRank(b.submission) || byGivenName({ fullName: a.studentName }, { fullName: b.studentName }));
   }, [filter, query, record, students]);
 
   const openGrading = (submission: AssignmentSubmission, view = "work") => {

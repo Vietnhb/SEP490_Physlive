@@ -620,7 +620,7 @@ button.iconBtn:hover:not(:disabled) {
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 14px;
+  padding: 10px 16px 6px;
 }
 
 .subject {
@@ -750,8 +750,7 @@ button.iconBtn:hover:not(:disabled) {
 }
 
 .dialogFooter {
-  margin-top: 16px;
-  padding-top: 12px;
+  padding: 12px 16px 6px;
   border-top: 1px solid var(--gray-3);
 }
 

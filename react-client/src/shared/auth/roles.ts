@@ -35,7 +35,7 @@ const PLATFORM_ROLES = new Set<RoleType>([ROLE_NAMES.ADMIN, ROLE_NAMES.MANAGER, 
 export const LEARNING_MANAGER_ROLES = [ROLE_NAMES.STAFF] as const;
 
 /** Roles that may review shared simulation content. */
-export const CONTENT_REVIEW_ROLES = [ROLE_NAMES.REVIEWER, ROLE_NAMES.MANAGER] as const;
+export const CONTENT_REVIEW_ROLES = [ROLE_NAMES.REVIEWER] as const;
 
 export function hasRole<T extends string>(role: string | null | undefined, roles: readonly T[]): role is T {
   return role != null && roles.includes(role as T);

@@ -23,7 +23,7 @@ export function useSceneSliders(scene: GeneratedSimulationResult, solve: SolveSc
         if (controller.signal.aborted) return;
         setError(apiMessage(cause, "Không tính lại được mô phỏng với thông số này.")); setBusy(false);
       });
-    }, 180);
+    }, 100);
     return () => { globalThis.clearTimeout(timeout); controller.abort(); };
   }, [moved, solve]);
 

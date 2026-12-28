@@ -15,6 +15,7 @@ import { buildCatalog, filterLibrary, indexLessonPaths, type CatalogGrade, type 
 import { ResourceDiscussion } from "./ResourceDiscussion";
 import { CloneToLibrary } from "./CloneToLibrary";
 import styles from "./ResourceDiscovery.module.css";
+import { initialsOf } from "../../../shared/lib/personName";
 
 type Props = {
   items: LibraryItem[]; loading: boolean; selectedItem: LibraryItem | null; simulation: Simulation | null;
@@ -160,7 +161,7 @@ export function ResourceDiscovery({ items, headingLevel = "h1", titleHidden = fa
                 <h2 title={item.title}><button type="button" className={studentDesign ? styles.studentTitle : styles.cardTitle} onClick={event => { returnFocusRef.current = event.currentTarget; onOpen(item); }}>{item.title}</button></h2>
                 {!studentDesign && <p className={styles.sharedBy}>{[item.sharedByName || "Giáo viên", item.visibility === "PUBLIC" ? item.schoolName : "Trong trường"].filter(Boolean).join(" · ")}</p>}
                 {studentDesign && <div className={styles.resourceFooter}>
-                  <div className={styles.author}><Avatar size="1" color={accent} radius="full" fallback={(item.sharedByName || "GV").trim().charAt(0).toUpperCase()} /><div><strong>{item.sharedByName || "Giáo viên"}</strong><span>{item.visibility === "PUBLIC" ? item.schoolName || "PhysLive" : "Trong trường"}</span></div></div>
+                  <div className={styles.author}><Avatar size="1" color={accent} radius="full" fallback={initialsOf(item.sharedByName ?? "") || "GV"} /><div><strong>{item.sharedByName || "Giáo viên"}</strong><span>{item.visibility === "PUBLIC" ? item.schoolName || "PhysLive" : "Trong trường"}</span></div></div>
                   <Button size="2" variant="soft" onClick={event => { returnFocusRef.current = event.currentTarget; onOpen(item); }} aria-label={`Xem ${item.title}`}><PlayIcon />Xem</Button>
                 </div>}
               </div>

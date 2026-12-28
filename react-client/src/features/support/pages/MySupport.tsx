@@ -18,6 +18,9 @@ import LearningIcon from "../../../shared/ui/LearningIcon";
 import s from "./MySupport.module.css";
 import RefreshButton from "../../../shared/ui/RefreshButton";
 import { NoticeToast } from "../../../shared/ui/NoticeToast";
+import { dayTimeText } from "../../../shared/lib/dateText";
+import { initialsOf } from "../../../shared/lib/personName";
+import { matchesSearch } from "../../../shared/lib/searchText";
 
 type Category = "ALL" | "ACCOUNT" | "SUPPORT";
 type Phase = "ALL" | "WAITING" | "PROCESSING" | "DONE";
@@ -26,7 +29,7 @@ type Case = {
   typeLabel: string; phase: Exclude<Phase, "ALL">; statusLabel: string; color: "orange" | "blue" | "green" | "red";
   createdAt: string; response?: string | null; respondedAt?: string | null; responder?: string | null; referred?: boolean;
 };
-const timestamp = (value: string) => new Date(value).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" });
+const timestamp = (value: string) => dayTimeText(value);
 const reference = (prefix: string, id: string) => `${prefix}-${id.replaceAll("-", "").slice(0, 8).toUpperCase()}`;
 const PAGE_SIZE = 5;
 
@@ -97,7 +100,7 @@ export default function MySupport() {
   const completed = cases.filter(item => item.phase === "DONE").length;
   const filtered = cases.filter(item => (category === "ALL" || item.category === category)
     && (phase === "ALL" || item.phase === phase)
-    && `${item.code} ${item.subject}`.toLocaleLowerCase("vi").includes(query.trim().toLocaleLowerCase("vi")));
+    && matchesSearch(`${item.code} ${item.subject}`, query));
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)), currentPage = Math.min(page, pages);
   const selected = cases.find(item => item.key === selectedKey);
   const changeCategory = (value: Category) => { setCategory(value); setPage(1); };
@@ -149,7 +152,7 @@ export default function MySupport() {
   return <main className={s.page}>
     {!suspended && <BackHome user={user} />}
     <aside className={s.sidebar} aria-label="Thông tin và danh mục yêu cầu">
-      <div className={s.identity}><span className={s.avatar}>{user?.avatarUrl ? <img src={user.avatarUrl} alt="" /> : user?.fullName?.trim().charAt(0).toLocaleUpperCase("vi") || "U"}</span><strong>{user?.fullName}</strong><span>{getRoleLabel(user?.role ?? "")}</span><small>{user?.email}</small></div>
+      <div className={s.identity}><span className={s.avatar}>{user?.avatarUrl ? <img src={user.avatarUrl} alt="" /> : initialsOf(user?.fullName ?? "") || "U"}</span><strong>{user?.fullName}</strong><span>{getRoleLabel(user?.role ?? "")}</span><small>{user?.email}</small></div>
       <div className={s.stats} aria-label="Thống kê yêu cầu" data-skeleton={loading || undefined}><div><strong className={s.completed}>{unknown ? "—" : completed}</strong><span>Đã hoàn tất</span></div><div><strong className={s.pending}>{unknown ? "—" : cases.length - completed}</strong><span>Chưa hoàn tất</span></div></div>
       {renderNavigation()}
     </aside>

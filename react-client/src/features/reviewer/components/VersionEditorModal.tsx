@@ -13,7 +13,7 @@ import { textOf } from "../../../shared/lib/textOf";
 
 type Definition = Record<string, unknown>;
 type DryRunResult = { valid: boolean; errors: string[]; openGapsTotal: number; coveredCount: number; gaps: { id: string; kind: string; label: string; occurrences: number; covered: boolean }[] };
-type ExistingSchemaRef = { schemaId: string; name?: string; topic?: string };
+type ExistingSchemaRef = { schemaId: string; version?: string; name?: string; topic?: string };
 
 const SCHEMA_ID_PATTERN = /^[a-z][a-z0-9_]*$/;
 const CUSTOM_TOPIC_VALUE = "__CUSTOM__";
@@ -44,14 +44,15 @@ function plainObject(value: unknown): Definition {
   return value && typeof value === "object" && !Array.isArray(value) ? structuredClone(value as Definition) : {};
 }
 
-/** 1.0 → 1.1, 2.3.4 → 2.3.5; anything else is left for the reviewer to type. */
-function nextVersion(version?: string) {
+/** 1.0 → 1.1, 2.3.4 → 2.3.5, past the versions already taken; anything else is left for the reviewer to type. */
+function nextVersion(version: string | undefined, taken: ReadonlySet<string | undefined>): string {
   if (!version) return "";
   const parts = version.split(".");
   const last = Number(parts.at(-1));
   if (!Number.isInteger(last)) return "";
   parts[parts.length - 1] = String(last + 1);
-  return parts.join(".");
+  const next = parts.join(".");
+  return taken.has(next) ? nextVersion(next, taken) : next;
 }
 
 export type VersionSaveOutcome = { saved?: Version; deletedId?: string };
@@ -77,7 +78,7 @@ export function VersionEditorModal({
   const lockSchemaId = isEdit || (clone && Boolean(initial));
   const [initialMeta] = useState(() => ({
     schemaId: initial?.schemaId ?? "",
-    version: clone ? nextVersion(initial?.version) : initial?.version ?? "1.0",
+    version: clone ? nextVersion(initial?.version, new Set(existingSchemas.filter(item => item.schemaId === initial?.schemaId).map(item => item.version))) : initial?.version ?? "1.0",
     name: initial?.name ?? "",
     topic: initial?.topic ?? "",
   }));
@@ -447,6 +448,8 @@ export function VersionEditorModal({
     }
   };
 
+  // a draft saved on the way to an approval that was then refused is the one to go on with, not to create again
+  const stored = useRef(isEdit ? initial : undefined);
   const saveDraftAndOptionallyApprove = async (approveAfterSave: boolean) => {
     let savedVersion: Version | undefined;
     const ok = await action.run(async () => {
@@ -456,11 +459,17 @@ export function VersionEditorModal({
         name: name.trim(),
         topic: topic.trim(),
         definition,
-        ...(isEdit && initial?.recordVersion !== undefined ? { expectedRecordVersion: initial.recordVersion } : {}),
       };
-      const endpoint = isEdit ? `/reviewer/schema-versions/${initial?.id}` : "/schemas";
-      const response = await (isEdit ? api.put<Version>(endpoint, body) : api.post<Version>(endpoint, body));
+      if (approveAfterSave) {
+        const check = await api.post<DryRunResult>("/reviewer/schema-versions/dry-run", body);
+        if (!check.data.valid) throw new Error(`Chưa thể phê duyệt. ${check.data.errors.join(". ")}.`);
+      }
+      const draft = stored.current?.version === body.version && stored.current.schemaId === body.schemaId ? stored.current : undefined;
+      const response = draft
+        ? await api.put<Version>(`/reviewer/schema-versions/${draft.id}`, { ...body, expectedRecordVersion: draft.recordVersion })
+        : await api.post<Version>("/schemas", body);
       savedVersion = response.data;
+      stored.current = savedVersion;
       if (approveAfterSave && savedVersion?.id) {
         const approved = await api.put<Version>(`/reviewer/schema-versions/${savedVersion.id}/lifecycle`, null, {
           params: { status: "APPROVED" },
@@ -663,11 +672,12 @@ export function VersionEditorModal({
         </Badge>)}
       </div>}
     </div>}
-    {action.feedback}
     <div
       className="reviewer-form-footer reviewer-sticky-footer"
       style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}
     >
+      {/* beside the buttons: the end of a long form is out of sight */}
+      {!confirmAction && <div className="reviewer-form-outcome">{action.feedback}</div>}
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
         {isEdit && initial?.id && (
           <>

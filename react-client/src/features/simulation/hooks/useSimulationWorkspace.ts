@@ -3,8 +3,8 @@ import { useSearchParams } from "react-router-dom";
 import axios, { type AxiosResponse } from "axios";
 import { confirmSimulationExplanation, openGeneratedSimulation, updateSavedSimulationVisual, confirmSimulationInput, recognizeSimulationImage, understandSimulationText, recomputeSimulation, reviseSimulationIntent, reportSimulationRenderFailure, type IntentResult, type SimulationParameter, type GeneratedSimulationResult, type SimulationSourceMode, type SimulationValidation, type RecognitionResult } from "../api/simulationUnderstandingApi";
 import { clearDraft, hasDraft, readDraft, writeDraft } from "../model/simulationDraft";
-import { forgetJob, rememberedJob, rememberJob } from "../model/simulationJob";
-import { getJob, jobTaken, JOB_LOST, latestJob, newJobId, runJob, waitForJob, type JobHeaders, type JobState } from "../../../shared/api/longJob";
+import { forgetJob, leftJob, rememberedJob, rememberJob } from "../model/simulationJob";
+import { getJob, jobTaken, JOB_LOST, newJobId, runJob, waitForJob, type JobHeaders, type JobState } from "../../../shared/api/longJob";
 import type { SolverTimeline } from "../model/svgScene";
 import type { TeacherPresentation } from "../model/teacherPresentation";
 import { createLibraryFolder } from "../../library/api/libraryApi";
@@ -85,6 +85,8 @@ export function useSimulationWorkspace(libraryState: LibraryWorkspaceState) {
   const [locallyAdjusted, setLocallyAdjusted] = useState(false);
   /** True from a parameter change until the recomputed motion arrives. */
   const [recomputing, setRecomputing] = useState(false);
+  /** Why the last slider change could not be solved; the scene still shows the run before it. */
+  const [adjustError, setAdjustError] = useState("");
 
   // The AI's work goes on at the server when this page is left. `held` is the work whose result only the server keeps:
   // it is let go once the result is in this browser's own draft, shown as refused, or given up.
@@ -150,7 +152,7 @@ export function useSimulationWorkspace(libraryState: LibraryWorkspaceState) {
       // without work of this tab's own the page is ready while it asks
       if (!remembered) setBusy(false);
       try {
-        const job = remembered ? await getJob(remembered.id) : await latestJob("SIMULATION");
+        const job = remembered ? await getJob(remembered.id) : await leftJob();
         if (cancelled || held.current) return;
         if (job) resume.current(job, remembered?.savedId);
         else setBusy(false);
@@ -462,15 +464,15 @@ export function useSimulationWorkspace(libraryState: LibraryWorkspaceState) {
         setPresentation(result.presentation);
         setRunValues(result.presentation.parameters);
         setValidation(result.validation);
-        setError(null);
+        setAdjustError("");
         // New parameters mean a new motion: the scene replays it from t = 0 in place (SvgPixiScene sends "replace").
         setRecomputing(false);
       }).catch((cause: unknown) => {
         if (controller.signal.aborted) return;
-        setError(getError(cause));
+        setAdjustError(getError(cause));
         setRecomputing(false);
       });
-    }, 180);
+    }, 100);
     return () => { globalThis.clearTimeout(timeout); controller.abort(); };
   }, [values, simulation, locallyAdjusted]);
 
@@ -531,7 +533,7 @@ export function useSimulationWorkspace(libraryState: LibraryWorkspaceState) {
       opening: Boolean(openingId),
     },
     preview: { simulation, liveTimeline, presentation, runValues, sandboxKey, validation, renderError, setRenderError: reportRenderError, restartPreview, recomputing },
-    experiment: { simulation, values, validation, updateParameter, resetParameters },
+    experiment: { simulation, values, validation, adjustError: locallyAdjusted ? adjustError : "", updateParameter, resetParameters },
     explanation: { intent, revision, setRevision, handleRevision },
     save: {
       busy, saveOpen, savedMessage, dismissSaved, renderError, currentSimulationId, canManageLearningContent, folders,

@@ -7,6 +7,7 @@ import { COMPLAINT_REASONS } from "../model/complaintReasons";
 import { COMPLAINT_STATUS } from "../model/complaintStatus";
 import "../styles/complaints.css";
 import { useApiRefresh } from "../../../shared/hooks/useApiRefresh";
+import { dayTimeText } from "../../../shared/lib/dateText";
 
 type Props = {
   /** Saved simulation the complaint is about; undefined while the simulation is not saved yet. */
@@ -68,7 +69,7 @@ export default function SimulationComplaintDialog({ simulationId, simulationSnap
     if (history.length === 0) return <p className="complaint-history__empty">Bạn chưa gửi khiếu nại nào.</p>;
     return history.map(item => <article className="complaint-item" key={item.id}>
             <div className="complaint-item__top"><strong>{item.subject}</strong><span className="complaint-status" data-status={item.status}>{COMPLAINT_STATUS[item.status]}</span></div>
-            <time dateTime={item.createdAt}>Gửi lúc {new Date(item.createdAt).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}</time>
+            <time dateTime={item.createdAt}>Gửi lúc {dayTimeText(item.createdAt)}</time>
             <p className="complaint-item__body">{item.content.split("\n— Đề bài —")[0].trim()}</p>
             {item.reviewerReferred && <p className="complaint-item__meta">Người kiểm duyệt tiếp nhận và kiểm tra.</p>}
             {item.adminResponse && <p className="complaint-item__answer"><b>Phản hồi{item.responderName ? ` (${item.responderName})` : ""}</b>{item.adminResponse}</p>}

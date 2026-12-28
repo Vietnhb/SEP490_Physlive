@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useResource } from "../../../shared/hooks/operationsData";
 import type { DataPage } from "../../../shared/api/page";
 import s from "./GradeHistory.module.css";
+import { dayTimeText } from "../../../shared/lib/dateText";
 
 type Change = {
   id: string; createdAt: string; actorName: string; eventType: "GRADED" | "AUTO_GRADED" | "REOPENED";
@@ -25,7 +26,7 @@ const statusChanged = (item: Change) => item.previousStatus !== item.newStatus;
 const firstGrade = (item: Change) => item.eventType === "GRADED" && item.previousScore == null;
 const reasonLabel = (item: Change) => firstGrade(item) ? "Ghi chú" : "Lý do";
 const showReason = (item: Change) => Boolean(item.reason?.trim()) || !firstGrade(item);
-const date = (value: string) => new Date(value).toLocaleString("vi-VN");
+const date = (value: string) => dayTimeText(value);
 
 export default function GradeHistory({ assignmentId, submissionId, canvas = false }: Readonly<{ assignmentId: string; submissionId: string; canvas?: boolean }>) {
   const [page, setPage] = useState(0);

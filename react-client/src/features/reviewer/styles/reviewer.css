@@ -43,6 +43,8 @@
   border-radius: 0 0 var(--radius-4, 12px) var(--radius-4, 12px);
   box-shadow: 0 -6px 20px rgba(15, 23, 42, 0.06);
 }
+.reviewer-academic .reviewer-form-outcome { flex-basis: 100%; }
+.reviewer-academic .reviewer-form-outcome:empty { display: none; }
 .reviewer-academic .reviewer-detail-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .reviewer-academic .reviewer-detail-meta .rt-Text { display: inline-flex; align-items: center; gap: 4px; }
 .reviewer-academic .reviewer-note { display: block; padding: 12px 14px; border-radius: var(--radius); background: var(--warning-soft); border: 1px solid var(--warning-line); color: var(--ink-2); font-size: 14px; line-height: 1.55; }

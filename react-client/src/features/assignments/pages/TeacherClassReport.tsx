@@ -12,10 +12,11 @@ import StudioTableSkeleton from "../components/StudioTableSkeleton";
 import { NoticeToast } from "../../../shared/ui/NoticeToast";
 import type { ExportFormat } from "../../../shared/lib/spreadsheet";
 import ExportMenu from "../../../shared/ui/ExportMenu";
+import { dayText, dayTimeText } from "../../../shared/lib/dateText";
 
 const defaults: ClassReportFilters = { query: "", status: "ALL", from: "", to: "" };
 const number = (value: number | null | undefined) => value == null ? "—" : value.toLocaleString("vi-VN", { maximumFractionDigits: 2 });
-const date = (value: string | null) => value ? new Date(value).toLocaleDateString("vi-VN") : "Không giới hạn";
+const date = (value: string | null) => value ? dayText(value) : "Không giới hạn";
 const icon = (name: string) => <svg className="icon" aria-hidden="true"><use href={`#i-${name}`} /></svg>;
 const HEADERS = ["Bài tập", "Được giao", "Đã nộp", "Chưa nộp", "Nộp trễ", "Chờ chấm", "Điểm TB", "Hạn", "Trạng thái"];
 
@@ -112,7 +113,7 @@ function Report({ classId, permitted }: Readonly<{ classId: string; permitted: b
         </section>
       </div>}
       <section className="card" aria-label="Danh sách kết quả bài tập">
-        <div className="card-h"><div><h2 className="h2">Kết quả bài tập{data?.className ? " · " + data.className : ""}</h2>{data && <p className="muted" style={{ fontSize: 12, marginTop: 2 }}>Năm học {data.schoolYear} · Cập nhật {new Date(data.asOf).toLocaleString("vi-VN")}</p>}</div>
+        <div className="card-h"><div><h2 className="h2">Kết quả bài tập{data?.className ? " · " + data.className : ""}</h2>{data && <p className="muted" style={{ fontSize: 12, marginTop: 2 }}>Năm học {data.schoolYear} · Cập nhật {dayTimeText(data.asOf)}</p>}</div>
           <span className="actions" style={{ gap: 8 }}><ExportMenu onSelect={format => void exportCsv(format)}><button type="button" className="btn btn-sm" disabled={exporting || report.loading || Boolean(report.error) || !data?.totalElements}>{icon("download")}{exporting ? "Đang xuất…" : "Xuất báo cáo"}</button></ExportMenu></span></div>
         <div className="toolbar" style={{ justifyContent: "space-between" }}><span className="muted" style={{ fontSize: 13 }}>{data?.totalElements ?? 0} bài tập phù hợp bộ lọc</span>
           <span className="muted" style={{ fontSize: 12, display: "inline-flex", gap: 6, alignItems: "center" }} title="Gồm học sinh đã rời lớp. Chưa nộp gồm bài trả làm lại và quá hạn không nộp. Điểm TB quy về thang 10, không tính điểm tạm tính.">{icon("alert")}Cách tính số liệu: gồm học sinh đã rời lớp · chưa nộp gồm trả làm lại và quá hạn · không tính điểm tạm</span></div>

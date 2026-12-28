@@ -12,8 +12,9 @@ import PageArt from "../../../shared/ui/PageArt";
 import { Delivery, EmailDetail } from "../components/CustomerEmailPanel";
 import type { InboxItem } from "../model/customerEmail";
 import s from "./CustomerEmailInbox.module.css";
+import { dayTimeText } from "../../../shared/lib/dateText";
 type InboxPage={items:InboxItem[];totalElements:number;page:number;size:number;totalPages:number};
-const format=(date:string)=>new Date(date).toLocaleString("vi-VN",{timeZone:"Asia/Ho_Chi_Minh",dateStyle:"short",timeStyle:"short"});
+const format=(date:string)=>dayTimeText(date);
 function Choice({label,value,options,onChange}:Readonly<{label:string;value:string;options:[string,string][];onChange:(value:string)=>void}>){
  return <label className={s.field}><span>{label}</span><Select.Root value={value||"ALL"} onValueChange={value=>onChange(value==="ALL"?"":value)}><Select.Trigger aria-label={label}/><Select.Content position="popper">{options.map(([key,text])=><Select.Item key={key} value={key}>{text}</Select.Item>)}</Select.Content></Select.Root></label>;
 }

@@ -67,10 +67,14 @@ export default function AppSidebarLayout({ subtitle, home, groups, actions, cont
   // a page that names itself keeps its own heading; one that does not gets the menu name as its heading
   const contentRef = useRef<HTMLDivElement>(null);
   const [ownHeading, setOwnHeading] = useState(true);
+  const [ownMain, setOwnMain] = useState(true);
   useEffect(() => {
     const content = contentRef.current;
     if (!content) return;
-    const check = () => setOwnHeading(Boolean(content.querySelector("h1:not([data-layout-heading])")));
+    const check = () => {
+      setOwnHeading(Boolean(content.querySelector("h1:not([data-layout-heading])")));
+      setOwnMain(Boolean(content.querySelector("main")));
+    };
     check();
     const observer = new MutationObserver(check);
     observer.observe(content, { childList: true, subtree: true });
@@ -157,7 +161,7 @@ export default function AppSidebarLayout({ subtitle, home, groups, actions, cont
             {accountPlacement === "topbar" && <AccountMenu variant="workspace" />}
           </div>
         </header>
-        <div ref={contentRef} className={`app-content ${contentClassName}`}>
+        <div ref={contentRef} role={ownMain ? undefined : "main"} className={`app-content ${contentClassName}`}>
           {!ownHeading && current && <h1 className="sr-only" data-layout-heading>{current.title ?? current.label}</h1>}
           {/* a page whose code is still loading leaves the menu and top bar in place */}
           <Suspense fallback={<PageLoading />}>{children ?? <Outlet />}</Suspense>

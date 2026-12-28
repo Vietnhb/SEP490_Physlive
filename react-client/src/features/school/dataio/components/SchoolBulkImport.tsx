@@ -22,6 +22,7 @@ import ImportTemplateExample from "./ImportTemplateExample";
 import { tableBlob } from "../../../../shared/lib/spreadsheet";
 import ExportMenu from "../../../../shared/ui/ExportMenu";
 import { dayFirst } from "../model/credentialsCsv";
+import { dayTimeText } from "../../../../shared/lib/dateText";
 
 const columnLabels: Record<string, string> = {
   fullName: "Họ và tên",
@@ -43,7 +44,7 @@ const columnLabels: Record<string, string> = {
 const RESULT_NOUNS: Record<ImportKind, string> = { USERS: "tài khoản", CLASSES: "lớp học", ENROLLMENTS: "lượt xếp lớp", TEACHER_ASSIGNMENTS: "phân công giáo viên" };
 const SHOWN_ACCOUNTS = 5;
 const STEPS = ["Chọn tệp", "Kiểm tra & xác nhận"] as const;
-const savedAt = (file: File) => new Date(file.lastModified).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" });
+const savedAt = (file: File) => dayTimeText(file.lastModified);
 type RowFilter = "all" | "errors" | "warnings";
 type Props = { schoolId: string; kind: ImportKind; label?: string; disabled?: boolean; onImported?: () => void | Promise<void> };
 export type ImportCompletion = { kind: ImportKind; filename: string; imported: number; warnings: number; completedAt: string };

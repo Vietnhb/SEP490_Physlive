@@ -13,6 +13,7 @@ import { useTopicName } from "../../../shared/hooks/useTopicName";
 import { formatDate, matches, timeAgo } from "../model/reviewerUtils";
 import ts from "./TopicsWorkspace.module.css";
 import s from "./LawGapsDesk.module.css";
+import { dayText, dayTimeText } from "../../../shared/lib/dateText";
 
 type Gap = {
   id: string;
@@ -75,7 +76,7 @@ const GAP_AUDIT_META: Record<string, { label: string; actorRole: string; pill: "
 const formatDateTime = (value: string) => {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", timeStyle: "short" });
+  return dayTimeText(date);
 };
 
 function matchesGapHistoryFilter(action: string, filter: HistoryActionFilter) {
@@ -116,7 +117,7 @@ const KIND: Record<Gap["kind"], { short: string; title: string; todo: string }> 
 
 const DESCRIPTION_PREVIEW = 280;
 const number = (value: number) => value.toLocaleString("vi-VN");
-const lastSeen = (at: string) => new Date(at).toLocaleDateString("vi-VN");
+const lastSeen = (at: string) => dayText(at);
 const complaintCode = (id: string) => "KN-" + id.slice(0, 8).toUpperCase();
 
 function topicLinkOf(gap: Gap) {
@@ -424,7 +425,7 @@ export function LawGapsDesk() {
                   <th>Mục định luật &amp; Chủ đề</th>
                   <th>Hành động</th>
                   <th>Người thực hiện</th>
-                  <th style={{ minWidth: 280 }}>Trạng thái / Ghi chú</th>
+                  <th style={{ minWidth: 180 }}>Trạng thái / Ghi chú</th>
                   <th />
                 </tr>
               </thead>
@@ -494,8 +495,9 @@ export function LawGapsDesk() {
                             type="button"
                             className={ts.surfaceBtn}
                             onClick={() => jumpToGap(entry)}
+                            title={`Mở mục này trong tab ${targetStatusLabel}`}
                           >
-                            Xem ở {targetStatusLabel} →
+                            Xem mục →
                           </button>
                         )}
                       </td>

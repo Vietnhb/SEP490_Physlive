@@ -27,6 +27,7 @@ import modal from "../../../shared/ui/ModalScroll.module.css";
 import tableScroll from "../../../shared/ui/TableScroll.module.css";
 import SchoolAccountProfileDialog from "./SchoolAccountProfileDialog";
 import { NoticeToast } from "../../../shared/ui/NoticeToast";
+import { dayTimeText } from "../../../shared/lib/dateText";
 
 function roleClass(role: string): string {
   switch (role) {
@@ -299,7 +300,7 @@ export function UsersView({ schoolId, schoolName }: Readonly<{ schoolId?: string
                   </Table.Cell>
                   {!schoolScoped && <Table.Cell>{schoolNameFor(item)}</Table.Cell>}
                   <Table.Cell>
-                    <Text size="2" color="gray">{item.lastLogin ? new Date(item.lastLogin).toLocaleString("vi-VN") : "Chưa đăng nhập"}</Text>
+                    <Text size="2" color="gray">{item.lastLogin ? dayTimeText(item.lastLogin) : "Chưa đăng nhập"}</Text>
                   </Table.Cell>
                   <Table.Cell>
                     <div className={styles.cellStack}>
@@ -369,10 +370,12 @@ export function UsersView({ schoolId, schoolName }: Readonly<{ schoolId?: string
     </header>
 
     {(counts.suspended ?? 0) > 0 && <Figures flush label="Tài khoản cần chú ý" items={[{ art: "lock", label: "Đang tạm khóa", value: counts.suspended, attention: true }]} />}
-    {(error || resource.error) && <ErrorNotice error={error || resource.error || ""} onRetry={() => void load()} />}
+    {resource.error && <ErrorNotice error={resource.error} onRetry={() => void load()} />}
+    {/* a dialog shows what went wrong with its own work */}
+    {error && !showForm && !suspendUser && <Callout.Root color="red" size="1" mb="3" role="alert"><Callout.Text>{error}</Callout.Text></Callout.Root>}
     <NoticeToast message={notice} onDismiss={() => setNotice("")} />
 
-    <Dialog.Root open={showForm} onOpenChange={open => { if (!busyRef.current) setShowForm(open); }}>
+    <Dialog.Root open={showForm} onOpenChange={open => { if (!busyRef.current) { setShowForm(open); setError(""); } }}>
       <Dialog.Content className={modal.dialog} maxWidth="620px" aria-describedby={undefined} onEscapeKeyDown={event => { if (busyRef.current) event.preventDefault(); }} onInteractOutside={event => event.preventDefault()}>
         <div className={modal.body}>
           <Dialog.Title>{editing === null ? "Tạo tài khoản" : "Cập nhật tài khoản"}</Dialog.Title>
@@ -387,7 +390,7 @@ export function UsersView({ schoolId, schoolName }: Readonly<{ schoolId?: string
             {!schoolId && ["STAFF", "STUDENT", "SCHOOL"].includes(form.role) && <FormField label="Trường" htmlFor="managed-user-school"><Select.Root size="3" name="institutionId" required value={form.institutionId} onValueChange={institutionId => setForm({ ...form, institutionId })}><Select.Trigger id="managed-user-school" placeholder="Chọn trường" /><Select.Content>{availableSchools.filter(item => item.active).map(item => <Select.Item key={item.id} value={item.id}>{item.name}</Select.Item>)}</Select.Content></Select.Root></FormField>}
             {editing === null && <FormField label="Mật khẩu ban đầu" htmlFor="managed-user-password"><TextField.Root id="managed-user-password" name="password" size="3" type="password" autoComplete="new-password" minLength={8} maxLength={120} disabled={busy} required value={form.password} onChange={event => setForm({ ...form, password: event.target.value })} /></FormField>}
             {editing === null && <Text size="2" color="gray" style={{ gridColumn: "1 / -1" }}>Tài khoản phải đổi mật khẩu khi đăng nhập lần đầu.</Text>}
-            <div className="admin-form-actions"><ThemeButton type="button" size="3" variant="soft" color="gray" disabled={busy} onClick={() => setShowForm(false)}>Hủy</ThemeButton><ThemeButton type="submit" size="3" disabled={busy || missingPermission(form, form.role)} loading={busy}>{busy ? "Đang lưu…" : "Lưu tài khoản"}</ThemeButton></div>
+            <div className="admin-form-actions"><ThemeButton type="button" size="3" variant="soft" color="gray" disabled={busy} onClick={() => { setShowForm(false); setError(""); }}>Hủy</ThemeButton><ThemeButton type="submit" size="3" disabled={busy || missingPermission(form, form.role)} loading={busy}>{busy ? "Đang lưu…" : "Lưu tài khoản"}</ThemeButton></div>
           </form>
         </div>
       </Dialog.Content>
@@ -408,9 +411,6 @@ export function UsersView({ schoolId, schoolName }: Readonly<{ schoolId?: string
         <TextField.Root type="search" maxLength={160} size="3" className={styles.searchField} aria-label="Tìm theo email hoặc họ tên" placeholder="Tìm họ tên hoặc email…" value={query} onChange={event => { setQuery(event.target.value); setPage(1); setOpenActions(null); }}>
           <TextField.Slot><LearningIcon name="search" /></TextField.Slot>
         </TextField.Root>
-        <IconButton type="button" size="3" variant="surface" color="gray" className={styles.refreshBtn} aria-label="Làm mới danh sách tài khoản" disabled={resource.refreshing} onClick={() => void load()}>
-          <LearningIcon name="refresh" />
-        </IconButton>
       </div>
 
       {loading ? (
@@ -421,7 +421,7 @@ export function UsersView({ schoolId, schoolName }: Readonly<{ schoolId?: string
       )}
     </section>
 
-    <Dialog.Root open={!!suspendUser} onOpenChange={open => { if (!open && !busy) setSuspendUser(null); }}>
+    <Dialog.Root open={!!suspendUser} onOpenChange={open => { if (!open && !busy) { setSuspendUser(null); setError(""); } }}>
       <Dialog.Content maxWidth="520px">
         <Dialog.Title>Tạm khóa tài khoản</Dialog.Title>
         <Dialog.Description>{suspendUser?.email}. Người dùng chỉ được gửi và theo dõi yêu cầu mở khóa.</Dialog.Description>
@@ -431,7 +431,7 @@ export function UsersView({ schoolId, schoolName }: Readonly<{ schoolId?: string
           </FormField></div>
           {error && <p role="alert">{error}</p>}
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 12, marginTop: 20 }}>
-            <ThemeButton type="button" variant="soft" color="gray" disabled={busy} onClick={() => setSuspendUser(null)}>Hủy</ThemeButton>
+            <ThemeButton type="button" variant="soft" color="gray" disabled={busy} onClick={() => { setSuspendUser(null); setError(""); }}>Hủy</ThemeButton>
             <ThemeButton type="submit" color="red" loading={busy} disabled={busy || !suspendReason.trim()}>Tạm khóa</ThemeButton>
           </div>
         </form>

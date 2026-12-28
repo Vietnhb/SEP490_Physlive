@@ -10,6 +10,7 @@ import SavedScene from "../../simulation/components/SavedScene";
 import { FormulaReview, SimulationParameterControl } from "../../simulation/components/SimulationReview";
 import { useStudentSceneLab } from "../hooks/useStudentSceneLab";
 import { StudentLabNotebook } from "./StudentLabNotebook";
+import { TrialChart } from "./TrialChart";
 import { labFields } from "../model/labTrials";
 import { hasSavedScene } from "../../simulation/api/simulationUnderstandingApi";
 import { interpolateAtTime, learningSeries, numberLabel, type LearningControl } from "../../simulation/model/learningModel";
@@ -27,6 +28,7 @@ import { useMemo, useState } from "react";
 import { inSentence, prettyUnit, sentenceCase, taskName, type SceneObservable } from "../../simulation/model/sceneModel";
 import { DecimalField } from "../../../shared/ui/DecimalInput";
 import { gradeText } from "../../../shared/lib/decimal";
+import { dayTimeText } from "../../../shared/lib/dateText";
 
 type AssignmentWorkbenchProps = {
   assignment: Assignment;
@@ -77,6 +79,8 @@ type AssignmentWorkbenchProps = {
   onParameterChange: (key: string, value: string) => void;
   onParameterReset: () => void;
 };
+
+const axis = (name: string, unit?: string) => unit ? `${name} (${prettyUnit(unit)})` : name;
 
 /** Where the student is: 0 predicting, 1 observing, 2 writing the conclusion, 3 handed in. */
 function progressStep(submitted: boolean, predicted: boolean, conclusion: string) {
@@ -179,7 +183,7 @@ export function AssignmentWorkbench({
   const kind = assignmentKind(assignment);
   const steps = activityType === "PREDICT_OBSERVE_EXPLAIN"
     ? ["Dự đoán", "Quan sát", "Giải thích"]
-    : ["Đọc nhiệm vụ", activityType === "MEASUREMENT" ? "Đo lường" : "Khảo sát", "Kết luận"];
+    : ["Đọc nhiệm vụ", activityType === "MEASUREMENT" ? "Đo đại lượng" : "Khảo sát", "Kết luận"];
   const deadlineNow = useAssignmentClock([assignment.dueAt]);
   const missed = missedDeadline(assignment, deadlineNow);
   // the teacher closed it: what is written stays, but nothing can be sent until it is opened again
@@ -217,7 +221,7 @@ export function AssignmentWorkbench({
     return mystery ? `Đáp số khi ${inSentence(mystery.label)} = ${viNumber(mystery.value, 6)} ${prettyUnit(mystery.unit)}` : "";
   })();
   const renderHandedIn = () => <section className={s.part} aria-live="polite">
-    <div className={s.sent}><span aria-hidden="true"><LearningIcon name="check" /></span><div><h3>Đã nộp bài</h3>{assignment.completedAt && <small>{new Date(assignment.completedAt).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" })}{assignment.gradingStatus === "TEACHER_CONFIRMED" ? "" : " · chờ giáo viên chấm"}</small>}</div></div>
+    <div className={s.sent}><span aria-hidden="true"><LearningIcon name="check" /></span><div><h3>Đã nộp bài</h3>{assignment.completedAt && <small>{dayTimeText(assignment.completedAt)}{assignment.gradingStatus === "TEACHER_CONFIRMED" ? "" : " · chờ giáo viên chấm"}</small>}</div></div>
     {typeof assignment.predictions?.estimatedValue === "number" && answerLabel && <div><small>{answerLabel}</small><p className={s.target}>{viNumber(assignment.predictions.estimatedValue, 6)}{measuring && measurement?.unit ? " " + measurement.unit : ""}</p></div>}
     <div><small>Kết luận</small><p>{conclusionInput}</p></div>
   </section>;
@@ -251,10 +255,11 @@ export function AssignmentWorkbench({
       <header><h3>Thông số{lab.recomputing && <small aria-live="polite"> · đang tính lại…</small>}</h3>{lab.changed && <Button type="button" size="1" variant="soft" onClick={lab.reset}><LearningIcon name="reset" />Về thông số của đề</Button>}</header>
       {free.length > 0 && <div className={s.sliderGrid}>{free.map(parameter => <div key={parameter.name} className={parameter.name === investigation?.parameterKey ? s.focus : undefined}>
         <SimulationParameterControl parameter={parameter} value={lab.values[parameter.name] ?? parameter.value} onChange={value => updateParameter(parameter, value)} /></div>)}</div>}
-      {fixed.length > 0 && <dl className={s.fixed} title={version ? "Cố định theo đề riêng của bạn" : "Giữ nguyên để kết quả đo khớp với đề"}>{fixed.map(parameter => <div key={parameter.name}>
+      {measuring && <p className={s.why}>Bài đo giữ nguyên thông số của đề để kết quả của bạn so được với đáp án.</p>}
+      {fixed.length > 0 && <dl className={s.fixed} title={version ? "Cố định theo đề riêng của bạn" : undefined}>{fixed.map(parameter => <div key={parameter.name}>
         <dt>{sentenceCase(parameter.label || parameter.name)}</dt><dd>{viNumber(lab.values[parameter.name] ?? parameter.value, 6)} {prettyUnit(parameter.unit ?? "")}</dd></div>)}</dl>}
       {mysteryHit && mystery && <p className={s.hit} role="alert"><PersonalIcon name="mystery" size={18} />Từ {viNumber(mystery.value - mystery.window)} đến {viNumber(mystery.value + mystery.window)} {prettyUnit(mystery.unit)} bị khóa. Hãy thử giá trị khác rồi suy ra.</p>}
-      {lab.error && <p className={s.problem} role="alert">{lab.error}</p>}
+      {lab.error && <p className={s.problem} role="alert">{lab.error} Hình và số liệu đang là của lần tính trước.</p>}
     </section>;
   };
 
@@ -297,7 +302,9 @@ export function AssignmentWorkbench({
   const renderTrials = () => {
     if (activityType === "PARAMETER_INVESTIGATION" && investigationTrials.length > 0) return <section className={s.part} aria-label="Kết quả các lần khảo sát"><h3>Các lần thử</h3>
       <table className={s.runs}><thead><tr><th scope="col">#</th><th scope="col">{investigation?.parameterLabel || "Tham số"}</th><th scope="col">{investigation?.outcomeLabel ? taskName(investigation.outcomeLabel) : "Kết quả quan sát"}</th><th aria-hidden="true" /></tr></thead>
-        <tbody>{investigationTrials.map((trial, index) => <tr key={`${trial.parameterValue}-${index}`}><td>{index + 1}</td><td>{viNumber(trial.parameterValue, 6)} {prettyUnit(trial.parameterUnit ?? "")}</td><td>{viNumber(trial.outcomeValue, 6)} {prettyUnit(trial.outcomeUnit ?? "")}</td><td /></tr>)}</tbody></table></section>;
+        <tbody>{investigationTrials.map((trial, index) => <tr key={`${trial.parameterValue}-${index}`}><td>{index + 1}</td><td>{viNumber(trial.parameterValue, 6)} {prettyUnit(trial.parameterUnit ?? "")}</td><td>{viNumber(trial.outcomeValue, 6)} {prettyUnit(trial.outcomeUnit ?? "")}</td><td /></tr>)}</tbody></table>
+      <TrialChart points={investigationTrials.map(trial => ({ x: trial.parameterValue, y: trial.outcomeValue }))}
+        x={axis(investigation?.parameterLabel || "Tham số", investigationTrials[0].parameterUnit)} y={axis(investigation?.outcomeLabel ? taskName(investigation.outcomeLabel) : "Kết quả quan sát", investigationTrials[0].outcomeUnit)} /></section>;
     if (activityType === "FREE_EXPLORATION" && explorationTrials.length > 0) return <section className={s.part} aria-label="Các cấu hình đã khám phá"><h3>Các lần thử</h3>
       <ol className={s.tried}>{explorationTrials.map((trial, index) => <li key={trial.settings.map(item => `${item.key}=${item.value}`).join("|")}>
         <span>Lần {index + 1}</span><span>{trial.settings.map(item => `${item.label}: ${viNumber(item.value, 6)}${item.unit ? ` ${prettyUnit(item.unit)}` : ""}`).join(" · ")}</span></li>)}</ol></section>;

@@ -14,10 +14,17 @@ import { COMPLAINT_STATUS } from "../../support/model/complaintStatus";
 import StudioTableSkeleton from "../components/StudioTableSkeleton";
 import { useStudioPortal } from "../components/useStudioPortal";
 import LoadedContent from "../../../shared/ui/LoadedContent";
+import { dayTimeText } from "../../../shared/lib/dateText";
+import { matchesSearch } from "../../../shared/lib/searchText";
 
 const icon = (name: string) => <svg className="icon" aria-hidden="true"><use href={`#i-${name}`} /></svg>;
 const code = (id: string) => "KN-" + id.slice(0, 8).toUpperCase();
-const date = (value: string) => new Date(value).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", timeStyle: "short" });
+/** 2,5 ngày; 3 giờ; dưới 1 giờ */
+const responseTime = (days: number) => {
+  if (days >= 1) return days.toLocaleString("vi-VN", { maximumFractionDigits: 1 }) + " ngày";
+  return days * 24 < 1 ? "dưới 1 giờ" : Math.round(days * 24) + " giờ";
+};
+const date = (value: string) => dayTimeText(value);
 const tone = (status: string) => { if (status === "RESOLVED") { return "b-success"; } if (status === "READ") { return "b-info"; } return "b-warn"; };
 const DAY = 86_400_000;
 /** The report form appends the problem statement after this marker; the list shows only what the teacher wrote. */
@@ -45,7 +52,7 @@ export default function TeacherComplaintsPage() {
   const selected = items.find(item => item.id === selectedId);
   const selectedContent = selected ? contents(selected.content) : null;
   const filtered = invalidDates ? [] : items.filter(item => (status === "ALL" || item.status === status)
-    && (code(item.id) + " " + item.subject).toLocaleLowerCase("vi").includes(query.trim().toLocaleLowerCase("vi"))
+    && matchesSearch(code(item.id) + " " + item.subject, query)
     && isWithinSentDates(item.createdAt, from, to));
   const pages = Math.max(1, Math.ceil(filtered.length / size));
   const current = Math.min(page, pages);
@@ -82,7 +89,7 @@ export default function TeacherComplaintsPage() {
     <Figures flush label="Chỉ số" loading={resource.loading} items={[
       { art: "work", label: "Đang xử lý", value: count("OPEN") + count("READ") },
       { art: "done", label: "Đã phản hồi", value: answered.length, unit: `/ ${items.length}` },
-      ...(averageDays == null && !resource.loading ? [] : [{ art: "time" as const, label: "Phản hồi trung bình", value: averageDays && averageDays.toLocaleString("vi-VN", { maximumFractionDigits: 1 }) + " ngày" }]),
+      ...(averageDays == null && !resource.loading ? [] : [{ art: "time" as const, label: "Phản hồi trung bình", value: averageDays == null ? null : responseTime(averageDays) }]),
     ]} />
     {resource.error && <p className="badge b-danger" role="alert" style={{ alignSelf: "flex-start" }}>{resource.error}</p>}
     <div className="split"><div className="col" style={{ flex: "2.4 1 560px", gap: 16 }}>

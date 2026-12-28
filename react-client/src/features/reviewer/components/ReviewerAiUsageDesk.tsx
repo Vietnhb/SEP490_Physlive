@@ -10,6 +10,7 @@ import { useAction, useResource } from "../../../shared/hooks/operationsData";
 import { formatDate } from "../model/reviewerUtils";
 import { ReviewerDialog } from "./ReviewerDialog";
 import s from "./TopicsWorkspace.module.css";
+import { matchesSearch } from "../../../shared/lib/searchText";
 
 type AiSettingsResponse = {
   configured: boolean;
@@ -271,7 +272,7 @@ export function ReviewerAiUsageDesk() {
   const activeMonth = selectedMonth || data?.selectedMonth || data?.currentMonth || "";
 
   const filteredRecent = useMemo(() => {
-    const q = historyQuery.trim().toLowerCase();
+    const q = historyQuery.trim();
     return (data?.recent ?? []).filter(row => {
       if (selectedOp !== "ALL" && row.operation !== selectedOp) return false;
       if (!q) return true;
@@ -279,7 +280,7 @@ export function ReviewerAiUsageDesk() {
         .filter(Boolean)
         .join(" ")
         .toLowerCase();
-      return hay.includes(q);
+      return matchesSearch(hay, q);
     });
   }, [data?.recent, selectedOp, historyQuery]);
 

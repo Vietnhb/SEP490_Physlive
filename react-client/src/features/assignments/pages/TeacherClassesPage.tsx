@@ -27,10 +27,12 @@ import { NoticeToast } from "../../../shared/ui/NoticeToast";
 import type { ExportFormat } from "../../../shared/lib/spreadsheet";
 import ExportMenu from "../../../shared/ui/ExportMenu";
 import { useAssignmentClock } from "../../../shared/hooks/useAssignmentClock";
+import { dayTimeText } from "../../../shared/lib/dateText";
+import { matchesSearch } from "../../../shared/lib/searchText";
 
 type Progress = { assignmentId: string; recipients: number; submitted: number; awaitingGrade: number; confirmed: number };
 const icon = (name: string) => <svg className="icon" aria-hidden="true"><use href={`#i-${name}`} /></svg>;
-const due = (value?: string) => value ? new Date(value).toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "Không giới hạn";
+const due = (value?: string) => value ? dayTimeText(value) : "Không giới hạn";
 const pct = (a: number, b: number) => (b ? Math.round(a / b * 100) : 0);
 const ALL_TIME = { query: "", status: "ALL", from: "", to: "" };
 const PAGE = 9;
@@ -72,7 +74,7 @@ function ClassList({ classes, loading, error, work, workLoading, progress, onRef
   const [page, setPage] = useState(1);
   const grades = [...new Set(classes.map(item => item.gradeLevel))].sort((a, b) => a - b);
   const filtered = classes.filter(item => (grade === "ALL" || String(item.gradeLevel) === grade)
-    && (item.name + " " + item.gradeLevel + " " + item.schoolYear).toLocaleLowerCase("vi").includes(query.trim().toLocaleLowerCase("vi")));
+    && matchesSearch(item.name + " " + item.gradeLevel + " " + item.schoolYear, query));
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE));
   const current = Math.min(page, pages);
   const students = classes.reduce((sum, item) => sum + item.students.length, 0);
@@ -157,7 +159,7 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
   );
   const report = useResource<ClassReport>(classReportUrl(classroom.id, ALL_TIME, 0, 1));
   const submittedCount = new Set((submissions.data ?? []).filter(item => item.completedAt && selected?.studentIds.includes(item.studentId)).map(item => item.studentId)).size;
-  const matchingStudents = classroom.students.filter(student => (student.fullName + " " + (student.email ?? "")).toLocaleLowerCase("vi").includes(studentQuery.trim().toLocaleLowerCase("vi"))).sort(byGivenName);
+  const matchingStudents = classroom.students.filter(student => matchesSearch(student.fullName + " " + (student.email ?? ""), studentQuery)).sort(byGivenName);
   const pages = Math.max(1, Math.ceil(matchingStudents.length / size));
   const current = Math.min(page, pages);
   const open = assignments.filter(item => item.status === "ACTIVE").length;
@@ -222,7 +224,7 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
           <div className="card-h"><h2 className="h2">Bài tập của lớp</h2><span className="muted" style={{ fontSize: 12 }}>{ordered.length} bài</span></div>
           {ordered.length > 6 && <div className="toolbar" style={{ padding: "10px 12px" }}><label className="search" style={{ width: "100%" }}><span className="sr">Tìm bài tập của lớp</span>{icon("search")}<input className="input" type="search" maxLength={160} placeholder="Tìm bài tập…" value={lessonQuery} onChange={event => setLessonQuery(event.target.value)} /></label></div>}
           {/* the list scrolls on its own, so a class with many assignments keeps the submissions beside it in view */}
-          <ul className="rows lesson-list">{ordered.filter(item => item.id === selected.id || item.title.toLocaleLowerCase("vi").includes(lessonQuery.trim().toLocaleLowerCase("vi"))).map(item => { const s = state(item), p = progress.get(item.id), on = item.id === selected.id; return <li key={item.id}>
+          <ul className="rows lesson-list">{ordered.filter(item => item.id === selected.id || matchesSearch(item.title, lessonQuery)).map(item => { const s = state(item), p = progress.get(item.id), on = item.id === selected.id; return <li key={item.id}>
             <a className="row" href={"?tab=assignments&assignment=" + encodeURIComponent(item.id)} aria-current={on ? "true" : undefined} style={{ background: on ? "var(--row-selected)" : "transparent" }}
               onClick={event => { event.preventDefault(); navigateTab("assignments", item.id); setSubmissionQuery(""); setFilter("all"); setExportError(""); setExportNotice(""); }}>
               <span className="row-t"><b>{item.title}</b><small>{item.dueAt ? "Hạn " + due(item.dueAt) : "Không giới hạn"}{p ? ` · ${p.submitted}/${p.recipients} đã nộp` : ""}</small></span><span className={"badge " + s.tone}>{s.label}</span></a></li>; })}</ul>

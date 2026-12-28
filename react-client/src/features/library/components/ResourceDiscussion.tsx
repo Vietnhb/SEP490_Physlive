@@ -7,6 +7,7 @@ import { useSessionStore } from "../../../shared/auth/sessionStore";
 import { useApiRefresh } from "../../../shared/hooks/useApiRefresh";
 import { appendDiscussionPage } from "../model/discussionModel";
 import styles from "./ResourceDiscussion.module.css";
+import { initialsOf } from "../../../shared/lib/personName";
 
 const dateFormatter = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" });
 
@@ -122,7 +123,7 @@ export function ResourceDiscussion({ resourceId }: Readonly<{ resourceId: string
     {discussion && <>
       {discussion.comments.length === 0 && <p className={styles.empty}>Chưa có bình luận.</p>}
       <ul className={styles.comments}>{discussion.comments.map(comment => <li className={styles.comment} key={comment.id}>
-        <Avatar size="2" radius="full" src={comment.avatarUrl || undefined} fallback={comment.authorName.trim().charAt(0).toUpperCase() || "U"} />
+        <Avatar size="2" radius="full" src={comment.avatarUrl || undefined} fallback={initialsOf(comment.authorName) || "U"} />
         <div className={styles.commentContent}><div className={styles.commentMeta}><strong>{comment.authorName}</strong><time dateTime={comment.createdAt}>{dateFormatter.format(new Date(comment.createdAt))}</time></div><p>{comment.body}</p></div>
         {user && comment.canDelete && <IconButton size="1" variant="ghost" color="gray" aria-label={`Xóa bình luận của ${comment.authorName}`} disabled={Boolean(busy)} onClick={() => remove(comment.id)}>{busy === comment.id ? <Spinner /> : <TrashIcon />}</IconButton>}
       </li>)}</ul>

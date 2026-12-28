@@ -3,6 +3,7 @@ import type { LibraryItem } from "../../../shared/types/physlive";
 import { useTopicName } from "../../../shared/hooks/useTopicName";
 import { picture, verification } from "../../library/model/libraryVisuals";
 import { StudioIcon } from "./StudioIcon";
+import { matchesSearch } from "../../../shared/lib/searchText";
 
 /**
  * Picks the simulation to assign. Library titles are whole problem statements, so a native <select> (one line per
@@ -20,8 +21,8 @@ export default function SimulationPicker({ items, value, onChange, disabled = fa
   const id = useId();
   const selected = items.find(item => item.id === value);
   const shown = useMemo(() => {
-    const q = query.trim().toLocaleLowerCase("vi");
-    return q ? items.filter(item => `${item.title} ${topicName(item.topic)}`.toLocaleLowerCase("vi").includes(q)) : items;
+    const q = query.trim();
+    return q ? items.filter(item => matchesSearch(`${item.title} ${topicName(item.topic)}`, q)) : items;
   }, [items, query, topicName]);
 
   useEffect(() => {

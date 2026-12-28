@@ -1,6 +1,7 @@
 import type { Curriculum, LibraryItem } from "../../../shared/types/physlive";
 import { topicLabel } from "../../../shared/lib/topicLabel";
 import { inCommunity, inSchool } from "./shareStatus";
+import { searchText } from "../../../shared/lib/searchText";
 
 export type CatalogLesson = { id: string; name: string };
 export type CatalogModule = { id: string; name: string; topicId: string; topic: string; lessons: CatalogLesson[] };
@@ -40,7 +41,7 @@ export function indexLessonPaths(catalog: CatalogSubject[]): Map<string, LessonP
 }
 
 export function filterLibrary(items: LibraryItem[], paths: Map<string, LessonPath>, selection: CatalogSelection, scope: LibraryScope, query: string): LibraryItem[] {
-  const search = normalizeSearch(query.trim());
+  const search = searchText(query.trim());
   return items.filter(item => {
     if ((scope === "PUBLIC" && !inCommunity(item)) || (scope === "SHARED" && !inSchool(item))) return false;
     const path = paths.get(item.lessonId);
@@ -49,10 +50,7 @@ export function filterLibrary(items: LibraryItem[], paths: Map<string, LessonPat
     if (selection.moduleId && path?.moduleId !== selection.moduleId) return false;
     if (selection.lessonId && item.lessonId !== selection.lessonId) return false;
     const text = [item.title, item.topic, item.sharedByName, item.schoolName, path?.subject, path?.grade, path?.topic, path?.module, path?.lesson].filter(Boolean).join(" ");
-    return !search || normalizeSearch(text).includes(search);
+    return !search || searchText(text).includes(search);
   });
 }
 
-function normalizeSearch(value: string): string {
-  return value.toLocaleLowerCase("vi").normalize("NFD").replaceAll(/[\u0300-\u036f]/g, "").replaceAll("đ", "d");
-}

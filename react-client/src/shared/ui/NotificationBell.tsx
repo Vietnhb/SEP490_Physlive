@@ -5,6 +5,7 @@ import api from "../api/client";
 import { useResource } from "../hooks/operationsData";
 import LearningIcon from "./LearningIcon";
 import s from "./NotificationBell.module.css";
+import { dayText } from "../lib/dateText";
 
 export type NotificationItem = { key: string; kind: string; title: string; body: string; link: string; at: string; unread: boolean; ref?: string | null };
 export type NotificationFeed = { unreadCount: number; items: NotificationItem[] };
@@ -15,7 +16,7 @@ const ago = (at: string) => {
   if (minutes < 60) return minutes + " phút trước";
   if (minutes < 60 * 24) return Math.round(minutes / 60) + " giờ trước";
   if (minutes < 60 * 24 * 7) return Math.round(minutes / 1440) + " ngày trước";
-  return new Date(at).toLocaleDateString("vi-VN");
+  return dayText(at);
 };
 
 /**

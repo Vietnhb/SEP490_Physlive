@@ -15,12 +15,11 @@ import { ErrorNotice } from "../../../shared/ui/ManagementUI";
 import { compareCodeUnits } from "../../../shared/lib/compareText";
 import RefreshButton from "../../../shared/ui/RefreshButton";
 import s from "./CurriculumView.module.css";
+import { searchText } from "../../../shared/lib/searchText";
 
-const normalize = (value: string) =>
-  value.toLocaleLowerCase("vi").normalize("NFD").replaceAll(/[\u0300-\u036f]/g, "").replaceAll("đ", "d");
 
 const matches = (query: string, ...values: (string | LocalizedName)[]) =>
-  normalize(values.flatMap(value => (typeof value === "string" ? [value] : Object.values(value))).join(" ")).includes(query);
+  searchText(values.flatMap(value => (typeof value === "string" ? [value] : Object.values(value))).join(" ")).includes(query);
 
 function CheckCircleIcon() {
   return (
@@ -107,7 +106,7 @@ export function CurriculumView() {
   const error = curriculumResource.error || "";
   const load = () => curriculumResource.refresh();
 
-  const search = normalize(query.trim());
+  const search = searchText(query.trim());
   const filtering = Boolean(search) || grade !== "ALL";
   const topics = (tree?.topics ?? []).map((topic, index) => ({
     topic,

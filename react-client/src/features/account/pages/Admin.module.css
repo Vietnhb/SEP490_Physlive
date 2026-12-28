@@ -92,6 +92,8 @@
 .formActions { display: flex; justify-content: flex-end; gap: 10px; }
 
 @media (max-width: 1050px) { .split { grid-template-columns: minmax(0, 1fr); } }
+/* a tablet has no room for every column: without the last sign-in the button of each row stays on the screen */
+@media (max-width: 960px) { .table .date, .table thead th:nth-child(5) { display: none; } }
 @media (max-width: 760px) {
   .page { padding: 20px 16px; }
   .heading { flex-wrap: wrap; }

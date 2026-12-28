@@ -8,6 +8,7 @@ import { getRoleLabel } from "../auth/roles";
 import { clearToken } from "../lib/token";
 import { ThemeSegmented } from "../theme/ThemeToggle";
 import "./AccountMenu.css";
+import { initialsOf } from "../lib/personName";
 
 type AccountMenuVariant = "navbar" | "workspace" | "sidebar";
 
@@ -20,7 +21,7 @@ export default function AccountMenu({ variant }: Readonly<{ variant: AccountMenu
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const open = openPath === pathname;
-  const initials = user?.fullName?.trim().slice(0, 1).toUpperCase() || "U";
+  const initials = initialsOf(user?.fullName ?? "") || "U";
 
   useEffect(() => {
     if (!open) return;

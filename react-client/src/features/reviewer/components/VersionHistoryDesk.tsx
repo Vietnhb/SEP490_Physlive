@@ -4,6 +4,7 @@ import { useResource } from "../../../shared/hooks/operationsData";
 import { LoadState } from "../../../shared/ui/OperationsKit";
 import { formatDate, matches, reviewerStatusLabel, timeAgo } from "../model/reviewerUtils";
 import s from "./TopicsWorkspace.module.css";
+import { dayTimeText } from "../../../shared/lib/dateText";
 
 type HistoryEntry = {
   id: string;
@@ -33,7 +34,7 @@ const ACTION_META: Record<string, { label: string; actorRole: string; pill: "dra
 const formatDateTime = (value: string) => {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", timeStyle: "short" });
+  return dayTimeText(date);
 };
 
 function matchesActionFilter(action: string, filter: ActionFilter) {

@@ -10,6 +10,8 @@ import ActivityConfig from "./ActivityConfig";
 import PersonalVersionsEditor from "./PersonalVersionsEditor";
 import { DecimalInput } from "../../../shared/ui/DecimalInput";
 import { sceneParameters, viNumber } from "../model/personalVersions";
+import { dayTimeText } from "../../../shared/lib/dateText";
+import { matchesSearch } from "../../../shared/lib/searchText";
 
 /**
  * The "Giao bài mới" composer in the design canvas's markup (artboard TeacherComposer): page header, stepper, the
@@ -41,7 +43,7 @@ export default function TeacherComposerForm(props: Readonly<TeacherAssignmentFor
   const activity = ACTIVITIES.find(item => item.value === activityType) ?? ACTIVITIES[0];
   const { typeConfigValid, contentValid, dueInPast, recipientsValid } = assignmentChecks(props, now);
   const selectedClass = classes.find(item => item.id === selectedClassId);
-  const shownStudents = students.filter(student => student.fullName.toLocaleLowerCase("vi").includes(search.toLocaleLowerCase("vi")));
+  const shownStudents = students.filter(student => matchesSearch(student.fullName, search));
   const wholeClass = students.length > 0 && selectedStudents.length === students.length;
   const goTo = (next: number) => { if (next <= step || (step === 0 ? contentValid : recipientsValid)) setStep(next); };
   const todo = [
@@ -102,7 +104,7 @@ export default function TeacherComposerForm(props: Readonly<TeacherAssignmentFor
       <dt>Mô phỏng</dt><dd>{selectedLibrary?.title}</dd>
       <dt>Lớp</dt><dd>{selectedClass ? `${selectedClass.name} · Khối ${selectedClass.gradeLevel}` : "Chưa chọn"}</dd>
       <dt>Học sinh</dt><dd>{wholeClass ? `Cả lớp (${students.length})` : `${selectedStudents.length}/${students.length} học sinh`}</dd>
-      <dt>Hạn nộp</dt><dd>{dueAt ? new Date(dueAt).toLocaleString("vi-VN", { dateStyle: "medium", timeStyle: "short" }) : "Không giới hạn"}</dd>
+      <dt>Hạn nộp</dt><dd>{dueAt ? dayTimeText(dueAt) : "Không giới hạn"}</dd>
       <dt>Nộp trễ</dt><dd>{renderDueAt2()}</dd>
       <dt>Chấm điểm</dt><dd>Thầy cô chấm · thang {maxScore.replace(".", ",")}</dd>
       {activityType === "MEASUREMENT" && <><dt>Phép đo</dt><dd>{series.find(item => item.source === targetSeriesSource)?.label} tại {viNumber(Number(sampleTime), 6)} s, sai số ±{viNumber(Number(measurementTolerance), 6)}</dd></>}

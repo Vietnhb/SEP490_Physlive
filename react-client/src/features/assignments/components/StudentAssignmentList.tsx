@@ -14,6 +14,7 @@ import { motion, useReducedMotion } from "motion/react";
 import type { Assignment } from "../../../shared/types/physlive";
 import { useAssignmentClock } from "../../../shared/hooks/useAssignmentClock";
 import LearningIcon from "../../../shared/ui/LearningIcon";
+import { matchesSearch } from "../../../shared/lib/searchText";
 
 type AssignmentListProps = {
   assignments: Assignment[];
@@ -36,7 +37,7 @@ export function AssignmentList({ assignments, loading, error, onRefresh, onSelec
   // with nothing left to do the page opens on all the work instead of an empty tab
   const filter: Filter = chosenFilter ?? (pending || !assignments.length ? "todo" : "all");
   const classes = Array.from(new Map(assignments.filter(item => item.classId).map(item => [item.classId!, item.className || "Lớp học"])).entries());
-  const keyword = search.trim().toLocaleLowerCase("vi");
+  const keyword = search.trim();
   const matchesFilter = (item: Assignment) => {
     if (filter === "all") return true;
     if (filter === "todo") return needsWork(item, now);
@@ -46,7 +47,7 @@ export function AssignmentList({ assignments, loading, error, onRefresh, onSelec
   const visible = assignments.filter(item =>
     matchesFilter(item) &&
     (!classFilter || item.classId === classFilter) &&
-    [item.title, item.className, item.libraryItemTitle].filter(Boolean).join(" ").toLocaleLowerCase("vi").includes(keyword),
+    matchesSearch([item.title, item.className, item.libraryItemTitle].filter(Boolean).join(" "), keyword),
   ).sort((a, b) => compareStudentWork(a, b, now));
   const counts: Record<Filter, number> = { todo: pending, submitted: studentAssignmentSummary(assignments, now).submitted, expired: assignments.filter(item => missedDeadline(item, now)).length, all: assignments.length };
   const [page, setPage] = useState(1);

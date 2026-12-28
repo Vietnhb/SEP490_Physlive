@@ -55,7 +55,7 @@ export function useStudentSceneLab(assignmentId: string, scene: GeneratedSimulat
         setError(apiMessage(cause, "Không tính lại được mô phỏng với thông số này."));
         setRecomputing(false);
       });
-    }, 180);
+    }, 100);
     return () => { globalThis.clearTimeout(timeout); controller.abort(); };
   }, [assignmentId, scene, values, locked, adjusted, own]);
 

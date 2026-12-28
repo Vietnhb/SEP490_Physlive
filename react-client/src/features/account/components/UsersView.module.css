@@ -172,11 +172,6 @@ button.tab[aria-selected="true"]:hover {
   min-width: 220px;
 }
 
-.refreshBtn {
-  flex-shrink: 0;
-  border-radius: 10px;
-}
-
 /* Role semantic palette */
 .roleStudent {
   --role-dot: var(--blue-9);

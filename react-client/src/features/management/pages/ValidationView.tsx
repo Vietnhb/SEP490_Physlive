@@ -15,6 +15,7 @@ import tableScroll from "../../../shared/ui/TableScroll.module.css";
 import { useTopicName } from "../../../shared/hooks/useTopicName";
 import RefreshButton from "../../../shared/ui/RefreshButton";
 import styles from "./ValidationView.module.css";
+import { dayTimeText } from "../../../shared/lib/dateText";
 
 type ValidationMetrics = { total: number; failed: number; failureRate: number };
 
@@ -209,7 +210,7 @@ export function ValidationView() {
         ) : (
           items.map(item => (
             <Table.Row key={item.id}>
-              <Table.Cell className={styles.timeCell}>{new Date(item.createdAt).toLocaleString("vi-VN")}</Table.Cell>
+              <Table.Cell className={styles.timeCell}>{dayTimeText(item.createdAt)}</Table.Cell>
               <Table.Cell className={styles.topicCell}>{topicName(item.topic) || "—"}</Table.Cell>
               <Table.Cell className={styles.mono}>{item.schemaVersion ? `Bản ${item.schemaVersion}` : "—"}</Table.Cell>
               <Table.Cell>

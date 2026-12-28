@@ -3,6 +3,7 @@ import { Dialog } from "radix-ui";
 import { useResource } from "../../../shared/hooks/operationsData";
 import { initialsOf } from "../../../shared/lib/personName";
 import { useStudioPortal } from "./useStudioPortal";
+import { dayText } from "../../../shared/lib/dateText";
 
 type Profile = {
   id: number; fullName: string; email: string; avatarUrl: string | null; dateOfBirth: string | null;
@@ -42,7 +43,7 @@ export default function StudentProfileDialog({ classId, userId, onClose }: Reado
               : profile && <>
                 <div style={{ display: "flex", gap: 8, alignItems: "center" }}>{state && <span className={"badge " + state.tone}>{state.label}</span>}<span className="badge">Học sinh</span></div>
                 <dl style={{ display: "grid", gridTemplateColumns: "160px minmax(0, 1fr)", gap: "10px 16px", margin: 0, fontSize: 14 }}>
-                  <dt className="muted">Ngày sinh</dt><dd style={{ margin: 0 }}>{profile.dateOfBirth ? new Date(profile.dateOfBirth + "T00:00:00").toLocaleDateString("vi-VN") : "Chưa cập nhật"}</dd>
+                  <dt className="muted">Ngày sinh</dt><dd style={{ margin: 0 }}>{profile.dateOfBirth ? dayText(profile.dateOfBirth) : "Chưa cập nhật"}</dd>
                   <dt className="muted">Trường</dt><dd style={{ margin: 0 }}>{profile.schoolName}</dd>
                 </dl>
                 <div><b style={{ fontSize: 13, fontWeight: 500 }}>Lớp trong phạm vi phụ trách</b>

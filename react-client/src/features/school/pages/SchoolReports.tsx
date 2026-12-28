@@ -23,10 +23,12 @@ import { NoticeToast } from "../../../shared/ui/NoticeToast";
 import type { ExportFormat } from "../../../shared/lib/spreadsheet";
 import SchoolAssignmentsPanel from "../components/SchoolAssignmentsPanel";
 import ExportMenu from "../../../shared/ui/ExportMenu";
+import { dayText, dayTimeText } from "../../../shared/lib/dateText";
+import { matchesSearch } from "../../../shared/lib/searchText";
 
 const number = (value: number) => value.toLocaleString("vi-VN");
 const monthLabel = (value: string) => { const [year, month] = value.split("-"); return `Tháng ${Number(month)}/${year}`; };
-const dateLabel = (value: string | null) => value ? new Date(`${value}T00:00:00`).toLocaleDateString("vi-VN") : "Chưa thiết lập";
+const dateLabel = (value: string | null) => value ? dayText(value) : "Chưa thiết lập";
 const operations: Record<string, string> = { AI_GENERATION: "Tạo mô phỏng bằng AI", ROUTE: "Phân loại chủ đề", MODEL: "Phân tích bài toán", OCR: "Đọc nội dung từ ảnh", SCENE: "Tạo cảnh mô phỏng" };
 const operationLabel = (value: string) => operations[value] ?? value;
 const licenceLabels: Record<SchoolReportSummary["licenseStatus"], string> = { ACTIVE: "Đang hiệu lực", EXPIRED: "Đã hết hạn", UPCOMING: "Chưa đến hạn sử dụng", UNLICENSED: "Chưa có bản quyền", SUSPENDED: "Trường tạm khóa" };
@@ -97,7 +99,7 @@ export default function SchoolReports() {
   const periodLabel = periodMode === "YEAR" ? `Năm ${reportYear}` : `Tháng ${reportMonth}/${reportYear}`;
 
   const years = useMemo(() => [...new Set(classes.map(item => item.schoolYear))].sort(compareCodeUnits).reverse(), [classes]);
-  const filteredClasses = useMemo(() => classes.filter(item => item.name.toLocaleLowerCase("vi").includes(classQuery.trim().toLocaleLowerCase("vi"))
+  const filteredClasses = useMemo(() => classes.filter(item => matchesSearch(item.name, classQuery)
     && (classGrade === "ALL" || item.gradeLevel === Number(classGrade)) && (classYear === "ALL" || item.schoolYear === classYear)), [classes, classQuery, classGrade, classYear]);
   const currentClassPage = Math.min(classPage, Math.max(0, Math.ceil(filteredClasses.length / 10) - 1));
   const visibleClasses = filteredClasses.slice(currentClassPage * 10, currentClassPage * 10 + 10);
@@ -130,7 +132,7 @@ export default function SchoolReports() {
       {tokenError && <Callout.Root color="red" role="alert"><Callout.Text>{tokenError}</Callout.Text><Button variant="soft" onClick={() => void tokensResource.refresh()}>Thử lại lịch sử</Button></Callout.Root>}
       {tokenLoading && !tokenResult ? <><p className={s.loadingStatus}><ShimmerText width="14em" /></p><TableLoadingSkeleton headers={["Thời điểm", "Tài khoản", "Hoạt động", "Tháng", "Token"]} rows={tokenSize} widths={[24.5, 23.5, 23, 18.6, 10.4]} head={44} headSize={12} tinted pad={12} rowHeight={44} footer={60} label="Đang tải lịch sử sử dụng AI…" /></> : (!tokenError || tokenResult) && <>
         <p className={s.loadingStatus} aria-live="polite" aria-atomic="true">{tokensResource.refreshing ? "Đang cập nhật lịch sử…" : `${number(tokenResult?.totalElements ?? 0)} lượt sử dụng${pickTokenMonth()}`}</p>
-        <section className={s.tableScroll} aria-labelledby="report-token-history" aria-busy={tokenLoading}><Table.Root size="2" variant="surface"><Table.Header><Table.Row>{["Thời điểm", "Tài khoản", "Hoạt động", "Tháng", "Token"].map(label => <Table.ColumnHeaderCell key={label}>{label}</Table.ColumnHeaderCell>)}</Table.Row></Table.Header><Table.Body>{tokenResult?.items.length ? tokenResult.items.map((item, index) => <Table.Row key={`${item.recordedAt}-${item.userEmail}-${index}`}><Table.Cell>{new Date(item.recordedAt).toLocaleString("vi-VN")}</Table.Cell><Table.Cell>{item.userEmail}</Table.Cell><Table.Cell>{operationLabel(item.operation)}</Table.Cell><Table.Cell>{monthLabel(item.usageMonth)}</Table.Cell><Table.Cell>{number(item.tokens)}</Table.Cell></Table.Row>) : <Table.Row><Table.Cell colSpan={5}>Không có lượt sử dụng phù hợp với bộ lọc.</Table.Cell></Table.Row>}</Table.Body></Table.Root></section>
+        <section className={s.tableScroll} aria-labelledby="report-token-history" aria-busy={tokenLoading}><Table.Root size="2" variant="surface"><Table.Header><Table.Row>{["Thời điểm", "Tài khoản", "Hoạt động", "Tháng", "Token"].map(label => <Table.ColumnHeaderCell key={label}>{label}</Table.ColumnHeaderCell>)}</Table.Row></Table.Header><Table.Body>{tokenResult?.items.length ? tokenResult.items.map((item, index) => <Table.Row key={`${item.recordedAt}-${item.userEmail}-${index}`}><Table.Cell>{dayTimeText(item.recordedAt)}</Table.Cell><Table.Cell>{item.userEmail}</Table.Cell><Table.Cell>{operationLabel(item.operation)}</Table.Cell><Table.Cell>{monthLabel(item.usageMonth)}</Table.Cell><Table.Cell>{number(item.tokens)}</Table.Cell></Table.Row>) : <Table.Row><Table.Cell colSpan={5}>Không có lượt sử dụng phù hợp với bộ lọc.</Table.Cell></Table.Row>}</Table.Body></Table.Root></section>
         <div className={s.tokenFooter}><Select.Root value={String(tokenSize)} onValueChange={value => { setTokenSize(Number(value)); setTokenPage(0); }}><Select.Trigger aria-label="Số lượt sử dụng trên mỗi trang" /><Select.Content position="popper">{[10, 25, 50, 100].map(size => <Select.Item key={size} value={String(size)}>{size} dòng/trang</Select.Item>)}</Select.Content></Select.Root><Paging page={tokenResult?.page ?? 0} size={tokenSize} total={tokenResult?.totalElements ?? 0} onPage={setTokenPage} disabled={tokenLoading} /></div>
       </>}
     </section></Card>

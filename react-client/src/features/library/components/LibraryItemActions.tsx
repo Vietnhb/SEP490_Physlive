@@ -3,12 +3,13 @@ import { createPortal } from "react-dom";
 import type { LibraryFolder, LibraryItem } from "../../../shared/types/physlive";
 import axios from "axios";
 import { deleteLibraryItem, moveLibraryItem, renameLibraryItem, shareLibraryItem } from "../api/libraryApi";
-import { teacherLibraryStore } from "../hooks/useTeacherLibrary";
-import { getToken } from "../../../shared/lib/token";
+import { librarySession, teacherLibraryStore } from "../hooks/useTeacherLibrary";
 import Icon from "../../../shared/ui/LearningIcon";
 import { inCommunity, inSchool, isPersonal, reviewLabel, sideComment, sideStatus, type ShareSide } from "../model/shareStatus";
 import "../styles/library-actions.css";
 import { useTopicName } from "../../../shared/hooks/useTopicName";
+import { dayTimeText } from "../../../shared/lib/dateText";
+import { matchesSearch } from "../../../shared/lib/searchText";
 
 /** The two shares are independent: an item can be in its school and in the community at the same time. */
 const SHARE_OPTIONS: { side: ShareSide; label: string; help: string }[] = [
@@ -16,7 +17,7 @@ const SHARE_OPTIONS: { side: ShareSide; label: string; help: string }[] = [
   { side: "community", label: "Kho cộng đồng", help: "Người kiểm duyệt của PhysLive duyệt trước khi hiển thị." },
 ];
 
-export default function LibraryItemActions({ item, folders }: Readonly<{ item: LibraryItem; folders: LibraryFolder[] }>) {
+export default function LibraryItemActions({ item, folders, className = "library-more" }: Readonly<{ item: LibraryItem; folders: LibraryFolder[]; /** The look of the three-dot button where it is put. */ className?: string }>) {
   const topicName = useTopicName();
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDialogElement>(null);
@@ -48,11 +49,11 @@ export default function LibraryItemActions({ item, folders }: Readonly<{ item: L
   }, [position, mode]);
   const run = async (operation: () => Promise<LibraryItem | null>) => {
     if (busy) return;
-    const session = getToken();
+    const session = librarySession();
     setBusy(true); setError("");
     try {
       const updated = await operation();
-      if (getToken() === session && teacherLibraryStore.getState().session === session) {
+      if (librarySession() === session && teacherLibraryStore.getState().session === session) {
         teacherLibraryStore.setState(state => ({ items: updated
           ? state.items.map(value => value.id === item.id ? updated : value)
           : state.items.filter(value => value.id !== item.id) }));
@@ -64,8 +65,8 @@ export default function LibraryItemActions({ item, folders }: Readonly<{ item: L
     }
     finally { setBusy(false); }
   };
-  const normalizedFolderQuery = folderQuery.trim().toLocaleLowerCase("vi");
-  const matchingFolders = folders.filter(folder => folder.name.toLocaleLowerCase("vi").includes(normalizedFolderQuery));
+  const normalizedFolderQuery = folderQuery.trim();
+  const matchingFolders = folders.filter(folder => matchesSearch(folder.name, normalizedFolderQuery));
   const personal = isPersonal(item);
   // a copy keeps its first author and cannot be shared; one shared before this rule can still be taken back
   const copied = Boolean(item.clonedFromId);
@@ -81,7 +82,7 @@ export default function LibraryItemActions({ item, folders }: Readonly<{ item: L
     return "Chưa có kết quả kiểm tra";
   };
   return <>
-    <button ref={trigger} type="button" className="library-more" aria-label={`Tùy chọn: ${item.title}`}
+    <button ref={trigger} type="button" className={className} aria-label={`Tùy chọn: ${item.title}`}
       aria-expanded={Boolean(position)} aria-controls={position ? `library-actions-${item.id}` : undefined} aria-haspopup="dialog"
       onClick={() => {
         if (position) { close(); return; }
@@ -121,7 +122,7 @@ export default function LibraryItemActions({ item, folders }: Readonly<{ item: L
           <div><dt>Chủ đề</dt><dd>{topicName(item.topic) || "Chưa xác định"}</dd></div>
           {item.originAuthorName && <div><dt>Tác giả gốc</dt><dd>{[item.originAuthorName, item.originSchoolName].filter(Boolean).join(" · ")}</dd></div>}
           <div><dt>Thư mục</dt><dd>{folders.find(folder => folder.id === item.folderId)?.name ?? "Chưa phân loại"}</dd></div>
-          <div><dt>Ngày lưu</dt><dd>{new Date(item.createdAt).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}</dd></div>
+          <div><dt>Ngày lưu</dt><dd>{dayTimeText(item.createdAt)}</dd></div>
           <div><dt>Kiểm tra kết quả</dt><dd>{renderValidationStatus()}</dd></div>
           <div><dt>Chia sẻ</dt><dd>{personal ? copied ? "Chỉ mình tôi · bản sao không chia sẻ được" : "Chỉ mình tôi" : shareSummary}</dd></div>
           {SHARE_OPTIONS.map(option => sideStatus(item, option.side) && sideComment(item, option.side)

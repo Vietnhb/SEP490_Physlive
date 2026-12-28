@@ -4,6 +4,9 @@ import { Dialog } from "radix-ui";
 import { useResource } from "../../../shared/hooks/operationsData";
 import { useAssignmentClock } from "../../../shared/hooks/useAssignmentClock";
 import { assignmentState } from "../../assignments/model/assignmentState";
+import { dayTimeText } from "../../../shared/lib/dateText";
+import { initialsOf } from "../../../shared/lib/personName";
+import { matchesSearch } from "../../../shared/lib/searchText";
 
 type Student = {
   id: number; fullName: string; email: string; avatarUrl: string | null;
@@ -17,9 +20,7 @@ type Detail = {
 type Filter = "ALL" | "DONE" | "WAITING" | "OPEN";
 
 const icon = (name: string) => <svg className="icon" aria-hidden="true"><use href={`#i-${name}`} /></svg>;
-const initials = (name: string) => name.trim().split(/\s+/).slice(-2).map(part => part[0]).join("").toUpperCase();
-const when = (value: string | null) => value ? new Date(value).toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : null;
-const plain = (value: string) => value.normalize("NFD").replaceAll(/[̀-ͯ]/g, "").toLocaleLowerCase("vi");
+const when = (value: string | null) => value ? dayTimeText(value) : null;
 const number = (value: number) => value.toLocaleString("vi-VN", { maximumFractionDigits: 2 });
 
 /** Where a student is on the assignment, in the words the teacher's own table uses. */
@@ -54,7 +55,7 @@ export default function SchoolAssignmentDialog({ schoolId, assignmentId, portal,
   const graded = students.filter(student => student.completedAt && student.gradingStatus === "TEACHER_CONFIRMED" && student.score != null);
   const average = graded.length ? graded.reduce((sum, student) => sum + 10 * (student.score ?? 0) / (student.maxScore || detail?.maxScore || 10), 0) / graded.length : null;
   const counts = { ALL: students.length, DONE: graded.length, WAITING: students.filter(student => progress(student).group === "WAITING").length, OPEN: students.filter(student => progress(student).group === "OPEN").length };
-  const visible = students.filter(student => (filter === "ALL" || progress(student).group === filter) && plain(student.fullName + " " + student.email).includes(plain(query.trim())));
+  const visible = students.filter(student => (filter === "ALL" || progress(student).group === filter) && matchesSearch(student.fullName + " " + student.email, query));
   const pages = Math.max(1, Math.ceil(visible.length / size));
   const current = Math.min(page, pages);
   const late = (student: Student) => Boolean(detail?.dueAt && student.completedAt && Date.parse(student.completedAt) > Date.parse(detail.dueAt));
@@ -67,7 +68,7 @@ export default function SchoolAssignmentDialog({ schoolId, assignmentId, portal,
                       const state = progress(student);
                       return <tr key={student.id}>
                         <th scope="row"><span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-                          {student.avatarUrl ? <img className="avatar" src={student.avatarUrl} alt="" loading="lazy" style={{ width: 28, height: 28, objectFit: "cover" }} /> : <span className="avatar r-student" aria-hidden="true">{initials(student.fullName)}</span>}
+                          {student.avatarUrl ? <img className="avatar" src={student.avatarUrl} alt="" loading="lazy" style={{ width: 28, height: 28, objectFit: "cover" }} /> : <span className="avatar r-student" aria-hidden="true">{initialsOf(student.fullName)}</span>}
                           <span className="row-sub" style={{ minWidth: 0 }}><span className="clamp-1">{student.fullName}</span><small className="clamp-1">{student.email}</small></span></span></th>
                         <td><span className={"badge " + state.tone}>{state.label}</span>{late(student) && <span className="badge b-warn" style={{ marginLeft: 6 }}>Nộp muộn</span>}</td>
                         <td className="muted" style={{ whiteSpace: "nowrap" }}>{when(student.completedAt) ?? "—"}</td>

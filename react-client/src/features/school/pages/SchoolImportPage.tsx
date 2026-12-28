@@ -6,6 +6,7 @@ import { SchoolImportWorkflow, type ImportCompletion } from "../dataio/component
 import { IMPORT_LABELS, type ImportKind } from "../dataio/api/importApi";
 import s from "./SchoolImportPage.module.css";
 import { CheckIcon, FileTextIcon } from "@radix-ui/react-icons";
+import { dayText } from "../../../shared/lib/dateText";
 
 const IMPORT_KINDS: ImportKind[] = ["USERS", "CLASSES", "ENROLLMENTS", "TEACHER_ASSIGNMENTS"];
 
@@ -53,7 +54,7 @@ export default function SchoolImportPage() {
     </div>
     <aside className={s.sidebar}>
       <section className={s.sideCard}><h2>Lần nhập gần đây</h2>
-        {recent.length ? <div className={s.history}>{recent.map((entry, index) => <article key={entry.completedAt + index}><span className={s.fileIcon}><FileTextIcon /></span><div><strong title={entry.filename}>{entry.filename}</strong><small>{entry.imported.toLocaleString("vi-VN")} dòng · {new Date(entry.completedAt).toLocaleDateString("vi-VN")}</small></div><span className={s.success}>Thành công</span></article>)}</div> : <div className={s.emptyHistory}><FileTextIcon /><span>Chưa có lần nhập nào trong phiên này.</span></div>}
+        {recent.length ? <div className={s.history}>{recent.map((entry, index) => <article key={entry.completedAt + index}><span className={s.fileIcon}><FileTextIcon /></span><div><strong title={entry.filename}>{entry.filename}</strong><small>{entry.imported.toLocaleString("vi-VN")} dòng · {dayText(entry.completedAt)}</small></div><span className={s.success}>Thành công</span></article>)}</div> : <div className={s.emptyHistory}><FileTextIcon /><span>Chưa có lần nhập nào trong phiên này.</span></div>}
       </section>
       <section className={s.sideCard}><h2>Thứ tự nhập</h2><p>Tài khoản và mã lớp cần có trước khi xếp lớp hoặc phân công.</p>
         <ol className={s.importOrder}>{IMPORT_KINDS.map((item, index) => {

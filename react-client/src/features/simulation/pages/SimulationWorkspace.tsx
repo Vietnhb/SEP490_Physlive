@@ -11,8 +11,6 @@ import TeacherLibraryPane from "../../library/components/TeacherLibraryPane";
 import { useTeacherLibrary } from "../../library/hooks/useTeacherLibrary";
 import SimulationStage from "../components/SimulationStage";
 import SimulationInspector from "../components/SimulationInspector";
-import { hasDraft } from "../model/simulationDraft";
-import { useSessionStore } from "../../../shared/auth/sessionStore";
 import { useSimulationWorkspace } from "../hooks/useSimulationWorkspace";
 import type { LibraryItem } from "../../../shared/types/physlive";
 import "../styles/learning.css";
@@ -27,8 +25,8 @@ export default function SimulationWorkspace({ embedded = false }: Readonly<{ emb
   const navigate = useNavigate();
   const [confirm, dialog] = useConfirm();
   const appearance = useEffectiveTheme();
-  // in one column the library has the screen to itself, so it folds as soon as there is a simulation to look at
-  const [libraryCollapsed, setLibraryCollapsed] = useState(() => embedded && oneColumn() && (new URLSearchParams(search).has("simulationId") || hasDraft(useSessionStore.getState().user?.id)));
+  // in one column the open library has the screen to itself and hides the box to describe a problem in, so it starts folded
+  const [libraryCollapsed, setLibraryCollapsed] = useState(() => embedded && oneColumn());
   const showStage = () => { if (oneColumn()) { setLibraryCollapsed(true); setMobilePanel("observe"); } };
   const [mobilePanel, setMobilePanel] = useState<"observe" | "inspect">("observe");
   const [readoutsTarget, setReadoutsTarget] = useState<HTMLDivElement | null>(null);

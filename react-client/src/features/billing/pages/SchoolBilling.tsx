@@ -18,11 +18,12 @@ import { CheckCircledIcon } from "@radix-ui/react-icons";
 import s from "./SchoolBilling.module.css";
 import { paymentPurposeLabel } from "../model/paymentPurpose";
 import { TableLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
+import { dayText, dayTimeText } from "../../../shared/lib/dateText";
 
 const money = (amount: number) => `${amount.toLocaleString("vi-VN")} ₫`;
 const date = (value: string | null) =>
   value
-    ? new Date(`${value}T00:00:00`).toLocaleDateString("vi-VN")
+    ? dayText(value)
     : "Chưa cấp";
 const statuses: Record<string, string> = {
   PAID: "Đã thanh toán",
@@ -32,7 +33,7 @@ const statuses: Record<string, string> = {
   REQUIRES_REVIEW: "Cần đối soát",
 };
 type Payment = Billing["payments"][number];
-const dateTime = (value: string | null) => (value ? new Date(value).toLocaleString("vi-VN") : "—");
+const dateTime = (value: string | null) => (value ? dayTimeText(value) : "—");
 
 /** Details of one past payment, shown in place so the manager stays on the billing page. */
 function PaymentDetails({ payment, planName, onClose }: Readonly<{ payment: Payment | null; planName: (code: string) => string; onClose: () => void }>) {
@@ -149,7 +150,7 @@ export default function SchoolBilling() {
   };
   const renderHistory = (info: Billing) => (
     <Card asChild size="3"><section className={`admin-panel ${s.historyPanel}`}><div className={s.sectionHeading}><h2>Lịch sử thanh toán</h2><span className={s.caption}>{info.payments.length.toLocaleString("vi-VN")} giao dịch</span></div><div className={s.tableScroll}><Table.Root variant="ghost" size="2"><Table.Header><Table.Row><Table.ColumnHeaderCell>Thời gian</Table.ColumnHeaderCell><Table.ColumnHeaderCell>Gói</Table.ColumnHeaderCell><Table.ColumnHeaderCell>Nội dung</Table.ColumnHeaderCell><Table.ColumnHeaderCell>Số tiền</Table.ColumnHeaderCell><Table.ColumnHeaderCell>Trạng thái</Table.ColumnHeaderCell><Table.ColumnHeaderCell>Giao dịch</Table.ColumnHeaderCell></Table.Row></Table.Header><Table.Body>
-      {info.payments.length === 0 ? <Table.Row><Table.Cell colSpan={6}><div className={s.emptyState}>Chưa có giao dịch thanh toán.</div></Table.Cell></Table.Row> : info.payments.map(payment => <Table.Row key={payment.id}><Table.Cell>{new Date(payment.createdAt).toLocaleString("vi-VN")}</Table.Cell><Table.Cell>{plans.find(plan => plan.code === payment.planCode)?.name || payment.planCode}</Table.Cell><Table.Cell>{paymentPurposeLabel(payment)}</Table.Cell><Table.Cell className={s.amount}>{money(payment.amountVnd)}</Table.Cell><Table.Cell><Badge color={paymentColor(payment.status)}>{statuses[payment.status] || payment.status}</Badge></Table.Cell><Table.Cell><Button type="button" variant="ghost" size="1" onClick={() => setViewing(payment)}>Xem giao dịch</Button></Table.Cell></Table.Row>)}
+      {info.payments.length === 0 ? <Table.Row><Table.Cell colSpan={6}><div className={s.emptyState}>Chưa có giao dịch thanh toán.</div></Table.Cell></Table.Row> : info.payments.map(payment => <Table.Row key={payment.id}><Table.Cell>{dayTimeText(payment.createdAt)}</Table.Cell><Table.Cell>{plans.find(plan => plan.code === payment.planCode)?.name || payment.planCode}</Table.Cell><Table.Cell>{paymentPurposeLabel(payment)}</Table.Cell><Table.Cell className={s.amount}>{money(payment.amountVnd)}</Table.Cell><Table.Cell><Badge color={paymentColor(payment.status)}>{statuses[payment.status] || payment.status}</Badge></Table.Cell><Table.Cell><Button type="button" variant="ghost" size="1" onClick={() => setViewing(payment)}>Xem giao dịch</Button></Table.Cell></Table.Row>)}
     </Table.Body></Table.Root></div></section></Card>
   );
 

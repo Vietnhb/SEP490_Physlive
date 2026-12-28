@@ -21,6 +21,7 @@ import { SUBSCRIPTION_STATUS } from "../model/schoolSubscription";
 import { adminPlans } from "../../billing/api/billingApi";
 import { usePlanNames } from "../../../shared/hooks/usePlanNames";
 import styles from "./SchoolsView.module.css";
+import { matchesSearch } from "../../../shared/lib/searchText";
 type SchoolForm = { code:string; name:string; address:string; active:boolean; licenseStart:string; licenseEnd:string; monthlyTokenQuota:string };
 const blankSchool:SchoolForm={code:"",name:"",address:"",active:true,licenseStart:"",licenseEnd:"",monthlyTokenQuota:"0"};
 const SCHOOL_PAGE_SIZES=[10,25,50];
@@ -35,7 +36,7 @@ export function SchoolsView() {
   const resource=useResource<ManagedSchool[]>("/admin/schools");
   const items=resource.data??[],known=resource.data!==undefined,loading=resource.loading&&!known,load=resource.refresh;
   const total=items.length;
-  const filtered=items.filter(item=>(item.code+" "+item.name+" "+(item.address??"")).toLocaleLowerCase("vi").includes(query.trim().toLocaleLowerCase("vi")));
+  const filtered=items.filter(item=>matchesSearch(item.code+" "+item.name+" "+(item.address??""),query));
   const pageCount=Math.max(1,Math.ceil(filtered.length/pageSize)),currentPage=Math.min(page,pageCount),pageStart=(currentPage-1)*pageSize;
   const visibleItems=filtered.slice(pageStart,pageStart+pageSize);
   const today=new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Ho_Chi_Minh"});
@@ -51,18 +52,18 @@ export function SchoolsView() {
   const groups=Array.from(new Set(items.map(groupKey))).map(code=>({code,name:groupName(code),count:items.filter(item=>groupKey(item)===code).length})).sort((a,b)=>b.count-a.count);
   const months=Array.from({length:6},(_,i)=>{const date=new Date(day(today));date.setUTCDate(1);date.setUTCMonth(date.getUTCMonth()+i+1);const key=date.toISOString().slice(0,7);return {key,label:"T"+(date.getUTCMonth()+1),count:items.filter(item=>item.active&&item.licenseEnd?.startsWith(key)).length};});
   const maxExpiry=Math.max(1,...months.map(month=>month.count));
-  const submit=async(event:FormEvent)=>{event.preventDefault();setBusy(true);try{const payload={...form,licenseStart:form.licenseStart||null,licenseEnd:form.licenseEnd||null,monthlyTokenQuota:form.monthlyTokenQuota===""?null:Number(form.monthlyTokenQuota)};if(editing){ await updateSchool(editing,payload); }else { await createSchool(payload); }setShowForm(false);setEditing(null);setForm(blankSchool);await load();}catch(e){setError(apiMessage(e,"Không thể lưu trường học."));}finally{setBusy(false);}};
+  const submit=async(event:FormEvent)=>{event.preventDefault();setBusy(true);setError("");try{const payload={...form,licenseStart:form.licenseStart||null,licenseEnd:form.licenseEnd||null,monthlyTokenQuota:form.monthlyTokenQuota===""?null:Number(form.monthlyTokenQuota)};if(editing){ await updateSchool(editing,payload); }else { await createSchool(payload); }setShowForm(false);setEditing(null);setForm(blankSchool);await load();}catch(e){setError(apiMessage(e,"Không thể lưu trường học."));}finally{setBusy(false);}};
   const failed = failedLoads(resource);
   if (failed.length) return <div className={"admin-content " + styles.page}><LoadFailed title="Trường học" parts={failed} /></div>;
   return <div className={"admin-content "+styles.page}>
     <RefreshButton disabled={resource.refreshing} onClick={()=>void load()}/>
-    <header className={styles.heading}><div><h1>Trường học</h1></div><div className={styles.headingActions}><Button primary onClick={()=>{setEditing(null);setForm(blankSchool);setShowForm(true);}}><LearningIcon name="plus"/>Thêm trường</Button><PageArt name="schools" /></div></header>
+    <header className={styles.heading}><div><h1>Trường học</h1></div><div className={styles.headingActions}><Button primary onClick={()=>{setEditing(null);setForm(blankSchool);setError("");setShowForm(true);}}><LearningIcon name="plus"/>Thêm trường</Button><PageArt name="schools" /></div></header>
     <Figures label="Thống kê trường học" loading={loading} items={[
       {art: "school", label:"Đang hoạt động",value:known?active:null,unit:known?"/ "+total.toLocaleString("vi-VN"):undefined},
       {art: "wait", label:"Hết hạn trong 30 ngày",value:known?soon:null,attention:soon>0},
       {art: "alert", label:"Chưa có gói",value:known?noPlan:null,attention:noPlan>0}
     ]}/>
-    {(error||resource.error)&&<ErrorNotice error={error||resource.error||""} onRetry={()=>void load()}/>}
+    {resource.error&&<ErrorNotice error={resource.error} onRetry={()=>void load()}/>}
     <ManagerSchoolClassesDialog key={classSchool?.id ?? "no-school"} school={classSchool} onClose={() => setClassSchool(null)} />
     <SchoolSubscriptionDialog key={subscriptionId ?? "closed"} schoolId={subscriptionId} onClose={() => setSubscriptionId(null)} />
     <Dialog.Root open={showForm} onOpenChange={setShowForm}><Dialog.Content className={modal.dialog} maxWidth="620px" aria-describedby={undefined} onInteractOutside={event => event.preventDefault()}><div className={modal.body}><Dialog.Title>{editing ? "Cập nhật trường" : "Thêm trường"}</Dialog.Title>
@@ -85,7 +86,7 @@ export function SchoolsView() {
         {label:"Xem tài khoản",onSelect:()=>navigate(accountsOf(item))},
         {label:"Xem lớp học",onSelect:()=>setClassSchool(item)},
         {label:"Xem gói",onSelect:()=>setSubscriptionId(item.id)},
-        {label:"Sửa thông tin",onSelect:()=>{setEditing(item.id);setForm({code:item.code,name:item.name,address:item.address??"",active:item.active,licenseStart:item.licenseStart??"",licenseEnd:item.licenseEnd??"",monthlyTokenQuota:item.monthlyTokenQuota==null?"":String(item.monthlyTokenQuota)});setShowForm(true);}}
+        {label:"Sửa thông tin",onSelect:()=>{setEditing(item.id);setForm({code:item.code,name:item.name,address:item.address??"",active:item.active,licenseStart:item.licenseStart??"",licenseEnd:item.licenseEnd??"",monthlyTokenQuota:item.monthlyTokenQuota==null?"":String(item.monthlyTokenQuota)});setError("");setShowForm(true);}}
       ]}/></Table.Cell></Table.Row>)}</Table.Body></Table.Root>{visibleItems.length===0&&<p className={styles.empty}>{query?"Không tìm thấy trường phù hợp.":"Chưa có trường học."}</p>}
       <div className={styles.pagination}><span aria-live="polite">{filtered.length===0?"0 trường học":`Hiển thị ${pageStart+1}–${Math.min(pageStart+pageSize,filtered.length)} / ${filtered.length} trường học`}</span><div><Select.Root size="2" value={String(pageSize)} onValueChange={value=>{setPageSize(Number(value));setPage(1);}}><Select.Trigger aria-label="Số trường học trên mỗi trang"/><Select.Content>{SCHOOL_PAGE_SIZES.map(size=><Select.Item key={size} value={String(size)}>{size} / trang</Select.Item>)}</Select.Content></Select.Root><ThemeButton size="2" variant="surface" disabled={currentPage<=1} onClick={()=>setPage(currentPage-1)}>Trước</ThemeButton><span>Trang {currentPage}/{pageCount}</span><ThemeButton size="2" variant="surface" disabled={currentPage>=pageCount} onClick={()=>setPage(currentPage+1)}>Sau</ThemeButton></div></div></>}
     </section><aside className={styles.insights}>

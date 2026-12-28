@@ -26,6 +26,9 @@ import type { SchoolClassSummary } from "../types";
 import SchoolAssignmentDialog from "../components/SchoolAssignmentDialog";
 import LoadedContent, { LoadedValue } from "../../../shared/ui/LoadedContent";
 import { NoticeToast } from "../../../shared/ui/NoticeToast";
+import { dayTimeText } from "../../../shared/lib/dateText";
+import { initialsOf } from "../../../shared/lib/personName";
+import { matchesSearch } from "../../../shared/lib/searchText";
 
 type Assignment = { id: string; title: string; classId: string | null; className: string | null; schoolYear: string | null; teacherId: number; teacherName: string; studentCount: number; status: string; assignedAt: string; dueAt: string | null };
 type AssignmentPage = { content: Assignment[]; totalElements: number; totalPages: number; number: number };
@@ -35,8 +38,8 @@ const schoolSide = (item: ModeratedItem): ModeratedItem => ({ ...item, moderatio
 type Tab = "classes" | "assignments" | "library";
 
 const icon = (name: string) => <svg className="icon" aria-hidden="true"><use href={`#i-${name}`} /></svg>;
-const due = (value: string | null) => value ? new Date(value).toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "Không giới hạn";
-const initials = (name?: string | null) => (name || "GV").trim().split(/\s+/).slice(-2).map(part => part[0]).join("").toUpperCase();
+const due = (value: string | null) => value ? dayTimeText(value) : "Không giới hạn";
+const initials = (name?: string | null) => initialsOf(name || "GV");
 const MODERATION: Record<string, string> = { PENDING: "Chờ duyệt", APPROVED: "Đã duyệt", REJECTED: "Bị từ chối", REMOVED: "Đã gỡ" };
 const moderationTone = (status = "PENDING") => { if (["APPROVED", "FEATURED"].includes(status)) { return "b-success"; } if (status === "PENDING") { return "b-warn"; } return ""; };
 /** "10A1 (2025-2026)", or that it was given to students directly rather than to a class. */
@@ -123,7 +126,7 @@ function Assignments({ schoolId, portal, onRefresh }: Readonly<{ schoolId: strin
   const now = useAssignmentClock(items.map(item => item.status === "ACTIVE" ? item.dueAt : undefined));
   const teachers = [...new Map(items.map(item => [item.teacherId, item.teacherName])).entries()];
   const rows = items.filter(item => (teacher === "ALL" || String(item.teacherId) === teacher)
-    && `${item.title} ${item.teacherName} ${item.className ?? ""}`.toLocaleLowerCase("vi").includes(query.trim().toLocaleLowerCase("vi")));
+    && matchesSearch(`${item.title} ${item.teacherName} ${item.className ?? ""}`, query));
   const pages = Math.max(1, resource.data?.totalPages ?? 1);
   // the search and teacher list only cover the page on screen, as the server pages the school's assignments
   const turn = (next: number) => { setTeacher("ALL"); setPage(next); };
@@ -205,7 +208,7 @@ function Moderation({ schoolId, portal, onChanged }: Readonly<{ schoolId: string
     api.post(`${endpoint}/simulations/${previewId}/compute`, values, { signal, timeout: 30000 }).then(response => response.data), [endpoint, previewId]);
   const resource = useResource<ModeratedItem[]>(`${endpoint}?status=${filter}`);
   const rows = (resource.data ?? []).map(schoolSide).filter(item => (item.moderationStatus || "PENDING") === filter
-    && `${item.title} ${topicName(item.topic)} ${item.sharedByName ?? ""}`.toLocaleLowerCase("vi").includes(query.trim().toLocaleLowerCase("vi")));
+    && matchesSearch(`${item.title} ${topicName(item.topic)} ${item.sharedByName ?? ""}`, query));
   const decide = async (item: ModeratedItem, status: "APPROVED" | "REJECTED" | "REMOVED", comment?: string) => {
     if (busy) return false;
     setBusy(true); setError(""); setNotice("");

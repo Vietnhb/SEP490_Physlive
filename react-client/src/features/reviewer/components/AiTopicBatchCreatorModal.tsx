@@ -7,6 +7,7 @@ import { useResource } from "../../../shared/hooks/operationsData";
 import { parseRelation } from "../model/lawText";
 import { ReviewerDialog } from "./ReviewerDialog";
 import type { ExtractedTopicPayload } from "./TopicAiExtractDialog";
+import { materialRefused, TOPIC_MATERIAL_HINT } from "../model/topicMaterial";
 
 type ExistingSchemaRef = { schemaId: string; name?: string | null; topic?: string | null };
 
@@ -187,6 +188,13 @@ export function AiTopicBatchCreatorModal({
     }
   };
 
+  const pickFile = (picked: File | null) => {
+    const refused = picked && materialRefused(picked);
+    setError(refused);
+    setFile(refused ? null : picked);
+    if (refused && fileInputRef.current) fileInputRef.current.value = "";
+  };
+
   const runBatchExtract = async () => {
     if (!file && !notes.trim()) {
       setError("Vui lòng chọn tệp sách/tài liệu/ảnh hoặc dán nội dung để AI tạo chủ đề.");
@@ -261,7 +269,7 @@ export function AiTopicBatchCreatorModal({
     let created = 0;
     try {
       for (const item of selectedTopics) {
-        await api.post("/reviewer/schema-versions", {
+        await api.post("/schemas", {
           schemaId: item.schemaId.trim(),
           version: "1.0",
           name: item.name.trim() || item.schemaId.trim(),
@@ -332,7 +340,7 @@ export function AiTopicBatchCreatorModal({
             >
               <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
                 <Text size="2" weight="bold">Tệp sách, tài liệu hoặc ảnh chụp bài học</Text>
-                <Text size="1" color="gray">Hỗ trợ: .pdf, .docx, .txt, .md, .csv, .json, .png, .jpg, .webp (tối đa 25 MB)</Text>
+                <Text size="1" color="gray">{TOPIC_MATERIAL_HINT}</Text>
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <input
@@ -340,7 +348,7 @@ export function AiTopicBatchCreatorModal({
                   type="file"
                   accept=".pdf,.docx,.txt,.md,.csv,.json,.png,.jpg,.jpeg,.webp"
                   style={{ display: "none" }}
-                  onChange={e => setFile(e.target.files?.[0] ?? null)}
+                  onChange={e => pickFile(e.target.files?.[0] ?? null)}
                 />
                 {file && (
                   <Badge color="teal" variant="soft" size="2">

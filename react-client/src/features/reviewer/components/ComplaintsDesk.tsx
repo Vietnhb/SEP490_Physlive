@@ -32,12 +32,13 @@ import { SimulationPreviewPane } from "./SimulationPreviewPane";
 import modal from "../../../shared/ui/ModalScroll.module.css";
 import styles from "./ComplaintsDesk.module.css";
 import { NoticeToast } from "../../../shared/ui/NoticeToast";
+import { dayText, dayTimeText } from "../../../shared/lib/dateText";
 
 const code = (id: string) => "KN-" + id.slice(0, 8).toUpperCase();
 const formatDateShort = (value: string) =>
-  new Date(value).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
+  dayText(value);
 const formatDateTime = (value: string) =>
-  new Date(value).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", timeStyle: "short" });
+  dayTimeText(value);
 const number = (value: number) => value.toLocaleString("vi-VN");
 const formatAvgDuration = (hours: number) => {
   if (hours < 1) {
@@ -124,7 +125,7 @@ function HandlerTag({ item, mine, other }: Readonly<{ item: SimulationComplaint;
 
 function rowAction(item: SimulationComplaint, mine: boolean, other: boolean) {
   if (item.status === "RESOLVED" || other) return "Xem";
-  return mine ? "Xử lý" : "Nhận xử lý";
+  return mine ? "Xử lý" : "Xem khiếu nại";
 }
 
 function lawGapLabel(status?: string | null) {

@@ -769,6 +769,33 @@
   scrollbar-width: thin;
   scrollbar-color: var(--line-strong) transparent;
 }
+.learn-readouts:not(:empty) {
+  margin-bottom: 20px;
+}
+/* one line for each reading, so the sliders below stay in view */
+.learn-readouts .sim-focus-readouts {
+  display: block;
+}
+.learn-readouts .sim-focus-readouts > div {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 12px;
+  padding: 5px 0;
+  border: 0;
+  border-bottom: 1px solid var(--sim-border);
+  border-radius: 0;
+  background: none;
+}
+.learn-readouts .sim-focus-readouts dt {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  font-size: 13px;
+}
+.learn-readouts .sim-focus-readouts dd {
+  margin: 0;
+  font-size: 15px;
+}
 .learn-section-title {
   display: flex;
   justify-content: space-between;
