@@ -126,6 +126,7 @@ public class ReviewerVersionService {
         } catch (ApiException | IllegalArgumentException ex) {
             errors.add(ex.getMessage());
         }
+        errors.addAll(schemaDefinitions.unfinishedLaws(request.definition()));
         return errors;
     }
 

@@ -53,11 +53,11 @@ public interface SupportItemRepository extends JpaRepository<SupportItem, UUID> 
               and s.createdAt >= :#{#search.fromInstant()}
               and s.createdAt < :#{#search.untilInstant()}
               and (:#{#search.pattern()} = ''
-                   or cast(function('vn_fold', coalesce(s.subject, '')) as string) like :#{#search.pattern()}
-                   or cast(function('vn_fold', coalesce(sender.fullName, '')) as string) like :#{#search.pattern()}
-                   or lower(coalesce(sender.email, '')) like :#{#search.pattern()}
-                   or cast(function('vn_fold', coalesce(assignee.fullName, '')) as string) like :#{#search.pattern()}
-                   or lower(concat('kn-', substring(cast(s.id as string), 1, 8))) like :#{#search.pattern()})
+                   or cast(function('vn_fold', coalesce(s.subject, '')) as string) like :#{#search.pattern()} escape '!'
+                   or cast(function('vn_fold', coalesce(sender.fullName, '')) as string) like :#{#search.pattern()} escape '!'
+                   or lower(coalesce(sender.email, '')) like :#{#search.pattern()} escape '!'
+                   or cast(function('vn_fold', coalesce(assignee.fullName, '')) as string) like :#{#search.pattern()} escape '!'
+                   or lower(concat('kn-', substring(cast(s.id as string), 1, 8))) like :#{#search.pattern()} escape '!')
             """)
     Page<SupportItem> findComplaintsForReviewPage(@Param("search") ComplaintSearch search, Pageable pageable);
 }

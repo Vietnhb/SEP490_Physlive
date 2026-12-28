@@ -19,6 +19,7 @@ class CustomerUsageReportPostgresTest {
  static final UUID A=new UUID(0,1),B=new UUID(0,2),C=new UUID(0,3),CLASS=new UUID(1,1),ASSIGN=new UUID(2,1);
  @BeforeAll static void schema(){
   db=new JdbcTemplate(new DriverManagerDataSource(PG.getJdbcUrl(),PG.getUsername(),PG.getPassword()));
+  db.execute("CREATE OR REPLACE FUNCTION vn_fold(input text) RETURNS text LANGUAGE sql IMMUTABLE STRICT AS $$ SELECT translate(lower(input),'àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ','aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd') $$");
   db.execute("CREATE TABLE schools(id uuid,name text,code text,plan_code text,active boolean,license_end date,monthly_token_quota bigint)");
   db.execute("CREATE TABLE token_usage_audits(school_id uuid,user_id int,recorded_at timestamptz,tokens bigint)");
   db.execute("CREATE TABLE school_classes(id uuid,school_id uuid)");

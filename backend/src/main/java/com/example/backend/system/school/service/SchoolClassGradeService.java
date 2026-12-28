@@ -1,5 +1,6 @@
 package com.example.backend.system.school.service;
 
+import com.example.backend.common.text.VietnameseName;
 import com.example.backend.exception.ApiException;
 import com.example.backend.system.account.model.entity.User;
 import com.example.backend.system.account.repository.UserRepository;
@@ -46,7 +47,7 @@ public class SchoolClassGradeService {
             byAssignment.computeIfAbsent(item.getAssignment().getId(), ignored -> new HashMap<>()).put(item.getStudent().getId(), item);
         });
         List<ClassGradebook.Student> students = users.findAllById(studentIds).stream()
-                .sorted(Comparator.comparing(user -> Objects.toString(user.getFullName(), ""), String.CASE_INSENSITIVE_ORDER))
+                .sorted(Comparator.comparing(com.example.backend.system.account.model.entity.User::getFullName, VietnameseName.BY_GIVEN_NAME))
                 .map(user -> new ClassGradebook.Student(user.getId(), user.getFullName(), user.getEmail(), current.contains(user.getId()),
                         lessons.stream().map(lesson -> cell(lesson, user.getId(), byAssignment.getOrDefault(lesson.getId(), Map.of()).get(user.getId()))).toList())).toList();
         return new ClassGradebook(classId, classroom.getName(), classroom.getSchoolYear(), lessons.stream()

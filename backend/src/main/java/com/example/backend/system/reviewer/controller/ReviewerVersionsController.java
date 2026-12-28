@@ -165,9 +165,6 @@ public class ReviewerVersionsController {
         String imageMediaType = null;
 
         if (file != null && !file.isEmpty()) {
-            if (file.getSize() > 25L * 1024 * 1024) {
-                throw ApiException.badRequest("Tệp tải lên vượt quá giới hạn 25 MB.");
-            }
             String contentType = file.getContentType() == null ? "" : file.getContentType().toLowerCase(Locale.ROOT);
             String filename = file.getOriginalFilename() == null ? "" : file.getOriginalFilename().toLowerCase(Locale.ROOT);
             try {

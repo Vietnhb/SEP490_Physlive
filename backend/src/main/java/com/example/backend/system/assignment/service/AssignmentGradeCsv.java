@@ -1,5 +1,6 @@
 package com.example.backend.system.assignment.service;
 
+import com.example.backend.common.text.VietnameseName;
 import com.example.backend.system.account.model.entity.User;
 import com.example.backend.system.assignment.model.entity.Assignment;
 import com.example.backend.system.assignment.model.entity.AssignmentSubmission;
@@ -20,7 +21,7 @@ public final class AssignmentGradeCsv {
         StringBuilder csv = new StringBuilder("\uFEFF");
         row(csv, "STT", "Họ và tên", "Email", "Lớp", "Bài tập", "Điểm", "Điểm tối đa", "Trạng thái", "Hạn nộp", "Thời gian nộp", "Nộp muộn", "Nhận xét", "Người chấm", "Thời gian chấm");
         List<User> ordered = recipients.stream().filter(user -> assignment.getAssignedStudentIds().contains(user.getId()))
-                .sorted(Comparator.comparing((User user) -> Objects.toString(user.getFullName(), ""), String.CASE_INSENSITIVE_ORDER).thenComparing(User::getId)).toList();
+                .sorted(Comparator.comparing(User::getFullName, VietnameseName.BY_GIVEN_NAME).thenComparing(User::getId)).toList();
         int index = 0;
         for (User student : ordered) {
             AssignmentSubmission work = byStudent.get(student.getId());

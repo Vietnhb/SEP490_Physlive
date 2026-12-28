@@ -1,6 +1,8 @@
 package com.example.backend.system.library.service;
 
+import com.example.backend.common.text.SearchText;
 import com.example.backend.exception.ApiException;
+import com.example.backend.common.text.LikePattern;
 import com.example.backend.system.account.model.entity.User;
 import com.example.backend.system.account.service.AccountAccessService;
 import com.example.backend.system.account.service.CurrentUserService;
@@ -82,7 +84,7 @@ public class LibraryModerationService {
                                        boolean assignedToMe, boolean unassignedOnly, Integer slaHours, Pageable pageable) {
         var actor = requirePublicReviewer();
         String normalizedTopic = StringUtils.hasText(topic) && !"ALL".equalsIgnoreCase(topic.trim()) ? topic.trim() : "";
-        String pattern = StringUtils.hasText(query) ? "%" + foldVietnamese(query.trim()) + "%" : "";
+        String pattern = StringUtils.hasText(query) ? LikePattern.containing(SearchText.fold(query.trim())) : "";
         int assignedToId = assignedToMe ? actor.getId() : -1;
         boolean useSla = slaHours != null && slaHours > 0;
         Instant slaBefore = useSla ? Instant.now().minusSeconds(slaHours * 3600L) : Instant.now();
@@ -97,14 +99,6 @@ public class LibraryModerationService {
                 pattern), pageable);
         return new LibraryModeration.Page(result.getContent().stream().map(this::response).toList(), result.getNumber(),
                 result.getSize(), result.getTotalElements(), result.getTotalPages());
-    }
-
-    private static String foldVietnamese(String value) {
-        String normalized = java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "")
-                .replace('đ', 'd')
-                .replace('Đ', 'd');
-        return normalized.toLowerCase(java.util.Locale.ROOT);
     }
 
     @Transactional

@@ -1,5 +1,7 @@
 package com.example.backend.system.account.service;
 
+import com.example.backend.common.text.SearchText;
+import com.example.backend.common.text.LikePattern;
 import com.example.backend.common.text.InputRules;
 import com.example.backend.exception.ApiException;
 import com.example.backend.security.PasswordPolicy;
@@ -115,10 +117,15 @@ public class AdminService {
     /** The id, email, name, or school name or code contains the search text (wildcards in it are literal). */
     private static jakarta.persistence.criteria.Predicate searchPredicate(jakarta.persistence.criteria.Root<User> root,
                                                                           jakarta.persistence.criteria.CriteriaBuilder cb, String query) {
-        String needle = "%" + query.trim().toLowerCase(java.util.Locale.ROOT).replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+        String needle = LikePattern.containing(SearchText.fold(query.trim()));
         var school = root.join("school", jakarta.persistence.criteria.JoinType.LEFT);
-        return cb.or(cb.like(root.get("id").as(String.class), needle, '!'), cb.like(cb.lower(root.get("email")), needle, '!'), cb.like(cb.lower(root.get(KEY_FULL_NAME)), needle, '!'),
-                cb.like(cb.lower(school.get("name")), needle, '!'), cb.like(cb.lower(school.get("code")), needle, '!'));
+        return cb.or(cb.like(root.get("id").as(String.class), needle, '!'), cb.like(cb.lower(root.get("email")), needle, '!'), cb.like(folded(cb, root.get(KEY_FULL_NAME)), needle, '!'),
+                cb.like(folded(cb, school.get("name")), needle, '!'), cb.like(cb.lower(school.get("code")), needle, '!'));
+    }
+
+    private static jakarta.persistence.criteria.Expression<String> folded(jakarta.persistence.criteria.CriteriaBuilder cb,
+                                                                          jakarta.persistence.criteria.Expression<String> text) {
+        return cb.function("vn_fold", String.class, text);
     }
 
     /** Accounts by role, in total and suspended; a school counts only its own school, staff and student accounts. */

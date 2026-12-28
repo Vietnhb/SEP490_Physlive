@@ -1,6 +1,8 @@
 package com.example.backend.system.support.service;
 
+import com.example.backend.common.text.SearchText;
 import com.example.backend.exception.ApiException;
+import com.example.backend.common.text.LikePattern;
 import com.example.backend.system.account.model.entity.User;
 import com.example.backend.system.account.model.enums.RoleName;
 import com.example.backend.system.account.service.CurrentUserService;
@@ -199,7 +201,7 @@ public class SupportService {
         Instant untilInstant = to == null ? Instant.parse("9999-12-31T00:00:00Z") : to.plusDays(1).atStartOfDay(zone).toInstant();
         boolean useSla = slaHours != null && slaHours > 0;
         Instant slaBefore = useSla ? Instant.now().minusSeconds(slaHours * 3600L) : Instant.now();
-        String pattern = (query != null && !query.isBlank()) ? "%" + foldVietnamese(query.trim()) + "%" : "";
+        String pattern = (query != null && !query.isBlank()) ? LikePattern.containing(SearchText.fold(query.trim())) : "";
         int assignedToId = assignedToMe ? reviewer.getId() : -1;
         String exactStatus = filter.status() == null ? "ALL" : filter.status().name();
         org.springframework.data.domain.Page<SupportItem> result = repository.findComplaintsForReviewPage(
@@ -401,14 +403,6 @@ public class SupportService {
                 hasSnapshot,
                 lawGap == null ? null : lawGap.getId(),
                 lawGap == null ? null : lawGap.getStatus());
-    }
-
-    private static String foldVietnamese(String value) {
-        String normalized = java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "")
-                .replace('đ', 'd')
-                .replace('Đ', 'd');
-        return normalized.toLowerCase(java.util.Locale.ROOT);
     }
 
     /** Another reviewer holds the complaint: the caller should reload to see who and where it stands. */

@@ -1,5 +1,7 @@
 package com.example.backend.system.school.service;
 
+import com.example.backend.common.text.VietnameseName;
+import com.example.backend.common.text.SearchText;
 import com.example.backend.exception.ApiException;
 import com.example.backend.system.account.repository.UserRepository;
 import com.example.backend.system.account.service.CurrentUserService;
@@ -41,7 +43,7 @@ public class SchoolClassGradePageService {
     static final String LESSON_FILTER = """
         FROM assignments a WHERE a.school_class_id = :classId
           AND (:assignment = 'ALL' OR a.id::text = :assignment)
-          AND strpos(lower(a.title), :title) > 0
+          AND strpos(vn_fold(a.title), :title) > 0
           AND a.assigned_at >= :from AND a.assigned_at < :until
         """;
     static final String ACTIVE = "EXISTS (SELECT 1 FROM class_enrollments e WHERE e.class_id = :classId AND e.student_id = u.id AND e.status = 'ACTIVE')";
@@ -50,7 +52,7 @@ public class SchoolClassGradePageService {
           EXISTS (SELECT 1 FROM class_enrollments e WHERE e.class_id = :classId AND e.student_id = u.id)
           OR EXISTS (SELECT 1 FROM assignment_students r JOIN assignments a ON a.id = r.assignment_id WHERE a.school_class_id = :classId AND r.student_id = u.id)
           OR EXISTS (SELECT 1 FROM assignment_submissions s JOIN assignments a ON a.id = s.assignment_id WHERE a.school_class_id = :classId AND s.student_id = u.id)
-        ) AND (strpos(lower(coalesce(u.full_name, '') || ' ' || coalesce(u.email, '')), :studentQuery) > 0)
+        ) AND (strpos(vn_fold(coalesce(u.full_name, '') || ' ' || coalesce(u.email, '')), :studentQuery) > 0)
           AND (:assignment = 'ALL'
             OR EXISTS (SELECT 1 FROM assignment_students r WHERE r.assignment_id::text = :assignment AND r.student_id = u.id)
             OR EXISTS (SELECT 1 FROM assignment_submissions s WHERE s.assignment_id::text = :assignment AND s.student_id = u.id))
@@ -85,7 +87,7 @@ public class SchoolClassGradePageService {
         assignmentSize = Math.clamp(assignmentSize, 1, 5); studentSize = Math.clamp(studentSize, 1, 50);
         ZoneId zone = ZoneId.of("Asia/Ho_Chi_Minh");
         Map<String, Object> params = new HashMap<>(); params.put("classId", classId); params.put("assignment", assignment);
-        params.put("title", title.trim().toLowerCase(Locale.ROOT)); params.put("studentQuery", studentQuery.trim().toLowerCase(Locale.ROOT));
+        params.put("title", SearchText.fold(title.trim())); params.put("studentQuery", SearchText.fold(studentQuery.trim()));
         params.put("from", Timestamp.from(from == null ? Instant.parse("1900-01-01T00:00:00Z") : from.atStartOfDay(zone).toInstant()));
         params.put("until", Timestamp.from(to == null ? Instant.parse("9999-12-31T00:00:00Z") : to.plusDays(1).atStartOfDay(zone).toInstant()));
         long lessonCount = jdbc.queryForObject("SELECT count(*) " + LESSON_FILTER, params, Long.class);
@@ -104,7 +106,7 @@ public class SchoolClassGradePageService {
         params.put("studentSize", studentSize); params.put("studentOffset", studentPage * studentSize);
         Map<Integer, Boolean> current = new LinkedHashMap<>();
         if (studentCount > 0) jdbc.query("SELECT u.id, " + ACTIVE + " AS is_current " + studentFilter
-                + " ORDER BY lower(coalesce(u.full_name, '')), u.id LIMIT :studentSize OFFSET :studentOffset", params,
+                + " ORDER BY " + VietnameseName.SQL_ORDER + ", u.id LIMIT :studentSize OFFSET :studentOffset", params,
                 (RowCallbackHandler) row -> current.put(row.getInt("id"), row.getBoolean("is_current")));
         List<Integer> studentIds = List.copyOf(current.keySet());
         Map<Integer, com.example.backend.system.account.model.entity.User> people = studentIds.isEmpty() ? Map.of()

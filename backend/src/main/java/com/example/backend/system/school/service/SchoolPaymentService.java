@@ -1,5 +1,7 @@
 package com.example.backend.system.school.service;
 
+import com.example.backend.common.text.SearchText;
+import com.example.backend.common.text.LikePattern;
 import com.example.backend.config.SecurityProperties;
 import com.example.backend.config.VnpayProperties;
 import com.example.backend.common.text.InputRules;
@@ -526,7 +528,7 @@ public class SchoolPaymentService {
 
     @Transactional(readOnly = true)
     public com.example.backend.common.dto.PageResponse<AdminPaymentRow> adminPaymentPage(Instant from, Instant to, int page, int size, String status, String search) {
-        String needle = "%" + (search == null ? "" : search.trim().toLowerCase(Locale.ROOT).replace("!","!!").replace("%","!%").replace("_","!_")) + "%";
+        String needle = LikePattern.containing(search == null ? "" : SearchText.fold(search.trim()));
         var request = com.example.backend.common.dto.PageResponse.request(page, size, org.springframework.data.domain.Sort.unsorted());
         var result = payments.findAdminPage(from, to, status, needle, request);
         if (page > 0 && result.isEmpty() && result.getTotalElements() > 0)

@@ -126,6 +126,7 @@ public class SchemaDefinitionService {
     }
 
     public void validateTopicPackForAuthoring(JsonNode definition, String schemaId) {
+        if (definition == null || !definition.isObject()) throw ApiException.badRequest("Nội dung chủ đề không đúng cấu trúc.");
         validateDefinition(definition, schemaId);
         requireKnownLawRoles(definition);
     }
@@ -151,10 +152,34 @@ public class SchemaDefinitionService {
                     unknown.add(law.path("id").asText("?") + " (" + bound.getKey() + " → " + role + ")");
             });
         if (!unknown.isEmpty())
-            throw new SchemaCompilationException("Định luật dùng vai trò chưa có trong danh mục: " + String.join(", ", unknown)
+            throw ApiException.unprocessable("Định luật dùng vai trò chưa có trong danh mục: " + String.join(", ", unknown)
                     + ". Hãy khai báo vai trò này trong phần đại lượng của chủ đề trước.");
     }
 
+
+    /**
+     * The laws of a definition that cannot check anything yet, each with what it lacks. A draft may hold some; an
+     * approved topic may not, since teachers' simulations are checked against it. Two laws under one id count too:
+     * only the first would ever be used.
+     */
+    @Transactional(readOnly = true)
+    public List<String> unfinishedLaws(JsonNode definition) {
+        JsonNode catalogue = definition == null ? com.fasterxml.jackson.databind.node.MissingNode.getInstance() : definition.path("lawCatalogue");
+        java.util.Set<String> constants = new java.util.HashSet<>();
+        catalogue.path("constants").fieldNames().forEachRemaining(constants::add);
+        for (SchemaVersion schema : approvedSchemas())
+            if (schema.getDefinition() != null)
+                schema.getDefinition().path("lawCatalogue").path("constants").fieldNames().forEachRemaining(constants::add);
+        List<String> unfinished = new ArrayList<>();
+        java.util.Set<String> ids = new java.util.HashSet<>();
+        for (JsonNode law : catalogue.path("laws")) {
+            List<String> missing = new ArrayList<>(LawWriting.missing(law, constants));
+            if (!ids.add(law.path("id").asText(""))) missing.add("trùng mã với định luật khác");
+            String title = law.path("title").asText("").trim();
+            if (!missing.isEmpty()) unfinished.add("«" + (title.isEmpty() ? "Định luật chưa đặt tên" : title) + "»: " + String.join("; ", missing));
+        }
+        return unfinished;
+    }
 
     public String compiledChecksum(JsonNode definition) { return checksum(definition); }
 

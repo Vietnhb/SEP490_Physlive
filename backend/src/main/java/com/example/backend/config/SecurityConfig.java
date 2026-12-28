@@ -84,7 +84,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/admin/quick-examples", "/api/admin/quick-examples/**").hasRole(ADMIN)
                 .requestMatchers("/api/admin/**").hasRole(MANAGER)
                 .requestMatchers("/api/reviewer/library", "/api/reviewer/library/**").hasRole(REVIEWER)
-                .requestMatchers("/api/reviewer/**").hasAnyRole(REVIEWER, MANAGER)
+                .requestMatchers("/api/reviewer/**").hasRole(REVIEWER)
                 // School services validate membership, department-head permissions and class creation.
                 .requestMatchers(GET, "/api/schools/*/users", "/api/schools/*/users/page").hasAnyRole(SCHOOL, MANAGER, STAFF)
                 .requestMatchers("/api/schools/*/users/**").hasAnyRole(SCHOOL, MANAGER)
@@ -123,7 +123,7 @@ public class SecurityConfig {
                 .requestMatchers(DELETE, LIBRARY, LIBRARY_ALL).hasRole(STAFF)
                 .requestMatchers("/api/library/mine").hasRole(STAFF)
                 .requestMatchers(LIBRARY, LIBRARY_ALL).hasAnyRole(APPLICATION_ROLES)
-                .requestMatchers(POST, SCHEMAS, SCHEMAS_ALL).hasAnyRole(REVIEWER, MANAGER)
+                .requestMatchers(POST, SCHEMAS, SCHEMAS_ALL).hasRole(REVIEWER)
                 .requestMatchers(SCHEMAS, SCHEMAS_ALL).hasAnyRole(APPLICATION_ROLES)
                 // every signed-in role hears that data changed, the platform admin too; what changed is read through checked APIs
                 .requestMatchers("/api/notifications", "/api/notifications/**").hasAnyRole(ADMIN, MANAGER, REVIEWER, SCHOOL, STAFF, STUDENT)

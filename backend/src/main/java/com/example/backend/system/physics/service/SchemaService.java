@@ -141,6 +141,9 @@ public class SchemaService {
             throw ApiException.conflict("Chỉ có thể phê duyệt bản nháp sau khi kiểm định minh chứng");
         }
         if (status == LifecycleStatus.APPROVED) {
+            List<String> unfinished = schemaDefinitions.unfinishedLaws(schema.getDefinition());
+            if (!unfinished.isEmpty())
+                throw ApiException.unprocessable("Chưa thể phê duyệt vì còn định luật chưa hoàn chỉnh. " + String.join(". ", unfinished) + ".");
             schemaDefinitions.validateDefinition(schema.getDefinition(), schema.getSchemaId(), schema.getVersion(),
                     schema.getTopic());
             String actualChecksum = schemaDefinitions.compiledChecksum(schema.getDefinition());

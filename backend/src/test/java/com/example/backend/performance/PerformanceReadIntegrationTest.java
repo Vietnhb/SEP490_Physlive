@@ -65,6 +65,7 @@ class PerformanceReadIntegrationTest {
     School school, other;
     User actor;
     @BeforeEach void setup() {
+        em.createNativeQuery("CREATE OR REPLACE FUNCTION vn_fold(input text) RETURNS text LANGUAGE sql IMMUTABLE STRICT AS $$ SELECT translate(lower(input),'àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ','aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd') $$").executeUpdate();
         current = mock(CurrentUserService.class); validation = mock(RoleValidationService.class);
         school = school("School A"); other = school("School B");
         actor = user("school", "SCHOOL", school);

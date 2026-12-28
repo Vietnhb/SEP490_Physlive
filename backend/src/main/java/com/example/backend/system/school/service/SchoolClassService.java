@@ -1,5 +1,7 @@
 package com.example.backend.system.school.service;
 
+import com.example.backend.common.text.SearchText;
+import com.example.backend.common.text.LikePattern;
 import com.example.backend.exception.ApiException;
 import com.example.backend.system.account.model.entity.User;
 import com.example.backend.system.account.model.enums.RoleName;
@@ -105,11 +107,9 @@ public class SchoolClassService {
             if (year != null && !year.equals("ALL")) predicates.add(cb.equal(root.get("schoolYear"), year));
             if (status != null && !status.equals("ALL")) predicates.add(cb.equal(root.get("isActive"), status.equals("ACTIVE")));
             if (query != null && !query.isBlank()) {
-                String needle = java.text.Normalizer.normalize(query.trim().toLowerCase(java.util.Locale.ROOT), java.text.Normalizer.Form.NFD)
-                        .replaceAll("\\p{M}", "").replace("!","!!").replace("%","!%").replace("_","!_");
+                String needle = LikePattern.containing(SearchText.fold(query.trim()));
                 var text = cb.concat(cb.concat(root.get("name"), " "), cb.coalesce(root.get("subject"), ""));
-                var normalized = cb.function("translate", String.class, cb.lower(text), cb.literal("àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵ"), cb.literal("aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyy"));
-                predicates.add(cb.like(normalized, "%" + needle + "%", '!'));
+                predicates.add(cb.like(cb.function("vn_fold", String.class, text), needle, '!'));
             }
             return cb.and(predicates.toArray(jakarta.persistence.criteria.Predicate[]::new));
         };

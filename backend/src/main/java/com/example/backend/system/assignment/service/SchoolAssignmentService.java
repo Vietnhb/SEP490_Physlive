@@ -1,5 +1,6 @@
 package com.example.backend.system.assignment.service;
 
+import com.example.backend.common.text.VietnameseName;
 import com.example.backend.exception.ApiException;
 import com.example.backend.system.account.model.entity.User;
 import com.example.backend.system.account.service.AccountAccessService;
@@ -67,7 +68,7 @@ public class SchoolAssignmentService {
                 .filter(item -> item.getStudent() != null)
                 .collect(Collectors.toMap(item -> item.getStudent().getId(), Function.identity(), (latest, older) -> latest));
         var students = users.findAllById(assignment.getAssignedStudentIds()).stream()
-                .sorted(Comparator.comparing(user -> user.getFullName() == null ? "" : user.getFullName()))
+                .sorted(Comparator.comparing(com.example.backend.system.account.model.entity.User::getFullName, VietnameseName.BY_GIVEN_NAME))
                 .map(user -> studentRow(user, byStudent.get(user.getId()), assignment.getMaxScore())).toList();
         var schoolClass = assignment.getSchoolClass();
         UUID classId = schoolClass == null ? null : schoolClass.getId();
