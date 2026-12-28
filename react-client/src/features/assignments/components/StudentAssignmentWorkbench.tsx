@@ -204,7 +204,7 @@ export function AssignmentWorkbench({
   const renderSimulation = () => {
     if (simLoading) return <ShimmerBlock height={380} label="Đang tải mô phỏng…" />;
     if (simError) return <div className="student-simulation-state" role="alert"><Text as="p" color="red">{simError}</Text><Button type="button" variant="soft" onClick={onRetrySimulation}>Thử lại</Button></div>;
-    if (savedScene) return <div aria-busy={lab.recomputing}>
+    if (savedScene) return <div className={s.scene} aria-busy={lab.recomputing}>
       <SavedScene scene={savedScene} run={lab.run ? { solverTimeline: lab.run.timeline, presentation: lab.run.presentation, validation: lab.run.validation, parameters: lab.values } : null} reference={lab.reference}
         playToTime={playToTime} readoutsTarget={readingsSlot} chartsTarget={dataSlot} />
     </div>;

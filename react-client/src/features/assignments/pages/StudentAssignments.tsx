@@ -9,7 +9,8 @@ import { StudentJourney } from "../components/StudentJourney";
 import { StudentUpNext } from "../components/StudentUpNext";
 import { NoticeToast } from "../../../shared/ui/NoticeToast";
 import { usePageBreadcrumb } from "../../../shared/layout/PageBreadcrumbContext";
-const AssignmentWorkbench = lazy(() => import("../components/StudentAssignmentWorkbench").then(module => ({ default: module.AssignmentWorkbench })));
+const workbench = () => import("../components/StudentAssignmentWorkbench");
+const AssignmentWorkbench = lazy(() => workbench().then(module => ({ default: module.AssignmentWorkbench })));
 const ResourceDiscovery = lazy(() => import("../../library/components/ResourceDiscovery").then(module => ({ default: module.ResourceDiscovery })));
 import { useAssignmentPractice } from "../hooks/useAssignmentPractice";
 import { useStudentResources } from "../hooks/useStudentResources";
@@ -30,6 +31,13 @@ const useStudent = () => useOutletContext<StudentContext>();
 function StudentArea({ user }: Readonly<{ user: User | null }>) {
   const practice = useAssignmentPractice(user?.id);
   const { pathname } = useLocation();
+  const waiting = practice.pending > 0;
+  useEffect(() => {
+    if (!waiting) return;
+    // the player is fetched while the list is read, so an assignment opens without waiting for it
+    const later = globalThis.setTimeout(() => { workbench().catch(cause => { console.warn("The workbench will be fetched when it is opened", cause); }); }, 1000);
+    return () => globalThis.clearTimeout(later);
+  }, [waiting]);
   const resources = useStudentResources(user?.id, pathname === "/student/community");
   const groups: SidebarGroup[] = [
     { items: [{ to: "/student", label: "Tổng quan", icon: "grid", end: true }] },

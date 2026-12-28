@@ -488,11 +488,32 @@ public class AIService {
         JsonNode spec = request.path(SIMULATION_SPEC);
         ObjectNode result = solvedInTurn(request, schema, rules);
         JsonNode fieldMeta = written(spec) ? models.fieldMeta(spec) : solverFieldMeta(definition(request, schema, true), spec);
+        shorten(result.path(SOLVER_TIMELINE));
         result.set(PRESENTATION, TeacherSimulationPresentation.create((ObjectNode) result.path(SOLVER_TIMELINE), spec, perMember(fieldMeta), request.path(PARAMETERS)));
         if (key != null) {
             try { resultCache.put(key, json.writeValueAsBytes(result)); } catch (java.io.IOException ignored) { /* not kept */ }
         }
         return result;
+    }
+
+    private static final java.math.MathContext SENT_DIGITS = new java.math.MathContext(9);
+
+    /**
+     * Nine digits of each value of a run that only a page will read. A run is thousands of numbers of seventeen digits,
+     * more than any drawing or reading shows and half of what a moved slider has to wait for. The checks are done by now.
+     */
+    private static void shorten(JsonNode timeline) {
+        for (JsonNode frame : timeline.path(FRAMES))
+            if (frame.path(VALUES) instanceof ObjectNode values)
+                values.fields().forEachRemaining(value -> { if (value.getValue().isDouble()) value.setValue(shortened(value.getValue())); });
+        for (JsonNode field : timeline.path("fields")) for (JsonNode grid : field.path(FRAMES))
+            if (grid instanceof com.fasterxml.jackson.databind.node.ArrayNode points)
+                for (int i = 0; i < points.size(); i++) if (points.get(i).isDouble()) points.set(i, shortened(points.get(i)));
+    }
+
+    private static JsonNode shortened(JsonNode number) {
+        double value = number.doubleValue();
+        return Double.isFinite(value) ? com.fasterxml.jackson.databind.node.DoubleNode.valueOf(java.math.BigDecimal.valueOf(value).round(SENT_DIGITS).doubleValue()) : number;
     }
 
     private ObjectNode solvedInTurn(JsonNode request, SchemaVersion schema, Rules rules) {

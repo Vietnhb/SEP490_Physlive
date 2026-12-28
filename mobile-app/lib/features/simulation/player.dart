@@ -241,12 +241,13 @@ class _SimulationPlayerState extends State<SimulationPlayer> with WidgetsBinding
           padding: const EdgeInsets.only(top: 6),
           child: Text(_computeError!, style: TextStyle(color: p.danger, fontSize: 13)),
         ),
-      const SizedBox(height: 12),
-      _readouts(p),
+      // right under the scene, so it stays in view while a slider is moved
       if (widget.recompute != null && _scene.parameters.any((x) => x.adjustable)) ...[
         const SizedBox(height: 12),
         _parameters(p),
       ],
+      const SizedBox(height: 12),
+      _readouts(p),
     ]);
   }
 

@@ -90,7 +90,7 @@ export function hasSavedScene(value: unknown): value is GeneratedSimulationResul
 }
 export const saveGeneratedSimulation = (simulation: GeneratedSimulationResult, parameters: Record<string, number>,
   title: string, folderId: string, lessonId: string) =>
-  axiosClient.post<LibraryItem>("/simulation/saved", { simulation, parameters, title, folderId, lessonId }).then(r => r.data);
+  axiosClient.post<LibraryItem>("/simulation/saved", { simulation: withoutRun(simulation), parameters, title, folderId, lessonId }).then(r => r.data);
 
 export const openGeneratedSimulation = (id: string) =>
   axiosClient.get<GeneratedSimulationResult>(`/simulation/saved/${id}`).then(r => r.data);
@@ -98,7 +98,7 @@ export const openGeneratedSimulation = (id: string) =>
 export const openSharedGeneratedSimulation = (id: string) =>
   axiosClient.get<GeneratedSimulationResult>(`/simulations/shared/${id}`, { params: { view: "generated" } }).then(r => r.data);
 export const updateSavedSimulationVisual = (id: string, simulation: GeneratedSimulationResult) =>
-  axiosClient.patch<void>(`/simulation/saved/${id}/visual`, simulation);
+  axiosClient.patch<void>(`/simulation/saved/${id}/visual`, withoutRun(simulation));
 export const reportSimulationRenderFailure = (simulation: GeneratedSimulationResult, message: string,
   parameters?: Record<string, number>, timeline?: SolverTimeline) =>
   axiosClient.post<void>("/simulation/render-diagnostics", { simulation, message, ...(parameters ? { runtime: { parameters, timeline } } : {}) });
@@ -124,9 +124,21 @@ export const confirmSimulationExplanation = (intent: IntentResult, renderDiagnos
     ...intent, ...(renderDiagnostics ? { renderDiagnostics } : {}),
   }, { headers: job });
 
+/** A simulation without its run, most of its size: the server solves the plan again and never reads the run it is sent. */
+function withoutRun(simulation: GeneratedSimulationResult) {
+  const spec = { ...simulation.simulationSpec };
+  delete spec.solverTimeline;
+  return { ...simulation, simulationSpec: spec };
+}
+/** What a new run depends on: the plan, without its drawing either. */
+function planOf(simulation: GeneratedSimulationResult) {
+  const spec = { ...withoutRun(simulation).simulationSpec };
+  delete spec.visualProgram;
+  return spec;
+}
 export const recomputeSimulation = (simulation: GeneratedSimulationResult, parameters: Record<string, number>, signal: AbortSignal) =>
   axiosClient.post<{ solverTimeline: SolverTimeline; validation: SimulationValidation; presentation: TeacherPresentation }>("/simulation/compute", {
     schemaId: simulation.schemaId, schemaVersion: simulation.schemaVersion,
     description: simulation.description, planSignature: simulation.planSignature,
-    simulationSpec: simulation.simulationSpec, parameters,
+    simulationSpec: planOf(simulation), parameters,
   }, { signal }).then(response => response.data);
