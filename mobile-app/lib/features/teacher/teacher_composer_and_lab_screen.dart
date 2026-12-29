@@ -571,6 +571,7 @@ class _TeacherComposerScreenState extends State<TeacherComposerScreen> {
                       ),
                       const SizedBox(height: 14),
                       DropdownButtonFormField<bool>(
+                        isExpanded: true,
                         initialValue: _allStudents,
                         borderRadius: BorderRadius.circular(14),
                         dropdownColor: p.surface,

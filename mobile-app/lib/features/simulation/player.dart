@@ -17,9 +17,12 @@ typedef Recompute = Future<Json> Function(SimulationScene scene, Map<String, dou
 /// sandboxed, no network), with native playback controls, the watched values
 /// and, when [recompute] is given, the plan's parameters as sliders.
 class SimulationPlayer extends StatefulWidget {
-  const SimulationPlayer({required this.scene, super.key, this.recompute, this.autoplay = true, this.locked = const {}, this.onRun});
+  const SimulationPlayer({required this.scene, super.key, this.recompute, this.autoplay = true, this.locked = const {}, this.onRun, this.underParameters});
   final SimulationScene scene;
   final Recompute? recompute;
+
+  /// What belongs beside the sliders, such as the notebook their runs are recorded in.
+  final Widget? underParameters;
 
   /// Called after the sliders gave a new run, which [scene] now holds.
   final VoidCallback? onRun;
@@ -216,15 +219,19 @@ class _SimulationPlayerState extends State<SimulationPlayer> with WidgetsBinding
     final (badge, tone) = _scene.verificationBadge;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [
-        Pill(badge,
-            tone: switch (tone) {
-              VerificationTone.ok => Tone.success,
-              VerificationTone.info => Tone.accent,
-              VerificationTone.warn => Tone.warning,
-              VerificationTone.pending => Tone.neutral,
-            },
-            icon: tone == VerificationTone.ok ? Icons.verified_outlined : Icons.info_outline),
-        const Spacer(),
+        Expanded(
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Pill(badge,
+                tone: switch (tone) {
+                  VerificationTone.ok => Tone.success,
+                  VerificationTone.info => Tone.accent,
+                  VerificationTone.warn => Tone.warning,
+                  VerificationTone.pending => Tone.neutral,
+                },
+                icon: tone == VerificationTone.ok ? Icons.verified_outlined : Icons.info_outline),
+          ),
+        ),
         if (_computing) ...[
           const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
           const SizedBox(width: 8),
@@ -246,53 +253,60 @@ class _SimulationPlayerState extends State<SimulationPlayer> with WidgetsBinding
         const SizedBox(height: 12),
         _parameters(p),
       ],
+      if (widget.underParameters case final beside?) ...[const SizedBox(height: 12), beside],
       const SizedBox(height: 12),
       _readouts(p),
     ]);
   }
 
-  Widget _stage(Palette p) => AspectRatio(
-      aspectRatio: 4 / 3,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(14),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: p.surface,
-            border: Border.all(color: p.line),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Stack(fit: StackFit.expand, children: [
-            if (_error == null) RepaintBoundary(child: WebViewWidget(controller: _web)),
-            if (_error == null && !_ready)
-              ColoredBox(
-                color: p.surface,
-                child: Center(
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    const CircularProgressIndicator(),
-                    const SizedBox(height: 12),
-                    Text('Đang dựng cảnh…', style: TextStyle(color: p.muted)),
+  /// The whole scene fits in the window: on a phone held sideways its height sets the size, not the width.
+  Widget _stage(Palette p) => Center(
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).height * .72 * 4 / 3),
+      child: AspectRatio(
+        aspectRatio: 4 / 3,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(14),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: p.surface,
+              border: Border.all(color: p.line),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Stack(fit: StackFit.expand, children: [
+              if (_error == null) RepaintBoundary(child: WebViewWidget(controller: _web)),
+              if (_error == null && !_ready)
+                ColoredBox(
+                  color: p.surface,
+                  child: Center(
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      const CircularProgressIndicator(),
+                      const SizedBox(height: 12),
+                      Text('Đang dựng cảnh…', style: TextStyle(color: p.muted)),
+                    ]),
+                  ),
+                ),
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Icon(Icons.broken_image_outlined, color: p.danger, size: 32),
+                    const SizedBox(height: 8),
+                    Text('Không dựng được cảnh', style: Theme.of(context).textTheme.titleSmall),
+                    const SizedBox(height: 4),
+                    Text(_error!,
+                        textAlign: TextAlign.center, maxLines: 4, overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: p.muted, fontSize: 12)),
+                    const SizedBox(height: 10),
+                    if (_scene.playable) OutlinedButton(onPressed: _start, child: const Text('Thử lại')),
                   ]),
                 ),
-              ),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Icon(Icons.broken_image_outlined, color: p.danger, size: 32),
-                  const SizedBox(height: 8),
-                  Text('Không dựng được cảnh', style: Theme.of(context).textTheme.titleSmall),
-                  const SizedBox(height: 4),
-                  Text(_error!,
-                      textAlign: TextAlign.center, maxLines: 4, overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: p.muted, fontSize: 12)),
-                  const SizedBox(height: 10),
-                  if (_scene.playable) OutlinedButton(onPressed: _start, child: const Text('Thử lại')),
-                ]),
-              ),
-          ]),
+            ]),
+          ),
         ),
       ),
-    );
+    ),
+  );
 
   Widget _transport(Palette p) {
     final duration = _scene.duration;
@@ -427,6 +441,12 @@ class _SimulationPlayerState extends State<SimulationPlayer> with WidgetsBinding
     );
   }
 
+  String _comparison(Set<String> moved, String key, double? value, double? first) {
+    if (!moved.contains(key)) return 'không đổi';
+    final field = _scene.fields[key]!;
+    return field.read(value) == field.read(first) ? 'bằng ban đầu' : 'ban đầu ${field.read(first)}';
+  }
+
   Widget _readoutCard(Palette p, String key, double? value, double? first) => Container(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
         decoration: BoxDecoration(
@@ -448,7 +468,7 @@ class _SimulationPlayerState extends State<SimulationPlayer> with WidgetsBinding
                     fontFeatures: const [FontFeature.tabularFigures()])),
           ),
           if (_scene.moved case final moved?)
-            Text(moved.contains(key) ? 'ban đầu ${_scene.fields[key]!.read(first)}' : 'không đổi',
+            Text(_comparison(moved, key, value, first),
                 maxLines: 1, overflow: TextOverflow.ellipsis,
                 style: TextStyle(color: moved.contains(key) ? p.accent : p.muted, fontSize: 12)),
         ]),

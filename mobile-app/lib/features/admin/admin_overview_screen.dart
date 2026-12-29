@@ -53,7 +53,7 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
       backgroundColor: p.surface,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
       builder: (ctx) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -147,7 +147,7 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
               ),
             ],
           ),
-        ),
+        )),
       ),
     ));
   }
@@ -720,6 +720,7 @@ class _AdminCreateManagerScreenState extends State<AdminCreateManagerScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     DropdownButtonFormField<String>(
+                      isExpanded: true,
                       initialValue: _role,
                       borderRadius: BorderRadius.circular(14),
                       dropdownColor: p.surface,

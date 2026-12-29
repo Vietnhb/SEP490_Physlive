@@ -439,7 +439,7 @@ void _showPayment(BuildContext context, Payment x) {
       context: context,
       isScrollControlled: true,
       builder: (context) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -483,7 +483,7 @@ void _showPayment(BuildContext context, Payment x) {
               ),
             ],
           ),
-        ),
+        )),
       ),
     ),
   );

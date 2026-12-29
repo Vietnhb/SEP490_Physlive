@@ -379,7 +379,7 @@ class _PublicCommunityScreenState extends State<PublicCommunityScreen> {
     unawaited(showModalBottomSheet<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheet) => Padding(
+        builder: (ctx, setSheet) => SingleChildScrollView(child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -431,7 +431,7 @@ class _PublicCommunityScreenState extends State<PublicCommunityScreen> {
               ),
             ],
           ),
-        ),
+        )),
       ),
     ));
   }
@@ -1057,6 +1057,7 @@ class _SchoolSignupScreenState extends State<SchoolSignupScreen> {
                         helperMaxLines: 2,
                         errorMaxLines: 2,
                         suffixIcon: IconButton(
+                          tooltip: _hidden ? 'Hiện mật khẩu' : 'Ẩn mật khẩu',
                           onPressed: () => setState(() => _hidden = !_hidden),
                           icon: Icon(
                             _hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined,

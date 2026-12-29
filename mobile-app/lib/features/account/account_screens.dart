@@ -93,6 +93,7 @@ class _AccountScreenState extends State<AccountScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: const Text('Đăng xuất?'),
         content: const Text('Bạn sẽ cần đăng nhập lại để dùng ứng dụng.'),
         actions: [
@@ -598,7 +599,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
       context: context,
       showDragHandle: true,
       builder: (ctx) => SafeArea(
-        child: Column(
+        child: SingleChildScrollView(child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
@@ -624,7 +625,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                 onTap: () => Navigator.of(ctx).pop('clear'),
               ),
           ],
-        ),
+        )),
       ),
     );
     if (choice == null || !mounted) return;
@@ -1281,8 +1282,8 @@ class _MySupportScreenState extends State<MySupportScreen> {
     final created = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheet) => Padding(
+      builder: (ctx) => OwnsFields(fields: [subject, content], child: StatefulBuilder(
+        builder: (ctx, setSheet) => SingleChildScrollView(child: Padding(
           padding: EdgeInsets.fromLTRB(
             20,
             4,
@@ -1367,6 +1368,7 @@ class _MySupportScreenState extends State<MySupportScreen> {
                           );
                           if (ctx.mounted) Navigator.of(ctx).pop(true);
                         } catch (e) {
+                          if (!ctx.mounted) return;
                           setSheet(() {
                             busy = false;
                             error = errorText(e);
@@ -1383,11 +1385,9 @@ class _MySupportScreenState extends State<MySupportScreen> {
               ),
             ],
           ),
-        ),
-      ),
+        )),
+      )),
     );
-    subject.dispose();
-    content.dispose();
     if (created == true && mounted) {
       showMessage(context, 'Đã gửi yêu cầu hỗ trợ.');
       setState(() => _reload++);
@@ -1398,7 +1398,7 @@ class _MySupportScreenState extends State<MySupportScreen> {
     unawaited(
       showModalBottomSheet<void>(
         context: context,
-        builder: (ctx) => Padding(
+        builder: (ctx) => SingleChildScrollView(child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1431,7 +1431,7 @@ class _MySupportScreenState extends State<MySupportScreen> {
               ),
             ],
           ),
-        ),
+        )),
       ),
     );
   }

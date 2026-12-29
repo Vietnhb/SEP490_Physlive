@@ -206,6 +206,7 @@ class _TeacherReportsScreenState extends State<TeacherReportsScreen> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               DropdownButtonFormField<String>(
+                                isExpanded: true,
                                 initialValue: _classId,
                                 borderRadius: BorderRadius.circular(14),
                                 dropdownColor: p.surface,
@@ -1108,6 +1109,7 @@ class _TeacherClassGradebookTabState extends State<TeacherClassGradebookTab> {
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
+            isExpanded: true,
             initialValue: _membership,
             decoration: const InputDecoration(labelText: 'Thành viên'),
             items: const [
@@ -1199,6 +1201,7 @@ class _TeacherClassGradebookTabState extends State<TeacherClassGradebookTab> {
               ),
               const Spacer(),
               IconButton(
+                tooltip: 'Trang trước',
                 onPressed: currentPage > 0
                     ? () => setState(() => _studentPage = currentPage - 1)
                     : null,
@@ -1208,6 +1211,7 @@ class _TeacherClassGradebookTabState extends State<TeacherClassGradebookTab> {
                 '${currentPage + 1} / ${studentPages == 0 ? 1 : studentPages}',
               ),
               IconButton(
+                tooltip: 'Trang sau',
                 onPressed: currentPage + 1 < studentPages
                     ? () => setState(() => _studentPage = currentPage + 1)
                     : null,

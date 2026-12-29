@@ -242,7 +242,14 @@ function SceneReadouts({ scene, values, theme, exact = false, timeline, referenc
   timeline: SolverTimeline; reference?: SolverTimeline; time: number;
 }>) {
   const moved = useMemo(() => reference && changedFields(reference, timeline), [reference, timeline]);
-  const first = reference && sampleTimeline(reference, Math.min(time, reference.durationSeconds));
+  // the same instant of the first run; its end once this run has ended, for an end is compared with an end
+  const ended = time >= timeline.durationSeconds * (1 - 1e-9);
+  const first = reference && sampleTimeline(reference, ended ? reference.durationSeconds : Math.min(time, reference.durationSeconds));
+  const comparison = (key: string) => {
+    if (!moved?.has(key) || !first) return "không đổi";
+    const before = reading(key, 4, first);
+    return before === reading(key, 4) ? "bằng ban đầu" : `ban đầu ${before}`;
+  };
   if (!scene.participants.length) return null;
   const focus = scene.observables.map(key => {
     const meta = scene.fields[key];
@@ -258,7 +265,7 @@ function SceneReadouts({ scene, values, theme, exact = false, timeline, referenc
   return <section className="sim-measurements" aria-label="Số liệu mô phỏng">
     {focus.length > 0 && <dl className="sim-focus-readouts">
       {focus.map(item => <div key={item.key}><dt>{sentenceCase(item.label)}</dt><dd title={reading(item.key, full)}>{reading(item.key, 4)}
-        {first && moved && <small data-moved={moved.has(item.key) || undefined}>{moved.has(item.key) ? `ban đầu ${reading(item.key, 4, first)}` : "không đổi"}</small>}</dd></div>)}
+        {first && moved && <small data-moved={moved.has(item.key) || undefined}>{comparison(item.key)}</small>}</dd></div>)}
     </dl>}
     <details className="sim-data-details">
       <summary>Toàn bộ đại lượng và kết quả tính ({Object.keys(scene.fields).length})</summary>

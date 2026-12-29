@@ -100,7 +100,6 @@
     var(--surface-2); overflow: hidden; height:auto; aspect-ratio:16 / 9; }
 
 /* Student library: illustrated cards in the colours of the branches, the outline beside them. */
-.studentCommunity { max-width:1440px; margin-inline:auto; }
 .studentCommunity .pageHeading { margin-bottom:24px; }
 .studentCommunity .pageHeading h1 { margin:0 0 6px; color:var(--ink); font-size:clamp(26px,2.8vw,34px); line-height:1.2; font-weight:700; letter-spacing:-.025em; }
 .studentCommunity .pageHeading p { font-size:15px; }

@@ -152,7 +152,7 @@ class _SchoolBillingScreenState extends State<SchoolBillingScreen>
         context: context,
         showDragHandle: true,
         builder: (ctx) => SafeArea(
-          child: Padding(
+          child: SingleChildScrollView(child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -198,7 +198,7 @@ class _SchoolBillingScreenState extends State<SchoolBillingScreen>
                 ),
               ],
             ),
-          ),
+          )),
         ),
       ),
     );
@@ -663,6 +663,7 @@ class _SchoolReportsScreenState extends State<SchoolReportsScreen> {
                             if (_periodMode == 'MONTH') ...[
                               Expanded(
                                 child: DropdownButtonFormField<int>(
+                                  isExpanded: true,
                                   initialValue: _month,
                                   borderRadius: BorderRadius.circular(14),
                                   dropdownColor: p.surface,
@@ -691,6 +692,7 @@ class _SchoolReportsScreenState extends State<SchoolReportsScreen> {
                             ],
                             Expanded(
                               child: DropdownButtonFormField<int>(
+                                isExpanded: true,
                                 initialValue: _year,
                                 borderRadius: BorderRadius.circular(14),
                                 dropdownColor: p.surface,
@@ -1154,6 +1156,7 @@ class _SchoolCreateUserScreenState extends State<SchoolCreateUserScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     DropdownButtonFormField<String>(
+                      isExpanded: true,
                       initialValue: _role,
                       borderRadius: BorderRadius.circular(14),
                       dropdownColor: p.surface,

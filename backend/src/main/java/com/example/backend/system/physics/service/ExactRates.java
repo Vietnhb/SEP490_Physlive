@@ -79,19 +79,55 @@ final class ExactRates {
      */
     void clearRounding() {
         Map<String, double[]> sizes = new HashMap<>();
+        // what only stands still but for rounding makes others stand still: a speed, once the force on it is seen to be none
+        for (boolean more = true; more; ) {
+            clearValues(sizes);
+            more = false;
+            for (Map.Entry<String, JsonNode> quantity : quantities.entrySet())
+                if (quantity.getValue().has("rate") && !sizes.containsKey(quantity.getKey()) && reported(quantity.getKey()))
+                    more |= clearStill(quantity.getKey(), quantity.getValue(), sizes);
+        }
+    }
+
+    private boolean reported(String id) { return frames.path(0).path(VALUES).path(prefix + id).isNumber(); }
+
+    private void clearValues(Map<String, double[]> sizes) {
         for (Map.Entry<String, JsonNode> quantity : quantities.entrySet()) {
-            if (!quantity.getValue().hasNonNull(VALUE) || !frames.path(0).path(VALUES).path(prefix + quantity.getKey()).isNumber()) continue;
+            if (!quantity.getValue().hasNonNull(VALUE) || !reported(quantity.getKey())) continue;
             double[] size;
             try { size = sized(quantity.getValue().get(VALUE), sizes).rate; }
             catch (Unknown noted) { continue; }
             sizes.put(quantity.getKey(), size);
             double[] value = shown(quantity.getKey());
-            for (int i = 0; i < size.length; i++) {
-                if (value[i] == 0 || !(Math.abs(value[i]) <= CANCELLED * size[i])) continue;
-                value[i] = 0;
-                ((ObjectNode) frames.get(i).path(VALUES)).put(prefix + quantity.getKey(), 0.0);
-            }
+            for (int i = 0; i < size.length; i++)
+                if (value[i] != 0 && Math.abs(value[i]) <= CANCELLED * size[i]) clear(quantity.getKey(), value, i);
         }
+    }
+
+    /**
+     * A quantity that evolves is nought only when it is so all through the run (a point at a node of a standing wave):
+     * one that merely passes zero, or dies away, keeps its values.
+     */
+    private boolean clearStill(String id, JsonNode quantity, Map<String, double[]> sizes) {
+        double size;
+        try {
+            size = sized(quantity.path("initial"), sizes).rate[0]
+                    + Arrays.stream(sized(quantity.get("rate"), sizes).rate).average().orElse(0) * (time[time.length - 1] - time[0]);
+        } catch (Unknown noted) { return false; }
+        // a part without bound (something divided by nought) measures nothing
+        if (!Double.isFinite(size)) return false;
+        double[] value = shown(id);
+        if (!(Arrays.stream(value).map(Math::abs).max().orElse(0) <= CANCELLED * size)) return false;
+        for (int i = 0; i < value.length; i++) if (value[i] != 0) clear(id, value, i);
+        double[] made = new double[time.length];
+        Arrays.fill(made, size);
+        sizes.put(id, made);
+        return true;
+    }
+
+    private void clear(String id, double[] value, int at) {
+        value[at] = 0;
+        ((ObjectNode) frames.get(at).path(VALUES)).put(prefix + id, 0.0);
     }
 
     /** Less than this share of the parts it was made of is what rounding leaves of them. */

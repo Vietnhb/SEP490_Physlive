@@ -116,7 +116,7 @@ document.body.insertBefore(document.getElementById('note'), document.querySelect
       context: context,
       showDragHandle: true,
       builder: (sheet) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
+        child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
           const Padding(
             padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
             child: Align(alignment: Alignment.centerLeft, child: Text('Xuất tệp', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700))),
@@ -134,7 +134,7 @@ document.body.insertBefore(document.getElementById('note'), document.querySelect
             onTap: () => Navigator.of(sheet).pop('csv'),
           ),
           const SizedBox(height: 8),
-        ]),
+        ])),
       ),
     );
 

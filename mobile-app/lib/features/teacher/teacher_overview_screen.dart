@@ -774,7 +774,8 @@ class _TeacherDepartmentScreenState extends State<TeacherDepartmentScreen> {
       final ctrl = TextEditingController();
       comment = await showDialog<String>(
         context: context,
-        builder: (ctx) => AlertDialog(
+        builder: (ctx) => OwnsFields(fields: [ctrl], child: AlertDialog(
+          scrollable: true,
           title: Text(
             status == 'REJECTED'
                 ? 'Từ chối nội dung'
@@ -808,9 +809,8 @@ class _TeacherDepartmentScreenState extends State<TeacherDepartmentScreen> {
               child: Text(status == 'REJECTED' ? 'Từ chối' : 'Gỡ nội dung'),
             ),
           ],
-        ),
+        )),
       );
-      ctrl.dispose();
       if (comment == null) return;
     }
     if (!mounted) return;
