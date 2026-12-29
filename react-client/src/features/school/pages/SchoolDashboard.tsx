@@ -17,9 +17,10 @@ import LearningIcon from "../../../shared/ui/LearningIcon";
 import { useSessionStore } from "../../../shared/auth/sessionStore";
 import { PENDING_SUMMARY } from "../model/pendingSummary";
 import s from "./SchoolDashboard.module.css";
+import { dayText } from "../../../shared/lib/dateText";
 
 const number = (value: number) => value.toLocaleString("vi-VN");
-const dateLabel = (value: string | null) => value ? new Date(value + "T00:00:00").toLocaleDateString("vi-VN") : "Chưa thiết lập";
+const dateLabel = (value: string | null) => value ? dayText(value) : "Chưa thiết lập";
 const monthLabel = (value: string) => { const [year, month] = value.split("-"); return "Tháng " + Number(month) + "/" + year; };
 const licenseLabels: Record<SchoolReportSummary["licenseStatus"], string> = {
   ACTIVE: "Đang hiệu lực", EXPIRED: "Đã hết hạn", UPCOMING: "Chưa đến hạn sử dụng", UNLICENSED: "Chưa mua gói", SUSPENDED: "Trường tạm khóa",

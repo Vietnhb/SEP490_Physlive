@@ -101,11 +101,11 @@ class _SchoolClassesScreenState extends State<SchoolClassesScreen> {
           final grades = <int>{for (final c in items) if (asInt(c['gradeLevel']) != null) asInt(c['gradeLevel'])!}.toList()..sort();
           final students = items.fold<int>(0, (sum, c) => sum + (asInt(c['studentCount']) ?? 0));
           final noTeacher = items.where((c) => (asInt(c['teacherCount']) ?? 0) == 0).toList();
-          final query = _query.toLowerCase();
+          final query = _query.folded;
           final shown = items
               .where((c) => _grade == null || asInt(c['gradeLevel']) == _grade)
               .where((c) => query.isEmpty ||
-                  '${asString(c['name']) ?? ''} ${(c['teacherNames'] as List?)?.join(' ') ?? ''}'.toLowerCase().contains(query))
+                  '${asString(c['name']) ?? ''} ${(c['teacherNames'] as List?)?.join(' ') ?? ''}'.folded.contains(query))
               .toList();
 
           return RefreshIndicator(
@@ -705,9 +705,9 @@ class _SchoolClassDetailScreenState extends State<SchoolClassDetailScreen> {
     final validSelected = assignments.any((a) => asString(a['id']) == _selectedAssignmentId)
         ? _selectedAssignmentId
         : null;
-    final q = _gradeQuery.toLowerCase();
+    final q = _gradeQuery.folded;
     final shown = students
-        .where((s) => q.isEmpty || '${asString(s['fullName']) ?? ''} ${asString(s['email']) ?? ''}'.toLowerCase().contains(q))
+        .where((s) => q.isEmpty || '${asString(s['fullName']) ?? ''} ${asString(s['email']) ?? ''}'.folded.contains(q))
         .toList();
 
     return RefreshIndicator(
@@ -831,9 +831,9 @@ class _SchoolClassDetailScreenState extends State<SchoolClassDetailScreen> {
             final teachers = asJsonList(detail['teachers']);
             final studentIds = {for (final s in students) if (asInt(s['id']) != null) asInt(s['id'])!};
             final teacherIds = {for (final t in teachers) if (asInt(t['id']) != null) asInt(t['id'])!};
-            final q = _query.toLowerCase();
+            final q = _query.folded;
             final shownStudents = students
-                .where((s) => q.isEmpty || '${asString(s['fullName']) ?? ''} ${asString(s['email']) ?? ''}'.toLowerCase().contains(q))
+                .where((s) => q.isEmpty || '${asString(s['fullName']) ?? ''} ${asString(s['email']) ?? ''}'.folded.contains(q))
                 .toList();
 
             return TabBarView(

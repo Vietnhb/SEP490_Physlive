@@ -255,10 +255,10 @@ public class LibraryService {
         return user.getInstitutionId() != null && !user.getInstitutionId().isBlank();
     }
 
-    /** Only the author's own validated simulation is shared, and school sharing needs an account of a school. */
+    /** Only the author's own validated simulation is shared, never a copy of someone else's, and school sharing needs an account of a school. */
     private static void requireShareable(LibraryItem item, User user, boolean school) {
         Simulation simulation = item.getSimulation();
-        if (simulation == null || simulation.getOwner() == null || !user.getId().equals(simulation.getOwner().getId()))
+        if (item.getClonedFromId() != null || simulation == null || simulation.getOwner() == null || !user.getId().equals(simulation.getOwner().getId()))
             throw ApiException.forbidden("Chỉ chia sẻ được mô phỏng do chính bạn tạo, không chia sẻ được bản sao lấy từ người khác.");
         if (simulation.getStatus() != SimulationStatus.READY || !java.util.Set.of("PASSED", "FLAGGED").contains(item.getSpecification().getValidationStatus()))
             throw ApiException.conflict("Chỉ chia sẻ được mô phỏng đã kiểm định.");

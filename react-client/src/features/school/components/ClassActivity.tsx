@@ -6,10 +6,11 @@ import { ShimmerRows } from "../../../shared/ui/Shimmer";
 import type { SchoolAssignmentLessons, SchoolAssignmentReport } from "../api/schoolApi";
 import SchoolAssignmentLessonsDialog from "./SchoolAssignmentLessonsDialog";
 import s from "./ClassActivity.module.css";
+import { dayText } from "../../../shared/lib/dateText";
 
 const SHOWN = 5;
 const number = (value: number) => value.toLocaleString("vi-VN", { maximumFractionDigits: 1 });
-const day = (value: string) => new Date(value).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
+const day = (value: string) => dayText(value);
 const thisYear = () => {
   const year = new Date().getFullYear();
   return { label: "Năm " + year, query: `?year=${year}` };

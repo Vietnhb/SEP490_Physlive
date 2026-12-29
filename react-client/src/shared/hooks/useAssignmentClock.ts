@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { onClockCorrected, serverNow } from "../../../shared/lib/serverClock";
+import { onClockCorrected, serverNow } from "../lib/serverClock";
 
 /** The server decides about a deadline; the page follows a moment later so it never closes work still accepted. */
 const AFTER_DEADLINE_MS = 1_000;

@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import pixiBundle from "../../../../node_modules/pixi.js/dist/webworker.min.js?raw"; // NOSONAR: pixi.js does not export its prebuilt worker bundle, which the sandbox must inline as text
 import Icon from "../../../shared/ui/LearningIcon";
-import { playRate, sampleTimeline, type SolverTimeline, type PixiVisualProgram } from "../model/svgScene";
+import { playRate, changedFields, rangesOf, sampleTimeline, type SolverTimeline, type PixiVisualProgram } from "../model/svgScene";
 import { describeScene, formatNumber, formatReading, prettyUnit, formatTime, sentenceCase, seriesColor, stripTrailingUnit,
   type BackendFieldMeta, type SceneDescriptor, type SceneObservable, type SimulationModelRef } from "../model/sceneModel";
 import { PIXI_WORKER, PIXI_BRIDGE } from "../engine/pixiRuntime";
@@ -23,7 +23,7 @@ function rateNoteOf(effectiveRate: number) {
   return "";
 }
 
-export default function SvgPixiScene({ program, timeline, parameters, parameterInfo, verificationStatus, models, fieldMeta, observables, onRenderError, toolbarActions, cover = false, coverPlaying = false, onCoverFailed, readoutsTarget, chartsTarget, presentation, playToTime }: Readonly<{
+export default function SvgPixiScene({ program, timeline, parameters, parameterInfo, verificationStatus, models, fieldMeta, observables, onRenderError, toolbarActions, cover = false, coverPlaying = false, onCoverFailed, readoutsTarget, chartsTarget, presentation, playToTime, reference }: Readonly<{
   program: PixiVisualProgram; timeline: SolverTimeline; parameters: Record<string, number>; verificationStatus: string;
   presentation?: TeacherPresentation;
   models?: readonly SimulationModelRef[]; fieldMeta?: BackendFieldMeta; onRenderError?: (message: string) => void;
@@ -45,6 +45,8 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
   onCoverFailed?: () => void;
   /** External replay command: restart at zero, play, then pause exactly at target. */
   playToTime?: { target: number; revision: number };
+  /** The run this one is compared with after a slider moved: what the scene was first drawn for. */
+  reference?: SolverTimeline;
 }>) {
   const theme = useWorkspaceTheme();
   const verification = readVerification(verificationStatus);
@@ -66,7 +68,9 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
   const stopAtTime = useRef<number | null>(null);
   const scene = useMemo(() => presentation ? presentation.scene : describeScene(timeline, models ?? [], fieldMeta ?? {}, observables ?? [], parameterInfo ?? []),
     [presentation, timeline, models, fieldMeta, observables, parameterInfo]);
-  const dataRef = useRef({ timeline, parameters, verificationStatus, fieldMeta, models, observables, parameterInfo, presentation });
+  const compared = reference === timeline ? undefined : reference;
+  const referenceRanges = useMemo(() => compared && rangesOf(compared), [compared]);
+  const dataRef = useRef({ referenceRanges, timeline, parameters, verificationStatus, fieldMeta, models, observables, parameterInfo, presentation });
   const callbackRef = useRef(onRenderError);
   const coverRef = useRef(cover);
   useEffect(() => { callbackRef.current = onRenderError; }, [onRenderError]);
@@ -90,7 +94,7 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
   // A new timeline is a new run: the scene starts it over from t = 0 in place, without reloading the sandbox.
   const shownTimeline = useRef(timeline);
   useEffect(() => {
-    dataRef.current = { timeline, parameters, verificationStatus, fieldMeta, models, observables, parameterInfo, presentation };
+    dataRef.current = { referenceRanges, timeline, parameters, verificationStatus, fieldMeta, models, observables, parameterInfo, presentation };
     if (shownTimeline.current === timeline) { send({ type: "data", ...dataRef.current }); return; }
     shownTimeline.current = timeline;
     send({ type: "replace", ...dataRef.current }); // the worker restarts at t = 0 and reports it through its ticks
@@ -99,7 +103,7 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
       setPlaying(true);
       send({ type: "play", playing: true });
     }
-  }, [timeline, parameters, verificationStatus, fieldMeta, models, observables, parameterInfo, presentation, send, cover]);
+  }, [timeline, parameters, verificationStatus, fieldMeta, models, observables, parameterInfo, presentation, referenceRanges, send, cover]);
   useEffect(() => { send({ type: "theme", theme }); }, [theme, send]);
   useEffect(() => { if (ready) send({ type: "speed", speed: effectiveRate }); }, [effectiveRate, ready, send]);
   useEffect(() => {
@@ -181,7 +185,8 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
 
   const playLabel = playing ? "Tạm dừng" : "Phát";
   const readouts = !error && timeline.frames.length > 0
-    ? <SceneReadouts scene={scene} values={presentation ? backendSample?.values ?? {} : sampleTimeline(timeline, time)} theme={theme} exact={Boolean(presentation)} /> : null;
+    ? <SceneReadouts scene={scene} values={presentation ? backendSample?.values ?? {} : sampleTimeline(timeline, time)} theme={theme} exact={Boolean(presentation)}
+      timeline={timeline} reference={compared} time={presentation ? backendSample?.t ?? 0 : time} /> : null;
   const place = (node: ReactNode, target: HTMLElement | null | undefined) => {
     if (target === undefined) return node;
     if (target) return createPortal(
@@ -232,24 +237,28 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
 }
 
 /** The signed plan selects focused numeric readings; no scene artwork is interpreted here. */
-function SceneReadouts({ scene, values, theme, exact = false }: Readonly<{
+function SceneReadouts({ scene, values, theme, exact = false, timeline, reference, time }: Readonly<{
   scene: SceneDescriptor; values: Record<string, number>; theme: "LIGHT" | "DARK"; exact?: boolean;
+  timeline: SolverTimeline; reference?: SolverTimeline; time: number;
 }>) {
+  const moved = useMemo(() => reference && changedFields(reference, timeline), [reference, timeline]);
+  const first = reference && sampleTimeline(reference, Math.min(time, reference.durationSeconds));
   if (!scene.participants.length) return null;
   const focus = scene.observables.map(key => {
     const meta = scene.fields[key];
     return { key, label: stripTrailingUnit(meta.caption ?? meta.label, meta.unit) };
   });
-  const reading = (key: string, significant: number) => {
+  const reading = (key: string, significant: number, from = values) => {
     const meta = scene.fields[key];
     const unit = prettyUnit(meta.unit);
-    return formatReading(values[key], significant, Math.max(Math.abs(meta.min), Math.abs(meta.max))) + (unit ? "\u00a0" + unit : "");
+    return formatReading(from[key], significant, Math.max(Math.abs(meta.min), Math.abs(meta.max))) + (unit ? "\u00a0" + unit : "");
   };
   // the cards are glanced at while the run plays: four significant digits; the fuller reading is one hover or the table away
   const full = exact ? 6 : 4;
   return <section className="sim-measurements" aria-label="Số liệu mô phỏng">
     {focus.length > 0 && <dl className="sim-focus-readouts">
-      {focus.map(item => <div key={item.key}><dt>{sentenceCase(item.label)}</dt><dd title={reading(item.key, full)}>{reading(item.key, 4)}</dd></div>)}
+      {focus.map(item => <div key={item.key}><dt>{sentenceCase(item.label)}</dt><dd title={reading(item.key, full)}>{reading(item.key, 4)}
+        {first && moved && <small data-moved={moved.has(item.key) || undefined}>{moved.has(item.key) ? `ban đầu ${reading(item.key, 4, first)}` : "không đổi"}</small>}</dd></div>)}
     </dl>}
     <details className="sim-data-details">
       <summary>Toàn bộ đại lượng và kết quả tính ({Object.keys(scene.fields).length})</summary>

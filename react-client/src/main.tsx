@@ -13,8 +13,10 @@ import "./shared/theme/themeStore";
 import { markAndroidApp } from "./shared/lib/appShell";
 import { openEarly } from "./app/openEarly";
 import { getToken } from "./shared/lib/token";
+import { speakVietnameseOnFields } from "./shared/lib/fieldMessages";
 
 markAndroidApp();
+speakVietnameseOnFields();
 if (getToken()) openEarly(globalThis.location.pathname);
 
 createRoot(document.getElementById("root")!).render(

@@ -52,6 +52,12 @@ public class SchoolPaymentController {
         return Map.of("status", payments.status(id));
     }
 
+    /** The buyer is back from VNPAY, with what VNPAY wrote on the address of the page: the payment is settled at once. */
+    @PostMapping("/api/auth/payments/{id}/confirm")
+    public Map<String, String> confirm(@PathVariable String id, @RequestBody(required = false) Map<String, String> returned) {
+        return Map.of("status", payments.confirm(id, returned));
+    }
+
     @GetMapping("/api/admin/payment-notifications")
     public List<SchoolPaymentContracts.Notification> notifications() {
         return payments.notifications();
@@ -80,9 +86,6 @@ public class SchoolPaymentController {
         var range = paymentAnalytics.resolvePeriod(period, year, month, quarter, timezone, date);
         return payments.adminPayments(range.from(), range.to());
     }
-
-    @GetMapping("/api/admin/payment-report")
-    public SchoolPaymentContracts.RevenueSummary paymentReport() { return payments.revenueSummary(); }
 
     @GetMapping("/api/admin/payment-analytics")
     public SchoolPaymentContracts.PaymentAnalytics paymentAnalytics(

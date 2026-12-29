@@ -50,7 +50,7 @@ class SchoolReportServiceTest {
         when(quota.currentMonth()).thenReturn(LocalDate.of(2026, 10, 1));
         when(users.countActiveStudents(schoolId)).thenReturn(91L);
         when(enrollments.countActiveStudentsBySchoolId(schoolId)).thenReturn(90L);
-        var summary = service.summary(schoolId);
+        var summary = service.summary(schoolId, null, null);
         assertEquals(0, summary.usedTokens()); assertEquals(LocalDate.of(2026, 10, 1), summary.usageMonth());
         assertEquals(100, summary.studentQuota()); assertEquals("ACTIVE", summary.licenseStatus());
         assertEquals(91, summary.students()); assertEquals(90, summary.enrolledStudents());
@@ -63,10 +63,9 @@ class SchoolReportServiceTest {
         TokenUsageAudit audit = new TokenUsageAudit(); audit.setUser(user); audit.setTokens(2500); audit.setOperation("AI_GENERATION"); audit.setUsageMonth(LocalDate.of(2026, 9, 1));
         when(audits.findAll(any(Specification.class), any(Pageable.class)))
                 .thenAnswer(invocation -> new PageImpl<>(List.of(audit), invocation.getArgument(1), 526));
-        var result = service.tokenPage(schoolId, 8, 25, "teacher", "AI_GENERATION", "2026-09");
+        var result = service.tokenPage(schoolId, 8, 25, "teacher", "AI_GENERATION", "2026-09", null);
         assertEquals(526, result.totalElements()); assertEquals(22, result.totalPages()); assertEquals(8, result.page());
         assertEquals(2500, result.items().getFirst().tokens());
-        verify(audits, never()).findTop200BySchoolIdOrderByRecordedAtDesc(any());
         verify(audits).findAll(any(Specification.class), argThat((Pageable page) -> page.getPageNumber() == 8
                 && page.getSort().getOrderFor("recordedAt").isDescending() && page.getSort().getOrderFor("id").isDescending()));
     }
@@ -74,7 +73,7 @@ class SchoolReportServiceTest {
     @Test
     void filterSpecificationScopesSchoolMonthOperationAndLiteralEmailSearch() {
         when(audits.findAll(any(Specification.class), any(Pageable.class))).thenReturn(Page.empty(PageRequest.of(0, 10)));
-        service.tokenPage(schoolId, 0, 10, "TEACH_ER%", "MODEL", "2026-09");
+        service.tokenPage(schoolId, 0, 10, "TEACH_ER%", "MODEL", "2026-09", null);
         var captor = org.mockito.ArgumentCaptor.forClass(Specification.class);
         verify(audits).findAll(captor.capture(), any(Pageable.class));
         var root = mock(jakarta.persistence.criteria.Root.class, RETURNS_DEEP_STUBS);
@@ -91,17 +90,16 @@ class SchoolReportServiceTest {
         when(audits.operations(schoolId)).thenReturn(List.of("MODEL"));
         when(audits.months(schoolId)).thenReturn(List.of(LocalDate.of(2025, 1, 1)));
         assertEquals(LocalDate.of(2025, 1, 1), service.tokenOptions(schoolId).months().getFirst());
-        verify(audits, never()).findTop200BySchoolIdOrderByRecordedAtDesc(any());
     }
 
     @Test
     void invalidPagingAndMonthAreRejectedAndOtherSchoolsCannotRead() {
-        assertThrows(ApiException.class, () -> service.tokenPage(schoolId, -1, 10, null, null, null));
-        assertThrows(ApiException.class, () -> service.tokenPage(schoolId, 0, 101, null, null, null));
-        assertThrows(ApiException.class, () -> service.tokenPage(schoolId, 0, 10, null, null, "2026-99"));
+        assertThrows(ApiException.class, () -> service.tokenPage(schoolId, -1, 10, null, null, null, null));
+        assertThrows(ApiException.class, () -> service.tokenPage(schoolId, 0, 101, null, null, null, null));
+        assertThrows(ApiException.class, () -> service.tokenPage(schoolId, 0, 10, null, null, "2026-99", null));
         when(roles.canManageSchool(actor, schoolId)).thenReturn(false);
         assertThrows(ApiException.class, () -> service.tokenOptions(schoolId));
-        assertThrows(ApiException.class, () -> service.tokenPage(schoolId, 0, 10, null, null, null));
+        assertThrows(ApiException.class, () -> service.tokenPage(schoolId, 0, 10, null, null, null, null));
         verifyNoInteractions(audits);
     }
 
@@ -124,19 +122,18 @@ class SchoolReportServiceTest {
         when(aggregate.getMonth()).thenReturn(LocalDate.of(2025, 12, 1));
         when(aggregate.getTokens()).thenReturn(640000L);
         when(audits.monthlyTokens(schoolId, LocalDate.of(2025, 9, 1), LocalDate.of(2026, 2, 1))).thenReturn(List.of(aggregate));
-        var rows = service.monthlyTokens(schoolId);
+        var rows = service.monthlyTokens(schoolId, null, null);
         assertEquals(6, rows.size());
         assertEquals(LocalDate.of(2025, 9, 1), rows.getFirst().month());
         assertEquals(0L, rows.getFirst().tokens());
         assertEquals(640000L, rows.get(3).tokens());
         assertEquals(95000L, rows.getLast().tokens());
-        verify(audits, never()).findTop200BySchoolIdOrderByRecordedAtDesc(any());
     }
 
     @Test
     void monthlyTokensRejectsOtherSchoolsBeforeReadingUsage() {
         when(roles.canManageSchool(actor, schoolId)).thenReturn(false);
-        assertThrows(ApiException.class, () -> service.monthlyTokens(schoolId));
+        assertThrows(ApiException.class, () -> service.monthlyTokens(schoolId, null, null));
         verifyNoInteractions(audits, schools, quota);
     }
 }

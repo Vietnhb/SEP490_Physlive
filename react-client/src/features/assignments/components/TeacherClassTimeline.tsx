@@ -5,6 +5,7 @@ import type { Assignment, TeacherClassOption } from "../../../shared/types/physl
 import { gradeText } from "../../../shared/lib/decimal";
 import { prettyUnit } from "../../simulation/model/sceneModel";
 import { viNumber } from "../model/personalVersions";
+import { dayTimeText } from "../../../shared/lib/dateText";
 
 type TimelineEvent = {
   id: string;
@@ -55,7 +56,7 @@ const EVENT_TONES: Record<string, string> = {
   ASSIGNMENT_CLOSED: "b-warn",
 };
 
-const dateTime = (value: unknown) => new Date(String(value)).toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+const dateTime = (value: unknown) => dayTimeText(String(value));
 
 /** Who the event is about: one student, or everyone the work was given to. */
 function audience(event: TimelineEvent) {

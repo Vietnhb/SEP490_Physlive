@@ -1,3 +1,4 @@
+import { usePlanEnded } from "../../../shared/hooks/useSchoolPlan";
 import { ShimmerRows } from "../../../shared/ui/Shimmer";
 import { useState, type Ref } from "react";
 import Icon from "../../../shared/ui/LearningIcon";
@@ -11,20 +12,22 @@ import SaveSimulationPanel from "../../library/components/SaveSimulationPanel";
 import { ChosenValues, FormulaReview, SimulationParameterControl } from "./SimulationReview";
 import type { SimulationWorkspaceModel } from "../hooks/useSimulationWorkspace";
 import type { SimulationParameter } from "../api/simulationUnderstandingApi";
+import { dayTimeText } from "../../../shared/lib/dateText";
 
-const savedAt = (iso: string) => new Date(iso).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" });
+const savedAt = (iso: string) => dayTimeText(iso);
 
 export default function SimulationInspector({ experiment, explanation, save, library, onSelectExample, readoutsRef }: Readonly<Pick<SimulationWorkspaceModel, "experiment" | "explanation" | "library"> & { save: SimulationWorkspaceModel["save"] & { onDiscard: () => void }; onSelectExample: (description: string) => void; readoutsRef?: Ref<HTMLDivElement> }>) {
-  const { simulation, values, validation, updateParameter, resetParameters } = experiment;
+  const { simulation, values, validation, adjustError, updateParameter, resetParameters } = experiment;
   // the admin keeps these (at most four); while they load the section simply waits
   const examples = useResource<QuickExample[]>("/quick-examples");
   const quickExamples = (examples.data ?? []).slice(0, 4);
+  const planEnded = usePlanEnded();
   const { intent, revision, setRevision, handleRevision } = explanation;
   const { busy, saveOpen, savedMessage, dismissSaved, renderError, currentSimulationId, canManageLearningContent,
     folders, onBusyChange, onFolder, onSaved, onClose, onOpen, onDiscard } = save;
   const [navigation, setNavigation] = useState({
     simulation,
-    tab: "experiment" as "experiment" | "understand" | "details" | "readouts",
+    tab: "experiment" as "experiment" | "understand" | "details",
   });
   // while a new simulation is still being described there is nothing to switch between: no tabs, only the examples
   const hasTabs = Boolean(simulation || intent);
@@ -69,13 +72,6 @@ export default function SimulationInspector({ experiment, explanation, save, lib
           >
             Thử nghiệm
           </button>
-          {simulation && <button role="tab" type="button" id="simulation-readouts-tab"
-            aria-controls="simulation-readouts-panel"
-            aria-selected={!saveOpen && inspectorTab === "readouts"}
-            disabled={saveOpen && busy}
-            onClick={() => { onClose(); setInspectorTab("readouts"); }}>
-            Số liệu
-          </button>}
           <button
             role="tab"
             type="button"
@@ -104,10 +100,6 @@ export default function SimulationInspector({ experiment, explanation, save, lib
       </div>}
 
       <div className="learn-inspector-body">
-        <div id="simulation-readouts-panel" role="tabpanel" aria-labelledby="simulation-readouts-tab"
-          hidden={!simulation || saveOpen || inspectorTab !== "readouts"}>
-          <div ref={readoutsRef} />
-        </div>
         {canManageLearningContent && <SavedToast message={savedMessage} onClose={dismissSaved} />}
         {simulation && saveOpen && <SaveSimulationPanel simulation={{ ...simulation, formulas: intent?.formulas, explanation: intent?.explanation }} parameters={{ ...values }} folders={folders}
           onBusyChange={onBusyChange}
@@ -145,6 +137,9 @@ export default function SimulationInspector({ experiment, explanation, save, lib
               </div>
             )}
 
+            {adjustError && <p className="simulation-error" role="alert">{adjustError} Hình và số liệu đang là của lần tính trước.</p>}
+            {/* under the sliders: the readings are seen changing while one is dragged, and never push it away */}
+            <div className="learn-readouts" ref={readoutsRef} />
             <div style={{ marginTop: 20 }}><SimulationValidationPanel validation={validation} quantities={simulation.simulationSpec?.model?.quantities} /></div>
             </>}
             {!simulation && (busy || library.openingId) && <InspectorSkeleton />}
@@ -197,7 +192,7 @@ export default function SimulationInspector({ experiment, explanation, save, lib
                   onChange={(event) => setRevision(event.target.value)}
                   placeholder="Ví dụ: Thay đổi vận tốc hoặc góc ném..."
                 />
-                <button type="submit" disabled={busy || !revision.trim()}>Cập nhật giải thích</button>
+                <button type="submit" disabled={busy || planEnded || !revision.trim()}>Cập nhật giải thích</button>
               </form>
             )}
           </div>
@@ -234,7 +229,7 @@ export default function SimulationInspector({ experiment, explanation, save, lib
 
       <footer className="learn-inspector-footer">
         <Icon name="atom" />
-        <span>PhysLive · Kết quả được kiểm tra bằng hai phương pháp</span>
+        <span>Kết quả được đối chiếu với định luật của chương trình</span>
       </footer>
     </aside>
   );

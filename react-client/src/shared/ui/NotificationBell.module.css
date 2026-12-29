@@ -38,6 +38,10 @@
   border: 1px solid var(--nb-line); border-radius: 12px; background: var(--nb-bg); color: var(--nb-fg);
   box-shadow: 0 16px 40px -12px rgba(9, 9, 11, .28), 0 2px 6px rgba(9, 9, 11, .08); text-align: left;
 }
+/* the bell is not the last button of the bar, so on a phone the box is placed on the screen and not on the bell */
+@media (max-width: 640px) {
+  .panel { position: fixed; left: 12px; right: 12px; top: 60px; width: auto; max-height: calc(100dvh - 150px); }
+}
 .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-bottom: 1px solid var(--nb-line); }
 .head strong { font-size: 14px; }
 .head button, .state button {

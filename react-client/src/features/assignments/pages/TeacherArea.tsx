@@ -2,7 +2,7 @@ import { useResource } from "../../../shared/hooks/operationsData";
 import { PageLoading } from "../../../shared/ui/Shimmer";
 import NotificationBell from "../../../shared/ui/NotificationBell";
 import { StudioIcon } from "../components/StudioIcon";
-import { Fragment, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
+import { type CSSProperties, Fragment, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { Theme } from "@radix-ui/themes";
 import { useEffectiveTheme, useThemeStore, type ThemeMode } from "../../../shared/theme/themeStore";
 import { createPortal } from "react-dom";
@@ -20,6 +20,7 @@ import "../../simulation/styles/learning.css";
 import "../../simulation/styles/lab.css";
 import "../styles/studio-canvas.css";
 import "../styles/studio-lab.css";
+import { initialsOf } from "../../../shared/lib/personName";
 export { default as TeacherComplaintsPage } from "./TeacherComplaintsPage";
 /** An icon of the design canvas's sprite. */
 export { StudioIcon } from "../components/StudioIcon";
@@ -30,7 +31,7 @@ const complaintsOnly = (items: SimulationComplaint[]) =>
 type NavItem = { to: string; label: string; icon: string; end?: boolean; count?: number };
 type NavGroup = { label: string; items: NavItem[] };
 
-const initials = (name = "") => name.trim().split(/\s+/).slice(-2).map(part => part[0]?.toUpperCase() ?? "").join("");
+const initials = (name = "") => initialsOf(name);
 
 /**
  * Teacher area: the shell of the design canvas (teacher), markup for markup — side bar with brand, "Giao bài mới",
@@ -232,6 +233,7 @@ export function TeacherThemed({ children }: Readonly<{ children: ReactNode }>) {
       radius="large"
       scaling="100%"
       hasBackground={false}
+      style={{ "--default-font-family": "Inter, system-ui, -apple-system, sans-serif" } as CSSProperties}
     >
       {children}
     </Theme>

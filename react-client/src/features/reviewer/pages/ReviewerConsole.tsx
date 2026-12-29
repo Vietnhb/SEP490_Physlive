@@ -51,7 +51,7 @@ export default function ReviewerLayout() {
   ] });
   if (access.isManager) groups.push({ label: "Vận hành", items: [{ to: "/manager", label: "Về trang vận hành", icon: "back" }] });
 
-  return <AppSidebarLayout id="reviewer" subtitle="Kiểm duyệt" home="/reviewer" groups={groups} contentClassName="reviewer-academic reviewer-page" accountPlacement="topbar">
+  return <AppSidebarLayout subtitle="Kiểm duyệt" home="/reviewer" groups={groups} contentClassName="reviewer-academic reviewer-page" accountPlacement="topbar">
     {access.canEdit || access.canReview
       ? <Outlet context={{ access } satisfies ReviewerContext} />
       : <div className="reviewer-blocked"><Card size="4"><span className="reviewer-empty-icon"><ReviewerIcon name="lock" size={28} /></span>

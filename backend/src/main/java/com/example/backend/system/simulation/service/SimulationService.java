@@ -154,7 +154,9 @@ public class SimulationService {
         JsonNode result = runs.findLatestHead(simulation.getId()).map(this::storedResult).orElse(null);
         if (result == null || !result.path("simulationSpec").path("visualProgram").isObject())
             throw ApiException.notFound("Mô phỏng này chưa có cảnh minh họa đã lưu.");
-        return result.deepCopy();
+        ObjectNode opened = result.deepCopy();
+        if (ai != null) ai.signStored(opened);
+        return opened;
     }
 
     /** The run a reviewer sees after moving a slider: solved from the stored plan, never saved. */
@@ -264,7 +266,7 @@ public class SimulationService {
             boolean passed, String message) {
         JsonNode validationNode = result.path("validation");
         ValidationResponse validation = new ValidationResponse(runId, passed,
-                simulation.getSchemaId(), validationNode.path("tolerance").asDouble(0), List.of(),
+                simulation.getSchemaId(), validationNode.path("tolerance").asDouble(0),
                 validationNode.path("errors").findValuesAsText("message"), 0);
         JsonNode end = result.path("resolvedEnd");
         ResolvedEnd resolved = end.isObject() ? new ResolvedEnd(end.path("time").asDouble(0),

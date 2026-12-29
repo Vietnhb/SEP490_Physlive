@@ -13,6 +13,7 @@ import 'package:physlive_mobile/features/manager/manager_modules_screen.dart';
 import 'package:physlive_mobile/features/manager/manager_support_screen.dart';
 import 'package:physlive_mobile/features/reviewer/reviewer_screens.dart';
 import 'package:physlive_mobile/features/reviewer/reviewer_topics_and_gaps_screen.dart';
+import 'package:physlive_mobile/features/school/school_billing_and_reports_screen.dart';
 import 'package:physlive_mobile/features/school/school_classes_screen.dart';
 import 'package:physlive_mobile/features/school/school_overview_screen.dart';
 import 'package:physlive_mobile/features/student/student_assignments_screen.dart';
@@ -20,6 +21,7 @@ import 'package:physlive_mobile/features/student/student_overview_screen.dart';
 import 'package:physlive_mobile/features/teacher/teacher_classes_screen.dart';
 import 'package:physlive_mobile/features/teacher/teacher_composer_and_lab_screen.dart';
 import 'package:physlive_mobile/features/teacher/teacher_overview_screen.dart';
+import 'package:physlive_mobile/ui/theme.dart';
 
 typedef _Tab = ({String label, IconData icon, IconData selected, Widget page});
 
@@ -362,14 +364,27 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     final tabs = _tabs();
     if (tabs.length < 2) return const Scaffold();
     final index = _tab.clamp(0, tabs.length - 1);
+    final user = SessionScope.of(context).user;
+    final planEnded = user != null && user.isSchool && user.billingRequired;
     return Scaffold(
-      body: IndexedStack(
-        index: index,
+      body: Column(
         children: [
-          for (var i = 0; i < tabs.length; i++)
-            _visited.contains(i)
-                ? KeyedSubtree(key: ValueKey('tab-$i'), child: tabs[i].page)
-                : const SizedBox.shrink(),
+          if (planEnded) const _PlanEnded(),
+          Expanded(
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: planEnded,
+              child: IndexedStack(
+                index: index,
+                children: [
+                  for (var i = 0; i < tabs.length; i++)
+                    _visited.contains(i)
+                        ? KeyedSubtree(key: ValueKey('tab-$i'), child: tabs[i].page)
+                        : const SizedBox.shrink(),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
       bottomNavigationBar: NavigationBar(
@@ -384,6 +399,41 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               label: t.label,
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// Above every tab of the school's account for as long as it has no plan in force.
+class _PlanEnded extends StatelessWidget {
+  const _PlanEnded();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Material(
+      color: p.warningSoft,
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Gói của trường đã hết hiệu lực nên hiện chỉ xem được.',
+                  style: TextStyle(color: p.ink, fontSize: 13, height: 1.4),
+                ),
+              ),
+              TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => const SchoolBillingScreen()),
+                ),
+                child: const Text('Gia hạn'),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

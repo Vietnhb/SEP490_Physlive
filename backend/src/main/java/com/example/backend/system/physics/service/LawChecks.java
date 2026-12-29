@@ -252,7 +252,11 @@ public final class LawChecks {
         Set<String> evolving = Boolean.parseBoolean(System.getProperty(ROLE_DISAMBIGUATION, "true")) ? evolvingRoles(catalogue) : null;
         JsonNode tiltedWeight = tiltedWeight();
         Set<String> tilted = new LinkedHashSet<>();
+        Set<String> named = new java.util.HashSet<>();
+        constants.fieldNames().forEachRemaining(named::add);
         for (JsonNode law : catalogue.path("laws")) {
+            // a law its author has not finished (a draft being tried out) checks nothing yet
+            if (LawWriting.formulaFault(law, named) != null) continue;
             List<String> scope = new ArrayList<>();
             law.path(SCOPE).forEach(attribute -> scope.add(attribute.asText()));
             boolean upright = upright(law);
@@ -1107,7 +1111,7 @@ public final class LawChecks {
         return new double[][]{out, doubt};
     }
 
-    private static final Set<String> TWO_SIDED = Set.of("add", "sub", "mul", "div", "pow", "min", "max");
+    static final Set<String> TWO_SIDED = Set.of("add", "sub", "mul", "div", "pow", "min", "max");
 
     private static double[][] unary(String op, double[][] left, int count) {
         double[] a = left[0];

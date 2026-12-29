@@ -1,5 +1,6 @@
 
 import type { ExplorationTrial, ExplorationTrialValue, InvestigationTrial } from "../../../shared/types/physlive";
+import { dayTimeText } from "../../../shared/lib/dateText";
 
 const trialValues = (value: unknown): ExplorationTrialValue[] => Array.isArray(value)
   ? value.filter((entry): entry is ExplorationTrialValue => {
@@ -12,7 +13,7 @@ const trialValues = (value: unknown): ExplorationTrialValue[] => Array.isArray(v
 
 export function formatDateTime(value: string) {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString("vi-VN");
+  return Number.isNaN(date.getTime()) ? "—" : dayTimeText(date);
 }
 
 export function predictionDetails(predictions: unknown) {

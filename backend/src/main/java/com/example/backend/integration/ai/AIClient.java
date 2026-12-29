@@ -84,6 +84,15 @@ public class AIClient {
                 throw new AiFailure(AiFailure.Kind.BAD_ANSWER, "Kết quả phân tích của AI không hợp lệ");
             }
         }
+        if (usesGenerateContentApi(ai.provider().baseUrl())) {
+            try {
+                return askGenerateContent(MODEL_OPERATION, ai.provider().baseUrl(), ai.provider().apiKey(),
+                        ai.provider().textModel(), prompt.get(), json.writeValueAsString(input),
+                        ai.provider().understandingTemperature(), 0, "low", ai.provider().readTimeout());
+            } catch (IOException ex) {
+                throw new AiFailure(AiFailure.Kind.BAD_ANSWER, "Kết quả phân tích của AI không hợp lệ");
+            }
+        }
         try {
             ObjectNode body = json.createObjectNode();
             body.put(MODEL, ai.provider().textModel());
@@ -130,6 +139,15 @@ public class AIClient {
                 throw new AiFailure(AiFailure.Kind.BAD_ANSWER, "Kết quả nhận dạng ảnh không hợp lệ");
             }
         }
+        if (usesGenerateContentApi(ai.provider().baseUrl())) {
+            try {
+                return askGenerateContentImage(ai.provider().baseUrl(), ai.provider().apiKey(),
+                        ai.provider().visionModel(), prompt.get(), instruction, bytes, mediaType,
+                        ai.provider().understandingTemperature(), ai.provider().readTimeout());
+            } catch (IOException ex) {
+                throw new AiFailure(AiFailure.Kind.BAD_ANSWER, "Kết quả nhận dạng ảnh không hợp lệ");
+            }
+        }
         try {
             String dataUrl = "data:" + mediaType + ";base64," + Base64.getEncoder().encodeToString(bytes);
             ObjectNode body = json.createObjectNode();
@@ -167,7 +185,19 @@ public class AIClient {
         if (ai.visual().apiKey() == null || ai.visual().apiKey().isBlank())
             throw ApiException.unavailable("Dịch vụ tạo cảnh minh họa AI chưa được cấu hình. Vui lòng liên hệ quản trị viên");
         if ("gemini_interactions".equalsIgnoreCase(ai.visual().provider())) {
-            return askGeminiInteraction(input, system, contract);
+            return askInteraction(input, system, contract);
+        }
+        if ("gemini".equalsIgnoreCase(ai.visual().provider()) || usesGenerateContentApi(ai.visual().baseUrl())) {
+            try {
+                String withContract = system + "\n\nRESPONSE CONTRACT (JSON Schema):\n" + contract
+                        + "\n\nAnswer with the JSON object only.";
+                return askGenerateContent(SCENE_OPERATION, ai.visual().baseUrl(), ai.visual().apiKey(),
+                        ai.visual().model(), withContract, json.writeValueAsString(input),
+                        ai.visual().temperature(), ai.visual().maxCompletionTokens(),
+                        ai.visual().reasoningEffort(), ai.visual().readTimeout());
+            } catch (IOException ex) {
+                throw new AiFailure(AiFailure.Kind.BAD_ANSWER, "Dữ liệu cảnh minh họa của AI không hợp lệ");
+            }
         }
         if ("anthropic".equalsIgnoreCase(ai.visual().provider())) {
             try {
@@ -317,7 +347,7 @@ public class AIClient {
         return result;
     }
 
-    private JsonNode askGeminiInteraction(JsonNode input, String system, JsonNode contract) {
+    private JsonNode askInteraction(JsonNode input, String system, JsonNode contract) {
         try {
             ObjectNode body = json.createObjectNode();
             body.put(MODEL, ai.visual().model());
@@ -329,13 +359,13 @@ public class AIClient {
             format.set("schema", contract);
             JsonNode completion = post(SCENE_OPERATION, ai.visual().baseUrl(), ai.visual().apiKey(), body, ai.visual().readTimeout(), true);
             // parseJsonObject returns a JSON object or throws
-            return parseJsonObject(geminiInteractionText(completion));
+            return parseJsonObject(interactionText(completion));
         } catch (IOException ex) {
             throw new AiFailure(AiFailure.Kind.BAD_ANSWER, "Dữ liệu cảnh minh họa của AI không hợp lệ");
         }
     }
 
-    private String geminiInteractionText(JsonNode completion) {
+    private String interactionText(JsonNode completion) {
         JsonNode steps = completion.path("steps");
         if (steps.isArray()) {
             for (JsonNode step : steps) {
@@ -374,19 +404,191 @@ public class AIClient {
         return answer.text();
     }
 
-    private JsonNode post(String operation, URI uri, String apiKey, JsonNode payload, Duration timeout) {
-        return post(operation, uri, apiKey, payload, timeout, false);
+    private static boolean usesGenerateContentApi(URI baseUrl) {
+        if (baseUrl == null) return false;
+        String host = baseUrl.getHost() == null ? "" : baseUrl.getHost().toLowerCase();
+        String path = baseUrl.getPath() == null ? "" : baseUrl.getPath().toLowerCase();
+        if (host.endsWith("aiplatform.googleapis.com")) return true;
+        return host.equals("generativelanguage.googleapis.com") && !path.contains("/openai");
     }
 
-    private JsonNode post(String operation, URI uri, String apiKey, JsonNode payload, Duration timeout, boolean gemini) {
+    private URI generateContentEndpoint(URI baseUrl, String model) {
+        String base = com.example.backend.common.text.CodeText.withoutTrailingSlashes(baseUrl.toString());
+        if (base.endsWith(":generateContent")) return URI.create(base);
+        return URI.create(base + "/" + model + ":generateContent");
+    }
+
+    private static java.util.List<String> modelChain(String configured) {
+        java.util.List<String> models = new java.util.ArrayList<>();
+        if (configured != null) {
+            for (String part : configured.split(",")) {
+                String trimmed = part.trim();
+                if (!trimmed.isEmpty()) models.add(trimmed);
+            }
+        }
+        return models;
+    }
+
+    private static void pauseBriefly(ApiException ex) {
+        if (ex instanceof AiFailure failure
+                && failure.kind() != AiFailure.Kind.BUSY
+                && failure.kind() != AiFailure.Kind.OUT_OF_QUOTA) {
+            return;
+        }
+        try {
+            Thread.sleep(600);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private static boolean isFallbackableModelFailure(ApiException ex) {
+        if (ex instanceof AiFailure failure) {
+            return switch (failure.kind()) {
+                case UNKNOWN_MODEL, OUT_OF_QUOTA, BUSY, PROVIDER_ERROR, UNREACHABLE -> true;
+                default -> false;
+            };
+        }
+        return false;
+    }
+
+    private static String thinkingLevelOf(String effort) {
+        if (effort == null || effort.isBlank()) return "LOW";
+        return switch (effort.trim().toLowerCase()) {
+            case "minimal" -> "MINIMAL";
+            case "medium" -> "MEDIUM";
+            case "high" -> "HIGH";
+            default -> "LOW";
+        };
+    }
+
+    private JsonNode postGenerateContentWithThinkingFallback(
+            String operation, URI uri, String apiKey, ObjectNode bodyWithThinking, Duration timeout) {
+        try {
+            return postWithAuth(operation, uri, apiKey, bodyWithThinking, timeout, AuthMode.API_KEY_HEADER);
+        } catch (AiFailure ex) {
+            if (ex.kind() != AiFailure.Kind.REQUEST_REFUSED
+                    || !bodyWithThinking.path("generationConfig").has("thinkingConfig")) {
+                throw ex;
+            }
+            ObjectNode plain = bodyWithThinking.deepCopy();
+            ((ObjectNode) plain.path("generationConfig")).remove("thinkingConfig");
+            return postWithAuth(operation, uri, apiKey, plain, timeout, AuthMode.API_KEY_HEADER);
+        }
+    }
+
+    private JsonNode askGenerateContent(
+            String operation, URI baseUrl, String apiKey, String modelSpec, String system, String user,
+            double temperature, int maxOutputTokens, String thinkingEffort, Duration timeout) throws IOException {
+        ObjectNode body = json.createObjectNode();
+        body.putObject("systemInstruction").putArray("parts").addObject().put("text", system);
+        ObjectNode content = body.putArray("contents").addObject();
+        content.put("role", "user");
+        content.putArray("parts").addObject().put("text", user);
+        ObjectNode genCfg = body.putObject("generationConfig");
+        genCfg.put(TEMPERATURE, temperature);
+        genCfg.put("responseMimeType", "application/json");
+        if (maxOutputTokens > 0) genCfg.put("maxOutputTokens", maxOutputTokens);
+        genCfg.putObject("thinkingConfig").put("thinkingLevel", thinkingLevelOf(thinkingEffort));
+        java.util.List<String> models = modelChain(modelSpec);
+        ApiException lastError = null;
+        for (int i = 0; i < models.size(); i++) {
+            String candidateModel = models.get(i);
+            try {
+                JsonNode completion = postGenerateContentWithThinkingFallback(
+                        operation, generateContentEndpoint(baseUrl, candidateModel), apiKey, body, timeout);
+                return parseJsonObject(extractGenerateContentText(completion));
+            } catch (ApiException ex) {
+                lastError = ex;
+                if (i + 1 < models.size() && isFallbackableModelFailure(ex)) {
+                    log.warn("Model {} failed for {} ({}); falling back to {}", candidateModel, operation, ex.getMessage(), models.get(i + 1));
+                    pauseBriefly(ex);
+                    continue;
+                }
+                throw ex;
+            }
+        }
+        throw lastError != null ? lastError : ApiException.unavailable("Dịch vụ AI chưa được cấu hình");
+    }
+
+    private JsonNode askGenerateContentImage(
+            URI baseUrl, String apiKey, String modelSpec, String system, String instruction,
+            byte[] bytes, String mediaType, double temperature, Duration timeout) throws IOException {
+        ObjectNode body = json.createObjectNode();
+        body.putObject("systemInstruction").putArray("parts").addObject().put("text", system);
+        ObjectNode content = body.putArray("contents").addObject();
+        content.put("role", "user");
+        var parts = content.putArray("parts");
+        parts.addObject().put("text", instruction);
+        ObjectNode inline = parts.addObject().putObject("inlineData");
+        inline.put("mimeType", mediaType);
+        inline.put("data", Base64.getEncoder().encodeToString(bytes));
+        ObjectNode genCfg = body.putObject("generationConfig");
+        genCfg.put(TEMPERATURE, temperature);
+        genCfg.put("responseMimeType", "application/json");
+        genCfg.putObject("thinkingConfig").put("thinkingLevel", "LOW");
+        java.util.List<String> models = modelChain(modelSpec);
+        ApiException lastError = null;
+        for (int i = 0; i < models.size(); i++) {
+            String candidateModel = models.get(i);
+            try {
+                JsonNode completion = postGenerateContentWithThinkingFallback(
+                        OCR_OPERATION, generateContentEndpoint(baseUrl, candidateModel), apiKey, body, timeout);
+                return parseJsonObject(extractGenerateContentText(completion));
+            } catch (ApiException ex) {
+                lastError = ex;
+                if (i + 1 < models.size() && isFallbackableModelFailure(ex)) {
+                    log.warn("Model {} failed for OCR ({}); falling back to {}", candidateModel, ex.getMessage(), models.get(i + 1));
+                    continue;
+                }
+                throw ex;
+            }
+        }
+        throw lastError != null ? lastError : ApiException.unavailable("Dịch vụ nhận dạng ảnh chưa được cấu hình");
+    }
+
+    private String extractGenerateContentText(JsonNode completion) {
+        JsonNode candidate = completion.path("candidates").path(0);
+        if ("MAX_TOKENS".equalsIgnoreCase(candidate.path("finishReason").asText("")))
+            throw new AiFailure(AiFailure.Kind.CUT_SHORT, "Cảnh minh họa AI chưa được tạo đầy đủ. Vui lòng thử lại hoặc rút gọn mô tả");
+        JsonNode parts = candidate.path(CONTENT).path("parts");
+        StringBuilder out = new StringBuilder();
+        if (parts.isArray()) {
+            for (JsonNode part : parts) {
+                if (part.path("thought").asBoolean(false)) continue;
+                String text = part.path("text").asText("");
+                if (!text.isEmpty()) out.append(text);
+            }
+        }
+        String result = out.toString().trim();
+        if (!result.isEmpty()) return result;
+        throw new AiFailure(AiFailure.Kind.BAD_ANSWER, "Dịch vụ AI không trả về nội dung");
+    }
+
+    private enum AuthMode { BEARER, API_KEY_HEADER, INTERACTIONS_HEADER }
+
+    private JsonNode post(String operation, URI uri, String apiKey, JsonNode payload, Duration timeout) {
+        return postWithAuth(operation, uri, apiKey, payload, timeout, AuthMode.BEARER);
+    }
+
+    private JsonNode post(String operation, URI uri, String apiKey, JsonNode payload, Duration timeout, boolean interactionsHeader) {
+        return postWithAuth(operation, uri, apiKey, payload, timeout, interactionsHeader ? AuthMode.INTERACTIONS_HEADER : AuthMode.BEARER);
+    }
+
+    private JsonNode postWithAuth(String operation, URI uri, String apiKey, JsonNode payload, Duration timeout, AuthMode authMode) {
         if (apiKey == null || apiKey.isBlank())
             throw ApiException.unavailable("Dịch vụ AI chưa được cấu hình");
         if (meter != null) meter.requireAllowance();
         try {
             HttpRequest.Builder builder = HttpRequest.newBuilder(uri).timeout(timeout)
                     .header("Content-Type", MediaType.APPLICATION_JSON_VALUE);
-            if (gemini) builder.header("x-goog-api-key", apiKey).header("Api-Revision", "2026-05-20");
-            else builder.header("Authorization", "Bearer " + apiKey);
+            if (authMode == AuthMode.INTERACTIONS_HEADER) {
+                builder.header("x-goog-api-key", apiKey).header("Api-Revision", "2026-05-20");
+            } else if (authMode == AuthMode.API_KEY_HEADER) {
+                builder.header("x-goog-api-key", apiKey);
+            } else {
+                builder.header("Authorization", "Bearer " + apiKey);
+            }
             HttpRequest request = builder.POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(payload))).build();
             HttpResponse<String> response = send(request, apiKey);
             if (response.statusCode() == 429)
@@ -402,6 +604,7 @@ public class AIClient {
             Thread.currentThread().interrupt();
             throw ApiException.unavailable("Yêu cầu AI bị gián đoạn. Vui lòng thử lại");
         } catch (IOException ex) {
+            log.warn("AI provider IO failure for {} on {}: {}", operation, uri, ex.toString());
             throw new AiFailure(AiFailure.Kind.UNREACHABLE, "Không thể hoàn tất yêu cầu AI. Vui lòng thử lại");
         }
     }

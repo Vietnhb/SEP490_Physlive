@@ -17,6 +17,7 @@ import s from "./Profile.module.css";
 import { getRoleLabel } from "../../../shared/auth/roles";
 import { identityLinks, startGoogle, unlinkGoogle, type IdentityLinks } from "../../auth/api/googleAuth";
 import GoogleMark from "../../auth/components/GoogleMark";
+import { initialsOf } from "../../../shared/lib/personName";
 
 /** Which card an error belongs to, so it shows beside the form that caused it. */
 type Area = "avatar" | "details" | "security" | "google";
@@ -130,7 +131,7 @@ function ProfileContent({ user }: Readonly<{ user: User }>) {
     <aside className={s.sidebar} aria-label="Tài khoản và lối tắt">
       <div className={s.identity}>
         <button type="button" className={s.avatar} onClick={() => fileInputRef.current?.click()} disabled={uploading} aria-label="Đổi ảnh đại diện" title="Đổi ảnh đại diện">
-          {avatarUrl ? <img src={avatarUrl} alt="" /> : <span>{user.fullName.trim().charAt(0).toLocaleUpperCase("vi") || "U"}</span>}
+          {avatarUrl ? <img src={avatarUrl} alt="" /> : <span>{initialsOf(user.fullName) || "U"}</span>}
           <span className={s.avatarHint}>{uploading ? "Đang tải…" : "Đổi"}</span>
         </button>
         <input ref={fileInputRef} type="file" accept="image/*" hidden onChange={handleAvatar} />

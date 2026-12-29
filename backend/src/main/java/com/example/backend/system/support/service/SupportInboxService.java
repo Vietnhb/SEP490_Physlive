@@ -1,5 +1,7 @@
 package com.example.backend.system.support.service;
 
+import com.example.backend.common.text.SearchText;
+import com.example.backend.common.text.LikePattern;
 import com.example.backend.exception.ApiException;
 import com.example.backend.system.account.model.entity.User;
 import com.example.backend.system.account.service.CurrentUserService;
@@ -38,7 +40,7 @@ public class SupportInboxService {
             + "and (:status = 'ALL' or (:status = 'DONE' and status in ('RESOLVED','APPROVED','REJECTED')) "
             + "or (:status = 'TODO' and status not in ('RESOLVED','APPROVED','REJECTED'))) "
             + "and created_at >= :fromInstant and created_at < :untilInstant "
-            + "and (:search = '' or lower(concat(coalesce(full_name,''), ' ', email, ' ', subject)) like :search escape '!')";
+            + "and (:search = '' or vn_fold(concat(coalesce(full_name,''), ' ', email, ' ', subject)) like :search escape '!')";
     private static final String ROW_ORDER = " order by created_at desc, id desc";
     private static final String SCHOOL_COUNT = "select count(*) from (" + SCHOOL_APPEALS + FILTERS;
     private static final String SCHOOL_ROWS = "select id, kind from (" + SCHOOL_APPEALS + FILTERS + ROW_ORDER;
@@ -71,10 +73,6 @@ public class SupportInboxService {
         return new Handler(actor, actor.getSchool().getId());
     }
 
-    public InboxPage page(int page, int size, String kind, String handler, String status, String search) {
-        return page(page, size, new InboxFilter(kind, handler, status, search, null, null));
-    }
-
     /** What the inbox is narrowed to; ALL (or an empty search, or no date) leaves that filter out. */
     public record InboxFilter(String kind, String handler, String status, String search, java.time.LocalDate fromDate, java.time.LocalDate toDate) { }
 
@@ -95,7 +93,7 @@ public class SupportInboxService {
         parameters.put("handler", choice(filter.handler(), HANDLERS));
         parameters.put("status", "DONE".equals(filter.status()) || "TODO".equals(filter.status()) ? filter.status() : ALL);
         parameters.put("search", search == null || search.isBlank() ? ""
-                : "%" + search.trim().toLowerCase(Locale.ROOT).replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%");
+                : LikePattern.containing(SearchText.fold(search.trim())));
         if (!asking.manager()) parameters.put(KEY_SCHOOL, asking.school());
         return parameters;
     }

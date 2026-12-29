@@ -825,6 +825,8 @@
 .sim-focus-readouts > div { display: flex; flex-direction: column; justify-content: space-between; flex: 1 1 140px; padding: 10px 14px; border: 1px solid var(--sim-border); border-radius: 10px; background: var(--sim-surface); }
 .sim-focus-readouts dt { width: 0; min-width: 100%; color: var(--sim-muted); font-size: 12px; line-height: 1.5; }
 .sim-focus-readouts dd { margin: 3px 0 0; color: var(--sim-ink); font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sim-focus-readouts dd small { display: block; color: var(--sim-muted); font-size: 12px; line-height: 1.4; font-weight: 400; }
+.sim-focus-readouts dd small[data-moved] { color: var(--sim-accent, var(--accent)); font-weight: 500; }
 .sim-data-details { margin-top: 10px; }
 .sim-data-details > summary { cursor: pointer; color: var(--sim-muted); font-size: 13px; padding: 6px 2px; }
 .sim-data-details[open] > summary { margin-bottom: 6px; }

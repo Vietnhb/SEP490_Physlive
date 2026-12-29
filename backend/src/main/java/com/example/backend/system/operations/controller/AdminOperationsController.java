@@ -50,13 +50,6 @@ public class AdminOperationsController {
         return service.updatePlan(code, request);
     }
 
-    @GetMapping("/schools/page")
-    public com.example.backend.common.dto.PageResponse<SchoolContracts.Response> schoolsPage(
-            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "0") int page,
-            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "10") int size) {
-        return service.schoolsPage(page, size);
-    }
-
     @GetMapping("/validation-runs/topics")
     public List<String> validationTopics() { return service.validationTopics(); }
 

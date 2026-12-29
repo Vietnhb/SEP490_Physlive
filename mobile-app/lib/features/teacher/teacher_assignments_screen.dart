@@ -85,13 +85,13 @@ class _TeacherAssignmentsScreenState extends State<TeacherAssignmentsScreen> {
           final toGrade = items.where((a) => awaiting(a) > 0).toList();
           final late = items.where(_late).toList();
           final closed = items.where((a) => a.closed).toList();
-          final query = _query.toLowerCase();
+          final query = _query.folded;
           final shown = switch (_filter) {
             _Filter.open => open,
             _Filter.toGrade => toGrade,
             _Filter.late => late,
             _Filter.closed => closed,
-          }.where((a) => query.isEmpty || '${a.title} ${a.className ?? ''}'.toLowerCase().contains(query)).toList();
+          }.where((a) => query.isEmpty || '${a.title} ${a.className ?? ''}'.folded.contains(query)).toList();
           final waiting = items.fold<int>(0, (sum, a) => sum + awaiting(a));
           return RefreshIndicator(
             onRefresh: reload,

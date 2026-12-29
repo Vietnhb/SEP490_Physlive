@@ -10,13 +10,14 @@ import type { Assignment, AssignmentSubmission, TeacherClassOption } from "../..
 import type { SimulationComplaint } from "../../support/api/supportApi";
 import { assignmentSubmissions } from "../api/assignmentApi";
 import { StudioIcon } from "./TeacherArea";
+import { dayMonthText, dayTimeText } from "../../../shared/lib/dateText";
 
 type Progress = { assignmentId: string; recipients: number; submitted: number; awaitingGrade: number; confirmed: number };
 
 const DAY = 86_400_000;
 const DAYS = 14;
 const pct = (a: number, b: number) => (b ? Math.round(a / b * 100) : 0) + "%";
-const dm = (time: number) => new Date(time).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" });
+const dm = (time: number) => dayMonthText(time);
 const greeting = (hour: number) => { if (hour < 11) { return "Chào buổi sáng"; } if (hour < 14) { return "Chào buổi trưa"; } if (hour < 18) { return "Chào buổi chiều"; } return "Chào buổi tối"; };
 /** Vietnamese names end with the given name: "Nguyễn Thu Hà" → "Hà". */
 const givenName = (full?: string) => full?.trim().split(/\s+/).at(-1) ?? "";
@@ -93,7 +94,7 @@ export default function TeacherDashboard() {
       tag: `${byId.get(item.id)!.awaitingGrade} chờ chấm` })),
     ...open.filter(item => item.dueAt && Date.parse(item.dueAt) >= now && Date.parse(item.dueAt) - now < 2 * DAY && !(byId.get(item.id)?.awaitingGrade)).map(item => ({
       key: "soon" + item.id, icon: "clock", kind: "warn" as const, rank: 2, href: review(item), title: item.title,
-      sub: [cls(item), handed(item), "hạn " + new Date(Date.parse(item.dueAt!)).toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })].filter(Boolean).join(" · "),
+      sub: [cls(item), handed(item), "hạn " + dayTimeText(item.dueAt!)].filter(Boolean).join(" · "),
       tag: `Còn ${hours(item)} giờ` })),
     ...assignments.filter(item => item.status !== "ACTIVE" && (byId.get(item.id)?.awaitingGrade ?? 0) > 0).map(item => ({ key: "closed" + item.id, icon: "check", kind: "info" as const, rank: 3,
       href: review(item), title: item.title, sub: [cls(item), handed(item)].filter(Boolean).join(" · "), tag: `${byId.get(item.id)!.awaitingGrade} chờ chấm` })),

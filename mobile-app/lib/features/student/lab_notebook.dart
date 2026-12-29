@@ -46,11 +46,11 @@ class LabNotebook {
   SceneParameter? focus(SimulationScene scene) =>
       scene.parameters.where((x) => x.name == assignment.investigation?.parameterKey).firstOrNull ?? scene.parameters.firstOrNull;
 
-  /// The quantity the teacher asked to watch, else the first one the scene shows.
+  /// The quantity the teacher asked to watch, else one that tells the runs apart when they end.
   String? outcome(SimulationScene scene) {
     final asked = assignment.investigation?.outcomeSource?.replaceFirst(RegExp(r'^timeline\.'), '');
     if (asked != null && scene.fields.containsKey(asked)) return asked;
-    return scene.watched.firstOrNull ?? scene.fields.keys.firstOrNull;
+    return endQuantity(scene, [...scene.watched, ...scene.fields.keys]);
   }
 
   /// What a quantity is called: the teacher's own words for the one of the task, the player's for the others.

@@ -93,7 +93,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 children: [
                   SearchBox(
                     hint: 'Tìm mô phỏng theo tên hoặc chủ đề',
-                    onChanged: (v) => setState(() => _query = v.toLowerCase()),
+                    onChanged: (v) => setState(() => _query = v.folded),
                   ),
                   TabBar(
                     tabs: [for (final shelf in shelves) Tab(text: shelf.label)],
@@ -197,7 +197,7 @@ class _ShelfViewState extends State<_ShelfView>
               (i) =>
                   query.isEmpty ||
                   '${i.title} ${widget.topics[i.topic] ?? ''} ${i.sharedByName ?? ''}'
-                      .toLowerCase()
+                      .folded
                       .contains(query),
             )
             .toList();
@@ -235,7 +235,7 @@ class _ShelfViewState extends State<_ShelfView>
                   _ItemCard(
                     item: item,
                     topic: widget.topics[item.topic],
-                    onShare: isMine ? (vis) => _share(item, vis) : null,
+                    onShare: isMine && !(item.copied && item.personal) ? (vis) => _share(item, vis) : null,
                   ),
                   const SizedBox(height: 12),
                 ],
@@ -369,11 +369,13 @@ class _ItemCard extends StatelessWidget {
                                 // both shares can be on at once: a tick shows which, tapping one switches it
                                 CheckedPopupMenuItem(
                                   value: 'SCHOOL',
+                                  enabled: !item.copied,
                                   checked: item.schoolShared,
                                   child: const Text('Chia sẻ trong trường'),
                                 ),
                                 CheckedPopupMenuItem(
                                   value: 'COMMUNITY',
+                                  enabled: !item.copied,
                                   checked: item.communityShared,
                                   child: const Text('Chia sẻ kho cộng đồng'),
                                 ),

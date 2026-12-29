@@ -1,3 +1,4 @@
+import { usePlanEnded } from "../../../shared/hooks/useSchoolPlan";
 import { ThrowIllustration } from "./PhysicsGlyph";
 import BuildingProgress, { type BuildPhase } from "./BuildingProgress";
 import { useState } from "react";
@@ -21,10 +22,11 @@ export default function SimulationStage({ input, preview, complaint, readoutsTar
   const [complaintOpen, setComplaintOpen] = useState(false);
   const [visualFeedback, setVisualFeedback] = useState("");
   const {
-    text, setText, sourceFile, previewUrl, busy, error, acceptImage, removeImage,
+    text, setText, sourceFile, previewUrl, busy, error, workingSince, acceptImage, removeImage,
     recognition, correction, setCorrection, editingRecognition, setEditingRecognition, recognitionLowConfidence,
     intent, revision, setRevision, normalize, handleRecognition, handleRevision, generate, reset, opening,
   } = input;
+  const planEnded = usePlanEnded();
   const { simulation, liveTimeline, presentation, runValues, sandboxKey, validation, renderError, setRenderError, restartPreview, recomputing } = preview;
   let currentStep: 1 | 2 | 3;
   if (intent?.stage === "EXPLAIN") currentStep = 3;
@@ -60,6 +62,7 @@ export default function SimulationStage({ input, preview, complaint, readoutsTar
           program={shown.simulationSpec.visualProgram ?? { code: "" }}
           timeline={liveTimeline}
           presentation={presentation}
+          reference={shown.parameters.some(item => runValues[item.name] !== (shown.savedParameters?.[item.name] ?? item.value)) ? shown.simulationSpec.solverTimeline : undefined}
           parameters={runValues}
           parameterInfo={shown.parameters}
           models={shown.simulationSpec.physicsModels}
@@ -92,7 +95,7 @@ export default function SimulationStage({ input, preview, complaint, readoutsTar
         <textarea id="simulation-visual-feedback" value={visualFeedback} disabled={busy} rows={2} maxLength={3000}
           placeholder="Ví dụ: vẽ rõ ròng rọc hơn, nhãn đang che vật, đổi sang bối cảnh phòng thí nghiệm…"
           onChange={event => setVisualFeedback(event.target.value)} />
-        <button type="button" className="simulation-restart-button" disabled={busy || !visualFeedback.trim()} onClick={() => void generate({
+        <button type="button" className="simulation-restart-button" disabled={busy || planEnded || !visualFeedback.trim()} onClick={() => void generate({
           code: visualSource(shown),
           message: visualFeedback,
         })}>{busy ? "AI đang vẽ lại…" : "Vẽ lại hình minh họa"}</button>
@@ -161,7 +164,7 @@ export default function SimulationStage({ input, preview, complaint, readoutsTar
                 <button
                   type="submit"
                   className="simulation-primary-button simulation-composer__send"
-                  disabled={busy || (!sourceFile && !text.trim())}
+                  disabled={busy || planEnded || (!sourceFile && !text.trim())}
                 >
                   {busy ? "Đang đọc…" : "Tiếp tục"}
                 </button>
@@ -172,7 +175,7 @@ export default function SimulationStage({ input, preview, complaint, readoutsTar
       )}
 
       {/* the stage the simulation will take, waiting: the same frame as a built one, so nothing jumps when it arrives */}
-      {!recognition && !intent && waiting && <BuildingProgress key={phase} phase={phase} />}
+      {!recognition && !intent && waiting && <BuildingProgress key={phase} phase={phase} since={workingSince} />}
       {!recognition && !intent && !waiting && (
         <div className="simulation-stage-empty" aria-hidden="true">
           <ThrowIllustration />
@@ -249,7 +252,7 @@ export default function SimulationStage({ input, preview, complaint, readoutsTar
             <>
               <h2>Cần làm rõ một chút</h2>
               <ClarifyQuestion question={intent.question || intent.message || ""} choices={intent.choices ?? []} answer={revision}
-                onAnswerChange={setRevision} onSubmit={handleRevision} busy={busy} />
+                onAnswerChange={setRevision} onSubmit={handleRevision} onRestart={reset} busy={busy} />
             </>
           )}
           {intent.stage === "UNSUPPORTED" && (
@@ -270,10 +273,11 @@ export default function SimulationStage({ input, preview, complaint, readoutsTar
                   <button
                     type="submit"
                     className="simulation-primary-button"
-                    disabled={busy || !revision.trim()}
+                    disabled={busy || planEnded || !revision.trim()}
                   >
                     Gửi mô tả mới
                   </button>
+                  <button type="button" onClick={reset} disabled={busy}>Sửa lại mô tả</button>
                 </div>
               </form>
             </>
@@ -308,13 +312,13 @@ export default function SimulationStage({ input, preview, complaint, readoutsTar
                   value={revision}
                   onChange={(event) => setRevision(event.target.value)}
                 />
-                <button type="submit" disabled={busy || !revision.trim()}>Cập nhật</button>
+                <button type="submit" disabled={busy || planEnded || !revision.trim()}>Cập nhật</button>
               </form>
             </>
           )}
         </section>
       )}
-      {busy && (recognition || intent) && <BuildingProgress key={phase} phase={phase} />}
+      {busy && (recognition || intent) && <BuildingProgress key={phase} phase={phase} since={workingSince} />}
     </div>
   );
 

@@ -8,6 +8,7 @@ import { PERMISSION_LABELS, type PermissionCode } from "../../../shared/auth/per
 import { initialsOf } from "../../../shared/lib/personName";
 import modal from "../../../shared/ui/ModalScroll.module.css";
 import s from "./SchoolAccountProfileDialog.module.css";
+import { dayText, dayTimeText } from "../../../shared/lib/dateText";
 
 type Profile = {
   id: number; fullName: string; email: string; avatarUrl: string | null; dateOfBirth: string | null;
@@ -60,9 +61,9 @@ export default function SchoolAccountProfileDialog({ schoolId, teacherClassId, u
             </div></div>
           </div>
           <dl className={s.details}>
-            <div><dt>Ngày sinh</dt><dd>{profile.dateOfBirth ? new Date(profile.dateOfBirth + "T00:00:00").toLocaleDateString("vi-VN") : "Chưa cập nhật"}</dd></div>
+            <div><dt>Ngày sinh</dt><dd>{profile.dateOfBirth ? dayText(profile.dateOfBirth) : "Chưa cập nhật"}</dd></div>
             <div><dt>Trường</dt><dd>{profile.schoolName}</dd></div>
-            {!teacherClassId && <div><dt>Đăng nhập gần nhất</dt><dd>{profile.lastLogin ? new Date(profile.lastLogin).toLocaleString("vi-VN") : "Chưa đăng nhập"}</dd></div>}
+            {!teacherClassId && <div><dt>Đăng nhập gần nhất</dt><dd>{profile.lastLogin ? dayTimeText(profile.lastLogin) : "Chưa đăng nhập"}</dd></div>}
             {profile.role === "STAFF" && <div><dt>Quyền trong trường</dt><dd>{profile.permissions.map(code => PERMISSION_LABELS[code] ?? code).join(" · ") || "Chưa cấp quyền"}</dd></div>}
           </dl>
           <section aria-labelledby="profile-classes-heading" className={s.classes}>

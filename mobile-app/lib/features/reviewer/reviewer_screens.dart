@@ -605,7 +605,7 @@ class _ModerationScreenState extends State<ModerationScreen> {
               ? _topicFilter
               : 'ALL';
 
-          final query = _query.trim().toLowerCase();
+          final query = _query.trim().folded;
           final shown = items.where((i) {
             if (effectiveTopic != 'ALL' &&
                 asString(i['topic']) != effectiveTopic)
@@ -626,7 +626,7 @@ class _ModerationScreenState extends State<ModerationScreen> {
             final hay =
                 '${asString(i['title']) ?? ''} ${topicLabelOf(asString(i['topic']))} ${asString(i['sharedByName']) ?? ''} ${asString(i['schoolName']) ?? ''}'
                     .toLowerCase();
-            return hay.contains(query);
+            return hay.folded.contains(query);
           }).toList();
 
           return RefreshIndicator(
@@ -1485,7 +1485,7 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
         builder: (context, items, reload) {
           final open = items.where((i) => !i.resolved).toList();
           final done = items.where((i) => i.resolved).toList();
-          final query = _query.trim().toLowerCase();
+          final query = _query.trim().folded;
           final shown = [open, done][_view].where((i) {
             if (_view == 0 && _quickFilter != 'ALL') {
               if (_quickFilter == 'MINE' &&
@@ -1500,7 +1500,7 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
             }
             if (query.isEmpty) return true;
             return '${_complaintCode(i.id)} ${i.subject} ${i.senderName} ${i.senderEmail} ${i.content} ${i.assignedToName ?? ''}'
-                .toLowerCase()
+                .folded
                 .contains(query);
           }).toList();
 
@@ -1625,16 +1625,6 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
       ),
     );
   }
-}
-
-class ComplaintDetailScreen extends StatelessWidget {
-  const ComplaintDetailScreen({required this.item, super.key});
-  final Json item;
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Chi tiết báo lỗi mô phỏng')),
-    body: _ComplaintReplySheet(item: SupportItem(item)),
-  );
 }
 
 class _ComplaintReplySheet extends StatefulWidget {

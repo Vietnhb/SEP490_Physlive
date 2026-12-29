@@ -64,13 +64,13 @@ class AccountCapabilityInterceptorTest {
     @ParameterizedTest @CsvSource({
         "TEACH,POST,/api/simulation/generate,true", "DEPARTMENT_HEAD_PHYSICS,POST,/api/simulation/generate,false",
         "DEPARTMENT_HEAD_PHYSICS,GET,/api/assignments/mine/teacher,false", "TEACH,GET,/api/assignments/mine/teacher,true",
-        "DEPARTMENT_HEAD_PHYSICS,POST,/api/assignments,false", "DEPARTMENT_HEAD_PHYSICS,GET,/api/user/students,false",
+        "DEPARTMENT_HEAD_PHYSICS,POST,/api/assignments,false",
         "DEPARTMENT_HEAD_PHYSICS,POST,/api/library,false", "DEPARTMENT_HEAD_PHYSICS,GET,/api/library/mine,false",
         "DEPARTMENT_HEAD_PHYSICS,GET,/api/library/folders,false", "DEPARTMENT_HEAD_PHYSICS,DELETE,/api/library/id,false",
         "DEPARTMENT_HEAD_PHYSICS,GET,/api/library/community,true", "DEPARTMENT_HEAD_PHYSICS,GET,/api/library/id/discussion,true",
         "DEPARTMENT_HEAD_PHYSICS,POST,/api/library/id/comments,true", "DEPARTMENT_HEAD_PHYSICS,DELETE,/api/library/id/comments/c1,true",
-        "DEPARTMENT_HEAD_PHYSICS,PUT,/api/library/id/reaction,true", "DEPARTMENT_HEAD_PHYSICS,GET,/api/problems,false",
-        "TEACH,POST,/api/library,true", "TEACH,GET,/api/exports/id/pdf,true", "DEPARTMENT_HEAD_PHYSICS,GET,/api/exports/id/pdf,false"
+        "DEPARTMENT_HEAD_PHYSICS,PUT,/api/library/id/reaction,true",
+        "TEACH,POST,/api/library,true"
     })
     void teachingRoutesRequireTheTeachPermissionForStaff(String permission, String method, String path, boolean allowed) {
         User user = new User(); Role role = new Role(); role.setName("STAFF"); user.setRole(role);

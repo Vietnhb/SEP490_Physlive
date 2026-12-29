@@ -73,11 +73,6 @@ public final class SchemaCatalogCompiler {
         return compile(defaults, quantities, capabilities, topics, laws);
     }
 
-    /** Pure compilation step (no I/O) so it can be unit-tested with in-memory documents. */
-    public static ArrayNode compile(JsonNode defaults, JsonNode quantities, List<JsonNode> capabilities, List<JsonNode> topics) {
-        return compile(defaults, quantities, capabilities, topics, List.of());
-    }
-
     public static ArrayNode compile(JsonNode defaults, JsonNode quantities, List<JsonNode> capabilities, List<JsonNode> topics, List<JsonNode> laws) {
         Map<String, JsonNode> strands = byLawCatalogueId(laws);
         Map<String, JsonNode> library = byCapabilityId(capabilities);

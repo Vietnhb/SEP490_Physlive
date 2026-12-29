@@ -186,10 +186,10 @@ public interface LibraryItemRepository extends JpaRepository<LibraryItem, UUID> 
               and (:#{#search.useSla()} = false or i.createdAt < :#{#search.slaBefore()})
               and (:#{#search.topic()} = '' or lower(coalesce(i.specification.topic, '')) = lower(:#{#search.topic()}))
               and (:#{#search.pattern()} = ''
-                   or cast(function('vn_fold', coalesce(i.title, '')) as string) like :#{#search.pattern()}
-                   or cast(function('vn_fold', coalesce(i.specification.topic, '')) as string) like :#{#search.pattern()}
-                   or cast(function('vn_fold', coalesce(owner.fullName, '')) as string) like :#{#search.pattern()}
-                   or cast(function('vn_fold', coalesce(school.name, '')) as string) like :#{#search.pattern()})
+                   or cast(function('vn_fold', coalesce(i.title, '')) as string) like :#{#search.pattern()} escape '!'
+                   or cast(function('vn_fold', coalesce(i.specification.topic, '')) as string) like :#{#search.pattern()} escape '!'
+                   or cast(function('vn_fold', coalesce(owner.fullName, '')) as string) like :#{#search.pattern()} escape '!'
+                   or cast(function('vn_fold', coalesce(school.name, '')) as string) like :#{#search.pattern()} escape '!')
             order by i.createdAt asc
             """)
     Page<LibraryItem> findModerationPage(@Param("search") ModerationSearch search, Pageable pageable);

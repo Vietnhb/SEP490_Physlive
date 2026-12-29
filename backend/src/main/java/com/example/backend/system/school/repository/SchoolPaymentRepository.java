@@ -50,23 +50,6 @@ public interface SchoolPaymentRepository extends JpaRepository<SchoolPayment, UU
         Instant getPaidAt();
     }
 
-    interface RevenueTotals {
-        Long getPaidTransactions();
-        Long getPendingTransactions();
-        Long getReviewTransactions();
-        Long getGrossPaidVnd();
-    }
-
-    @Query("""
-            select
-                coalesce(sum(case when p.status = 'PAID' then 1L else 0L end), 0L) as paidTransactions,
-                coalesce(sum(case when p.status = 'PENDING' then 1L else 0L end), 0L) as pendingTransactions,
-                coalesce(sum(case when p.status = 'REQUIRES_REVIEW' then 1L else 0L end), 0L) as reviewTransactions,
-                coalesce(sum(case when p.status = 'PAID' then p.amountVnd else 0L end), 0L) as grossPaidVnd
-            from SchoolPayment p
-            """)
-    RevenueTotals summarizeRevenue();
-
     @Query("""
             select p.planCode as planCode, p.amountVnd as amountVnd, p.status as status,
                    p.createdAt as createdAt, p.paidAt as paidAt
@@ -100,7 +83,7 @@ public interface SchoolPaymentRepository extends JpaRepository<SchoolPayment, UU
         where ((p.status = 'PAID' and coalesce(p.paidAt, p.createdAt) >= :from and coalesce(p.paidAt, p.createdAt) < :to)
             or (p.status <> 'PAID' and p.createdAt >= :from and p.createdAt < :to))
         and (:status = 'ALL' or p.status = :status or (:status = 'FAILED' and p.status not in ('PAID','PENDING','REQUIRES_REVIEW')))
-        and (lower(concat(coalesce(s.name, p.registrationSchoolName, ''), ' ', coalesce(m.email, p.registrationEmail, ''), ' ', p.planCode, ' ', cast(p.id as string))) like :query escape '!')
+        and (cast(function('vn_fold', concat(coalesce(s.name, p.registrationSchoolName, ''), ' ', coalesce(m.email, p.registrationEmail, ''), ' ', p.planCode, ' ', cast(p.id as string))) as string) like :query escape '!')
         order by case when p.status = 'PAID' then coalesce(p.paidAt, p.createdAt) else p.createdAt end desc, p.id desc
         """)
     org.springframework.data.domain.Page<SchoolPayment> findAdminPage(@Param("from") Instant from, @Param("to") Instant to,

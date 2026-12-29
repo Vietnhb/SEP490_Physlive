@@ -25,6 +25,7 @@ import ms from "./ManagerSupport.module.css";
 import { UnlockStatistics, UnlockMonthlyChart, type SchoolAppealStatistics } from "../components/SchoolUnlockAnalytics";
 import { MagnifyingGlassIcon, ArrowRightIcon } from "@radix-ui/react-icons";
 import { NoticeToast } from "../../../shared/ui/NoticeToast";
+import { dayText, dayTimeText } from "../../../shared/lib/dateText";
 
 const KINDS = { COMPLAINT: "Báo lỗi mô phỏng", MESSAGE: "Yêu cầu hỗ trợ", FEEDBACK: "Góp ý", ACCOUNT: "Yêu cầu mở khóa" };
 const STATUS: Record<string, string> = { OPEN: "Chờ xử lý", READ: "Đang xử lý", RESOLVED: "Đã hoàn tất", PENDING: "Chờ xử lý", APPROVED: "Đã duyệt mở khóa", REJECTED: "Đã từ chối" };
@@ -259,7 +260,7 @@ export default function SupportInbox({ schoolOnly = false }: Readonly<{ schoolOn
         await updateSupportItem(selected.support, action as "READ" | "RESOLVED", response.trim());
         load();
       }
-      setNotice("Đã lưu kết quả và cập nhật phản hồi cho người gửi.");
+      setNotice(action === "READ" ? "Đã chuyển yêu cầu sang đang xử lý." : "Đã lưu kết quả và gửi phản hồi cho người gửi.");
       globalThis.dispatchEvent(new Event("physlive:support-updated"));
       setSelectedKey("");
     } catch (err) {
@@ -299,10 +300,10 @@ export default function SupportInbox({ schoolOnly = false }: Readonly<{ schoolOn
           {selected && <div className={detail.from}>
             <Avatar size="3" radius="full" color="blue" fallback={initialsOf(selected.sender) || "?"} />
             <div><strong>{selected.sender}</strong><Dialog.Description size="2" color="gray">{selected.email}</Dialog.Description></div>
-            <div className={detail.state}><Badge size="2" color={statusColor(selected)}>{STATUS[selected.status] ?? selected.status}</Badge><small>{KINDS[selected.kind]} · {new Date(selected.createdAt).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}</small></div>
+            <div className={detail.state}><Badge size="2" color={statusColor(selected)}>{STATUS[selected.status] ?? selected.status}</Badge><small>{KINDS[selected.kind]} · {dayTimeText(selected.createdAt)}</small></div>
           </div>}
           <p className={"support-body " + detail.message}>{selected?.content}</p>
-          {selected?.response && <div className={detail.reply}><strong>{selected.support?.responderName || "Phản hồi"}{selected.completedAt && <small>{new Date(selected.completedAt).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}</small>}</strong><p className="support-body">{selected.response}</p></div>}
+          {selected?.response && <div className={detail.reply}><strong>{selected.support?.responderName || "Phản hồi"}{selected.completedAt && <small>{dayTimeText(selected.completedAt)}</small>}</strong><p className="support-body">{selected.response}</p></div>}
           {selected && !canProcess && <p className={detail.readOnly}>{readOnlyReason(selected)}</p>}
           {selected?.appeal && <AppealEvidenceGallery key={selected.appeal.id} appealId={selected.appeal.id} />}
           {error && <p role="alert" className="admin-error-banner">{error}</p>}
@@ -353,7 +354,7 @@ export default function SupportInbox({ schoolOnly = false }: Readonly<{ schoolOn
                       <td><div className={styles.sender}><div><span>{item.sender}</span><small>{item.email}</small></div></div></td>
                       <td><span className={styles.subject} title={item.subject}>{item.subject}</span></td>
                       <td><Badge color={statusColor(item)}>{STATUS[item.status]}</Badge>{item.appeal && <small>{item.appeal.authority === "SCHOOL" ? "Nhà trường xử lý" : "Cấp hệ thống"}</small>}</td>
-                      <td>{new Date(item.createdAt).toLocaleString("vi-VN")}</td>
+                      <td>{dayTimeText(item.createdAt)}</td>
                       <td><Button size="1" variant="soft" className={styles.viewButton} onClick={() => openItem(item)}>Xem đơn<ArrowRightIcon /></Button></td>
                     </tr>
                   ))}
@@ -561,7 +562,7 @@ export default function SupportInbox({ schoolOnly = false }: Readonly<{ schoolOn
                         <td>
                           <div className={ms.rowSub}>
                             <span className={ms.rowTitle}>{item.sender}</span>
-                            <span className={ms.rowMeta}>{item.email}</span>
+                            <span className={ms.rowMeta} title={item.email}>{item.email}</span>
                           </div>
                         </td>
                         <td>
@@ -570,7 +571,7 @@ export default function SupportInbox({ schoolOnly = false }: Readonly<{ schoolOn
                             {STATUS[item.status] ?? item.status}
                           </span>
                         </td>
-                        <td className={ms.dateCell}>{new Date(item.createdAt).toLocaleDateString("vi-VN")}</td>
+                        <td className={ms.dateCell}>{dayText(item.createdAt)}</td>
                         <td className={ms.actionCell}>
                           <Button
                             type="button"

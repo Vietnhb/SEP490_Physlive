@@ -30,7 +30,7 @@ export function affectedBy(read: string, write?: string) {
   if (/\/(users?|accounts?|appeals?)(\/|$)/.test(write))
     return /\/(users?|accounts?|appeals?|schools|assignments|student|support)(\/|$)/.test(read) || /\/admin\/(overview-counts|analytics)(\/|$)/.test(read);
   if (/\/schools\/[^/]+\/classes(?:\/|$)/.test(write))
-    return /(?:^(?:\/api)?\/schools\/)|(?:\/user\/students)|(?:\/(assignments|student)(?:\/|$))/.test(read);
+    return /(?:^(?:\/api)?\/schools\/)|(?:\/(assignments|student)(?:\/|$))/.test(read);
   if (/\/schools(?:\/|$)/.test(write))
     return /schools|\/user\/me|\/school\/billing|\/admin\/(overview-counts|analytics)|\/assignments|\/student/.test(read);
   if (/\/(support|complaints)(\/|$)/.test(write)) return /support|appeal|complaint|notification/.test(read);
@@ -42,7 +42,7 @@ export function affectedBy(read: string, write?: string) {
   return read.split("?")[0] === write.split("?")[0];
 }
 /** Sent as POST, but they only solve, check or sign in; the server announces none of them either. */
-const CHANGES_NOTHING = /\/simulation\/(compute|adjust|render-diagnostics)$|\/compute$|\/(personal-preview|imports\/preview|dry-run|auth\/login|auth\/google|billing\/quote|school-checkout\/check)$/;
+const CHANGES_NOTHING = /\/simulation\/(compute|adjust|render-diagnostics)$|^\/jobs\/|\/compute$|\/(personal-preview|imports\/preview|dry-run|auth\/login|auth\/google|billing\/quote|school-checkout\/check)$/;
 export const changesData = (write?: string) => !write || !CHANGES_NOTHING.test(write.split("?")[0]);
 export function invalidateServerData(path?: string) { invalidateChanges([path]); }
 /** Several changes at once: a page affected by many of them is read again once. */

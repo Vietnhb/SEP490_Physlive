@@ -10,7 +10,7 @@ import { roleHome } from './roles.ts';
 
 export type PermissionCode = 'TEACH' | 'DEPARTMENT_HEAD_PHYSICS' | 'CONTENT_EDIT' | 'CONTENT_REVIEW';
 
-type PermissionHolder = { role: string; permissions?: readonly string[] | null; billingRequired?: boolean; active?: boolean | null; accountStatus?: string };
+type PermissionHolder = { role: string; permissions?: readonly string[] | null; active?: boolean | null; accountStatus?: string };
 
 export function isAccountSuspended(user: PermissionHolder | null | undefined): boolean {
   return user?.active === false || user?.accountStatus === 'SUSPENDED_READ_ONLY';
@@ -87,5 +87,5 @@ export function userHome(user: PermissionHolder | null | undefined): string {
   if (!user) return '/';
   if (isAccountSuspended(user)) return '/support';
   if (user.role === 'STAFF' && !canTeach(user)) return isDepartmentHead(user) ? '/department' : '/profile';
-  return roleHome(user.role, user.billingRequired === true);
+  return roleHome(user.role);
 }

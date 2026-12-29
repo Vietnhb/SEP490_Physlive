@@ -89,6 +89,11 @@ async function visit(directory) {
         && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) check(node.moduleSpecifier.text);
       if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword
         && node.arguments[0] && ts.isStringLiteral(node.arguments[0])) check(node.arguments[0].text);
+      // vite.config.ts leaves Radix's per-screen-size classes out of the build, so such a prop would have no styles
+      if (ts.isJsxAttribute(node) && node.initializer && ts.isJsxExpression(node.initializer)
+        && node.initializer.expression && ts.isObjectLiteralExpression(node.initializer.expression)
+        && node.initializer.expression.properties.some(item => item.name && ["initial", "xs", "sm", "md", "lg", "xl"].includes(item.name.getText(source))))
+        errors.push(relative + ": a prop per screen size is not supported, use CSS: " + node.name.getText(source));
       ts.forEachChild(node, walk);
     };
     walk(source);

@@ -1,5 +1,8 @@
 package com.example.backend.system.school.dataio.controller;
 
+import com.example.backend.system.jobs.service.LongJobs;
+import org.springframework.web.bind.annotation.RequestHeader;
+import java.util.Map;
 import com.example.backend.exception.ApiException;
 import com.example.backend.system.school.dataio.dto.SchoolImport;
 import com.example.backend.system.school.dataio.service.SchoolCsvParser;
@@ -18,6 +21,7 @@ import org.springframework.web.multipart.MultipartFile;
 @RequiredArgsConstructor
 public class SchoolImportController {
     private final SchoolImportService service;
+    private final LongJobs jobs;
 
     /** The import template as CSV, or as an Excel workbook with ?format=xlsx: both are accepted back by the import. */
     @GetMapping("/template")
@@ -41,7 +45,9 @@ public class SchoolImportController {
     }
 
     @PostMapping(value = "/commit", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public SchoolImport.Result commit(@PathVariable UUID schoolId, @RequestBody SchoolImport.Request request) {
-        return service.commit(schoolId, request);
+    public ResponseEntity<Object> commit(@PathVariable UUID schoolId, @RequestBody SchoolImport.Request request,
+            @RequestHeader(name = LongJobs.ID_HEADER, required = false) UUID job) {
+        return jobs.run(job, "IMPORT_" + request.kind(), Map.of("schoolId", schoolId, "rows", request.rows() == null ? 0 : request.rows().size()),
+                () -> service.commit(schoolId, request));
     }
 }

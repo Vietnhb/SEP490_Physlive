@@ -46,7 +46,6 @@ test("school reports, rosters and billing refresh after relevant changes only", 
   assert.ok(affectedBy(school + "/reports/summary", school + "/users/1/suspend"));
   assert.ok(affectedBy(school + "/reports/classes", school + "/classes/1/students/2/transfer"));
   assert.ok(affectedBy(school + "/classes/1/grades", "/assignments/1/submissions/2"));
-  assert.ok(affectedBy("/user/students", school + "/classes/1/students"));
   assert.ok(affectedBy("/assignments/mine/teacher/classes", school + "/classes/1/teachers"));
   assert.ok(affectedBy("/student/classes", school + "/classes/1/students/2/transfer"));
   assert.ok(affectedBy("/auth/plans", "/admin/plans/STARTER"));

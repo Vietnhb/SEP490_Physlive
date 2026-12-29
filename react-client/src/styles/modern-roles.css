@@ -53,177 +53,14 @@
 }
 
 /* Assignment workspace: the assignment studio uses the same three-pane shell as /workspace. */
-.assignment-workspace-main {
-  display: grid !important;
-  grid-template-columns: 260px minmax(360px, 1fr) minmax(370px, 440px);
-  grid-template-rows: minmax(0, 1fr);
-  align-items: stretch;
-  gap: 0;
-  width: 100%;
-  height: calc(100dvh - 56px);
-  min-height: 0;
-  padding: 12px 20px 16px;
-  overflow: hidden;
-}
-
-.assignment-workspace-main > .learn-library-pane {
-  grid-column: 1;
-  grid-row: 1;
-  min-height: 0;
-  border: 1px solid var(--learn-line);
-  border-top: 0;
-  border-bottom: 0;
-  border-left: 0;
-  border-radius: 0;
-  box-shadow: none;
-}
-
-.assignment-workspace-content {
-  grid-column: 2;
-  grid-row: 1;
-  display: flex;
-  min-width: 0;
-  min-height: 0;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.assignment-workspace-content-standard { display: contents; }
-
-.assignment-workspace-main > .assignment-workspace-container {
-  display: flex;
-  grid-column: 2;
-  grid-row: 1;
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-}
-.assignment-workspace-content .assignment-flow-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-}
-.assignment-history-rail {
-  grid-column: 3;
-  grid-row: 1;
-  display: flex;
-  min-width: 0;
-  min-height: 0;
-  flex-direction: column;
-  overflow: hidden;
-  padding: 12px;
-  border-left: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
-}
-.assignment-history-rail > .assignment-history-panel {
-  flex: 1 1 auto;
-  min-height: 0;
-  margin: 0;
-  overflow: hidden;
-}
-.assignment-history-rail .assignment-history-list {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-}
 
 /* Keep pane scrollbars quiet and remove Chromium's legacy arrow buttons. */
-.assignment-workspace-main,
-.assignment-workspace-main * {
-  scrollbar-width: thin;
-  scrollbar-color: var(--subtle) transparent;
-}
-.assignment-workspace-main *::-webkit-scrollbar { width: 8px; height: 8px; }
-.assignment-workspace-main *::-webkit-scrollbar-track { background: transparent; }
-.assignment-workspace-main *::-webkit-scrollbar-thumb {
-  border: 2px solid transparent;
-  border-radius: 999px;
-  background: var(--subtle);
-  background-clip: padding-box;
-}
-.assignment-workspace-main *::-webkit-scrollbar-thumb:hover { background-color: var(--muted); }
-.assignment-workspace-main *::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
-
-.assignment-workspace-container {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  width: 100%;
-  min-width: 0;
-  min-height: 0;
-  margin: 0;
-}
-
-.assignment-workspace-container > .status-pill {
-  flex: 0 0 auto;
-}
 
 /* Modern Navigation Tabs */
-.modern-tabs {
-  display: flex;
-  gap: 6px;
-  background: var(--surface-3);
-  padding: 4px;
-  border-radius: var(--radius-md);
-  margin-bottom: 24px;
-  overflow-x: auto;
-  border: 1px solid var(--border-subtle);
-}
-
-.modern-tab-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 16px;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 13px;
-  font-weight: 600;
-  border: 0;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  white-space: nowrap;
-}
-
-.modern-tab-btn:hover {
-  color: var(--text-primary);
-  background: color-mix(in srgb, var(--surface) 60%, transparent);
-}
-
-.modern-tab-btn.active {
-  background: var(--surface);
-  color: var(--text-primary);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-}
 
 /* Modern Cards */
-.modern-card {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  padding: 24px;
-  box-shadow: var(--shadow-sm);
-  margin-bottom: 24px;
-  transition: box-shadow 0.2s ease, border-color 0.2s ease;
-}
 
 /* Assignment history: keep card information legible in the narrow workspace pane. */
-.assignment-history-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.assignment-history-list {
-  display: grid;
-  gap: 12px;
-}
 
 /* Reviewer page: a stable left review navigation and a full-width content area. */
 
@@ -231,119 +68,11 @@
 
 /* Prediction Gate Box (Student Feature FR-STU-02) */
 
-.prediction-submit-btn {
-  align-self: flex-start;
-  background: var(--success);
-  color: var(--surface);
-  border: 0;
-  border-radius: var(--radius-md);
-  padding: 10px 22px;
-  font-weight: 700;
-  font-size: 14px;
-  cursor: pointer;
-  transition: background 0.15s ease, transform 0.15s ease;
-}
-
-.prediction-submit-btn:hover:not(:disabled) {
-  background: var(--success);
-}
-
-.prediction-submit-btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
 /* Unlocked Simulation Banner */
 
 /* Modern Tables */
-.modern-table-wrapper {
-  overflow-x: auto;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-}
-
-.modern-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13.5px;
-  text-align: left;
-}
-
-.modern-table th {
-  background: var(--surface-2);
-  color: var(--text-muted);
-  font-weight: 600;
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.modern-table td {
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--border-subtle);
-  color: var(--text-primary);
-  vertical-align: middle;
-}
-
-.modern-table tbody tr:last-child td {
-  border-bottom: 0;
-}
-
-.modern-table tbody tr:hover {
-  background: var(--surface-2);
-}
 
 /* Status Badges */
-.status-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 9px;
-  border-radius: var(--radius-full);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-}
-
-.status-pill.pass,
-.status-pill.approved,
-.status-pill.active,
-.status-pill.completed {
-  background: var(--status-pass-bg);
-  color: var(--status-pass-text);
-  border: 1px solid var(--status-pass-border);
-}
-
-.status-pill.fail,
-.status-pill.rejected{
-  background: var(--status-fail-bg);
-  color: var(--status-fail-text);
-  border: 1px solid var(--status-fail-border);
-}
-
-.status-pill.draft,
-.status-pill.pending,
-.status-pill.open {
-  background: var(--status-warn-bg);
-  color: var(--status-warn-text);
-  border: 1px solid var(--status-warn-border);
-}
-
-.status-pill.closed {
-  background: var(--bg-surface-subtle);
-  color: var(--text-secondary);
-  border: 1px solid var(--border-subtle);
-}
-
-.status-pill.info {
-  background: var(--status-info-bg);
-  color: var(--status-info-text);
-  border: 1px solid var(--status-info-border);
-}
 
 /* Modern Form Controls */
 .form-row {
@@ -399,11 +128,6 @@
   max-width: 1600px;
 }
 
-.student-layout-assigned .modern-card,
-.student-layout-library .modern-card {
-  width: 100%;
-}
-
 @media (max-width: 768px) {
   .student-main .modern-container {
     width: 100%;
@@ -417,33 +141,3 @@
 }
 
 /* Responsive */
-
-@media (max-width: 1100px) and (min-width: 769px) {
-  .assignment-workspace-main { grid-template-columns: 200px minmax(300px, 1fr) 330px; }
-  
-}
-
-@media (max-width: 768px) {
-
-  .assignment-workspace-main {
-    height: calc(100dvh - 54px);
-    padding: 10px 12px 12px;
-    overflow-y: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(240px, 32vh) minmax(420px, 1fr) minmax(420px, 60vh); }
-
-  .assignment-workspace-main > .learn-library-pane { grid-column: 1; grid-row: 1; }
-  .assignment-workspace-main > .assignment-workspace-container { grid-column: 1; grid-row: 2; }
-  .assignment-history-rail { grid-column: 1; grid-row: 3; border: 1px solid var(--border-subtle); min-height: 60vh; }
-  .assignment-workspace-content { grid-column: 1; grid-row: 2; overflow: visible; }
-
-  .assignment-workspace-container {
-    min-height: 0;
-  }
-
-  
-
-  
-
-  
-
-  
-}

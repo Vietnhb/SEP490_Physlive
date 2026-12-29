@@ -2,7 +2,7 @@ import { ShimmerBlock, ShimmerText } from "../../../shared/ui/Shimmer";
 import { Button } from "@radix-ui/themes";
 import type { Assignment } from "../../../shared/types/physlive";
 import LearningIcon from "../../../shared/ui/LearningIcon";
-import { useAssignmentClock } from "../hooks/useAssignmentClock";
+import { useAssignmentClock } from "../../../shared/hooks/useAssignmentClock";
 import { studentAssignmentState, studentAssignmentSummary } from "../model/studentAssignmentState";
 import s from "./StudentHome.module.css";
 

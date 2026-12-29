@@ -390,7 +390,7 @@ class _ReviewerTopicsScreenState extends State<ReviewerTopicsScreen> {
                     _normLifecycle(asString(s['lifecycleStatus'])) == 'RETIRED',
               )
               .toList();
-          final q = _query.trim().toLowerCase();
+          final q = _query.trim().folded;
           final shown =
               switch (_status) {
                     'DRAFT' => draft,
@@ -404,7 +404,7 @@ class _ReviewerTopicsScreenState extends State<ReviewerTopicsScreen> {
                     final hay =
                         '${asString(s['name']) ?? ''} ${asString(s['topic']) ?? ''} ${asString(s['schemaId']) ?? ''} ${g.isNotEmpty ? 'lớp $g' : ''}'
                             .toLowerCase();
-                    return hay.contains(q);
+                    return hay.folded.contains(q);
                   })
                   .toList();
 
@@ -687,13 +687,13 @@ class _ReviewerSchemaHistoryScreenState
       body: Loader<List<Json>>(
         load: _load,
         builder: (context, items, reload) {
-          final q = _query.trim().toLowerCase();
+          final q = _query.trim().folded;
           final shown = items.where((e) {
             final act = (asString(e['action']) ?? '').toUpperCase();
             if (!_matchesAction(act)) return false;
             if (q.isEmpty) return true;
             return '${asString(e['topicName']) ?? ''} ${asString(e['schemaId']) ?? ''} ${asString(e['version']) ?? ''} ${asString(e['actorName']) ?? ''} ${asString(e['actorEmail']) ?? ''} ${asString(e['note']) ?? ''}'
-                .toLowerCase()
+                .folded
                 .contains(q);
           }).toList();
 
@@ -919,7 +919,7 @@ class _ReviewerLawGapsScreenState extends State<ReviewerLawGapsScreen> {
               ? _topicFilter
               : 'ALL';
 
-          final q = _query.trim().toLowerCase();
+          final q = _query.trim().folded;
           final shown = visibleByClaim.where((g) {
             if (_status == 'OPEN' && _claimFilter != 'ALL') {
               final assignedId = asInt(g['assignedToId']);
@@ -936,7 +936,7 @@ class _ReviewerLawGapsScreenState extends State<ReviewerLawGapsScreen> {
             if (q.isEmpty) return true;
             final kindText = _gapKinds[kind]?.short ?? kind;
             return '${asString(g['label']) ?? ''} ${asString(g['role']) ?? ''} ${asString(g['unit']) ?? ''} ${topicLabel(asString(g['topic']))} ${asString(g['exampleDescription']) ?? ''} ${asString(g['exampleFormula']) ?? ''} $kindText'
-                .toLowerCase()
+                .folded
                 .contains(q);
           }).toList();
 

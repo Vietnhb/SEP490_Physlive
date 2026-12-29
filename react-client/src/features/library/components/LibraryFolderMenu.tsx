@@ -2,15 +2,14 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import type { LibraryFolder } from "../../../shared/types/physlive";
 import { deleteLibraryFolder, renameLibraryFolder } from "../api/libraryApi";
-import { teacherLibraryStore } from "../hooks/useTeacherLibrary";
-import { getToken } from "../../../shared/lib/token";
+import { librarySession, teacherLibraryStore } from "../hooks/useTeacherLibrary";
 import { apiMessage } from "../../../shared/lib/apiError";
 
 const Dots = () => <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /><circle cx="5" cy="12" r="1" /></svg>;
 
 /** Keeps the shared library store in step, unless the account changed while the request was in flight. */
 const commit = (session: string | null, change: (folders: LibraryFolder[]) => LibraryFolder[]) => {
-  if (getToken() === session && teacherLibraryStore.getState().session === session)
+  if (librarySession() === session && teacherLibraryStore.getState().session === session)
     teacherLibraryStore.setState(state => ({ folders: change(state.folders) }));
 };
 
@@ -43,7 +42,7 @@ export default function LibraryFolderMenu({ folder, itemCount, onRenaming }: Rea
     stop(event);
     const next = name.trim();
     if (!next || next === folder.name) { endRename(); return; }
-    const session = getToken();
+    const session = librarySession();
     setBusy(true); setError("");
     try {
       const saved = await renameLibraryFolder(folder.id, next);
@@ -53,7 +52,7 @@ export default function LibraryFolderMenu({ folder, itemCount, onRenaming }: Rea
     finally { setBusy(false); }
   };
   const remove = async () => {
-    const session = getToken();
+    const session = librarySession();
     setBusy(true); setError("");
     try {
       await deleteLibraryFolder(folder.id);

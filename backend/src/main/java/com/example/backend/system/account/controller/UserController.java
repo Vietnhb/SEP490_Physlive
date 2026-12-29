@@ -4,9 +4,7 @@ import com.example.backend.system.account.dto.ProfileRequest;
 import com.example.backend.system.account.dto.UserResponse;
 import com.example.backend.system.account.service.UserService;
 import com.example.backend.system.school.dto.LicenseStatusResponse;
-import com.example.backend.system.school.dto.SchoolClassContracts.StudentOptionResponse;
 import jakarta.validation.Valid;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -56,10 +54,5 @@ public class UserController {
     @PutMapping("me/avatar")
     public UserResponse updateAvatar(Authentication authentication, @Valid @RequestBody ProfileRequest.Avatar request) {
         return userService.updateAvatar(authentication.getName(), request.avatarUrl());
-    }
-
-    @GetMapping("students")
-    public List<StudentOptionResponse> getStudents() {
-        return userService.getAssignableStudents();
     }
 }

@@ -2,11 +2,7 @@ package com.example.backend.base.web.controller;
 
 import com.example.backend.base.web.dto.ErrorResponse;
 import com.example.backend.exception.ApiException;
-import com.example.backend.exception.CanonicalContractException;
-import com.example.backend.exception.OutputContractException;
-import com.example.backend.exception.PhysicsDomainException;
 import com.example.backend.exception.SchemaCompilationException;
-import com.example.backend.exception.SchemaRoutingException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -22,6 +18,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @Slf4j
@@ -33,40 +30,12 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(ex.getStatus()).body(error);
     }
 
-    @ExceptionHandler(CanonicalContractException.class)
-    public ResponseEntity<ErrorResponse> handleCanonicalContract(CanonicalContractException ex) {
-        log.warn("Invalid canonical contract", ex);
-        return ResponseEntity.unprocessableEntity().body(new ErrorResponse(422, "Dữ liệu mô phỏng không đúng định dạng. Vui lòng kiểm tra lại đầu vào."));
-    }
-
     /** Invalid server-owned schema data is an internal configuration error. */
     @ExceptionHandler(SchemaCompilationException.class)
     public ResponseEntity<ErrorResponse> handleSchemaCompilation(SchemaCompilationException ex) {
         log.error("Invalid schema configuration", ex);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(new ErrorResponse(500, "Cấu hình mô hình không hợp lệ. Vui lòng liên hệ quản trị viên."));
-    }
-
-    /** Routing found no eligible candidate; the problem needs more information or human selection. */
-    @ExceptionHandler(SchemaRoutingException.class)
-    public ResponseEntity<ErrorResponse> handleSchemaRouting(SchemaRoutingException ex) {
-        log.warn("Schema routing failed", ex);
-        return ResponseEntity.unprocessableEntity().body(new ErrorResponse(422, "Chưa tìm được mô hình phù hợp. Vui lòng bổ sung mô tả hoặc chọn lại chủ đề."));
-    }
-
-    /** A request quantity falls outside a model's physical domain. */
-    @ExceptionHandler(PhysicsDomainException.class)
-    public ResponseEntity<ErrorResponse> handlePhysicsDomain(PhysicsDomainException ex) {
-        log.warn("Invalid physics input", ex);
-        return ResponseEntity.unprocessableEntity().body(new ErrorResponse(422, "Thông số nằm ngoài phạm vi tính toán của mô hình. Vui lòng kiểm tra lại giá trị và đơn vị."));
-    }
-
-    /** Solver-generated output violating its pinned contract is an internal solver defect. */
-    @ExceptionHandler(OutputContractException.class)
-    public ResponseEntity<ErrorResponse> handleOutputContract(OutputContractException ex) {
-        log.error("Invalid solver output", ex);
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(new ErrorResponse(500, "Kết quả tính toán mô phỏng không hợp lệ. Vui lòng thử lại sau."));
     }
 
     /** What people call the fields of the request forms; a field not listed is reported by its message alone. */
@@ -145,6 +114,11 @@ public class GlobalExceptionHandler {
             MethodArgumentTypeMismatchException.class})
     public ResponseEntity<ErrorResponse> handleBadParameter(Exception ex) {
         return ResponseEntity.badRequest().body(new ErrorResponse(400, "Tham số yêu cầu không hợp lệ"));
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ErrorResponse> handleUploadTooLarge(MaxUploadSizeExceededException ex) {
+        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(new ErrorResponse(413, "Tệp tải lên quá lớn. Hãy chọn tệp nhỏ hơn."));
     }
 
     @ExceptionHandler(NoResourceFoundException.class)

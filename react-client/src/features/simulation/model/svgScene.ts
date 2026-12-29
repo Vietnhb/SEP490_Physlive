@@ -40,3 +40,32 @@ export function playRate(authored: number | undefined, duration: number) {
   if (duration > 0 && duration / rate < SHORTEST_ON_SCREEN) return duration / 5;
   return rate;
 }
+
+/** The least and the greatest value of every field over a run. */
+export function rangesOf(timeline: SolverTimeline) {
+  const ranges: Record<string, { min: number; max: number }> = {};
+  for (const frame of timeline.frames) for (const [key, value] of Object.entries(frame.values)) {
+    const range = ranges[key];
+    if (range) { range.min = Math.min(range.min, value); range.max = Math.max(range.max, value); }
+    else ranges[key] = { min: value, max: value };
+  }
+  return ranges;
+}
+
+/**
+ * The fields that read something else at the same instants of two runs, by more than a reading shows. A tenth of the
+ * instants has to: a sign or a step caught just as it turns is not a change.
+ */
+export function changedFields(first: SolverTimeline, second: SolverTimeline, instants = 40): ReadonlySet<string> {
+  const end = Math.min(first.durationSeconds, second.durationSeconds);
+  const largest = new Map<string, number>(), apart = new Map<string, number[]>();
+  for (let index = 0; index <= instants; index++) {
+    const before = sampleTimeline(first, end * index / instants), after = sampleTimeline(second, end * index / instants);
+    for (const key of Object.keys(after)) {
+      const was = before[key] ?? 0;
+      largest.set(key, Math.max(largest.get(key) ?? 0, Math.abs(after[key]), Math.abs(was)));
+      apart.set(key, [...(apart.get(key) ?? []), Math.abs(after[key] - was)]);
+    }
+  }
+  return new Set([...apart].filter(([key, distances]) => distances.filter(distance => distance > 2e-3 * largest.get(key)!).length > instants / 10).map(([key]) => key));
+}

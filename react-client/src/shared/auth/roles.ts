@@ -35,7 +35,7 @@ const PLATFORM_ROLES = new Set<RoleType>([ROLE_NAMES.ADMIN, ROLE_NAMES.MANAGER, 
 export const LEARNING_MANAGER_ROLES = [ROLE_NAMES.STAFF] as const;
 
 /** Roles that may review shared simulation content. */
-export const CONTENT_REVIEW_ROLES = [ROLE_NAMES.REVIEWER, ROLE_NAMES.MANAGER] as const;
+export const CONTENT_REVIEW_ROLES = [ROLE_NAMES.REVIEWER] as const;
 
 export function hasRole<T extends string>(role: string | null | undefined, roles: readonly T[]): role is T {
   return role != null && roles.includes(role as T);
@@ -94,12 +94,12 @@ export function assignableRoles(actor: string | null | undefined, currentRole?: 
   return [];
 }
 
-export function roleHome(role: string | null | undefined, billingRequired = false): string {
+export function roleHome(role: string | null | undefined): string {
   switch (role) {
     case 'ADMIN': return '/admin';
     case 'MANAGER': return '/manager';
     case 'REVIEWER': return '/reviewer';
-    case 'SCHOOL': return billingRequired ? '/school/billing' : '/school';
+    case 'SCHOOL': return '/school';
     case 'STAFF': return '/teacher';
     case 'STUDENT': return '/student';
     default: return '/';

@@ -160,17 +160,19 @@ public class GeneratedSimulationStorage {
     }
 
     @Transactional
-    public void updateVisual(UUID id, ObjectNode generated) {
+    public void updateVisual(UUID id, ObjectNode generated, java.util.function.Function<ObjectNode, String> signedNow) {
         var user = currentUser.requireCurrentUser();
         var simulation = simulations.findByIdAndOwnerId(id, user.getId())
                 .orElseThrow(() -> ApiException.notFound("Không tìm thấy mô phỏng"));
         var previous = runs.findFirstBySimulationIdOrderByCreatedAtDesc(id)
                 .orElseThrow(() -> ApiException.notFound("Không có dữ liệu mô phỏng đã lưu"));
         ObjectNode snapshot = ((ObjectNode) previous.getResult()).deepCopy();
-        for (String key : java.util.List.of("schemaId", "schemaVersion", "description", "planSignature")) {
-            if (!snapshot.path(key).equals(generated.path(key)))
-                throw ApiException.conflict("Thiết kế mới không thuộc kế hoạch vật lý của bài đã lưu");
+        for (String key : java.util.List.of("schemaId", "schemaVersion", "description")) {
+            if (!snapshot.path(key).equals(generated.path(key))) throw anotherPlan();
         }
+        // the page holds the signature it was opened with, which is newer than the stored one after a change of key
+        if (!snapshot.path("planSignature").equals(generated.path("planSignature"))
+                && !signedNow.apply(snapshot).equals(generated.path("planSignature").asText())) throw anotherPlan();
         var program = generated.path(SIMULATION_SPEC).path(VISUAL_PROGRAM);
         if (!program.isObject() || (program.path("code").asText().isBlank() && !program.path("scene").isObject()))
             throw ApiException.badRequest("Thiếu cảnh minh họa mới");
@@ -188,4 +190,6 @@ public class GeneratedSimulationStorage {
         entities.flush();
         library.sceneChanged(id, user.getId());
     }
+
+    private static ApiException anotherPlan() { return ApiException.conflict("Thiết kế mới không thuộc kế hoạch vật lý của bài đã lưu"); }
 }

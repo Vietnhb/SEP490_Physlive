@@ -16,13 +16,14 @@ import { ShimmerBars, ShimmerChart, ShimmerRows } from "../../../shared/ui/Shimm
 import type { AdminAnalytics } from "../api/userApi";
 import AccountStatusBadge from "../components/AccountStatusBadge";
 import s from "./Admin.module.css";
+import { dayText } from "../../../shared/lib/dateText";
 
 type Revenue = AdminAnalytics["revenue"];
 const ROLE_ORDER: RoleType[] = ["STUDENT", "STAFF", "SCHOOL", "REVIEWER", "MANAGER", "ADMIN"];
 const number = (value: number) => value.toLocaleString("vi-VN");
 const money = (value: number) => number(value) + " ₫";
 const compactMoney = (value: number) => new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", notation: "compact", maximumFractionDigits: 1 }).format(value);
-const day = (value: string) => new Date(value).toLocaleDateString("vi-VN");
+const day = (value: string) => dayText(value);
 const PAYMENT: Record<string, { label: string; color: "green" | "red" }> = {
   PAID: { label: "Đã thanh toán", color: "green" }, FAILED: { label: "Thất bại", color: "red" },
 };

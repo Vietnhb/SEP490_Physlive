@@ -16,6 +16,8 @@ import type { CustomerUsageReport as Report, UsageMetric, UsagePoint, UsageSchoo
 import s from "./CustomerUsageReport.module.css";
 import type { ExportFormat } from "../../../shared/lib/spreadsheet";
 import ExportMenu from "../../../shared/ui/ExportMenu";
+import { dayText, dayTimeText } from "../../../shared/lib/dateText";
+import { useNarrowScreen } from "../../../shared/hooks/useNarrowScreen";
 
 const numbers = (value: number) => value.toLocaleString("vi-VN");
 const compact = (value: number) => new Intl.NumberFormat("vi-VN", { notation: "compact", maximumFractionDigits: 1 }).format(value);
@@ -27,7 +29,7 @@ const care: Record<string, { label: string; color: string }> = {
 };
 const trendLabels = { aiCalls: "Dùng AI", activeUsers: "Người dùng", revenue: "Doanh thu" } as const;
 const localYear = () => Number(new Intl.DateTimeFormat("en", { year: "numeric", timeZone: "Asia/Ho_Chi_Minh" }).format(new Date()));
-const date = (value: string | null) => value ? new Date(value).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "Chưa ghi nhận";
+const date = (value: string | null) => value ? dayText(value) : "Chưa ghi nhận";
 const valueText = (value: number, metric: UsageMetric) => numbers(value) + (metric === "revenue" ? " ₫" : "");
 const periodText = (year: number, month: string | number | null) => month ? "Tháng " + month + "/" + year : "Năm " + year;
 function Choice({ label, value, onChange, options }: Readonly<{ label: string; value: string; onChange: (value: string) => void; options: [string, string][] }>) {
@@ -37,7 +39,8 @@ function Trend({ points, metric, asOf }: Readonly<{ points: UsagePoint[]; metric
   const id = useId().replaceAll(":", "");
   const [selected, setSelected] = useState<number | null>(null);
   const max = Math.max(...points.map(point => point[metric]), 1);
-  const width = 600, height = 240, left = 48, right = 20, top = 20, bottom = 36;
+  const narrow = useNarrowScreen();
+  const width = narrow ? 380 : 600, height = 240, left = 48, right = 20, top = 20, bottom = 36;
   const x = (i: number) => left + i * (width - left - right) / Math.max(1, points.length - 1);
   const y = (v: number) => top + (height - top - bottom) * (1 - v / max);
   const cutoff = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(asOf));
@@ -57,7 +60,7 @@ function Trend({ points, metric, asOf }: Readonly<{ points: UsagePoint[]; metric
       <defs><linearGradient id={id} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="currentColor" stopOpacity=".20" /><stop offset="100%" stopColor="currentColor" stopOpacity="0" /></linearGradient></defs>
       {[0, 1, 2, 3, 4].map(i => <g key={i}><line x1={left} x2={width - right} y1={y(max * i / 4)} y2={y(max * i / 4)} className={s.gridLine} /><text x={left - 10} y={y(max * i / 4) + 4} textAnchor="end">{compact(max * i / 4)}</text></g>)}
       {lastRecorded && <><polygon points={x(recorded[0].i) + "," + y(0) + " " + path + " " + x(lastRecorded.i) + "," + y(0)} fill={"url(#" + id + ")"} /><polyline points={path} fill="none" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" /></>}
-      {points.map((p, i) => <g key={p.label}>{(i % Math.ceil(points.length / 12) === 0 || i === points.length - 1) && <text x={x(i)} y={height - 10} textAnchor="middle">{p.label.length === 7 ? "T" : ""}{Number(p.label.slice(-2))}</text>}{p.label <= cutoff.slice(0, p.label.length) && <circle cx={x(i)} cy={y(p[metric])} r={selected === i ? 7 : 4} tabIndex={0} aria-label={pointText(p)} onMouseEnter={() => setSelected(i)} onMouseLeave={() => setSelected(null)} onFocus={() => setSelected(i)} onBlur={() => setSelected(null)} className={s.point}><title>{pointText(p)}</title></circle>}</g>)}
+      {points.map((p, i) => <g key={p.label}>{(i % Math.ceil(points.length / (narrow ? 6 : 12)) === 0 || i === points.length - 1) && <text x={x(i)} y={height - 10} textAnchor="middle">{p.label.length === 7 ? "T" : ""}{Number(p.label.slice(-2))}</text>}{p.label <= cutoff.slice(0, p.label.length) && <circle cx={x(i)} cy={y(p[metric])} r={selected === i ? 7 : 4} tabIndex={0} aria-label={pointText(p)} onMouseEnter={() => setSelected(i)} onMouseLeave={() => setSelected(null)} onFocus={() => setSelected(i)} onBlur={() => setSelected(null)} className={s.point}><title>{pointText(p)}</title></circle>}</g>)}
     </svg><div className={s.chartLegend}><span />{metricLabels[metric]}<small>Đơn vị: {renderMetric()}</small></div>
     {!points.some(p => p[metric] > 0) && <p className={s.zeroNote}>Chưa ghi nhận {metricLabels[metric].toLowerCase()} trong kỳ này.</p>}
   </div>;
@@ -117,7 +120,7 @@ export default function CustomerUsageReport() {
       { label: "Lượt dùng AI", value: data && numbers(data.summary.aiCalls), note: numbers(data?.summary.tokens ?? 0) + " token được ghi nhận", icon: "atom", tone: s.purple },
       { label: "Doanh thu trong kỳ", value: data && compact(data.summary.revenue) + " ₫", exact: data && valueText(data.summary.revenue, "revenue"), note: "Chỉ giao dịch đã thanh toán", icon: "chart", tone: s.teal },
     ] as const).map(card => <article data-kpi className={s.stat + " " + card.tone} key={card.label}><span className={s.statIcon}><LearningIcon name={card.icon} /></span><span>{card.label}</span><strong title={"exact" in card ? card.exact : card.value}>{card.value ?? "—"}</strong><small>{card.note}</small></article>)}</section>
-      <div className={s.periodRow}><span className={s.period}><LearningIcon name="activity" />{period}</span><small>Dữ liệu cập nhật {data ? new Date(data.asOf).toLocaleString("vi-VN") : <ShimmerText width="11em" />}</small></div></>}
+      <div className={s.periodRow}><span className={s.period}><LearningIcon name="activity" />{period}</span><small>Dữ liệu cập nhật {data ? dayTimeText(data.asOf) : <ShimmerText width="11em" />}</small></div></>}
     <RefreshButton disabled={resource.refreshing} onClick={() => void resource.refresh()} />
     <PageActions><ExportMenu onSelect={format => void download(format)}><Button disabled={exporting || !data?.totalElements || !!resource.error}><LearningIcon name="download" />{exporting ? "Đang xuất…" : "Xuất báo cáo"}</Button></ExportMenu></PageActions>
     <form className={s.filters} aria-label="Bộ lọc khách hàng" onSubmit={apply}>

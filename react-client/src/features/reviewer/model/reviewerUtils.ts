@@ -1,4 +1,5 @@
 import { textOf } from "../../../shared/lib/textOf";
+import { dayText } from "../../../shared/lib/dateText";
 
 export function reviewerStatusLabel(status: string) {
   const labels: Record<string, string> = {
@@ -23,13 +24,13 @@ export function timeAgo(value?: string | null) {
   if (hours < 24) return `${hours} giờ trước`;
   const days = Math.round(hours / 24);
   if (days < 30) return `${days} ngày trước`;
-  return date.toLocaleDateString("vi-VN");
+  return dayText(date);
 }
 
 export function formatDate(value?: string | null) {
   if (!value) return "—";
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString("vi-VN");
+  return Number.isNaN(date.getTime()) ? "—" : dayText(date);
 }
 
 /** Strips Vietnamese tone/diacritic marks and normalizes đ/Đ → d so partial Telex typing ("đinh" → "Định") still matches. */

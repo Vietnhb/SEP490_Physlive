@@ -1,9 +1,11 @@
+import { runJob } from "../../../shared/api/longJob";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Badge, Button, Spinner, Text, TextArea } from "@radix-ui/themes";
 import api from "../../../shared/api/client";
 import { useResource } from "../../../shared/hooks/operationsData";
 import { ReviewerDialog } from "./ReviewerDialog";
+import { materialRefused, TOPIC_MATERIAL_HINT } from "../model/topicMaterial";
 
 export type ExtractedTopicPayload = {
   name?: string;
@@ -68,6 +70,13 @@ export function TopicAiExtractDialog({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const isPdf = Boolean(file && (file.name.toLowerCase().endsWith(".pdf") || file.type === "application/pdf"));
 
+  const pickFile = (picked: File | null) => {
+    const refused = picked && materialRefused(picked);
+    setError(refused);
+    setFile(refused ? null : picked);
+    if (refused && fileInputRef.current) fileInputRef.current.value = "";
+  };
+
   const runExtract = async () => {
     if (!file && !notes.trim()) {
       setError("Vui lòng chọn tệp sách/tài liệu/ảnh hoặc dán nội dung vật lý để AI trích xuất.");
@@ -85,12 +94,12 @@ export function TopicAiExtractDialog({
       if (isPdf && pageTo.trim()) form.append("pageTo", pageTo.trim());
       form.append("currentStateJson", JSON.stringify(currentState));
 
-      const response = await api.post<ExtractApiResponse>("/reviewer/schema-versions/ai-extract", form, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
-      onApply(response.data.extracted ?? {}, {
-        usedModel: response.data.usedModel,
-        tokens: response.data.sandboxUsage?.tokens,
+      const answer = await runJob(job => api.post<ExtractApiResponse>("/reviewer/schema-versions/ai-extract", form, {
+        headers: { "Content-Type": "multipart/form-data", ...job },
+      }));
+      onApply(answer.extracted ?? {}, {
+        usedModel: answer.usedModel,
+        tokens: answer.sandboxUsage?.tokens,
       });
       onClose();
     } catch (err) {
@@ -144,7 +153,7 @@ export function TopicAiExtractDialog({
       >
         <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
           <Text size="2" weight="bold">Tệp sách, tài liệu hoặc ảnh chụp bài học</Text>
-          <Text size="1" color="gray">Hỗ trợ: .pdf, .docx, .txt, .md, .csv, .json, .png, .jpg, .webp (tối đa 25 MB)</Text>
+          <Text size="1" color="gray">{TOPIC_MATERIAL_HINT}</Text>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <input
@@ -152,7 +161,7 @@ export function TopicAiExtractDialog({
             type="file"
             accept=".pdf,.docx,.txt,.md,.csv,.json,.png,.jpg,.jpeg,.webp"
             style={{ display: "none" }}
-            onChange={e => setFile(e.target.files?.[0] ?? null)}
+            onChange={e => pickFile(e.target.files?.[0] ?? null)}
           />
           {file && (
             <Badge color="teal" variant="soft" size="2">

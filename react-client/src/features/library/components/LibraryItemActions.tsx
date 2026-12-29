@@ -3,12 +3,13 @@ import { createPortal } from "react-dom";
 import type { LibraryFolder, LibraryItem } from "../../../shared/types/physlive";
 import axios from "axios";
 import { deleteLibraryItem, moveLibraryItem, renameLibraryItem, shareLibraryItem } from "../api/libraryApi";
-import { teacherLibraryStore } from "../hooks/useTeacherLibrary";
-import { getToken } from "../../../shared/lib/token";
+import { librarySession, teacherLibraryStore } from "../hooks/useTeacherLibrary";
 import Icon from "../../../shared/ui/LearningIcon";
 import { inCommunity, inSchool, isPersonal, reviewLabel, sideComment, sideStatus, type ShareSide } from "../model/shareStatus";
 import "../styles/library-actions.css";
 import { useTopicName } from "../../../shared/hooks/useTopicName";
+import { dayTimeText } from "../../../shared/lib/dateText";
+import { matchesSearch } from "../../../shared/lib/searchText";
 
 /** The two shares are independent: an item can be in its school and in the community at the same time. */
 const SHARE_OPTIONS: { side: ShareSide; label: string; help: string }[] = [
@@ -16,7 +17,7 @@ const SHARE_OPTIONS: { side: ShareSide; label: string; help: string }[] = [
   { side: "community", label: "Kho cộng đồng", help: "Người kiểm duyệt của PhysLive duyệt trước khi hiển thị." },
 ];
 
-export default function LibraryItemActions({ item, folders }: Readonly<{ item: LibraryItem; folders: LibraryFolder[] }>) {
+export default function LibraryItemActions({ item, folders, className = "library-more" }: Readonly<{ item: LibraryItem; folders: LibraryFolder[]; /** The look of the three-dot button where it is put. */ className?: string }>) {
   const topicName = useTopicName();
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDialogElement>(null);
@@ -48,11 +49,11 @@ export default function LibraryItemActions({ item, folders }: Readonly<{ item: L
   }, [position, mode]);
   const run = async (operation: () => Promise<LibraryItem | null>) => {
     if (busy) return;
-    const session = getToken();
+    const session = librarySession();
     setBusy(true); setError("");
     try {
       const updated = await operation();
-      if (getToken() === session && teacherLibraryStore.getState().session === session) {
+      if (librarySession() === session && teacherLibraryStore.getState().session === session) {
         teacherLibraryStore.setState(state => ({ items: updated
           ? state.items.map(value => value.id === item.id ? updated : value)
           : state.items.filter(value => value.id !== item.id) }));
@@ -64,9 +65,12 @@ export default function LibraryItemActions({ item, folders }: Readonly<{ item: L
     }
     finally { setBusy(false); }
   };
-  const normalizedFolderQuery = folderQuery.trim().toLocaleLowerCase("vi");
-  const matchingFolders = folders.filter(folder => folder.name.toLocaleLowerCase("vi").includes(normalizedFolderQuery));
+  const normalizedFolderQuery = folderQuery.trim();
+  const matchingFolders = folders.filter(folder => matchesSearch(folder.name, normalizedFolderQuery));
   const personal = isPersonal(item);
+  // a copy keeps its first author and cannot be shared; one shared before this rule can still be taken back
+  const copied = Boolean(item.clonedFromId);
+  const shareOptions = SHARE_OPTIONS.filter(option => !copied || sideStatus(item, option.side));
   const sharedWith = { school: Boolean(item.schoolShared), community: item.visibility === "PUBLIC" };
   const shareSummary = SHARE_OPTIONS.flatMap(option => {
     const status = sideStatus(item, option.side);
@@ -78,7 +82,7 @@ export default function LibraryItemActions({ item, folders }: Readonly<{ item: L
     return "Chưa có kết quả kiểm tra";
   };
   return <>
-    <button ref={trigger} type="button" className="library-more" aria-label={`Tùy chọn: ${item.title}`}
+    <button ref={trigger} type="button" className={className} aria-label={`Tùy chọn: ${item.title}`}
       aria-expanded={Boolean(position)} aria-controls={position ? `library-actions-${item.id}` : undefined} aria-haspopup="dialog"
       onClick={() => {
         if (position) { close(); return; }
@@ -94,7 +98,7 @@ export default function LibraryItemActions({ item, folders }: Readonly<{ item: L
         <button type="button" disabled={busy} onClick={() => setMode("info")}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5.5M12 7.8v.2" /></svg>Thông tin</button>
         <button type="button" disabled={busy} onClick={() => setMode("rename")}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m16 3 5 5L8 21H3v-5ZM14 5l5 5" /></svg>Đổi tên</button>
         <button type="button" disabled={busy} onClick={() => { setFolderQuery(""); setMode("move"); }}><Icon name="folder" /><span>Chuyển vào thư mục…</span><svg className="library-menu-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg></button>
-        <button type="button" disabled={busy} onClick={() => setMode("share")}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="18" cy="18" r="2.5" /><path d="m8.2 10.9 7.6-3.8M8.2 13.1l7.6 3.8" /></svg><span>Chia sẻ…</span><svg className="library-menu-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg></button>
+        {!(copied && personal) && <button type="button" disabled={busy} onClick={() => setMode("share")}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="18" cy="18" r="2.5" /><path d="m8.2 10.9 7.6-3.8M8.2 13.1l7.6 3.8" /></svg><span>Chia sẻ…</span><svg className="library-menu-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg></button>}
         <div className="library-menu-divider" />
         <button type="button" className="library-menu-danger" disabled={busy} onClick={() => setMode("delete")}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7" /></svg>Xóa khỏi thư viện</button>
       </>}
@@ -118,9 +122,9 @@ export default function LibraryItemActions({ item, folders }: Readonly<{ item: L
           <div><dt>Chủ đề</dt><dd>{topicName(item.topic) || "Chưa xác định"}</dd></div>
           {item.originAuthorName && <div><dt>Tác giả gốc</dt><dd>{[item.originAuthorName, item.originSchoolName].filter(Boolean).join(" · ")}</dd></div>}
           <div><dt>Thư mục</dt><dd>{folders.find(folder => folder.id === item.folderId)?.name ?? "Chưa phân loại"}</dd></div>
-          <div><dt>Ngày lưu</dt><dd>{new Date(item.createdAt).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}</dd></div>
+          <div><dt>Ngày lưu</dt><dd>{dayTimeText(item.createdAt)}</dd></div>
           <div><dt>Kiểm tra kết quả</dt><dd>{renderValidationStatus()}</dd></div>
-          <div><dt>Chia sẻ</dt><dd>{personal ? "Chỉ mình tôi" : shareSummary}</dd></div>
+          <div><dt>Chia sẻ</dt><dd>{personal ? copied ? "Chỉ mình tôi · bản sao không chia sẻ được" : "Chỉ mình tôi" : shareSummary}</dd></div>
           {SHARE_OPTIONS.map(option => sideStatus(item, option.side) && sideComment(item, option.side)
             ? <div key={option.side}><dt>Ghi chú duyệt · {option.label.toLocaleLowerCase("vi")}</dt><dd>{sideComment(item, option.side)}</dd></div> : null)}
         </dl>
@@ -132,7 +136,7 @@ export default function LibraryItemActions({ item, folders }: Readonly<{ item: L
           <span><strong>Chỉ mình tôi</strong><small>Thu hồi mọi chia sẻ.</small></span>
           {personal && <em>Đang chọn</em>}
         </button>
-        {SHARE_OPTIONS.map(option => {
+        {shareOptions.map(option => {
           const status = sideStatus(item, option.side);
           // a refused or removed share is sent again from the same option; any other click switches that share on or off
           const resend = status === "REJECTED" || status === "REMOVED";
@@ -144,7 +148,7 @@ export default function LibraryItemActions({ item, folders }: Readonly<{ item: L
             {status && <em>{resend ? "Gửi lại" : reviewLabel(status)}</em>}
           </button>;
         })}
-        <p className="library-menu-label">Chọn được cả hai. Bấm lại mục đang chia sẻ để thu hồi.</p>
+        <p className="library-menu-label">{copied ? "Bản sao không chia sẻ được. Bấm “Chỉ mình tôi” để thu hồi." : "Chọn được cả hai. Bấm lại mục đang chia sẻ để thu hồi."}</p>
         {SHARE_OPTIONS.map(option => {
           const status = sideStatus(item, option.side);
           const comment = sideComment(item, option.side);

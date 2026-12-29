@@ -61,10 +61,6 @@ public interface SimulationRunRepository extends JpaRepository<SimulationRun, UU
             @org.springframework.data.repository.query.Param("until") Instant until,
             org.springframework.data.domain.Pageable page);
 
-    default org.springframework.data.domain.Page<ValidationSummary> readValidationPage(org.springframework.data.domain.Pageable page) {
-        return readValidationPage("", "ALL", Instant.parse("1900-01-01T00:00:00Z"), Instant.parse("9999-12-31T00:00:00Z"), page);
-    }
-
     @org.springframework.data.jpa.repository.Query("select distinct spec.topic from SimulationRun r join r.simulation simulation join simulation.specification spec where spec.topic is not null order by spec.topic")
     java.util.List<String> validationTopics();
 

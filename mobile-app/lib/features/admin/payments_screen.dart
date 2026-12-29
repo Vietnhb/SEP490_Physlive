@@ -1,11 +1,9 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 
-import 'package:physlive_mobile/core/api.dart';
 import 'package:physlive_mobile/core/format.dart';
 import 'package:physlive_mobile/core/models.dart';
 import 'package:physlive_mobile/core/session.dart';
-import 'package:physlive_mobile/features/account/account_screens.dart';
 import 'package:physlive_mobile/ui/theme.dart';
 import 'package:physlive_mobile/ui/widgets.dart';
 
@@ -77,7 +75,7 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
           final paid = scoped.where((x) => x.paid).toList();
           final failed = scoped.where((x) => x.failed).toList();
           final pending = scoped.where((x) => !x.paid && !x.failed).toList();
-          final query = _query.toLowerCase();
+          final query = _query.folded;
           final filtered =
               switch (_status) {
                     _Status.all => scoped,
@@ -89,7 +87,7 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
                     (x) =>
                         query.isEmpty ||
                         '${x.schoolName} ${x.managerEmail ?? ''} ${x.planCode}'
-                            .toLowerCase()
+                            .folded
                             .contains(query),
                   )
                   .toList();
@@ -489,116 +487,4 @@ void _showPayment(BuildContext context, Payment x) {
       ),
     ),
   );
-}
-
-/// Chi tiết một giao dịch thanh toán (mở trực tiếp khi bấm vào thông báo).
-class PaymentDetailScreen extends StatefulWidget {
-  const PaymentDetailScreen({super.key, required this.paymentId});
-  final String paymentId;
-
-  @override
-  State<PaymentDetailScreen> createState() => _PaymentDetailScreenState();
-}
-
-class _PaymentDetailScreenState extends State<PaymentDetailScreen> {
-  Future<Payment> _load() async {
-    final list = asJsonList(
-      await SessionScope.api(context).get('/admin/payments'),
-    ).map(Payment.new);
-    final payment = list.where((p) => p.id == widget.paymentId).firstOrNull;
-    if (payment == null)
-      throw ApiException(
-        'Không tìm thấy giao dịch này hoặc bạn không có quyền xem.',
-      );
-    return payment;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return Scaffold(
-      appBar: const RoleTopBar(subtitle: 'Thanh toán', showBack: true),
-      body: Loader<Payment>(
-        load: _load,
-        builder: (context, x, reload) {
-          final statusRaw = (asString(x.json['status']) ?? '').toUpperCase();
-          final (label, tone) = statusRaw == 'REQUIRES_REVIEW'
-              ? ('Cần đối soát', Tone.warning)
-              : paymentStatus(x);
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      formatVnd(x.amount),
-                      style: Theme.of(context).textTheme.headlineSmall
-                          ?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            color: p.brand,
-                          ),
-                    ),
-                  ),
-                  Pill(label, tone: tone),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(
-                x.schoolName,
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 14),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    children: [
-                      InfoRow(label: 'Gói dịch vụ', value: _plan(x.planCode)),
-                      if (x.purpose != null)
-                        InfoRow(
-                          label: 'Loại giao dịch',
-                          value: x.purpose == 'RENEWAL'
-                              ? 'Gia hạn'
-                              : (x.purpose == 'UPGRADE'
-                                    ? 'Nâng cấp'
-                                    : x.purpose!),
-                        ),
-                      if (x.managerEmail != null)
-                        InfoRow(
-                          label: 'Người thanh toán',
-                          value: x.managerEmail!,
-                        ),
-                      if (x.createdAt != null)
-                        InfoRow(
-                          label: 'Tạo lúc',
-                          value: formatDateTime(x.createdAt),
-                        ),
-                      InfoRow(
-                        label: 'Thanh toán lúc',
-                        value: x.paidAt == null
-                            ? '—'
-                            : formatDateTime(x.paidAt),
-                      ),
-                      InfoRow(label: 'Mã giao dịch', value: x.id),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              OutlinedButton.icon(
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const PaymentsScreen()),
-                ),
-                icon: const Icon(Icons.receipt_long_outlined, size: 18),
-                label: const Text('Xem toàn bộ giao dịch'),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
 }

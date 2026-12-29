@@ -43,15 +43,7 @@ public class SchemaService {
         this(schemaRepository, null, schemaDefinitions, access, currentUser);
     }
 
-    @Transactional(readOnly = true)
-    public List<SchemaContracts.Response> listVisible(boolean enabledOnly) {
-        boolean privileged = access.canEditContext(currentUser.requireCurrentUser());
-        return listSchemas(enabledOnly).stream()
-                .filter(schema -> privileged || schema.getLifecycleStatus() == LifecycleStatus.APPROVED)
-                .map(SchemaContracts.Response::from).toList();
-    }
-
-    /** The names screens show for topic codes; the same versions as {@link #listVisible}, only three columns of each. */
+    /** The names screens show for topic codes: three columns, no definitions. Only editors also see versions not approved. */
     @Transactional(readOnly = true)
     public List<SchemaContracts.TopicName> topicNames() {
         boolean privileged = access.canEditContext(currentUser.requireCurrentUser());
@@ -131,17 +123,6 @@ public class SchemaService {
     }
 
     @Transactional
-    public SchemaVersion changeLifecycle(String schemaId, LifecycleStatus status) {
-        if (status == null) throw ApiException.badRequest("Vui lòng chọn trạng thái");
-        List<SchemaVersion> family = schemaRepository.lockFamily(schemaId.trim());
-        SchemaVersion schema = family.stream().max(java.util.Comparator.comparing(SchemaVersion::getCreatedAt,
-                java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder())))
-                .orElseThrow(() -> ApiException.notFound("Không tìm thấy mô hình"));
-        transition(schema, status, family);
-        return schemaRepository.save(schema);
-    }
-
-    @Transactional
     public SchemaVersion changeVersionLifecycle(java.util.UUID id, LifecycleStatus status) {
         if (status == null) throw ApiException.badRequest("Vui lòng chọn trạng thái");
         String schemaId = schemaRepository.schemaIdOf(id).orElseThrow(() -> ApiException.notFound(SCHEMA_VERSION_NOT_FOUND));
@@ -160,6 +141,9 @@ public class SchemaService {
             throw ApiException.conflict("Chỉ có thể phê duyệt bản nháp sau khi kiểm định minh chứng");
         }
         if (status == LifecycleStatus.APPROVED) {
+            List<String> unfinished = schemaDefinitions.unfinishedLaws(schema.getDefinition());
+            if (!unfinished.isEmpty())
+                throw ApiException.unprocessable("Chưa thể phê duyệt vì còn định luật chưa hoàn chỉnh. " + String.join(". ", unfinished) + ".");
             schemaDefinitions.validateDefinition(schema.getDefinition(), schema.getSchemaId(), schema.getVersion(),
                     schema.getTopic());
             String actualChecksum = schemaDefinitions.compiledChecksum(schema.getDefinition());
@@ -243,16 +227,6 @@ public class SchemaService {
             return List.of();
         }
         return auditRepository.recentHistory(org.springframework.data.domain.PageRequest.of(0, 200)).stream()
-                .map(SchemaService::familyAudit)
-                .toList();
-    }
-
-    @Transactional(readOnly = true)
-    public List<SchemaContracts.FamilyAudit> familyHistory(String schemaId) {
-        if (auditRepository == null || schemaId == null || schemaId.isBlank()) {
-            return List.of();
-        }
-        return auditRepository.familyHistory(schemaId.trim(), org.springframework.data.domain.PageRequest.of(0, 100)).stream()
                 .map(SchemaService::familyAudit)
                 .toList();
     }

@@ -145,7 +145,7 @@ type VisualizationDefinition = {
   spec?: SimulationSpec;
 };
 
-type Validation = { passed: boolean; tolerance: number; checkpoints: { time: number; maxRelativeError: number; passed: boolean }[] };
+type Validation = { passed: boolean; tolerance: number };
 
 export type Simulation = { simulationId: string; runId: string; specificationId: string; schemaId: string; valid: boolean; ready: boolean; time: number[]; positions: Record<string, number[]>; velocities: Record<string, number[]>; accelerations: Record<string, number[]>; values: Record<string, number[]>; /** Standalone scalar outputs stay separate from sampled `values` series. */ scalarOutputs?: Record<string, number>; /** Versioned spatial data; legacy clients may send either an array or an object-map. */ scalarFields?: ScalarFieldCollection; parameters: Record<string, number>; visualization: VisualizationDefinition; validation: Validation; endCondition?: EndCondition; resolvedEnd?: ResolvedEnd; spec?: SimulationSpec; result?: unknown; elapsedMilliseconds: number };
 
@@ -169,11 +169,11 @@ export type ExplorationTrial = { settings: ExplorationTrialValue[]; observations
 export type Assignment = { canManage?: boolean; returnReason?: string | null; assignedById?: number; assignedByName?: string; id: string; libraryItemId: string; libraryItemTitle?: string | null; classId?: string | null; className?: string | null; classGradeLevel?: number | null; specificationId: string; title: string; description?: string; questions: AssignmentQuestions | string; studentIds: number[]; status: string; assignedAt: string; dueAt?: string; allowLateSubmission?: boolean; hasStudentActivity?: boolean; predictionSubmitted?: boolean; submissionCompleted?: boolean; completedAt?: string | null; predictions?: { answerText?: string; reasoning?: string; estimatedValue?: number; conclusion?: string; investigationTrials?: InvestigationTrial[]; explorationTrials?: ExplorationTrial[] } | null; gradingCriteria?: unknown; maxScore?: number; score?: number | null; feedback?: string | null; gradingStatus?: "PENDING" | "AI_GRADED" | "TEACHER_CONFIRMED" | "RETURNED" | "MISSED_DEADLINE" | null; retryAllowed?: boolean; personal?: PersonalVersion | PersonalTemplate | null };
 
 /** "Mỗi học sinh một đề": one parameter the teacher varies per student, within the simulation's own bounds. */
-export type PersonalRange = { name: string; label: string; unit: string; min: number; max: number; step: number };
+type PersonalRange = { name: string; label: string; unit: string; min: number; max: number; step: number };
 /** The mystery value of an investigation: the student works out the outcome there without running it. */
-export type PersonalChallenge = PersonalRange & { outcome: string; outcomeLabel?: string; tolerancePercent: number; window: number; value?: number };
+type PersonalChallenge = PersonalRange & { outcome: string; outcomeLabel?: string; tolerancePercent: number; window: number; value?: number };
 /** The two percentages the teacher set for a personal answer: right within the tolerance, "almost" within the near band. */
-export type PersonalGrading = { tolerancePercent: number; nearPercent?: number; reference?: number };
+type PersonalGrading = { tolerancePercent: number; nearPercent?: number; reference?: number };
 /** One student's version: what the student sees (no answer), or what the teacher grades with (with `expected`). */
 export type PersonalVersion = { code: number; varied: PersonalRange[]; values: Record<string, number>; challenge?: PersonalChallenge; expected?: number; grading?: PersonalGrading };
 /** Every version of an assignment, as its teacher sees them. */

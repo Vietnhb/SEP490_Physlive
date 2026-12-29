@@ -290,6 +290,9 @@ class LibraryItem {
   bool get communityShared => visibility == 'PUBLIC';
   bool get personal => !schoolShared && !communityShared;
 
+  /// A copy of someone else's simulation: it keeps its first author and cannot be shared.
+  bool get copied => json['clonedFromId'] != null;
+
   /// Review state of one share, or null when the item is not shared that way.
   String? get schoolStatus => schoolShared ? (asString(json['schoolModerationStatus']) ?? 'PENDING').toUpperCase() : null;
   String? get communityStatus => communityShared ? (asString(json['moderationStatus']) ?? 'PENDING').toUpperCase() : null;

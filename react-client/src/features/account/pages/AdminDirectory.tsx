@@ -17,6 +17,7 @@ import RefreshButton from "../../../shared/ui/RefreshButton";
 import AccountStatusBadge from "../components/AccountStatusBadge";
 import ManagerAccountActions from "../components/ManagerAccountActions";
 import s from "./Admin.module.css";
+import { dayText, dayTimeText } from "../../../shared/lib/dateText";
 
 const ALL = "ALL";
 const PAGE_SIZE = 20;
@@ -24,7 +25,7 @@ const ROLES: RoleType[] = ["MANAGER", "REVIEWER", "SCHOOL", "STAFF", "STUDENT", 
 const STATUSES = [["ACTIVE", "Hoạt động"], ["WARNED", "Bị cảnh báo"], ["SUSPENDED", "Tạm khóa"]] as const;
 const HEADERS = ["Người dùng", "Vai trò", "Đơn vị", "Trạng thái", "Đăng nhập gần nhất", ""];
 const number = (value: number) => value.toLocaleString("vi-VN");
-const time = (value?: string | null) => value ? new Date(value).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" }) : "Chưa đăng nhập";
+const time = (value?: string | null) => value ? dayTimeText(value) : "Chưa đăng nhập";
 const isOperator = (user: User) => user.role === ROLE_NAMES.MANAGER;
 const inSchool = (role: string) => role === ROLE_NAMES.SCHOOL || role === ROLE_NAMES.STAFF || role === ROLE_NAMES.STUDENT;
 const unit = (user: User) => inSchool(user.role) ? user.schoolName || user.institutionId || "Chưa có trường" : "PhysLive";
@@ -42,7 +43,7 @@ function AccountDialog({ user, onClose, onSaved }: Readonly<{ user: User; onClos
   const facts: [string, string][] = [
     ["Đơn vị", unit(user)],
     ...(permissionsForRole(user.role).length ? [["Quyền được cấp", permissionSummary(user)] as [string, string]] : []),
-    ["Ngày sinh", user.dateOfBirth ? new Date(user.dateOfBirth + "T00:00:00").toLocaleDateString("vi-VN") : "Chưa cập nhật"],
+    ["Ngày sinh", user.dateOfBirth ? dayText(user.dateOfBirth) : "Chưa cập nhật"],
     ["Đăng nhập gần nhất", time(user.lastLogin)],
     ...(user.mustChangePassword ? [["Mật khẩu", "Phải đổi ở lần đăng nhập tới"] as [string, string]] : []),
     ...(user.suspensionReason ? [["Lý do tạm khóa", user.suspensionReason] as [string, string]] : []),

@@ -1,6 +1,7 @@
 import Figures from "../../../shared/ui/Figures";
 import { ShimmerLines, ShimmerText } from "../../../shared/ui/Shimmer";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import PageActions from "../../../shared/layout/PageActions";
 import SimulationThumb from "../components/SimulationThumb";
 import { ResourceViewerDialog } from "../components/ResourceDiscovery";
@@ -38,6 +39,16 @@ export default function TeacherCommunity() {
   const [scope, setScope] = useState<LibraryScope>("ALL");
   const [sort, setSort] = useState<Sort>("latest");
   const returnFocus = useRef<HTMLElement | null>(null);
+  // a link to one shared simulation opens it once the list is here
+  const [params, setParams] = useSearchParams();
+  const wanted = params.get("xem");
+  const { items: shared, open } = library;
+  useEffect(() => {
+    const item = wanted && shared.find(entry => entry.id === wanted);
+    if (!item) return;
+    setParams(current => { const next = new URLSearchParams(current); next.delete("xem"); return next; }, { replace: true });
+    void open(item);
+  }, [wanted, shared, open, setParams]);
   const catalog = useMemo(() => buildCatalog(library.curriculum), [library.curriculum]);
   const paths = useMemo(() => indexLessonPaths(catalog), [catalog]);
   const scoped = useMemo(() => filterLibrary(library.items, paths, {}, scope, ""), [library.items, paths, scope]);

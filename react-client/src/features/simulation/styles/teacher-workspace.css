@@ -152,12 +152,12 @@
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 .building-card__head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 .building-card__head b { color: var(--tw-ink); font-size: 14px; font-weight: 600; }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 .building-card__clock { flex: none; color: var(--tw-muted); font: 500 12px/1 ui-monospace, "Cascadia Mono", Consolas, monospace; }
+:root[data-theme-effective] .learning-app.teacher-workspace-m3 .building-card__note { margin: 0; color: var(--tw-muted); font-size: 12px; text-align: center; }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 .building-card__art { display: flex; justify-content: center; }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 .building-card__art .throw-illustration { width: 150px; height: 107px; margin: 0; }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 .building-card__steps { display: grid; gap: 2px; margin: 0; padding: 10px 0 0; border-top: 1px solid var(--tw-outline); list-style: none; }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 .building-card__steps li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 6px 0; color: var(--tw-muted); font-size: 13px; }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 .building-card__steps li.is-active { color: var(--tw-ink); font-weight: 600; }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .building-card__steps li.is-done .building-card__mark { color: var(--tw-primary); font-weight: 700; }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 .building-card__steps small { font-size: 12px; font-weight: 400; color: var(--tw-muted); }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 .building-card__mark { display: grid; place-items: center; width: 20px; height: 20px; font-size: 12px; }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 .building-card__spinner { width: 14px; height: 14px; border: 2px solid color-mix(in srgb, var(--tw-primary) 25%, transparent); border-top-color: var(--tw-primary); border-radius: 50%; animation: building-spin .8s linear infinite; }

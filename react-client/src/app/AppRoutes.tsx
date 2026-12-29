@@ -77,15 +77,6 @@ const ProfilePage = lazy(() => import("../features/account/pages/ProfilePage"));
 const SiteInfo = lazy(() => import("../features/public/pages/SiteInfo"));
 
 
-/** A school whose plan is unpaid may only pay, ask for support, or see the payment result. */
-function billingOnly(user: User | null, pathname: string) {
-  return user?.role === ROLE_NAMES.SCHOOL
-    && user.billingRequired === true
-    && pathname !== "/school/billing"
-    && pathname !== "/support"
-    && pathname !== "/signup/payment-result";
-}
-
 /** Where a signed-in account has to go before it may open this path, or null when it may stay. */
 function forcedPath(user: User | null, pathname: string, search: string): string | null {
   const suspended = isAccountSuspended(user);
@@ -96,7 +87,6 @@ function forcedPath(user: User | null, pathname: string, search: string): string
   const inAdmin = pathname === "/admin" || pathname.startsWith("/admin/");
   if (user?.role === ROLE_NAMES.MANAGER && inAdmin) return `${pathname.replace(/^\/admin/, '/manager')}${search}`;
   if (user?.role === ROLE_NAMES.ADMIN && !inAdmin && !["/", "/profile", "/change-password"].includes(pathname)) return "/admin";
-  if (billingOnly(user, pathname) && !user?.mustChangePassword) return "/school/billing";
   return null;
 }
 

@@ -44,12 +44,6 @@ public interface UserRepository extends JpaRepository<User, Integer>, org.spring
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"role", "school", "permissions"})
     Optional<User> findByEmail(String email);
 
-    @Query("select u from User u join u.role r where lower(r.name) = lower(:roleName) and (u.active = true or u.active is null) order by u.fullName")
-    List<User> findActiveByRoleName(@Param("roleName") String roleName);
-
-    @Query("select distinct u from User u join u.role r join ClassEnrollment e on e.student.id = u.id join ClassTeacherAssignment a on a.schoolClass.id = e.schoolClass.id where lower(r.name) = 'student' and a.teacher.id = :teacherId and a.isActive = true and e.status = 'ACTIVE' and (u.active = true or u.active is null) order by u.fullName")
-    List<User> findActiveStudentsAssignableByTeacher(@Param("teacherId") Integer teacherId);
-
     /**
      * Count users by school, role, and active status.
      * Used to enforce "1 SCHOOL per school" constraint.
@@ -60,5 +54,4 @@ public interface UserRepository extends JpaRepository<User, Integer>, org.spring
         @Param("roleName") String roleName,
         @Param("active") Boolean active
     );
-
 }

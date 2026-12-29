@@ -1,5 +1,9 @@
 package com.example.backend.system.simulation.controller;
 
+import com.example.backend.system.jobs.service.LongJobs;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.http.ResponseEntity;
+import java.util.Map;
 import com.example.backend.config.UploadProperties;
 import com.example.backend.exception.ApiException;
 import com.example.backend.system.library.dto.LibraryItemResponse;
@@ -21,27 +25,36 @@ import org.springframework.web.multipart.MultipartFile;
 public class AIController {
     private final AIService ai;
     private final UploadProperties upload;
+    private final LongJobs jobs;
 
     @PostMapping(path = "/understand", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public JsonNode understandText(@Valid @RequestBody SimulationRequests.Understand request) {
-        return ai.understandText(request.description(), request.sessionId(), request.recognizedText(), request.correctedText());
+    public ResponseEntity<Object> understandText(@Valid @RequestBody SimulationRequests.Understand request,
+            @RequestHeader(name = LongJobs.ID_HEADER, required = false) UUID job) {
+        return jobs.run(job, "SIMULATION_UNDERSTAND", request,
+                () -> ai.understandText(request.description(), request.sessionId(), request.recognizedText(), request.correctedText()));
     }
 
     @PostMapping(path = "/understand", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ObjectNode understandImage(@RequestPart("file") MultipartFile file,
-            @RequestParam(required = false) String text) {
+    public ResponseEntity<Object> understandImage(@RequestPart("file") MultipartFile file,
+            @RequestParam(required = false) String text, @RequestHeader(name = LongJobs.ID_HEADER, required = false) UUID job) {
         if (file.isEmpty() || file.getSize() > upload.maxImageBytes())
             throw ApiException.badRequest("Ảnh trống hoặc vượt quá giới hạn dung lượng");
-        try { return ai.understandImage(file.getBytes(), file.getContentType(), text); }
+        // read here: the uploaded file is gone once the request is answered
+        byte[] picture;
+        try { picture = file.getBytes(); }
         catch (IOException ex) { throw ApiException.badRequest("Không thể đọc ảnh đã tải lên"); }
+        String type = file.getContentType();
+        return jobs.run(job, "SIMULATION_RECOGNISE", Map.of("description", text == null ? "" : text), () -> ai.understandImage(picture, type, text));
     }
 
     @PostMapping(path = "/generate", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ObjectNode generate(@RequestBody JsonNode request) { return ai.generate(request); }
+    public ResponseEntity<Object> generate(@RequestBody JsonNode request, @RequestHeader(name = LongJobs.ID_HEADER, required = false) UUID job) {
+        return jobs.run(job, "SIMULATION_GENERATE", request, () -> ai.generate(request));
+    }
 
     @PostMapping(path = "/revise", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public JsonNode revise(@Valid @RequestBody SimulationRequests.Revision request) {
-        return ai.revise(request.intent(), request.text());
+    public ResponseEntity<Object> revise(@Valid @RequestBody SimulationRequests.Revision request, @RequestHeader(name = LongJobs.ID_HEADER, required = false) UUID job) {
+        return jobs.run(job, "SIMULATION_REVISE", request, () -> ai.revise(request.intent(), request.text()));
     }
 
     @PostMapping(path = "/render-diagnostics", consumes = MediaType.APPLICATION_JSON_VALUE)

@@ -1,5 +1,6 @@
 package com.example.backend.system.school.service;
 
+import com.example.backend.common.text.SearchText;
 import com.example.backend.exception.ApiException;
 import com.example.backend.system.account.model.enums.PermissionCode;
 import com.example.backend.system.account.service.CurrentUserService;
@@ -46,7 +47,7 @@ public class ClassAssignmentReportService {
           SELECT a.*, coalesce(u.full_name, '') AS assigned_by FROM assignments a
           JOIN users u ON u.id = a.teacher_id
           WHERE a.school_class_id IN (:classIds) AND (:status = 'ALL' OR a.status = :status)
-            AND strpos(lower(a.title), :query) > 0 AND a.assigned_at >= :from AND a.assigned_at < :until
+            AND strpos(vn_fold(a.title), :query) > 0 AND a.assigned_at >= :from AND a.assigned_at < :until
             AND (:teacherId = 0 OR a.teacher_id = :teacherId)
         ), recipients AS (
           SELECT r.assignment_id, r.student_id FROM assignment_students r JOIN lessons a ON a.id = r.assignment_id
@@ -110,7 +111,7 @@ public class ClassAssignmentReportService {
     }
     private static Map<String, Object> parameters(Collection<UUID> classIds, int teacherId, String query, String status, LocalDate from, LocalDate to, Instant now) {
         Map<String, Object> p = new HashMap<>(); p.put("classIds", classIds); p.put("teacherId", teacherId); p.put("status", status);
-        p.put("query", query.trim().toLowerCase(Locale.ROOT)); p.put("now", Timestamp.from(now));
+        p.put("query", SearchText.fold(query.trim())); p.put("now", Timestamp.from(now));
         p.put("from", Timestamp.from(from == null ? Instant.parse("1900-01-01T00:00:00Z") : from.atStartOfDay(ZONE).toInstant()));
         p.put("until", Timestamp.from(to == null ? Instant.parse("9999-12-31T00:00:00Z") : to.plusDays(1).atStartOfDay(ZONE).toInstant()));
         return p;

@@ -2,7 +2,6 @@ import { Suspense, useEffect, useState, type ReactNode, useRef } from "react";
 import { PageLoading } from "../ui/Shimmer";
 import NotificationBell from "../ui/NotificationBell";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
-import { motion, useReducedMotion } from "motion/react";
 import LearningIcon from "../ui/LearningIcon";
 import BrandMark from "../ui/BrandMark";
 import ThemeToggle from "../theme/ThemeToggle";
@@ -30,8 +29,6 @@ type SidebarItem = {
 export type SidebarGroup = { label?: string; items: SidebarItem[] };
 
 type Props = {
-  /** Unique per area so the sliding highlight does not jump between layouts. */
-  id: string;
   /** Line under the product name, e.g. "Kiểm duyệt". */
   subtitle: string;
   home: string;
@@ -59,9 +56,8 @@ function isActive(pathname: string, item: SidebarItem) {
  * sections, count badges and a user menu, plus a slim top bar. Each role passes
  * its own groups; every item is a real route.
  */
-export default function AppSidebarLayout({ id, subtitle, home, groups, actions, contentClassName = "", shellClassName = "", accountPlacement = "sidebar", showThemeToggle = accountPlacement !== "topbar", children }: Readonly<Props>) {
+export default function AppSidebarLayout({ subtitle, home, groups, actions, contentClassName = "", shellClassName = "", accountPlacement = "sidebar", showThemeToggle = accountPlacement !== "topbar", children }: Readonly<Props>) {
   const { pathname } = useLocation();
-  const reduced = useReducedMotion();
   const [collapsed, setCollapsed] = useState(readCollapsed);
   // The drawer belongs to the page it was opened on; navigating closes it.
   const [drawerPath, setDrawerPath] = useState<string | null>(null);
@@ -71,10 +67,14 @@ export default function AppSidebarLayout({ id, subtitle, home, groups, actions, 
   // a page that names itself keeps its own heading; one that does not gets the menu name as its heading
   const contentRef = useRef<HTMLDivElement>(null);
   const [ownHeading, setOwnHeading] = useState(true);
+  const [ownMain, setOwnMain] = useState(true);
   useEffect(() => {
     const content = contentRef.current;
     if (!content) return;
-    const check = () => setOwnHeading(Boolean(content.querySelector("h1:not([data-layout-heading])")));
+    const check = () => {
+      setOwnHeading(Boolean(content.querySelector("h1:not([data-layout-heading])")));
+      setOwnMain(Boolean(content.querySelector("main")));
+    };
     check();
     const observer = new MutationObserver(check);
     observer.observe(content, { childList: true, subtree: true });
@@ -102,7 +102,6 @@ export default function AppSidebarLayout({ id, subtitle, home, groups, actions, 
   if (pageBreadcrumb?.path === pathname) childCrumb = pageBreadcrumb.title;
   else if (current?.childTitle && pathname.startsWith(`${current.to}/`)) childCrumb = current.childTitle;
   else childCrumb = undefined;
-  const spring = reduced ? { duration: 0 } : { type: "spring" as const, stiffness: 420, damping: 36 };
   // Phones: the first sections become tabs; the rest, and the account menu when it lives in the sidebar, stay in the drawer.
   const tabs = items.slice(0, 4);
   const drawerOnly = items.slice(4);
@@ -129,7 +128,7 @@ export default function AppSidebarLayout({ id, subtitle, home, groups, actions, 
                 const active = current?.to === item.to;
                 return (
                   <NavLink key={item.to} to={item.to} end={item.end} className="app-sidebar__item" data-active={active || undefined} aria-current={active ? "page" : undefined} title={collapsed ? item.label : undefined}>
-                    {active && <motion.span layoutId={`app-sidebar-pill-${id}`} className="app-sidebar__pill" aria-hidden="true" transition={spring} />}
+                    {active && <span className="app-sidebar__pill" aria-hidden="true" />}
                     <LearningIcon name={item.icon} />
                     <span className="app-sidebar__text">{item.label}</span>
                     {Boolean(item.badge) && <span className="app-sidebar__badge" aria-label={`${item.badge} mục đang chờ`}>{item.badge! > 99 ? "99+" : item.badge}</span>}
@@ -162,7 +161,7 @@ export default function AppSidebarLayout({ id, subtitle, home, groups, actions, 
             {accountPlacement === "topbar" && <AccountMenu variant="workspace" />}
           </div>
         </header>
-        <div ref={contentRef} className={`app-content ${contentClassName}`}>
+        <div ref={contentRef} role={ownMain ? undefined : "main"} className={`app-content ${contentClassName}`}>
           {!ownHeading && current && <h1 className="sr-only" data-layout-heading>{current.title ?? current.label}</h1>}
           {/* a page whose code is still loading leaves the menu and top bar in place */}
           <Suspense fallback={<PageLoading />}>{children ?? <Outlet />}</Suspense>

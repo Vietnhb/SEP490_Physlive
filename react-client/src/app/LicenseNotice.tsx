@@ -1,38 +1,30 @@
-import { useResource } from "../shared/hooks/operationsData";
 import { useState } from "react";
-import { type LicenseStatus } from "../features/account/api/userApi";
+import { Link, useLocation } from "react-router-dom";
+import { ROLE_NAMES } from "../shared/auth/roles";
 import { useSessionStore } from "../shared/auth/sessionStore";
-import { isAccountSuspended } from "../shared/auth/permissions";
+import { useSchoolPlan } from "../shared/hooks/useSchoolPlan";
 
+/** Tells the school and its teachers that the plan has ended (for as long as it has) or soon will (until closed). */
 export default function LicenseNotice() {
   const user = useSessionStore(state => state.user);
-  const suspended = isAccountSuspended(user);
-  const { data: license } = useResource<LicenseStatus>("/user/me/license", Boolean(user?.schoolId) && !suspended);
-  const [dismissedLicenseNoticeKey, setDismissedLicenseNoticeKey] = useState("");
-  const effectiveLicense = user?.schoolId && !suspended ? license : null;
-  let licenseNoticeKey = "";
-  if (effectiveLicense) {
-    const state = effectiveLicense.canPerformWriteOperations ? "renewal:" + effectiveLicense.daysUntilExpiry : "inactive";
-    licenseNoticeKey = `${user?.id}:${user?.schoolId}:${state}`;
-  }
-
-  return <>      {user?.schoolId && effectiveLicense && (!effectiveLicense.canPerformWriteOperations || effectiveLicense.showRenewalBanner) && licenseNoticeKey !== dismissedLicenseNoticeKey &&
-        <div aria-live="polite" aria-atomic="true" className="license-notice">
-          <p>
-            {effectiveLicense.canPerformWriteOperations
-              ? `License của trường còn ${effectiveLicense.daysUntilExpiry} ngày.`
-              : "Trường chưa có license hiệu lực. Bạn có thể xem dữ liệu, vui lòng liên hệ quản lý trường để gia hạn."}
-          </p>
-          <button
-            type="button"
-            aria-label="Đóng thông báo license"
-            title="Đóng thông báo"
-            onClick={() => setDismissedLicenseNoticeKey(licenseNoticeKey)}
-          >
-            <svg aria-hidden="true" viewBox="0 0 16 16" focusable="false">
-              <path d="M3.5 3.5l9 9m0-9-9 9" />
-            </svg>
-          </button>
-        </div>}
-</>;
+  const { pathname } = useLocation();
+  const plan = useSchoolPlan();
+  const [dismissed, setDismissed] = useState("");
+  // the billing page says all this itself
+  if (!user || !plan || pathname === "/school/billing") return null;
+  const school = user.role === ROLE_NAMES.SCHOOL;
+  const renew = school && <Link to="/school/billing">Gia hạn gói</Link>;
+  if (!plan.canPerformWriteOperations) return <div role="status" className="license-notice">
+    <p>{school
+      ? "Gói của trường đã hết hiệu lực nên hiện chỉ xem được, chưa thêm hoặc sửa được."
+      : "Gói của trường đã hết hiệu lực nên chưa tạo được mô phỏng bằng AI. Các chức năng khác vẫn dùng bình thường."} {renew}</p>
+  </div>;
+  const key = `${user.id}:${user.schoolId}:${plan.daysUntilExpiry}`;
+  if (!plan.showRenewalBanner || dismissed === key) return null;
+  return <div aria-live="polite" aria-atomic="true" className="license-notice">
+    <p>Gói của trường còn {plan.daysUntilExpiry} ngày. {renew}</p>
+    <button type="button" aria-label="Đóng thông báo gói" title="Đóng thông báo" onClick={() => setDismissed(key)}>
+      <svg aria-hidden="true" viewBox="0 0 16 16" focusable="false"><path d="M3.5 3.5l9 9m0-9-9 9" /></svg>
+    </button>
+  </div>;
 }

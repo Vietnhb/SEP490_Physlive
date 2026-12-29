@@ -252,7 +252,7 @@ public class LawGapService implements LawGapSink {
     }
 
     private LawGap applyClaim(UUID id, boolean release) {
-        LawGap gap = gaps.findById(id).orElseThrow(() -> ApiException.notFound("Không tìm thấy mục cần xử lý"));
+        LawGap gap = gaps.findByIdForUpdate(id).orElseThrow(() -> ApiException.notFound("Không tìm thấy mục cần xử lý"));
         if (!"OPEN".equals(gap.getStatus())) {
             throw ApiException.conflict("Chỉ có thể nhận xử lý các mục đang mở.");
         }
@@ -286,7 +286,7 @@ public class LawGapService implements LawGapSink {
 
     private LawGap applyDecision(UUID id, String status, String note) {
         if (status == null || !STATUSES.contains(status)) throw ApiException.badRequest("Trạng thái không hợp lệ");
-        LawGap gap = gaps.findById(id).orElseThrow(() -> ApiException.notFound("Không tìm thấy mục cần xử lý"));
+        LawGap gap = gaps.findByIdForUpdate(id).orElseThrow(() -> ApiException.notFound("Không tìm thấy mục cần xử lý"));
         String fromStatus = gap.getStatus();
         User actor = currentUser == null ? null : currentUser.currentUserOrNull();
         Long actorId = actor == null ? null : actor.getId().longValue();

@@ -23,8 +23,7 @@ public class AccountAccessService {
     private final PermissionRepository permissions;
 
     public boolean canEditContext(User user) {
-        return active(user) && (hasRole(user, RoleName.MANAGER)
-                || hasRole(user, RoleName.REVIEWER) && user.hasPermission(PermissionCode.CONTENT_EDIT));
+        return active(user) && hasRole(user, RoleName.REVIEWER) && user.hasPermission(PermissionCode.CONTENT_EDIT);
     }
 
     public boolean canReviewPublic(User user) {

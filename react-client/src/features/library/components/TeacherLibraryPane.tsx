@@ -4,6 +4,7 @@ import type { LibraryFolder, LibraryItem } from "../../../shared/types/physlive"
 import Icon from "../../../shared/ui/LearningIcon";
 import LibraryFolderView from "./LibraryFolder";
 import { useTopicName } from "../../../shared/hooks/useTopicName";
+import { matchesSearch } from "../../../shared/lib/searchText";
 
 type Props = {
   folders: LibraryFolder[];
@@ -27,14 +28,14 @@ export default function TeacherLibraryPane({ folders, items, currentSimulationId
   const [name, setName] = useState("");
   const [query, setQuery] = useState("");
   const topicName = useTopicName();
-  const normalizedQuery = query.trim().toLocaleLowerCase("vi");
+  const normalizedQuery = query.trim();
   const visibleItems = useMemo(() => normalizedQuery
-    ? items.filter(item => `${item.title} ${topicName(item.topic)}`.toLocaleLowerCase("vi").includes(normalizedQuery))
+    ? items.filter(item => matchesSearch(`${item.title} ${topicName(item.topic)}`, normalizedQuery))
     : items, [items, normalizedQuery, topicName]);
   const grouped = useMemo(() => new Map(folders.map(folder => [folder.id, visibleItems.filter(item => item.folderId === folder.id)])), [folders, visibleItems]);
   const unassignedItems = useMemo(() => visibleItems.filter(item => !item.folderId), [visibleItems]);
   const visibleFolders = useMemo(() => normalizedQuery
-    ? folders.filter(folder => folder.name.toLocaleLowerCase("vi").includes(normalizedQuery) || (grouped.get(folder.id)?.length ?? 0) > 0)
+    ? folders.filter(folder => matchesSearch(folder.name, normalizedQuery) || (grouped.get(folder.id)?.length ?? 0) > 0)
     : folders, [folders, grouped, normalizedQuery]);
 
   const create = async (event: FormEvent) => {

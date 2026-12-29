@@ -10,7 +10,6 @@ import org.springframework.stereotype.Repository;
 public interface AccountAppealRepository extends JpaRepository<AccountAppeal, UUID> {
     List<AccountAppeal> findByUserIdOrderByCreatedAtDesc(Integer userId);
     List<AccountAppeal> findAllByOrderByCreatedAtDesc();
-    long countByStatus(String status);
     boolean existsByUserIdAndSuspensionIdAndStatus(Integer userId, UUID suspensionId, String status);
 
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)

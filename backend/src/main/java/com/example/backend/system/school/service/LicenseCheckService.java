@@ -42,8 +42,10 @@ public class LicenseCheckService {
         return isLicenseActive(user);
     }
 
+    /** Managing a school waits for its plan; a department head placing people in classes is teaching work and does not. */
     public void requireWriteAccess(User user) {
-        if (!canPerformWriteOperations(user))
+        boolean staff = user != null && Boolean.TRUE.equals(user.getActive()) && user.getRole() != null && RoleName.STAFF.matches(user.getRole().getName());
+        if (!staff && !canPerformWriteOperations(user))
             throw ApiException.forbidden("Trường cần có gói sử dụng còn hiệu lực để thực hiện thao tác này");
     }
 

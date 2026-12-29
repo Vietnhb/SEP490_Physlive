@@ -10,8 +10,8 @@ import 'package:physlive_mobile/ui/widgets.dart';
 import 'package:physlive_mobile/features/student/student_assignment_screen.dart';
 
 String activityModeLabel(ActivityType type) => switch (type) {
-      ActivityType.predictObserveExplain => 'Dự đoán · Quan sát · Giải thích',
-      ActivityType.measurement => 'Đo đạc thực nghiệm',
+      ActivityType.predictObserveExplain => 'Dự đoán – giải thích',
+      ActivityType.measurement => 'Đo đại lượng',
       ActivityType.parameterInvestigation => 'Khảo sát tham số',
       ActivityType.freeExploration => 'Khám phá tự do',
     };

@@ -38,8 +38,4 @@ public interface SchemaVersionAuditRepository extends JpaRepository<SchemaVersio
 
     @Query(HISTORY_SELECT + "order by a.createdAt desc")
     List<HistoryRow> recentHistory(org.springframework.data.domain.Pageable page);
-
-    @Query(HISTORY_SELECT + "where lower(v.schemaId) = lower(:schemaId) order by a.createdAt desc")
-    List<HistoryRow> familyHistory(@org.springframework.data.repository.query.Param("schemaId") String schemaId,
-                                   org.springframework.data.domain.Pageable page);
 }

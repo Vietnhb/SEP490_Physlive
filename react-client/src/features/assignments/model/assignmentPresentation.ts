@@ -1,5 +1,6 @@
 import type { Assignment } from "../../../shared/types/physlive";
 import { physicsKind } from "../../library/model/physicsTopic";
+import { dayTimeText } from "../../../shared/lib/dateText";
 
 /** What the assignment's illustration shows: named by its title, its simulation or, last, its problem text. */
 export const assignmentKind = (item: Assignment) => physicsKind(item.title, item.libraryItemTitle, item.description);
@@ -19,4 +20,4 @@ export function dueDistance(dueAt: string | null | undefined, now: number) {
 }
 
 export const dueMoment = (dueAt: string) =>
-  new Date(dueAt).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" });
+  dayTimeText(dueAt);

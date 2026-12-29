@@ -3,10 +3,11 @@ import { Badge } from "@radix-ui/themes";
 import { gradeText } from "../../../shared/lib/decimal";
 import type { Assignment } from "../../../shared/types/physlive";
 import { PhysicsPoster } from "../../library/components/PhysicsPoster";
-import { useAssignmentClock } from "../hooks/useAssignmentClock";
+import { useAssignmentClock } from "../../../shared/hooks/useAssignmentClock";
 import { assignmentKind } from "../model/assignmentPresentation";
 import { studentAssignmentState } from "../model/studentAssignmentState";
 import s from "./StudentHome.module.css";
+import { dayText } from "../../../shared/lib/dateText";
 
 const SHOWN = 6;
 type Props = { assignments: Assignment[]; loading: boolean; error: string; onSelect: (item: Assignment) => void };
@@ -27,7 +28,7 @@ export function StudentRecentResults({ assignments, loading, error, onSelect }: 
           <span className={s.resultPoster}><PhysicsPoster kind={assignmentKind(item)} /></span>
           <span className={s.resultText}>
             <strong title={item.title}>{item.title}</strong>
-            <small>{[item.className, item.completedAt && `Nộp ${new Date(item.completedAt).toLocaleDateString("vi-VN")}`].filter(Boolean).join(" · ")}</small>
+            <small>{[item.className, item.completedAt && `Nộp ${dayText(item.completedAt)}`].filter(Boolean).join(" · ")}</small>
             {item.feedback && <q title={item.feedback}>{item.feedback}</q>}
           </span>
           <span className={s.resultScore}>{item.score != null && <span><strong>{gradeText(item.score)}</strong>/{gradeText(item.maxScore ?? 10)}</span>}

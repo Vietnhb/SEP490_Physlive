@@ -14,6 +14,7 @@ import { assignClassTeacher, enrollClassStudent, removeClassStudent, removeClass
 import type { SchoolClassDetail, SchoolClassSummary } from "../types";
 import { LoadedValue } from "../../../shared/ui/LoadedContent";
 import { NoticeToast } from "../../../shared/ui/NoticeToast";
+import { matchesSearch } from "../../../shared/lib/searchText";
 
 type Member = { id: number; fullName: string; email: string; avatarUrl?: string | null };
 type Action =
@@ -24,8 +25,7 @@ type Action =
   | { kind: "remove-student"; member: Member };
 
 const icon = (name: string) => <svg className="icon" aria-hidden="true"><use href={`#i-${name}`} /></svg>;
-const plain = (value: string) => value.normalize("NFD").replaceAll(/[̀-ͯ]/g, "").toLocaleLowerCase("vi");
-const matches = (member: Member, query: string) => plain(member.fullName + " " + member.email).includes(plain(query.trim()));
+const matches = (member: Member, query: string) => matchesSearch(member.fullName + " " + member.email, query);
 const Avatar = ({ member, size = 32 }: { member: Member; size?: number }) => member.avatarUrl
   ? <img className="avatar" src={member.avatarUrl} alt="" loading="lazy" style={{ width: size, height: size, objectFit: "cover" }} />
   : <span className="avatar r-student" aria-hidden="true" style={{ width: size, height: size, fontSize: size > 30 ? 12 : 11 }}>{initialsOf(member.fullName)}</span>;

@@ -3,8 +3,8 @@
 export const PIXI_WORKER = String.raw`
 (() => {
 let app, lifecycle, data, playing = true, loop = false, speed = 1, t = 0, last = performance.now(), nextAsset = 0;
-let frames = 0, lastSent = -1, dirty = true, disposed = false, mountScene = null, sceneApi = null;
-const assets = new Map(), textureIds = new WeakMap();
+let frames = 0, lastSent = -1, dirty = true, disposed = false, mountScene = null, sceneApi = null, dropPictures = null;
+const assets = new Map(), textureIds = new WeakMap(), pictures = new Set();
 const QUIET_KEYS = new Set(['toJSON', 'then', 'asymmetricMatch', 'nodeType', '$$typeof']);
 const send = (type, extra = {}) => postMessage({type, ...extra,
   ...(data?.resolveFrame && ['tick', 'ready', 'ended'].includes(type) ? {sample: data.resolveFrame(data.timeline, t)} : {})});
@@ -23,6 +23,26 @@ function ranges(timeline) {
   }
   return freeze(result);
 }
+// A drawing scales itself by these ranges. They span the run it was first drawn for as well, so that a larger value is
+// seen larger after a slider moved, instead of every run filling the same scale.
+// Sizes that stand for a magnitude (a force, a current, an energy) keep room above that first run for a slider to grow into;
+// places, lengths, angles, times and temperatures are drawn where they are.
+const PLACED = new Set(['', '1', '%', 'm', 'km', 'dm', 'cm', 'mm', 'um', 'µm', 'nm', 'pm', 'm2', 'm3', 'L', 'l', 'rad', 'deg', 'độ', '°', 's', 'ms', 'min', 'h', 'K', '°C', 'C°', 'degC']);
+const ROOM = 1.8;
+function widened(now, reference, meta) {
+  const result = {};
+  for (const [name, item] of Object.entries(now)) {
+    const first = reference && reference[name] || item;
+    const range = {min: Math.min(item.min, first.min), max: Math.max(item.max, first.max)};
+    const unit = meta && meta[name] && meta[name].unit;
+    if (typeof unit === 'string' && !PLACED.has(unit.trim())) {
+      if (first.max > 0) range.max = Math.max(range.max, first.max * ROOM);
+      if (first.min < 0) range.min = Math.min(range.min, first.min * ROOM);
+    }
+    result[name] = range;
+  }
+  return result;
+}
 function setData(message) {
   data = {...data, ...message};
   data.timeline = freeze(data.timeline);
@@ -34,8 +54,8 @@ function setData(message) {
   if (data.presentation) {
     if (data.presentation.version !== 1 || typeof data.presentation.frameResolver !== 'string') throw Error('Unsupported teacher presentation contract.');
     data.resolveFrame = new Function('return (' + data.presentation.frameResolver + '\n);')();
-    data.ranges = freeze(data.presentation.fieldRanges);
-  } else {data.resolveFrame = null; data.ranges = ranges(data.timeline);}
+    data.ranges = freeze(widened(data.presentation.fieldRanges, data.referenceRanges, data.fieldMeta));
+  } else {data.resolveFrame = null; data.ranges = freeze(widened(ranges(data.timeline), data.referenceRanges, data.fieldMeta));}
 }
 function strictFields(values) {
   return new Proxy(Object.freeze(values), {get(target, key) {
@@ -73,13 +93,13 @@ async function start(message) {
     if (typeof svg !== 'string' || !svg.trim()) return Promise.reject(Error('api.svgTexture(svg) expects SVG markup.'));
     const id = ++nextAsset;
     return new Promise((resolve, reject) => {
-      assets.set(id, {resolve: texture => {textureIds.set(texture, id); resolve(texture);}, reject});
+      assets.set(id, {resolve: texture => {textureIds.set(texture, id); pictures.add(texture); resolve(texture);}, reject});
       send('svg', {id, svg, screen: Boolean(options.screen), width: Number(options.width) || 0, height: Number(options.height) || 0});
     });
   };
   const releaseTexture = texture => {
     const id = texture && textureIds.get(texture);
-    if (id) {textureIds.delete(texture); send('release', {id});}
+    if (id) {textureIds.delete(texture); pictures.delete(texture); send('release', {id});}
     try {texture?.destroy(true);} catch {}
   };
   const api = Object.freeze({
@@ -95,7 +115,7 @@ async function start(message) {
   const AsyncFunction = Object.getPrototypeOf(async function() {}).constructor;
   const mount = await new AsyncFunction('"use strict"; return (' + message.code + '\n);')();
   if (typeof mount !== 'function') throw Error('PixiJS code must be a mount function.');
-  mountScene = mount; sceneApi = api;
+  mountScene = mount; sceneApi = api; dropPictures = () => {for (const texture of [...pictures]) releaseTexture(texture);};
   lifecycle = await mount(PIXI, app, api);
   if (!lifecycle || typeof lifecycle.update !== 'function') throw Error('PixiJS code must return update(frame).');
   render(); checkVisible();
@@ -104,7 +124,8 @@ async function start(message) {
     if (disposed) return;
     try {
       const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000) * speed; last = now;
-      if (!playing && !dirty && frames >= 2) return;
+      // between two mounts there is no scene: the old one is gone, and time waits for the new one
+      if (!lifecycle || !playing && !dirty && frames >= 2) return;
       dirty = false;
       const duration = data.timeline.durationSeconds;
       if (playing) {
@@ -138,15 +159,25 @@ async function replace(message) {
   if (typeof lifecycle?.setData === 'function') {
     await lifecycle.setData(); await lifecycle?.resize?.(app.screen.width, app.screen.height);
   } else if (mountScene) {
-    try {await lifecycle?.destroy?.();} catch {}
+    const gone = lifecycle; lifecycle = null;
+    try {await gone?.destroy?.();} catch {}
     for (const child of app.stage.removeChildren()) child.destroy({children: true});
+    dropPictures(); // the scene mounted next makes its own; kept, they would use up the texture budget after some moves
     lifecycle = await mountScene(PIXI, app, sceneApi);
     if (!lifecycle || typeof lifecycle.update !== 'function') throw Error('PixiJS code must return update(frame).');
   }
   if (lifecycle) {render(); checkVisible();}
 }
 if (typeof addEventListener === 'function') addEventListener('unhandledrejection', event => fail(event.reason));
-onmessage = async ({data: message}) => {
+// One message at a time: a scene that is still loading its pictures is not replaced or resized halfway. Its pictures
+// come as messages too, so those pass at once. Of several runs that wait, only the newest is worth mounting.
+let turn = Promise.resolve(), newest = 0;
+onmessage = ({data: message}) => {
+  if (message.type === 'asset') {handle(message); return;}
+  const run = message.type === 'replace' ? ++newest : 0;
+  turn = turn.then(() => disposed || run && run !== newest ? undefined : handle(message));
+};
+async function handle(message) {
   dirty = true;
   try {
     switch (message.type) {
@@ -171,7 +202,7 @@ onmessage = async ({data: message}) => {
       }
     }
   } catch (error) {fail(error);}
-};
+}
 })();
 `;
 

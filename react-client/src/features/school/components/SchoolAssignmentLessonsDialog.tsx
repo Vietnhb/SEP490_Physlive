@@ -6,13 +6,14 @@ import { ErrorNotice } from "../../../shared/ui/ManagementUI";
 import modal from "../../../shared/ui/ModalScroll.module.css";
 import type { SchoolAssignmentLessons } from "../api/schoolApi";
 import s from "./SchoolAssignmentsPanel.module.css";
+import { dayText } from "../../../shared/lib/dateText";
 
 /** One class's assignments, or one teacher's. */
 export type LessonScope = { title: string; classId?: string; teacherId?: number };
 
 const HEADERS = ["Bài tập", "Ngày giao", "Hạn nộp", "Lượt nộp", "Nộp trễ", "Chờ chấm", "Điểm TB"];
 const number = (value: number) => value.toLocaleString("vi-VN", { maximumFractionDigits: 1 });
-const day = (value: string | null) => value ? new Date(value).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" }) : "—";
+const day = (value: string | null) => value ? dayText(value) : "—";
 
 export default function SchoolAssignmentLessonsDialog({ schoolId, period, periodQuery, scope, onClose }: Readonly<{ schoolId: string; period: string; periodQuery: string; scope: LessonScope; onClose: () => void }>) {
   const [page, setPage] = useState(0);

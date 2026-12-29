@@ -9,11 +9,12 @@ import type { ClassGradebookPage, GradeAssignment, GradeCell, GradeStudent } fro
 import GradeHistory from "./GradeHistory";
 import StudioTableSkeleton from "./StudioTableSkeleton";
 import { useStudioPortal } from "./useStudioPortal";
+import { dayText, dayTimeText } from "../../../shared/lib/dateText";
 
 const STATES: Record<string, string> = { MISSED_DEADLINE: "Quá hạn · Không nộp", NOT_ASSIGNED: "Không được giao", NOT_STARTED: "Chưa làm", IN_PROGRESS: "Đang làm", SUBMITTED: "Chưa chấm", RETURNED: "Trả làm lại", AI_GRADED: "Điểm tạm tính", TEACHER_CONFIRMED: "Đã xác nhận" };
 const TONES: Record<string, string> = { MISSED_DEADLINE: "b-danger", IN_PROGRESS: "b-info", SUBMITTED: "b-warn", RETURNED: "b-danger", AI_GRADED: "b-warn", TEACHER_CONFIRMED: "b-success" };
 const icon = (name: string) => <svg className="icon" aria-hidden="true"><use href={`#i-${name}`} /></svg>;
-const time = (value?: string | null) => value ? new Date(value).toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
+const time = (value?: string | null) => value ? dayTimeText(value) : "—";
 type Selected = { student: GradeStudent; assignment: GradeAssignment; cell: GradeCell };
 
 /** One student's result for one assignment; opens the grading dialog when pressed. */
@@ -85,7 +86,7 @@ export default function TeacherGradebook({ classId, onReviewSubmission }: Readon
             <button type="button" className="btn btn-sm btn-ghost btn-icon" aria-label="Các bài trước" title="Các bài trước" disabled={busy || columnPage === 0} onClick={() => { setAssignmentPage(columnPage - 1); setSelected(null); }}>{icon("back")}</button>
             <button type="button" className="btn btn-sm btn-ghost btn-icon" aria-label="Các bài tiếp theo" title="Các bài tiếp theo" disabled={busy || columnPage + 1 >= columnPages} onClick={() => { setAssignmentPage(columnPage + 1); setSelected(null); }}>{icon("chevron")}</button>
           </fieldset>}</span></th>
-          {assignments.map(item => <th key={item.id} scope="col" className="gb-col" title={item.title}><span className="gb-col-head"><span className="clamp-2">{item.title}</span><small className="muted">Tối đa {item.maxScore}{item.dueAt ? " · hạn " + new Date(item.dueAt).toLocaleDateString("vi-VN") : ""}</small></span></th>)}</tr></thead>
+          {assignments.map(item => <th key={item.id} scope="col" className="gb-col" title={item.title}><span className="gb-col-head"><span className="clamp-2">{item.title}</span><small className="muted">Tối đa {item.maxScore}{item.dueAt ? " · hạn " + dayText(item.dueAt) : ""}</small></span></th>)}</tr></thead>
         <tbody>{students.map(student => <tr key={student.id}>
           <th scope="row" className="gb-student"><span className="row-sub"><span style={{ display: "flex", gap: 6, alignItems: "center" }}><span className="clamp-1" title={student.fullName}>{student.fullName}</span>{!student.current && <span className="badge">Đã rời lớp</span>}</span><small className="clamp-1">{student.email}</small></span></th>
           {assignments.map(assignment => <GradeCellButton key={assignment.id} student={student} assignment={assignment} onOpen={setSelected} />)}

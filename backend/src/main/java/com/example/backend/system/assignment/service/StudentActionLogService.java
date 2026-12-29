@@ -81,12 +81,6 @@ public class StudentActionLogService {
         return accepted[0] == 0 ? null : safe;
     }
 
-    @Transactional(readOnly = true)
-    public List<StudentActionLogResponse> mine() {
-        return logRepository.findTop200ByStudentIdOrderByOccurredAtDesc(currentUser.requireCurrentUser().getId())
-                .stream().map(StudentActionLogResponse::from).toList();
-    }
-
     /**
      * Records a server-confirmed event together with the change it describes: both are saved, or neither. A transaction
      * of its own would need a second database connection for every hand-in, and a class handing in at the same moment

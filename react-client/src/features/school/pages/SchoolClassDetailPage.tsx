@@ -1,3 +1,4 @@
+import { usePlanEnded } from "../../../shared/hooks/useSchoolPlan";
 import { schoolYearChoices } from "../../../shared/lib/schoolYear";
 import { failedLoads } from "../../../shared/hooks/failedLoad";
 import LoadFailed from "../../../shared/ui/LoadFailed";
@@ -33,6 +34,7 @@ import SchoolAccountProfileDialog from "../../account/components/SchoolAccountPr
 import layout from "./SchoolClassDetailPage.module.css";
 import type { ExportFormat } from "../../../shared/lib/spreadsheet";
 import ExportMenu from "../../../shared/ui/ExportMenu";
+import { matchesSearch } from "../../../shared/lib/searchText";
 
 type Member = { id: number; fullName: string; email: string; avatarUrl?: string | null };
 /** A teacher or student of the class; opens their profile. */
@@ -46,14 +48,12 @@ function Person({ member, role, onOpen }: Readonly<{ member: Member; role: "teac
 const PAGE_SIZES = [20, 30, 50];
 type Option = { value: string; label: string };
 type Feedback = { type: "success" | "error"; message: string };
-const searchable = (value: string) => value.normalize("NFD").replaceAll(/[\u0300-\u036f]/g, "").toLocaleLowerCase("vi");
 
 function AccountPicker({ value, disabled, label, placeholder, emptyLabel, options, onValueChange }: Readonly<{ value?: string; disabled?: boolean; label: string; placeholder: string; emptyLabel: string; options: Option[]; onValueChange: (value: string) => void }>) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const selected = options.find(option => option.value === value);
-  const needle = searchable(query.trim());
-  const filtered = needle ? options.filter(option => searchable(option.label).includes(needle)) : options;
+  const filtered = options.filter(option => matchesSearch(option.label, query));
   return <Popover.Root open={open} onOpenChange={next => { setOpen(next); if (!next) setQuery(""); }}>
     <Popover.Trigger><Button type="button" variant="surface" color="gray" className="admin-search-picker-trigger" disabled={disabled} aria-label={label} aria-expanded={open}><span>{selected?.label ?? placeholder}</span><ChevronDownIcon /></Button></Popover.Trigger>
     <Popover.Content className="admin-search-picker-content" align="start" sideOffset={6} collisionPadding={16}>
@@ -65,6 +65,7 @@ function AccountPicker({ value, disabled, label, placeholder, emptyLabel, option
 }
 
 export default function SchoolClassDetailPage() {
+  const planEnded = usePlanEnded();
   const { classId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const editRequested = searchParams.get("mode") === "edit";
@@ -117,7 +118,7 @@ export default function SchoolClassDetailPage() {
 
   const teachers = useMemo(() => users.filter(item => item.role === "STAFF" && item.active !== false), [users]);
   const students = useMemo(() => users.filter(item => item.role === "STUDENT" && item.active !== false), [users]);
-  const filteredStudents = (detail?.students ?? []).filter(student => searchable(student.fullName + " " + student.email).includes(searchable(studentQuery.trim()))).sort(byGivenName);
+  const filteredStudents = (detail?.students ?? []).filter(student => matchesSearch(student.fullName + " " + student.email, studentQuery)).sort(byGivenName);
   const pageCount = Math.max(1, Math.ceil(filteredStudents.length / studentPageSize));
   const currentPage = Math.min(studentPage, pageCount);
   const pageStart = (currentPage - 1) * studentPageSize;
@@ -211,7 +212,7 @@ export default function SchoolClassDetailPage() {
           <p>{detail ? `Khối ${detail.gradeLevel} · ${detail.schoolYear} · ${detail.subject || "Chưa cập nhật môn học"}` : <ShimmerText width="13em" />}</p>
         </div>
         <div className={layout.headerActions}>
-          {!gradeMode && detail?.active !== false && <Button size="3" disabled={!detail} variant={editMode ? "soft" : "solid"} onClick={() => changeMode(!editMode)}>{editMode ? "Xong" : <><LearningIcon name="edit" />Chỉnh sửa</>}</Button>}
+          {!gradeMode && detail?.active !== false && <Button size="3" disabled={!detail || planEnded} variant={editMode ? "soft" : "solid"} onClick={() => changeMode(!editMode)}>{editMode ? "Xong" : <><LearningIcon name="edit" />Chỉnh sửa</>}</Button>}
           <PageArt name="classroom" />
         </div>
       </div>

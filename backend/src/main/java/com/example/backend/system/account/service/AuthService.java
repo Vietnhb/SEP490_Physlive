@@ -29,9 +29,10 @@ public class AuthService {
 
     /**
      * Checking a password is slow on purpose (a good part of a second of processor). When a class signs in at once the
-     * checks queue here, in order, instead of taking the processor from everyone who is already working.
+     * checks queue here, in order, instead of taking the processor from everyone who is already working. One for each
+     * processor: with half, the last of 180 waited 45 s and some were turned away, while those working gained nothing.
      */
-    private final Semaphore passwordChecks = new Semaphore(Math.max(1, Runtime.getRuntime().availableProcessors() / 2), true);
+    private final Semaphore passwordChecks = new Semaphore(Runtime.getRuntime().availableProcessors(), true);
     private final UserRepository userRepository;
     private final JwtUtil jwtUtil;
     private final PasswordEncoder passwordEncoder;
@@ -127,11 +128,6 @@ public class AuthService {
         String role = user.getRole() == null ? null : user.getRole().getName();
         RoleName roleName = RoleName.from(role)
                 .orElseThrow(() -> ApiException.forbidden("Tài khoản chưa được thiết lập vai trò"));
-        if (!suspended && !user.isMustChangePassword() && (roleName == RoleName.STAFF || roleName == RoleName.STUDENT)
-                && !licenseCheckService.isLicenseActive(user)) {
-            throw ApiException.forbidden("Gói của trường chưa có hiệu lực. Vui lòng liên hệ quản lý trường.");
-        }
-
         user.setLastLogin(java.time.Instant.now());
         userRepository.save(user);
 

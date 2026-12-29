@@ -55,11 +55,6 @@ public class SchoolReportController {
         return service.monthlyTokens(schoolId, month, year);
     }
 
-    @GetMapping("/token-audit")
-    public List<SchoolReportContracts.TokenRow> tokenAudit(@PathVariable UUID schoolId) {
-        return service.tokenAudit(schoolId);
-    }
-
     @GetMapping("/token-audit/page")
     public SchoolReportContracts.TokenPage tokenPage(@PathVariable UUID schoolId,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "25") int size,

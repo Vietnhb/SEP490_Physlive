@@ -16,10 +16,11 @@ import RefreshButton from "../../../shared/ui/RefreshButton";
 import { NoticeToast } from "../../../shared/ui/NoticeToast";
 import type { ExportFormat } from "../../../shared/lib/spreadsheet";
 import ExportMenu from "../../../shared/ui/ExportMenu";
+import { dayTimeText } from "../../../shared/lib/dateText";
 
 const STATES: Record<string, string> = { MISSED_DEADLINE: "Quá hạn · Không nộp", NOT_ASSIGNED: "Không được giao", NOT_STARTED: "Chưa làm", IN_PROGRESS: "Đang làm", SUBMITTED: "Chưa chấm", RETURNED: "Trả làm lại", AI_GRADED: "Điểm tạm tính", TEACHER_CONFIRMED: "Đã xác nhận" };
 const STATE_COLORS: Record<string, "gray" | "blue" | "amber" | "red" | "purple" | "green"> = { MISSED_DEADLINE: "red", NOT_STARTED: "gray", IN_PROGRESS: "blue", SUBMITTED: "amber", RETURNED: "red", AI_GRADED: "purple", TEACHER_CONFIRMED: "green" };
-const time = (value?: string | null) => value ? new Date(value).toLocaleString("vi-VN") : "—";
+const time = (value?: string | null) => value ? dayTimeText(value) : "—";
 
 type GradeSelection = { student: GradeStudent; assignment: GradeAssignment; cell: GradeCell };
 

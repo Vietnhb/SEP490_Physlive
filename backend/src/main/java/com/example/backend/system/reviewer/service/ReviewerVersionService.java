@@ -67,11 +67,6 @@ public class ReviewerVersionService {
         return schemaService.allHistory();
     }
 
-    @Transactional(readOnly = true)
-    public List<SchemaContracts.FamilyAudit> familyHistory(String schemaId) {
-        return schemaService.familyHistory(schemaId);
-    }
-
     public SchemaVersion updateSchema(UUID id, SchemaContracts.Request request) {
         return schemaService.updateDraft(id, request);
     }
@@ -131,6 +126,7 @@ public class ReviewerVersionService {
         } catch (ApiException | IllegalArgumentException ex) {
             errors.add(ex.getMessage());
         }
+        errors.addAll(schemaDefinitions.unfinishedLaws(request.definition()));
         return errors;
     }
 

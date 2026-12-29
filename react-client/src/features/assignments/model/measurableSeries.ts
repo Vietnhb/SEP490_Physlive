@@ -54,3 +54,17 @@ export function simulationEnd(simulation: Simulation | null) {
   const end = simulation?.time?.at(-1) ?? storedTimeline(simulation)?.frames?.at(-1)?.t ?? 0;
   return Math.round(end * 1000) / 1000;
 }
+
+export const hasSolvedScene = (simulation: Simulation | null) => Boolean(storedTimeline(simulation)?.frames?.length);
+
+/** What every quantity of a stored scene reads when the run ends. */
+export const solvedEnd = (simulation: Simulation | null) => storedTimeline(simulation)?.frames?.at(-1)?.values ?? {};
+
+/** The quantity to watch at the end of the motion: one that is not back at zero there, such as the height of a body that has landed. */
+export function endQuantity(simulation: Simulation | null) {
+  const series = measurableSeries(simulation);
+  const frames = storedTimeline(simulation)?.frames ?? [];
+  const at = (index: number, source: string) => Math.abs(frames.at(index)?.values[source.replace(/^timeline\./, "")] ?? 0);
+  const telling = series.find(({ source }) => at(-1, source) > 0.01 * Math.max(...frames.map((_, index) => at(index, source))));
+  return (telling ?? series[0])?.source ?? "";
+}

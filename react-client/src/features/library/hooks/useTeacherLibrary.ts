@@ -9,7 +9,8 @@ import type { LibraryFolder, LibraryItem } from "../../../shared/types/physlive"
 import { canTeach } from "../../../shared/auth/permissions";
 import { useTopicName } from "../../../shared/hooks/useTopicName";
 
-const librarySession = () => getToken() ? String(sessionScope()) : null;
+/** Who the loaded library belongs to; null when nobody is signed in. */
+export const librarySession = () => getToken() ? String(sessionScope()) : null;
 const FRESH_MS = 60_000;
 const emptyFolders: LibraryFolder[] = [];
 const emptyItems: LibraryItem[] = [];

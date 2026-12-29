@@ -1,3 +1,4 @@
+import { usePlanEnded } from "../../../shared/hooks/useSchoolPlan";
 import { currentSchoolYear, schoolYearChoices } from "../../../shared/lib/schoolYear";
 import { failedLoads } from "../../../shared/hooks/failedLoad";
 import LoadFailed from "../../../shared/ui/LoadFailed";
@@ -35,6 +36,7 @@ const blankClass = (): SchoolClassRequest => ({ name: "", gradeLevel: 10, school
 
 export default function SchoolClasses() {
   const reducedMotion = useReducedMotion();
+  const planEnded = usePlanEnded();
   const navigate = useNavigate();
   const schoolId = useSessionStore(state => state.user?.schoolId);
   const actorRole = useSessionStore(state => state.user?.role);
@@ -130,7 +132,7 @@ export default function SchoolClasses() {
   return <div className={`admin-content ${s.managementPage}`}>
     <header className={s.heading}>
       <h1>Quản lý lớp học</h1>
-      <div className={s.headingActions}>{actorRole === "SCHOOL" && <Button disabled={busy || loading} onClick={() => { setForm(blankClass()); setFormError(""); setNotice(""); setShowCreate(true); }}><PlusIcon />Tạo lớp học</Button>}<PageArt name="classroom" /></div>
+      <div className={s.headingActions}>{actorRole === "SCHOOL" && <Button disabled={busy || loading || planEnded} onClick={() => { setForm(blankClass()); setFormError(""); setNotice(""); setShowCreate(true); }}><PlusIcon />Tạo lớp học</Button>}<PageArt name="classroom" /></div>
     </header>
     <NoticeToast message={notice} onDismiss={() => setNotice("")} />
     {(error || resource.error) && <div className="admin-error-banner" role="alert">{error || resource.error}<Button variant="soft" color="red" onClick={load}>Tải lại</Button></div>}
@@ -182,7 +184,7 @@ export default function SchoolClasses() {
                 <Table.Cell>{item.teacherNames?.filter(Boolean).join(", ") || "Chưa phân công"}</Table.Cell>
                 <Table.Cell>{item.studentCount}</Table.Cell>
                 <Table.Cell><Badge color={item.active ? "green" : "gray"} variant="soft">{item.active ? "Hoạt động" : "Đã kết thúc"}</Badge></Table.Cell>
-                <Table.Cell>{actorRole === "SCHOOL" ? <RowActions subject={item.name} disabled={busy} actions={item.active ? [
+                <Table.Cell>{actorRole === "SCHOOL" ? <RowActions subject={item.name} disabled={busy || planEnded} actions={item.active ? [
                   { label: "Xem lớp", onSelect: () => navigate(`/school/classes/${item.id}`) },
                   { label: "Sửa lớp", onSelect: () => navigate(`/school/classes/${item.id}?mode=edit`) },
                   { label: "Kết thúc lớp", danger: true, onSelect: () => setStatusTarget(item) },

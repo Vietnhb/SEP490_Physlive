@@ -1,3 +1,4 @@
+import { runJob } from "../../../shared/api/longJob";
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { useNavigate } from "react-router-dom";
 import { Badge, Button, Card, Heading, Spinner, Text, TextArea } from "@radix-ui/themes";
@@ -231,16 +232,16 @@ export function TopicSandboxModal({
     setClarifyReply("");
     setStep("understanding");
     try {
-      const response = await api.post<SandboxPlanResponse>("/reviewer/schema-versions/sandbox/understand", {
+      const analysed = await runJob(job => api.post<SandboxPlanResponse>("/reviewer/schema-versions/sandbox/understand", {
         schemaId: target.schemaId,
         version: target.version,
         name: target.name || target.schemaId,
         topic: target.topic || target.schemaId.toUpperCase(),
         definition: target.definition,
         description: promptText,
-      });
-      setPlan(response.data);
-      addUsage(response.data.sandboxUsage);
+      }, { headers: job }));
+      setPlan(analysed);
+      addUsage(analysed.sandboxUsage);
       setStep("planned");
     } catch (err) {
       setError(apiErrorMessage(err, "Không thể phân tích đề bài trong sandbox."));
@@ -273,15 +274,14 @@ export function TopicSandboxModal({
     setError(null);
     setStep("generating");
     try {
-      const response = await api.post<SandboxSimResponse>("/reviewer/schema-versions/sandbox/generate", {
+      const generated = await runJob(job => api.post<SandboxSimResponse>("/reviewer/schema-versions/sandbox/generate", {
         schemaId: target.schemaId,
         version: target.version,
         name: target.name || target.schemaId,
         topic: target.topic || target.schemaId.toUpperCase(),
         definition: target.definition,
         plan,
-      });
-      const generated = response.data;
+      }, { headers: job }));
       setSimulation(generated);
       initSimulationState(generated);
       setSavedId(null);

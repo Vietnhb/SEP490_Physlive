@@ -34,11 +34,6 @@ public class CurriculumService {
         return buildActiveTreeForTopic(schemas.requireCurrentApproved(schemaId, schemaVersion).getTopic());
     }
 
-    @Transactional(readOnly = true)
-    public CurriculumTreeResponse getActiveTreeForTopic(String topic) {
-        return buildActiveTreeForTopic(topic);
-    }
-
     private CurriculumTreeResponse buildActiveTreeForTopic(String topic) {
         String slug = topic.trim().toLowerCase(java.util.Locale.ROOT).replace('_', '-');
         return new CurriculumTreeResponse(topicRepository.findBySlugIgnoreCaseAndEnabledTrueOrderBySortOrderAsc(slug)

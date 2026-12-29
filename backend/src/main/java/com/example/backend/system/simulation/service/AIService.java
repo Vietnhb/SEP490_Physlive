@@ -75,6 +75,7 @@ public class AIService {
     private static final String INITIAL = "initial";
     private static final String KEY_OTHER = "other";
     private static final String EXPLAIN_STAGE = "EXPLAIN";
+    private static final String CLARIFY_STAGE = "CLARIFY";
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(AIService.class);
     /** The reviewers' list of what the law catalogues are missing; absent where no such list is kept. */
     private final LawGapSink gaps;
@@ -147,12 +148,31 @@ public class AIService {
     /** The backend interprets a correction; the client submits the prior contract and raw user input. */
     public JsonNode revise(JsonNode intent, String text) {
         if (EXPLAIN_STAGE.equals(intent.path(STAGE).asText())) requireSignedPlan(intent);
+        return understandText(revised(intent, text), null, null, null);
+    }
+
+    private static String revised(JsonNode intent, String text) {
+        String stage = intent.path(STAGE).asText();
         String description = intent.path(DESCRIPTION).asText("");
         String question = intent.path("question").asText("");
-        String revised = "CLARIFY".equals(intent.path(STAGE).asText()) && !question.isBlank()
-                ? description + "\n\nCâu hỏi đã hỏi người dùng: " + question + "\nNgười dùng trả lời: " + text
-                : description + "\n\nYêu cầu bổ sung/chỉnh sửa của người dùng: " + text;
-        return understandText(revised, null, null, null);
+        // not physics: the new description stands on its own, the refused one would only have it refused again
+        if ("UNSUPPORTED".equals(stage)) return text;
+        // no topic was recognised: that notice is the system's own, not a question whose answer needs it beside it
+        if (CLARIFY_STAGE.equals(stage) && !intent.hasNonNull(SCHEMA_ID)) return description + "\n\nNgười dùng mô tả rõ hơn: " + text;
+        if (CLARIFY_STAGE.equals(stage) && !question.isBlank())
+            return description + "\n\nCâu hỏi đã hỏi người dùng: " + question + "\nNgười dùng trả lời: " + text;
+        return description + "\n\nYêu cầu bổ sung/chỉnh sửa của người dùng: " + text;
+    }
+
+    /** A question the reader can answer: never an empty one, and each choice once. */
+    private static void answerable(ObjectNode response) {
+        if (!CLARIFY_STAGE.equals(stageOf(response))) return;
+        if (response.path("question").asText("").isBlank())
+            response.put("question", "Mô tả này có thể hiểu theo nhiều cách. Bạn muốn mô phỏng tình huống nào? Hãy nêu rõ vật, cách nó chuyển động hoặc hiện tượng cần xem.");
+        java.util.Set<String> choices = new java.util.LinkedHashSet<>();
+        response.path("choices").forEach(choice -> { if (!choice.asText("").isBlank()) choices.add(choice.asText().trim()); });
+        var kept = response.putArray("choices");
+        choices.forEach(kept::add);
     }
 
     /** Runtime reports are diagnostics, never a new physics-validation result or a client-selected repair policy. */
@@ -207,6 +227,7 @@ public class AIService {
         response.put(TOPIC, topic.getTopic());
         response.put(SCHEMA_VERSION, topic.getVersion());
         response.put(DESCRIPTION, description);
+        answerable(response);
         if (EXPLAIN_STAGE.equals(stageOf(response)) && !response.path(SIMULATION_SPEC).isObject()) throw unusableModel();
         return response;
     }
@@ -444,6 +465,18 @@ public class AIService {
         return computePlan(request);
     }
 
+    /** The same for a request the server itself put together from a stored plan, with the sliders already in it. */
+    public ObjectNode computeStored(JsonNode request) { return computePlan(request); }
+
+    /**
+     * Signs a plan read from PhysLive's own storage again, so its sliders keep working after the signing key changed or
+     * when the plan was saved by a server with another key. Client JSON must never be passed here.
+     */
+    void signStored(ObjectNode storedPlan) {
+        if (storedPlan.path(PLAN_SIGNATURE).isTextual() && storedPlan.path(SIMULATION_SPEC).isObject())
+            storedPlan.put(PLAN_SIGNATURE, signPlan(storedPlan, true));
+    }
+
     private ObjectNode computePlan(JsonNode request) {
         Rules rules = rules();
         SchemaVersion schema = recordedSchema(request, rules.approved());
@@ -455,11 +488,32 @@ public class AIService {
         JsonNode spec = request.path(SIMULATION_SPEC);
         ObjectNode result = solvedInTurn(request, schema, rules);
         JsonNode fieldMeta = written(spec) ? models.fieldMeta(spec) : solverFieldMeta(definition(request, schema, true), spec);
+        shorten(result.path(SOLVER_TIMELINE));
         result.set(PRESENTATION, TeacherSimulationPresentation.create((ObjectNode) result.path(SOLVER_TIMELINE), spec, perMember(fieldMeta), request.path(PARAMETERS)));
         if (key != null) {
             try { resultCache.put(key, json.writeValueAsBytes(result)); } catch (java.io.IOException ignored) { /* not kept */ }
         }
         return result;
+    }
+
+    private static final java.math.MathContext SENT_DIGITS = new java.math.MathContext(9);
+
+    /**
+     * Nine digits of each value of a run that only a page will read. A run is thousands of numbers of seventeen digits,
+     * more than any drawing or reading shows and half of what a moved slider has to wait for. The checks are done by now.
+     */
+    private static void shorten(JsonNode timeline) {
+        for (JsonNode frame : timeline.path(FRAMES))
+            if (frame.path(VALUES) instanceof ObjectNode values)
+                values.fields().forEachRemaining(value -> { if (value.getValue().isDouble()) value.setValue(shortened(value.getValue())); });
+        for (JsonNode field : timeline.path("fields")) for (JsonNode grid : field.path(FRAMES))
+            if (grid instanceof com.fasterxml.jackson.databind.node.ArrayNode points)
+                for (int i = 0; i < points.size(); i++) if (points.get(i).isDouble()) points.set(i, shortened(points.get(i)));
+    }
+
+    private static JsonNode shortened(JsonNode number) {
+        double value = number.doubleValue();
+        return Double.isFinite(value) ? com.fasterxml.jackson.databind.node.DoubleNode.valueOf(java.math.BigDecimal.valueOf(value).round(SENT_DIGITS).doubleValue()) : number;
     }
 
     private ObjectNode solvedInTurn(JsonNode request, SchemaVersion schema, Rules rules) {
@@ -472,9 +526,8 @@ public class AIService {
         }
     }
 
-    /** The bare run of a signed plan, for a caller that reads a number from it: nothing is prepared for a page or kept. */
-    public ObjectNode run(JsonNode request) {
-        requireSignedPlan(request);
+    /** The bare run of a stored plan, for a caller that reads a number from it: nothing is prepared for a page or kept. */
+    public ObjectNode runStored(JsonNode request) {
         Rules rules = rules();
         return solvedInTurn(request, recordedSchema(request, rules.approved()), rules);
     }
@@ -578,6 +631,7 @@ public class AIService {
 
     public ObjectNode openSaved(UUID id) {
         ObjectNode opened = storage.open(id);
+        signStored(opened);
         JsonNode spec = opened.path(SIMULATION_SPEC);
         // runs saved before checks carried their formula get it from today's catalogue, so every saved run shows its evidence
         JsonNode checks = opened.path(VALIDATION).path(LAW_CHECKS);
@@ -591,7 +645,7 @@ public class AIService {
 
     public void updateSavedVisual(UUID id, ObjectNode generated) {
         requireSignedPlan(generated);
-        storage.updateVisual(id, generated);
+        storage.updateVisual(id, generated, stored -> signPlan(stored, true));
     }
 
     /** Applies the reviewers' "no law needed" decisions to a checked run, so new and saved runs read the same way. */
@@ -812,7 +866,7 @@ public class AIService {
             ObjectNode clarify = json.createObjectNode();
             clarify.put(SESSION_ID, sessionId);
             clarify.put(DESCRIPTION, description);
-            clarify.put(STAGE, "CLARIFY");
+            clarify.put(STAGE, CLARIFY_STAGE);
             clarify.put("question",
                     "Thư viện hiện chưa có chủ đề vật lý nào khớp với mô tả này: hiện tượng có thể chưa được hỗ trợ, hoặc mô tả chưa nêu rõ hiện tượng. Bạn có thể mô tả lại hiện tượng hoặc quy luật muốn mô phỏng không?");
             clarify.put("schemaConfidence", confidence);

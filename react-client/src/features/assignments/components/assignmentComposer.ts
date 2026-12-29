@@ -1,7 +1,7 @@
 import type { FormEvent } from "react";
 import type { Assignment, AssignmentActivityType, AssignmentQuestions, LibraryItem, PersonalizationRequest, Simulation, StudentOption, TeacherClassOption } from "../../../shared/types/physlive";
 import { sceneParameters, teacherTemplate } from "../model/personalVersions";
-import { measurableSeries, simulationEnd } from "../model/measurableSeries";
+import { endQuantity, measurableSeries, simulationEnd } from "../model/measurableSeries";
 export { measurableSeries, simulationEnd } from "../model/measurableSeries";
 
 /** What a measurement or an investigation is about, as typed. */
@@ -59,17 +59,20 @@ export function settingsOf(questions: AssignmentQuestions | null): Partial<Activ
   };
 }
 
-/** Settings that fit a simulation: the wanted ones where it has them, otherwise its first quantity, last instant and first slider. */
+/**
+ * Settings that fit a simulation: the wanted ones where it has them. Otherwise the first quantity half way through the
+ * motion, because at its last instant many answers are zero, and the first slider.
+ */
 export function settingsFor(simulation: Simulation, wanted: Partial<ActivitySettings> | undefined, tolerance: string): ActivitySettings {
   const series = measurableSeries(simulation), controls = parameterControls(simulation), end = simulationEnd(simulation);
-  const quantity = (source: string | undefined) => series.some(item => item.source === source) ? source! : series[0]?.source ?? "";
+  const known = (source: string | undefined) => series.some(item => item.source === source);
   const time = wanted?.sampleTime?.trim() ? wanted.sampleTime : undefined;
   return {
-    targetSeriesSource: quantity(wanted?.targetSeriesSource),
-    sampleTime: time !== undefined && Number(time) <= end ? time : String(end),
+    targetSeriesSource: known(wanted?.targetSeriesSource) ? wanted!.targetSeriesSource! : series[0]?.source ?? "",
+    sampleTime: time !== undefined && Number(time) <= end ? time : String(Number((end / 2).toPrecision(2))),
     measurementTolerance: wanted?.measurementTolerance || tolerance,
     investigationParameter: controls.some(item => item.key === wanted?.investigationParameter) ? wanted!.investigationParameter! : controls[0]?.key ?? Object.keys(simulation.parameters ?? {})[0] ?? "",
-    investigationOutcome: quantity(wanted?.investigationOutcome),
+    investigationOutcome: known(wanted?.investigationOutcome) ? wanted!.investigationOutcome! : endQuantity(simulation),
   };
 }
 

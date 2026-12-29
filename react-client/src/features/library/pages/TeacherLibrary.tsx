@@ -2,15 +2,17 @@ import { failedLoads } from "../../../shared/hooks/failedLoad";
 import LoadFailed from "../../../shared/ui/LoadFailed";
 import Figures, { type Figure } from "../../../shared/ui/Figures";
 import { ShimmerBars } from "../../../shared/ui/Shimmer";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { useResource } from "../../../shared/hooks/operationsData";
 import { useTopicName } from "../../../shared/hooks/useTopicName";
-import type { Assignment, LibraryItem } from "../../../shared/types/physlive";
+import type { Assignment, LibraryFolder, LibraryItem } from "../../../shared/types/physlive";
 import StudioTableSkeleton from "../../assignments/components/StudioTableSkeleton";
 import { picture, verification } from "../model/libraryVisuals";
+import LibraryItemActions from "../components/LibraryItemActions";
 
 import { inCommunity, inSchool, isPersonal, sideStatus } from "../model/shareStatus";
+import { dayText } from "../../../shared/lib/dateText";
 const icon = (name: string) => <svg className="icon" aria-hidden="true"><use href={`#i-${name}`} /></svg>;
 
 /** One badge per share (school, community); someone else's item only says where it reached the viewer. */
@@ -27,28 +29,6 @@ const sharing = (item: LibraryItem, own: boolean) => {
   });
 };
 
-/** One row's "more" menu, the canvas's .menu with the actions the library really has. */
-function RowMenu({ item }: Readonly<{ item: LibraryItem }>) {
-  const [open, setOpen] = useState<{ top: number; right: number } | null>(null);
-  const box = useRef<HTMLSpanElement>(null);
-  const navigate = useNavigate();
-  useEffect(() => {
-    if (!open) return;
-    const away = (event: MouseEvent) => { if (!box.current?.contains(event.target as Node)) setOpen(null); };
-    const key = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(null); };
-    const close = () => setOpen(null);
-    document.addEventListener("mousedown", away); document.addEventListener("keydown", key); addEventListener("scroll", close, true);
-    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", key); removeEventListener("scroll", close, true); };
-  }, [open]);
-  return <span ref={box} style={{ position: "relative" }}>
-    <button type="button" className="btn btn-sm btn-icon" aria-label="Thao tác khác" aria-haspopup="menu" aria-expanded={Boolean(open)} onClick={event => { const r = event.currentTarget.getBoundingClientRect(); setOpen(value => value ? null : { top: r.bottom + 4, right: innerWidth - r.right }); }}>{icon("more")}</button>
-    {open && <div className="menu" role="menu" aria-label={item.title} style={{ position: "fixed", top: open.top, right: open.right, zIndex: 50 }}>
-      <button type="button" role="menuitem" onClick={() => navigate(`/workspace?simulationId=${encodeURIComponent(item.simulationId)}`)}>{icon("eye")}Mở mô phỏng</button>
-      <button type="button" role="menuitem" onClick={() => navigate(`/assignments/workspace?libraryItemId=${encodeURIComponent(item.id)}`)}>{icon("file")}Giao bài</button>
-    </div>}
-  </span>;
-}
-
 /**
  * Teacher library — the canvas artboard "Giáo viên · Mô phỏng của tôi", markup for markup: figures, the saved and
  * shared simulations, and how they spread over topics and sharing scopes.
@@ -58,6 +38,7 @@ export default function TeacherLibrary() {
   const mineResource = useResource<LibraryItem[]>("/library/mine");
   const accessibleResource = useResource<LibraryItem[]>("/library");
   const work = useResource<Assignment[]>("/assignments/mine/teacher");
+  const folders = useResource<LibraryFolder[]>("/library/folders");
   const [tab, setTab] = useState<"mine" | "shared">("mine");
   const [now] = useState(() => Date.now());
   const mine = useMemo(() => [...(mineResource.data ?? [])].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)), [mineResource.data]);
@@ -93,12 +74,12 @@ export default function TeacherLibrary() {
               return <tr key={item.id}>
                 <th scope="row" style={{ width: "50%", minWidth: 260 }}><span style={{ display: "flex", alignItems: "center", gap: 10 }}><img src={picture(item.topic)} alt="" style={{ width: 40, height: 30, objectFit: "contain", border: "1px solid var(--border)", borderRadius: 6, background: "var(--surface)", flex: "none" }} />
                   <span style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-start", minWidth: 0 }}>
-                    {tab === "mine" ? <Link className="clamp-2" title={item.title} to={`/workspace?simulationId=${encodeURIComponent(item.simulationId)}`}>{item.title}</Link> : <span className="clamp-2" title={item.title}>{item.title}</span>}
+                    {tab === "mine" ? <Link className="clamp-2" title={item.title} to={`/workspace?simulationId=${encodeURIComponent(item.simulationId)}`}>{item.title}</Link> : <Link className="clamp-2" title={item.title} to={`/lab/community?xem=${encodeURIComponent(item.id)}`}>{item.title}</Link>}
                     <span style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 10px" }}><small className="muted" style={{ fontWeight: 400 }}>{topicName(item.topic) || "Chưa gắn chủ đề"}</small><span className={"badge " + v.tone} title={v.hint} style={{ fontSize: 12 }}>{v.label}</span></span></span></span></th>
                 <td><span style={{ display: "inline-flex", flexWrap: "wrap", gap: 4 }}>{s.map(badge => <span key={badge.label} className={"badge " + badge.tone}>{badge.label}</span>)}</span></td>
                 {tab === "shared" && <td>{item.sharedByName || "—"}{item.schoolName && <small className="muted" style={{ display: "block" }}>{item.schoolName}</small>}</td>}
-                <td className="muted">{new Date(item.createdAt).toLocaleDateString("vi-VN")}</td>
-                {tab === "mine" && <td className="num"><span className="actions" style={{ justifyContent: "flex-end" }}><Link className="btn btn-sm btn-primary" to={`/assignments/workspace?libraryItemId=${encodeURIComponent(item.id)}`}>Giao bài</Link><RowMenu item={item} /></span></td>}
+                <td className="muted">{dayText(item.createdAt)}</td>
+                {tab === "mine" && <td className="num"><span className="actions" style={{ justifyContent: "flex-end" }}><Link className="btn btn-sm btn-primary" to={`/assignments/workspace?libraryItemId=${encodeURIComponent(item.id)}`}>Giao bài</Link><LibraryItemActions item={item} folders={folders.data ?? []} className="btn btn-sm btn-icon" /></span></td>}
               </tr>;
             })}</tbody>
           </table></div>;

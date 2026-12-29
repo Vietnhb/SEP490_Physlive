@@ -379,7 +379,7 @@ public class AssignmentPersonalization {
         for (String field : List.of("schemaId", "schemaVersion", "description", "planSignature", "simulationSpec"))
             request.set(field, saved.path(field));
         request.set("parameters", values);
-        double value = sample(solver.run(request).path("solverTimeline").path("frames"), key, time);
+        double value = sample(solver.runStored(request).path("solverTimeline").path("frames"), key, time);
         if (Double.isFinite(value)) answers.put(question, new Answer(value, System.currentTimeMillis()));
         else throw ApiException.badRequest("Với " + describe(entry, template) + " mô phỏng không có giá trị cần đo; hãy chọn khoảng giá trị khác.");
         return value;

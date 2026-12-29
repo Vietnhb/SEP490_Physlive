@@ -8,7 +8,6 @@ public record ValidationResponse(
         boolean passed,
         String schemaId,
         double tolerance,
-        List<ValidationCheckpointResponse> checkpoints,
         List<String> errors,
         double validationTimeMs) {
 }

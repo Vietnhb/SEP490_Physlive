@@ -1,5 +1,6 @@
 package com.example.backend.system.school.service;
 
+import com.example.backend.common.text.SearchText;
 import com.example.backend.exception.ApiException;
 import com.example.backend.system.account.service.CurrentUserService;
 import java.nio.charset.StandardCharsets;
@@ -43,7 +44,7 @@ public class CustomerUsageReportService {
         WITH school_scope AS (
           SELECT * FROM schools WHERE (CAST(:schoolId AS uuid) IS NULL OR id=CAST(:schoolId AS uuid))
             AND (:plan='' OR coalesce(plan_code,'')=:plan)
-            AND strpos(lower(name||' '||code),:query)>0
+            AND strpos(vn_fold(name||' '||code),:query)>0
         ), events AS (
           SELECT t.school_id,t.user_id AS actor,t.recorded_at AS at,'AI' AS kind,t.tokens,0::bigint AS revenue
           FROM token_usage_audits t JOIN school_scope s ON s.id=t.school_id
@@ -119,7 +120,7 @@ public class CustomerUsageReportService {
         LocalDate start=LocalDate.of(year,month==null?1:month,1);
         LocalDate end=month==null?start.plusYears(1):start.plusMonths(1);
         Map<String,Object> p=new HashMap<>();
-        p.put("query",query.trim().toLowerCase(Locale.ROOT));
+        p.put("query",SearchText.fold(query.trim()));
         p.put("plan",plan);
         p.put("schoolId",schoolId==null?null:schoolId.toString());
         p.put("from",stamp(start));

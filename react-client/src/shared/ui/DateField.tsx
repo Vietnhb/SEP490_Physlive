@@ -30,8 +30,10 @@ export default function DateField({ value, onChange, min, max, time = false, rad
     if (iso && min && iso < min) return `Không được trước ${toDayFirst(min)}.`;
     return iso && max && iso > max ? `Không được sau ${toDayFirst(max)}.` : "";
   };
+  const whole = /^\d{2}\/\d{2}\/\d{4}( \d{2}:\d{2})?$/;
+  const unreadable = (typed: string) => whole.test(typed) && (typed.length > 10) === time ? "Ngày này không có trong lịch." : `Nhập dạng ${sample}, ví dụ 15/09/2026${time ? " 17:00" : ""}.`;
   // a page that marks the field wrong says why itself
-  const problem = draft ? `Nhập dạng ${sample}, ví dụ 15/09/2026${time ? " 17:00" : ""}.` : (rest["aria-invalid"] ? "" : limit(value));
+  const problem = draft ? unreadable(draft) : (rest["aria-invalid"] ? "" : limit(value));
 
   const type = (typed: string, input: HTMLInputElement) => {
     const next = withSeparators(typed, text, time);
@@ -39,7 +41,7 @@ export default function DateField({ value, onChange, min, max, time = false, rad
     // a finished date is kept by the form; until then the text stays here and the form holds no date
     setDraft(iso === null ? next : null);
     setLeft(false);
-    input.setCustomValidity(iso === null ? `Nhập ngày dạng ${sample}.` : limit(iso));
+    input.setCustomValidity(iso === null ? unreadable(next) : limit(iso));
     if ((iso ?? "") !== value) onChange(iso ?? "");
   };
   const pick = (iso: string) => { setDraft(null); setLeft(false); onChange(iso); };

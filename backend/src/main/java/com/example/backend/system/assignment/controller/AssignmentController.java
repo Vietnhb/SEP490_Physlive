@@ -101,11 +101,6 @@ public class AssignmentController {
         return com.example.backend.common.export.TabularFile.download(assignmentService.exportGrades(id), "diem-bai-tap-" + id, format);
     }
 
-    @GetMapping("/{id}/report")
-    public AssignmentContracts.AssignmentReport report(@PathVariable UUID id) {
-        return assignmentService.report(id);
-    }
-
     @PutMapping("/{assignmentId}/submissions/{submissionId}/grade")
     public AssignmentSubmissionResponse grade(@PathVariable UUID assignmentId,
                                                @PathVariable UUID submissionId,

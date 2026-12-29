@@ -7,6 +7,7 @@ import { useResource } from "../../../shared/hooks/operationsData";
 import LearningIcon from "../../../shared/ui/LearningIcon";
 import type { PaymentAnalytics } from "../../billing/api/billingApi";
 import s from "./OverviewView.module.css";
+import { useNarrowScreen } from "../../../shared/hooks/useNarrowScreen";
 
 type Overview = { accounts: Record<string, number>; schools: number; activeSchools: number; validation: { total: number; failed: number; failureRate: number } };
 type Icon = ComponentProps<typeof LearningIcon>["name"];
@@ -21,9 +22,10 @@ function PanelError({ message, retry }: Readonly<{ message: string; retry: () =>
 function RevenueChart({ points }: Readonly<{ points: PaymentAnalytics["trend"] }>) {
   const [active, setActive] = useState<number | null>(null);
   const id = useId();
+  const narrow = useNarrowScreen();
   const max = Math.max(...points.map(p => p.revenueVnd), 1);
   if (!points.some(p => p.revenueVnd > 0)) return <div className={s.chartEmpty}><span className={s.emptyIcon}><LearningIcon name="chart" /></span><strong>Chưa có doanh thu trong kỳ</strong><p>Giao dịch đã thanh toán sẽ được tổng hợp tại đây.</p></div>;
-  const left = 64, right = 14, top = 16, height = 210, width = 760, baseline = height - 32;
+  const left = narrow ? 52 : 64, right = 14, top = 16, height = 210, width = narrow ? 400 : 760, baseline = height - 32;
   const x = (i: number) => left + i * (width - left - right) / Math.max(points.length - 1, 1);
   const y = (value: number) => baseline - value / max * (baseline - top);
   const path = points.map((p,i) => (i ? "L" : "M") + x(i) + "," + y(p.revenueVnd)).join(" ");
@@ -33,7 +35,7 @@ function RevenueChart({ points }: Readonly<{ points: PaymentAnalytics["trend"] }
       <defs><linearGradient id={id} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="currentColor" stopOpacity=".2"/><stop offset="100%" stopColor="currentColor" stopOpacity=".01"/></linearGradient></defs>
       {[0, 1, 2, 3, 4].map(i => <g key={i}><line x1={left} x2={width - right} y1={y(max * i / 4)} y2={y(max * i / 4)} className={s.gridLine} /><text x={left - 10} y={y(max * i / 4) + 4} textAnchor="end">{compact(max * i / 4)}</text></g>)}
       <path d={path + " L" + x(points.length - 1) + "," + baseline + " L" + left + "," + baseline + " Z"} fill={"url(#" + id + ")"}/><path d={path} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round"/>
-      {points.map((point, i) => <g key={point.key}><circle cx={x(i)} cy={y(point.revenueVnd)} r={active === i ? 5 : 3} fill="var(--panel)" stroke="currentColor" strokeWidth="2" tabIndex={0} aria-label={point.label + ": " + money(point.revenueVnd)} onFocus={() => setActive(i)} onBlur={() => setActive(null)} onMouseEnter={() => setActive(i)} onMouseLeave={() => setActive(null)} />{(i % Math.ceil(points.length / 10) === 0 || i === points.length - 1) && <text x={x(i)} y={height - 8} textAnchor="middle">{point.label.replace("Tháng ", "T").replace("Thg ", "T").replace("Ngày ", "")}</text>}</g>)}
+      {points.map((point, i) => <g key={point.key}><circle cx={x(i)} cy={y(point.revenueVnd)} r={active === i ? 5 : 3} fill="var(--panel)" stroke="currentColor" strokeWidth="2" tabIndex={0} aria-label={point.label + ": " + money(point.revenueVnd)} onFocus={() => setActive(i)} onBlur={() => setActive(null)} onMouseEnter={() => setActive(i)} onMouseLeave={() => setActive(null)} />{(i % Math.ceil(points.length / (narrow ? 6 : 10)) === 0 || i === points.length - 1) && <text x={x(i)} y={height - 8} textAnchor="middle">{point.label.replace("Tháng ", "T").replace("Thg ", "T").replace("Ngày ", "")}</text>}</g>)}
     </svg><span className={s.chartUnit}>Đơn vị: đồng · Chỉ tính giao dịch đã thanh toán</span></div>;
 }
 /** A panel's body: its error with a retry, its data once loaded, or the shape of that data while it loads. */
@@ -85,7 +87,7 @@ export function OverviewView() {
   if (other) roleCounts.push({ key: "OTHER", label: "Vai trò khác", value: other, color: "var(--muted)" });
   const donut = roleCounts.map((role, index) => { const start = roleCounts.slice(0, index).reduce((sum, item) => sum + item.value, 0) * 100 / Math.max(total, 1); return role.color + " " + start + "% " + (start + role.value * 100 / Math.max(total, 1)) + "%"; }).join(",");
   const tasks: { label: string; detail: string; count: number | undefined; to: string; icon: Icon }[] = [
-    { label: "Yêu cầu hỗ trợ", detail: "Đang chờ Manager xử lý", count: supportCount, to: "/manager/support", icon: "message" },
+    { label: "Yêu cầu hỗ trợ", detail: "Đang chờ vận hành xử lý", count: supportCount, to: "/manager/support", icon: "message" },
     { label: "Thanh toán cần đối soát", detail: periodLabel, count: finances?.kpis.reviewTransactions, to: "/manager/payments", icon: "shield" },
     { label: "Kiểm định không đạt", detail: "Toàn bộ lịch sử được ghi nhận", count: validation?.failed, to: "/manager/validation", icon: "activity" },
   ];

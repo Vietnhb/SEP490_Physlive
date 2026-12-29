@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react";
+import { isJobLost, jobTaken, latestJob, newJobId, waitForJob } from "../../../../shared/api/longJob";
+import { usePlanEnded } from "../../../../shared/hooks/useSchoolPlan";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { Badge, Button, Callout, IconButton, Select, Text, TextField } from "@radix-ui/themes";
 import { CheckCircledIcon, DownloadIcon, ExclamationTriangleIcon, FileTextIcon, ReloadIcon, TrashIcon, UploadIcon } from "@radix-ui/react-icons";
 import { apiMessage } from "../../../../shared/lib/apiError";
@@ -20,6 +22,7 @@ import ImportTemplateExample from "./ImportTemplateExample";
 import { tableBlob } from "../../../../shared/lib/spreadsheet";
 import ExportMenu from "../../../../shared/ui/ExportMenu";
 import { dayFirst } from "../model/credentialsCsv";
+import { dayTimeText } from "../../../../shared/lib/dateText";
 
 const columnLabels: Record<string, string> = {
   fullName: "Họ và tên",
@@ -41,7 +44,7 @@ const columnLabels: Record<string, string> = {
 const RESULT_NOUNS: Record<ImportKind, string> = { USERS: "tài khoản", CLASSES: "lớp học", ENROLLMENTS: "lượt xếp lớp", TEACHER_ASSIGNMENTS: "phân công giáo viên" };
 const SHOWN_ACCOUNTS = 5;
 const STEPS = ["Chọn tệp", "Kiểm tra & xác nhận"] as const;
-const savedAt = (file: File) => new Date(file.lastModified).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" });
+const savedAt = (file: File) => dayTimeText(file.lastModified);
 type RowFilter = "all" | "errors" | "warnings";
 type Props = { schoolId: string; kind: ImportKind; label?: string; disabled?: boolean; onImported?: () => void | Promise<void> };
 export type ImportCompletion = { kind: ImportKind; filename: string; imported: number; warnings: number; completedAt: string };
@@ -53,10 +56,18 @@ function RowStatus({ errors, warnings }: Readonly<{ errors: string[]; warnings: 
   return <Badge color="amber">{warnings.length} cảnh báo</Badge>;
 }
 
+const importError = (cause: unknown) => isJobLost(cause)
+  ? "Máy chủ khởi động lại trong lúc ghi. Hãy xem danh sách trong trường trước khi nhập lại tệp này."
+  : apiMessage(cause, "Không thể nhập dữ liệu. Hãy kiểm tra lại trước khi thử tiếp.");
+
 export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChange, onBusyChange, showTemplateExample = false, onCompleted }: Readonly<WorkflowProps>) {
   const fileRef = useRef<HTMLInputElement>(null);
   const busyRef = useRef(false);
   const [busy, setBusy] = useState(false);
+  const planEnded = usePlanEnded();
+  const [writing, setWriting] = useState(false);
+  /** How many rows an import found still being written has; 0 when there is none. */
+  const [resuming, setResuming] = useState(0);
   const [templateBusy, setTemplateBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -73,6 +84,45 @@ export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChan
   useEffect(() => onPendingChange?.(pending), [onPendingChange, pending]);
   useEffect(() => onBusyChange?.(busy), [busy, onBusyChange]);
 
+  // The server writes the file even if this page is left. Whoever comes back finds the result, first passwords included,
+  // until it is shown here and put away.
+  const written = useRef<string | null>(null);
+  const putAway = useCallback(() => {
+    const id = written.current;
+    written.current = null;
+    if (id) jobTaken(id).catch(cause => { console.warn("The server still offers a result this page has shown", cause); });
+  }, []);
+  const show = useCallback((next: ImportResult, filename: string) => {
+    setResult(next);
+    setImportedFile(filename);
+    // first passwords are kept until they are downloaded; there is nothing to lose otherwise
+    if (!next.credentials.length) putAway();
+  }, [putAway]);
+  useEffect(() => {
+    const left = new AbortController();
+    const takeUp = async () => {
+      const job = await latestJob("IMPORT_" + kind, left.signal);
+      const asked = job?.asked as { schoolId: string; rows: number } | undefined;
+      if (!job || !asked || asked.schoolId !== schoolId || busyRef.current) return;
+      busyRef.current = true;
+      setBusy(true);
+      setResuming(asked.rows);
+      written.current = job.id;
+      try {
+        const next = await waitForJob<ImportResult>(job.id, left.signal);
+        show(next, "đã gửi trước đó");
+      } catch (cause) {
+        if (left.signal.aborted) return;
+        setError(importError(cause));
+        putAway();
+      } finally {
+        if (!left.signal.aborted) { busyRef.current = false; setBusy(false); setResuming(0); }
+      }
+    };
+    takeUp().catch(cause => { if (!left.signal.aborted) console.warn("An earlier import could not be looked up", cause); });
+    return () => { left.abort(); busyRef.current = false; };
+  }, [kind, schoolId, putAway, show]);
+
   const start = () => {
     if (busyRef.current) return false;
     busyRef.current = true;
@@ -80,10 +130,11 @@ export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChan
     setError("");
     return true;
   };
-  const finish = () => { busyRef.current = false; setBusy(false); };
+  const finish = () => { busyRef.current = false; setBusy(false); setWriting(false); };
 
   const reset = () => {
     if (busyRef.current) return;
+    putAway();
     setSelectedFile(null);
     setPreview(null);
     setResult(null);
@@ -173,10 +224,11 @@ export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChan
 
   const commit = async () => {
     if (!preview?.canCommit || dirty || !start()) return;
+    setWriting(true);
     try {
-      const next = await commitImport(schoolId, preview);
-      setResult(next);
-      setImportedFile(selectedFile?.name ?? "");
+      written.current = newJobId();
+      const next = await commitImport(schoolId, preview, written.current);
+      show(next, selectedFile?.name ?? "");
       onCompleted?.({ kind, filename: selectedFile?.name ?? "Dữ liệu nhập", imported: next.imported, warnings: preview.rows.filter(row => row.warnings.length > 0).length, completedAt: new Date().toISOString() });
       setPreview(null);
       setSelectedFile(null);
@@ -184,7 +236,8 @@ export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChan
       try { await onImported?.(); }
       catch { setError("Đã nhập thành công. Tải lại danh sách để xem dữ liệu mới."); }
     } catch (err) {
-      setError(apiMessage(err, "Không thể nhập dữ liệu. Hãy kiểm tra lại trước khi thử tiếp."));
+      putAway();
+      setError(importError(err));
       setDirty(true);
     } finally { finish(); }
   };
@@ -236,7 +289,7 @@ export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChan
     </>}
     <footer className={s.resultActions}>
       <Button variant="outline" color="gray" onClick={reset}>Nhập tệp khác</Button>
-      {result.credentials.length > 0 && <ExportMenu onSelect={format => downloadBlob(tableBlob(credentialsCsv(result.credentials), format), "tai-khoan-moi." + format)}><Button className={s.download}><DownloadIcon />Tải tài khoản và mật khẩu</Button></ExportMenu>}
+      {result.credentials.length > 0 && <ExportMenu onSelect={format => { downloadBlob(tableBlob(credentialsCsv(result.credentials), format), "tai-khoan-moi." + format); putAway(); }}><Button className={s.download}><DownloadIcon />Tải tài khoản và mật khẩu</Button></ExportMenu>}
     </footer>
   </section>;
 
@@ -257,7 +310,7 @@ export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChan
       <div className={`${s.dropzone} ${dragging ? s.dropzoneActive : ""}`} onDragEnter= /* NOSONAR: drop target; the file button inside is the keyboard way to pick a file */{event => { event.preventDefault(); setDragging(true); }} onDragOver={event => event.preventDefault()} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }} onDrop={dropFile}>
         <span className={s.uploadIcon}><UploadIcon /></span>
         <strong>{selectedFile ? selectedFile.name : "Kéo và thả tệp CSV hoặc Excel vào đây"}</strong>
-        <Text size="2" color="gray">{selectedFile ? `${busy ? "Đang kiểm tra · " : ""}Lưu lúc ${savedAt(selectedFile)}` : "hoặc chọn tệp từ máy tính"}</Text>
+        <Text size="2" color="gray">{selectedFile ? `${busy ? "Đang kiểm tra · " : ""}Lưu lúc ${savedAt(selectedFile)}` : resuming ? `Đang ghi ${resuming.toLocaleString("vi-VN")} ${RESULT_NOUNS[kind]} từ lần nhập trước…` : "hoặc chọn tệp từ máy tính"}</Text>
         <Button type="button" variant="soft" loading={busy} disabled={busy} onClick={() => fileRef.current?.click()}><FileTextIcon />{selectedFile ? "Chọn lại tệp" : "Chọn tệp CSV / Excel"}</Button>
         <input ref={fileRef} type="file" accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden aria-label="Chọn tệp CSV hoặc Excel" disabled={busy} onChange={chooseFile} />
       </div>
@@ -307,9 +360,9 @@ export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChan
       })}</div>
       {!preview.rows.length && <Text as="p" size="2" color="gray">Không còn dòng nào. Hãy chọn tệp khác.</Text>}
       <div className={s.actions}>
-        <Text size="2" color="gray">{footnote}</Text>
+        <Text size="2" color="gray" aria-live="polite">{writing && preview.rows.length > 20 ? `Đang ghi ${preview.rows.length.toLocaleString("vi-VN")} ${RESULT_NOUNS[kind]}, có thể mất vài chục giây. Rời trang, hệ thống vẫn ghi tiếp.` : footnote}</Text>
         {dirty ? <Button size="3" disabled={busy || !preview.rows.length} loading={busy} onClick={() => void validate()}><ReloadIcon />Kiểm tra lại</Button>
-          : <Button size="3" disabled={busy || !preview.canCommit} loading={busy} onClick={() => void commit()}><CheckCircledIcon />Nhập {preview.rows.length.toLocaleString("vi-VN")} {RESULT_NOUNS[kind]}</Button>}
+          : <Button size="3" disabled={busy || planEnded || !preview.canCommit} loading={busy} onClick={() => void commit()}><CheckCircledIcon />Nhập {preview.rows.length.toLocaleString("vi-VN")} {RESULT_NOUNS[kind]}</Button>}
       </div>
     </section>}
   </div>;

@@ -1453,7 +1453,7 @@ class _MySupportScreenState extends State<MySupportScreen> {
             if (_status != 'ALL' && st != _status) return false;
             if (_query.isEmpty) return true;
             return '${item['id'] ?? ''} ${item['subject'] ?? ''} ${item['content'] ?? ''}'
-                .toLowerCase()
+                .folded
                 .contains(_query);
           }).toList();
 
@@ -1507,7 +1507,7 @@ class _MySupportScreenState extends State<MySupportScreen> {
                       child: SearchBox(
                         hint: 'Tìm mã hoặc tiêu đề...',
                         onChanged: (v) =>
-                            setState(() => _query = v.trim().toLowerCase()),
+                            setState(() => _query = v.trim().folded),
                       ),
                     ),
                     const SizedBox(width: 8),

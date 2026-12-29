@@ -64,7 +64,7 @@ public class SecurityConfig {
                     "/api/simulations/shared/*", "/api/curriculum").permitAll()
                 // Public replays may report renderer failures; the service requires a valid signed plan.
                 .requestMatchers(POST, "/api/simulation/render-diagnostics").permitAll()
-                .requestMatchers("/swagger-ui/**", "/v3/api-docs/**", "/api/auth/**", "/ws/**", "/actuator/health").permitAll()
+                .requestMatchers("/swagger-ui/**", "/v3/api-docs/**", "/api/auth/**", "/actuator/health").permitAll()
                 .requestMatchers(POST, "/api/email/resend/webhook").permitAll()
                 .requestMatchers("/api/reports/customer-usage/**").hasRole(MANAGER)
                 .requestMatchers(GET, "/api/reports/customer-usage", "/api/reports/customer-usage/csv").hasRole(MANAGER)
@@ -79,15 +79,12 @@ public class SecurityConfig {
                 .requestMatchers(POST, "/api/admin/users").hasAnyRole(ADMIN, MANAGER)
                 .requestMatchers(PUT, "/api/admin/users/**").hasAnyRole(ADMIN, MANAGER)
                 .requestMatchers(POST, "/api/admin/users/*/reset-password").hasAnyRole(ADMIN, MANAGER)
-                .requestMatchers(POST, "/api/admin/curriculum/**").denyAll()
                 // the workspace's quick examples: kept by the admin, pictures read by plain image tags
                 .requestMatchers(GET, "/api/quick-examples/*/image").permitAll()
                 .requestMatchers("/api/admin/quick-examples", "/api/admin/quick-examples/**").hasRole(ADMIN)
                 .requestMatchers("/api/admin/**").hasRole(MANAGER)
-                .requestMatchers("/api/user/students").hasAnyRole(STAFF, MANAGER)
-                .requestMatchers("/api/schools/*/activate", "/api/schools/*/deactivate").hasRole(MANAGER)
                 .requestMatchers("/api/reviewer/library", "/api/reviewer/library/**").hasRole(REVIEWER)
-                .requestMatchers("/api/reviewer/**").hasAnyRole(REVIEWER, MANAGER)
+                .requestMatchers("/api/reviewer/**").hasRole(REVIEWER)
                 // School services validate membership, department-head permissions and class creation.
                 .requestMatchers(GET, "/api/schools/*/users", "/api/schools/*/users/page").hasAnyRole(SCHOOL, MANAGER, STAFF)
                 .requestMatchers("/api/schools/*/users/**").hasAnyRole(SCHOOL, MANAGER)
@@ -95,8 +92,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/schools/*/library/**", "/api/schools/*/assignments", "/api/schools/*/imports/**")
                     .hasAnyRole(SCHOOL, MANAGER, STAFF)
                 .requestMatchers("/api/schools/*/reports/**").hasAnyRole(SCHOOL, MANAGER)
-                .requestMatchers("/api/problems/**", "/api/simulation/**", "/api/specifications/**", "/api/exports/**").hasRole(STAFF)
-                .requestMatchers("/api/classes/*/students").hasAnyRole(STAFF, SCHOOL, MANAGER)
+                .requestMatchers("/api/simulation/**").hasRole(STAFF)
                 .requestMatchers("/api/student/**").hasRole(STUDENT)
                 .requestMatchers(GET, "/api/support/inbox", "/api/support/inbox/pending-count").hasAnyRole(MANAGER, SCHOOL)
                 .requestMatchers("/api/support/admin", "/api/support/admin/**").hasRole(MANAGER)
@@ -107,16 +103,16 @@ public class SecurityConfig {
                 .requestMatchers(GET, "/api/assignments/mine/teacher/classes/*/report", "/api/assignments/mine/teacher/classes/*/report/csv").hasRole(STAFF)
                 .requestMatchers(GET, "/api/assignments/mine/teacher/classes/*/grades", "/api/assignments/mine/teacher/classes/*/grades/page").hasRole(STAFF)
                 .requestMatchers(GET, "/api/assignments/*/grades.csv").hasRole(STAFF)
-                .requestMatchers(GET, "/api/assignments/*/submissions/*/grade-history").hasAnyRole(SCHOOL, STAFF, MANAGER)
+                .requestMatchers(GET, "/api/assignments/*/submissions/*/grade-history").hasAnyRole(SCHOOL, STAFF)
                 .requestMatchers("/api/assignments/mine/teacher", "/api/assignments/mine/teacher/classes", "/api/assignments/mine/teacher/progress",
-                    "/api/assignments/*/submissions", "/api/assignments/*/report",
-                    "/api/assignments/*/submissions/*/grade", "/api/assignments/*/submissions/*/reopen").hasAnyRole(STAFF, MANAGER)
+                    "/api/assignments/*/submissions",
+                    "/api/assignments/*/submissions/*/grade", "/api/assignments/*/submissions/*/reopen").hasRole(STAFF)
                 .requestMatchers("/api/assignments/mine/student", "/api/assignments/*/predictions",
                     "/api/assignments/*/submit", "/api/assignments/*/simulation", "/api/assignments/*/simulation/adjust",
                     "/api/assignments/*/simulation/compute").hasRole(STUDENT)
                 .requestMatchers(POST, "/api/assignments/personal-preview").hasRole(STAFF)
-                .requestMatchers(POST, "/api/assignments").hasAnyRole(STAFF, MANAGER)
-                .requestMatchers("/api/assignments", "/api/assignments/**").hasAnyRole(STAFF, STUDENT, MANAGER)
+                .requestMatchers(POST, "/api/assignments").hasRole(STAFF)
+                .requestMatchers("/api/assignments", "/api/assignments/**").hasAnyRole(STAFF, STUDENT)
                 // Community interaction must precede library content-management rules.
                 .requestMatchers(POST, "/api/library/*/comments").hasAnyRole(APPLICATION_ROLES)
                 .requestMatchers(DELETE, "/api/library/*/comments/*").hasAnyRole(APPLICATION_ROLES)
@@ -127,8 +123,7 @@ public class SecurityConfig {
                 .requestMatchers(DELETE, LIBRARY, LIBRARY_ALL).hasRole(STAFF)
                 .requestMatchers("/api/library/mine").hasRole(STAFF)
                 .requestMatchers(LIBRARY, LIBRARY_ALL).hasAnyRole(APPLICATION_ROLES)
-                .requestMatchers(POST, SCHEMAS, SCHEMAS_ALL).hasAnyRole(REVIEWER, MANAGER)
-                .requestMatchers(PUT, SCHEMAS, SCHEMAS_ALL).hasAnyRole(REVIEWER, MANAGER)
+                .requestMatchers(POST, SCHEMAS, SCHEMAS_ALL).hasRole(REVIEWER)
                 .requestMatchers(SCHEMAS, SCHEMAS_ALL).hasAnyRole(APPLICATION_ROLES)
                 // every signed-in role hears that data changed, the platform admin too; what changed is read through checked APIs
                 .requestMatchers("/api/notifications", "/api/notifications/**").hasAnyRole(ADMIN, MANAGER, REVIEWER, SCHOOL, STAFF, STUDENT)

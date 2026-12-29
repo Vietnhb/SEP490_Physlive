@@ -457,7 +457,7 @@ class _PublicCommunityScreenState extends State<PublicCommunityScreen> {
             if (_topic != null && item.topic != _topic) return false;
             if (_query.isEmpty) return true;
             return '${item.title} ${item.topic ?? ''} ${item.sharedByName ?? ''} ${item.schoolName ?? ''}'
-                .toLowerCase()
+                .folded
                 .contains(_query);
           }).toList();
 
@@ -477,7 +477,7 @@ class _PublicCommunityScreenState extends State<PublicCommunityScreen> {
                     Expanded(
                       child: SearchBox(
                         hint: 'Tìm mô phỏng...',
-                        onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
+                        onChanged: (v) => setState(() => _query = v.trim().folded),
                       ),
                     ),
                     const SizedBox(width: 8),

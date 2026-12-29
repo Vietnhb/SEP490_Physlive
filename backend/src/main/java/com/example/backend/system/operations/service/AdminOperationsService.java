@@ -36,7 +36,7 @@ public class AdminOperationsService {
 
     @Transactional(readOnly = true)
     public OverviewCounts overviewCounts() {
-        java.util.Map<String, Long> counts = new java.util.HashMap<>();
+        java.util.Map<String, Long> counts = new java.util.HashMap<>(java.util.Map.of("total", 0L, "suspended", 0L));
         for (var row : users.accountCounts(null)) {
             counts.merge(row.getRole() == null ? "UNKNOWN" : row.getRole(), row.getTotal(), Long::sum);
             counts.merge("total", row.getTotal(), Long::sum);
@@ -132,13 +132,6 @@ public class AdminOperationsService {
         long total = simulationRunRepository.count();
         long failed = simulationRunRepository.countByValidationPassedFalse();
         return new ValidationMetrics(total, failed, total == 0 ? 0 : (double) failed / total);
-    }
-
-    @Transactional(readOnly = true)
-    public com.example.backend.common.dto.PageResponse<SchoolContracts.Response> schoolsPage(int page, int size) {
-        return com.example.backend.common.dto.PageResponse.from(schoolRepository.findAll(
-                com.example.backend.common.dto.PageResponse.request(page, size, Sort.by("name").and(Sort.by("id"))))
-                .map(SchoolContracts.Response::from));
     }
 
     @Transactional(readOnly = true)

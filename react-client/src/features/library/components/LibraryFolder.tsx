@@ -4,8 +4,7 @@ import Icon from "../../../shared/ui/LearningIcon";
 import LibraryItemRow, { LIBRARY_ITEM_DRAG_TYPE } from "./LibraryItem";
 import LibraryFolderMenu from "./LibraryFolderMenu";
 import { moveLibraryItem } from "../api/libraryApi";
-import { teacherLibraryStore } from "../hooks/useTeacherLibrary";
-import { getToken } from "../../../shared/lib/token";
+import { librarySession, teacherLibraryStore } from "../hooks/useTeacherLibrary";
 
 type Props = Readonly<{
   folder: LibraryFolderModel | null;
@@ -39,11 +38,11 @@ const LibraryFolder = memo(function LibraryFolder({
     event.stopPropagation();
     const itemId = event.dataTransfer.getData(LIBRARY_ITEM_DRAG_TYPE);
     if (!itemId || items.some(item => item.id === itemId)) { setDropState(""); return; }
-    const session = getToken();
+    const session = librarySession();
     setDropState("saving");
     try {
       const updated = await moveLibraryItem(itemId, folder.id);
-      if (getToken() === session && teacherLibraryStore.getState().session === session) {
+      if (librarySession() === session && teacherLibraryStore.getState().session === session) {
         teacherLibraryStore.setState(state => ({ items: state.items.map(value => value.id === itemId ? updated : value) }));
       }
       setDropState("");

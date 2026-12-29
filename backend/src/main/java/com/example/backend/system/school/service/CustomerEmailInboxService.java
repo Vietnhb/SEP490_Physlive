@@ -1,5 +1,6 @@
 package com.example.backend.system.school.service;
 
+import com.example.backend.common.text.SearchText;
 import com.example.backend.exception.ApiException;
 import java.time.*;
 import java.sql.Timestamp;
@@ -35,8 +36,8 @@ public class CustomerEmailInboxService {
   var p=new HashMap<String,Object>();
   String where=" WHERE true";
   if(query!=null&&!query.isBlank()){
-   where+=" AND (strpos(lower(s.name),:query)>0 OR strpos(lower(e.subject),:query)>0 OR strpos(lower(e.recipient),:query)>0)";
-   p.put("query",query.trim().toLowerCase(Locale.ROOT));
+   where+=" AND (strpos(vn_fold(s.name),:query)>0 OR strpos(vn_fold(e.subject),:query)>0 OR strpos(lower(e.recipient),:query)>0)";
+   p.put("query",SearchText.fold(query.trim()));
   }
   if(!delivery.isEmpty()){
    where+=" AND e.status=:delivery";

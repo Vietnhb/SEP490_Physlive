@@ -53,7 +53,8 @@ class SimulationScreen extends StatelessWidget {
         'schemaVersion': result['schemaVersion'],
         'description': result['description'],
         'planSignature': result['planSignature'],
-        'simulationSpec': result['simulationSpec'],
+        // the plan alone: the stored run and the drawing are most of its size, and a new run reads neither
+        'simulationSpec': {...asJson(result['simulationSpec'])}..remove('solverTimeline')..remove('visualProgram'),
         'parameters': parameters,
       }, const Duration(seconds: 45)),
     );

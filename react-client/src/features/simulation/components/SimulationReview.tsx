@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import MathFormula from "../../../shared/ui/MathFormula";
 import { DecimalInput } from "../../../shared/ui/DecimalInput";
 import { formatNumber, prettyUnit } from "../model/sceneModel";
@@ -16,6 +16,9 @@ export function RecognitionDisplay({ recognition }: Readonly<{ recognition: Reco
   </div>;
 }
 
+/** How long the thumb rests before its value is solved, in milliseconds. */
+const REST = 200;
+
 export function SimulationParameterControl({ parameter, value, onChange }: Readonly<{
   parameter: SimulationParameter;
   value: number;
@@ -23,8 +26,15 @@ export function SimulationParameterControl({ parameter, value, onChange }: Reado
 }>) {
   const { min, max, step } = parameter;
   const [draft, setDraft] = useState<string | null>(null);
-  // While the thumb moves only the number follows it; the value is sent once, when the thumb is let go.
+  // While the thumb moves only the number follows it; the value is sent when the thumb rests or is let go.
   const [dragging, setDragging] = useState<number | null>(null);
+  const latest = useRef({ value, onChange });
+  useEffect(() => { latest.current = { value, onChange }; });
+  useEffect(() => {
+    if (dragging === null) return;
+    const rest = globalThis.setTimeout(() => { if (dragging !== latest.current.value) latest.current.onChange(dragging); }, REST);
+    return () => globalThis.clearTimeout(rest);
+  }, [dragging]);
   const release = () => {
     if (dragging !== null && dragging !== value) onChange(dragging);
     setDragging(null);
@@ -56,7 +66,7 @@ export function SimulationParameterControl({ parameter, value, onChange }: Reado
       <input className="simulation-control__range" type="range" aria-label={`Điều chỉnh ${rawLabel}`} min={min} max={max} step={step ?? "any"} value={shown}
         style={{ "--fill": `${fill}%` } as CSSProperties}
         onChange={(event) => setDragging(Number(event.target.value))}
-        onPointerUp={release} onKeyUp={release} onBlur={release} />
+        onPointerUp={release} onPointerCancel={release} onKeyUp={release} onBlur={release} />
       <div className="simulation-control__scale" aria-hidden="true"><span>{formatBound(min)}</span><span>{formatBound(max)}</span></div>
     </>}
   </div>;

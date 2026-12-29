@@ -58,8 +58,9 @@ export const checkSchoolRegistration = (payload: { email: string; schoolCode: st
 export const recoverSchoolCheckout = (email: string, password: string) =>
     axios.post<CheckoutResult>(`${API_URL}/auth/school-checkout/recover`, { email, password }).then(response => response.data);
 
-export const getSchoolPaymentStatus = (id: string) =>
-    axios.get<{ status: "PENDING" | "PAID" | "FAILED" | "EXPIRED" | "REQUIRES_REVIEW" }>(`${API_URL}/auth/payments/${id}`).then(response => response.data);
+/** Back from VNPAY: the server settles the payment now, from what VNPAY signed on this page's address (`returned`). */
+export const confirmSchoolPayment = (id: string, returned: Record<string, string> = {}) =>
+    axios.post<{ status: "PENDING" | "PAID" | "FAILED" | "EXPIRED" | "REQUIRES_REVIEW" }>(`${API_URL}/auth/payments/${encodeURIComponent(id)}/confirm`, returned).then(response => response.data);
 
 export const quoteSchoolPlan = (planCode: string) => axiosClient.post<PlanQuote>("/school/billing/quote", { planCode }).then(r => r.data);
 

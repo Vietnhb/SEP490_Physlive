@@ -1,7 +1,7 @@
 /** Every table the app hands out can be saved as CSV or as an Excel workbook. */
 export type ExportFormat = "csv" | "xlsx";
 
-export const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
 /** RFC 4180 rows: quoted cells may hold commas, doubled quotes and line breaks; a leading byte-order mark is dropped. */
 export function csvRows(text: string): string[][] {
