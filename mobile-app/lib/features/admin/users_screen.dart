@@ -358,7 +358,8 @@ class _UserSheetState extends State<_UserSheet> {
     final pw = TextEditingController();
     final newPassword = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => OwnsFields(fields: [pw], child: AlertDialog(
+        scrollable: true,
         title: const Text('Đặt lại mật khẩu'),
         content: TextField(
           controller: pw,
@@ -375,9 +376,8 @@ class _UserSheetState extends State<_UserSheet> {
             child: const Text('Cập nhật'),
           ),
         ],
-      ),
+      )),
     );
-    pw.dispose();
     if (newPassword == null || !mounted) return;
     await _run(
       () => SessionScope.api(context).post('$_basePath/reset-password', {'newPassword': newPassword}),
@@ -394,7 +394,7 @@ class _UserSheetState extends State<_UserSheet> {
         : <String>{if (u.role == 'STAFF') 'TEACH'};
     final saved = await showDialog<bool>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
+      builder: (ctx) => OwnsFields(fields: [nameCtrl, idCtrl], child: StatefulBuilder(
         builder: (ctx, setDlg) => AlertDialog(
           title: const Text('Sửa tài khoản'),
           content: SingleChildScrollView(
@@ -442,12 +442,10 @@ class _UserSheetState extends State<_UserSheet> {
             ),
           ],
         ),
-      ),
+      )),
     );
     final newName = nameCtrl.text.trim();
     final newInst = idCtrl.text.trim();
-    nameCtrl.dispose();
-    idCtrl.dispose();
     if (saved != true || !mounted) return;
     await _run(
       () => SessionScope.api(context).put(_basePath, {
@@ -484,7 +482,7 @@ class _UserSheetState extends State<_UserSheet> {
     final canEditProfile = widget.schoolId != null || (isAdmin && (u.role == 'MANAGER' || u.role == 'REVIEWER'));
     final isAdminSchoolScope = isAdmin && widget.schoolId == null && (u.role == 'STUDENT' || u.role == 'STAFF' || u.role == 'SCHOOL');
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
@@ -592,6 +590,7 @@ class _ReasonDialogState extends State<_ReasonDialog> {
   Widget build(BuildContext context) {
     final p = context.palette;
     return AlertDialog(
+      scrollable: true,
       title: const Text('Tạm khoá tài khoản?'),
       content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text('Người dùng chỉ còn xem được, không thao tác được cho đến khi mở khoá.', style: TextStyle(color: p.muted)),

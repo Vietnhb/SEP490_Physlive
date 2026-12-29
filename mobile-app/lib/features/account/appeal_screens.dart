@@ -6,6 +6,14 @@ import 'package:physlive_mobile/core/session.dart';
 import 'package:physlive_mobile/core/live_updates.dart';
 import 'package:physlive_mobile/ui/widgets.dart';
 
+/// Where a request to unlock an account stands, in the words of the filter above the list.
+String _appealStatus(Object? status) => switch ('$status') {
+      'PENDING' => 'Chờ xử lý',
+      'APPROVED' => 'Đã chấp nhận',
+      'REJECTED' => 'Đã từ chối',
+      _ => 'Đã xử lý',
+    };
+
 class AppealComposeScreen extends StatefulWidget {
   const AppealComposeScreen({super.key});
   @override
@@ -110,6 +118,7 @@ class _AppealComposeScreenState extends State<AppealComposeScreen> {
           ListTile(
             title: Text(file.name),
             trailing: IconButton(
+              tooltip: 'Bỏ tệp này',
               onPressed: _busy
                   ? null
                   : () => setState(() => _files.remove(file)),
@@ -191,7 +200,7 @@ class _AppealDetailScreenState extends State<AppealDetailScreen> {
           Text(formatDateTime(asDate(_item['createdAt']))),
           const SizedBox(height: 12),
           Text(
-            '${_item['status'] ?? ''} · ${_item['authority'] == 'SCHOOL' ? 'Nhà trường xử lý' : 'Cấp hệ thống'}',
+            '${_appealStatus(_item['status'])} · ${_item['authority'] == 'SCHOOL' ? 'Nhà trường xử lý' : 'Cấp hệ thống'}',
           ),
           const Divider(),
           SelectableText(asString(_item['content']) ?? ''),
@@ -288,6 +297,7 @@ class _AppealInboxScreenState extends State<AppealInboxScreen> {
             ),
             const SizedBox(height: 10),
             DropdownButtonFormField<String>(
+              isExpanded: true,
               initialValue: _status,
               items: const [
                 DropdownMenuItem(
@@ -304,6 +314,7 @@ class _AppealInboxScreenState extends State<AppealInboxScreen> {
             ),
             if (!widget.school)
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue: _handler,
                 items: const [
                   DropdownMenuItem(
@@ -328,7 +339,7 @@ class _AppealInboxScreenState extends State<AppealInboxScreen> {
               Card(
                 child: ListTile(
                   title: Text(asString(item['reason']) ?? 'Yêu cầu mở khóa'),
-                  subtitle: Text('${item['userName']} · ${item['status']}'),
+                  subtitle: Text('${item['userName']} · ${_appealStatus(item['status'])}'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () async {
                     await Navigator.push(

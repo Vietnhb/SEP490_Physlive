@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'package:physlive_mobile/core/config.dart';
 import 'package:physlive_mobile/core/session.dart';
@@ -74,6 +75,9 @@ class _PhysLiveAppState extends State<PhysLiveApp> {
         darkTheme: buildTheme(Brightness.dark),
         themeMode: mode,
         locale: const Locale('vi'),
+        // the date and time pickers and the system's own menus speak Vietnamese as well
+        supportedLocales: const [Locale('vi')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
         home: session == null
             ? const _MissingServer()
             : const _Gate(),

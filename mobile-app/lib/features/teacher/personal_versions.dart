@@ -293,7 +293,7 @@ class _PersonalVersionsCardState extends State<PersonalVersionsCard> {
     String? problem;
     final saved = await showDialog<bool>(
       context: context,
-      builder: (context) => StatefulBuilder(
+      builder: (context) => OwnsFields(fields: [...controllers.values, mystery], child: StatefulBuilder(
         builder: (context, setDialog) => AlertDialog(
           title: Text('Đề của $name'),
           content: SingleChildScrollView(
@@ -350,12 +350,8 @@ class _PersonalVersionsCardState extends State<PersonalVersionsCard> {
             ),
           ],
         ),
-      ),
+      )),
     );
-    for (final c in controllers.values) {
-      c.dispose();
-    }
-    mystery.dispose();
     if (saved == true) _changed(d);
   }
 

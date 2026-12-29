@@ -447,6 +447,7 @@ class _SchoolClassFormScreenState extends State<SchoolClassFormScreen> {
                     ),
                     const SizedBox(height: 14),
                     DropdownButtonFormField<int>(
+                      isExpanded: true,
                       initialValue: _grade,
                       borderRadius: BorderRadius.circular(14),
                       dropdownColor: p.surface,
@@ -461,6 +462,7 @@ class _SchoolClassFormScreenState extends State<SchoolClassFormScreen> {
                     ),
                     const SizedBox(height: 14),
                     DropdownButtonFormField<String>(
+                      isExpanded: true,
                       initialValue: _year,
                       borderRadius: BorderRadius.circular(14),
                       dropdownColor: p.surface,
@@ -655,6 +657,7 @@ class _SchoolClassDetailScreenState extends State<SchoolClassDetailScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: Text(isTeacher ? 'Gỡ giáo viên khỏi lớp?' : 'Xóa học sinh khỏi lớp?'),
         content: Text('Xác nhận gỡ $name khỏi lớp ${widget.className}.'),
         actions: [

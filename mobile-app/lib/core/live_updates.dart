@@ -17,8 +17,15 @@ void invalidateData() {
 final activityRevision = ValueNotifier<int>(0);
 Timer? _activity;
 
+/// Sent as POST, but they only solve, check or sign in, as on the web: nothing on any screen is older for it.
+final _changesNothing = RegExp(
+  r'/simulation/(compute|adjust|render-diagnostics)$|^/api/jobs/|/compute$'
+  r'|/(personal-preview|imports/preview|dry-run|auth/login|auth/google|billing/quote|school-checkout/check)$',
+);
+
 /// Something changed at this address of the server, by this phone or by anyone else.
 void announceChange(String path) {
+  if (_changesNothing.hasMatch(path)) return;
   if (!path.startsWith('/api/student/action-logs')) {
     invalidateData();
     return;

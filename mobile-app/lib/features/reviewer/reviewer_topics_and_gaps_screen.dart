@@ -185,7 +185,6 @@ class _ReviewerTopicsScreenState extends State<ReviewerTopicsScreen> {
               ),
               const SizedBox(height: 8),
               InfoRow(label: 'Mã định danh', value: schemaId),
-              InfoRow(label: 'Chủ đề', value: asString(schema['topic']) ?? '—'),
               if (grade != null && grade.isNotEmpty)
                 InfoRow(label: 'Khối lớp', value: 'Lớp $grade'),
               InfoRow(
@@ -515,16 +514,18 @@ class _ReviewerTopicsScreenState extends State<ReviewerTopicsScreen> {
                           child: Divider(height: 1, color: p.line),
                         ),
                         Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
-                              'Đã duyệt gần đây (30 ngày qua)',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                                color: p.muted,
+                            Expanded(
+                              child: Text(
+                                'Đã duyệt gần đây (30 ngày qua)',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: p.muted,
+                                ),
                               ),
                             ),
+                            const SizedBox(width: 8),
                             Text(
                               '${recentSchemas.length} chủ đề',
                               style: TextStyle(
@@ -1759,6 +1760,7 @@ class _ReviewerAiUsageScreenState extends State<ReviewerAiUsageScreen> {
                   children: [
                     Expanded(
                       child: DropdownButtonFormField<String>(
+                        isExpanded: true,
                         initialValue: _selectedMonth.isEmpty
                             ? selectedMonth
                             : _selectedMonth,

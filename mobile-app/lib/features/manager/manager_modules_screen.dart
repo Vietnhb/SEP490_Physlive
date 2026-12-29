@@ -395,6 +395,7 @@ class _ManagerUsageScreenState extends State<ManagerUsageScreen> {
                           children: [
                             Expanded(
                               child: DropdownButtonFormField<int>(
+                                isExpanded: true,
                                 initialValue: _year,
                                 borderRadius: BorderRadius.circular(14),
                                 dropdownColor: p.surface,
@@ -422,6 +423,7 @@ class _ManagerUsageScreenState extends State<ManagerUsageScreen> {
                             const SizedBox(width: 10),
                             Expanded(
                               child: DropdownButtonFormField<int?>(
+                                isExpanded: true,
                                 initialValue: _month,
                                 borderRadius: BorderRadius.circular(14),
                                 dropdownColor: p.surface,
@@ -1774,6 +1776,7 @@ class ManagerValidationScreen extends StatefulWidget {
 }
 
 class _ManagerValidationScreenState extends State<ManagerValidationScreen> {
+  Map<String, String> _topicNames = const {};
   String _status = 'ALL';
   int _page = 0;
   int _reload = 0;
@@ -1788,7 +1791,15 @@ class _ManagerValidationScreenState extends State<ManagerValidationScreen> {
       api
           .get('/admin/metrics/validation')
           .then<Object?>((v) => v, onError: (_) => null),
+      api
+          .get('/schemas/topic-names')
+          .then<Object?>((v) => v, onError: (_) => null),
     ]);
+    _topicNames = {
+      for (final row in asJsonList(res[2]))
+        if ((asString(row['name']) ?? '').isNotEmpty)
+          asString(row['topic']) ?? '': asString(row['name'])!,
+    };
     return (asJson(res[0]), asJson(res[1]));
   }
 
@@ -1917,7 +1928,8 @@ class _ManagerValidationScreenState extends State<ManagerValidationScreen> {
                                 r['passed'] == false || st == 'FAILED';
                             return ListTile(
                               title: Text(
-                                asString(r['topic']) ??
+                                _topicNames[asString(r['topic'])] ??
+                                    asString(r['topic']) ??
                                     asString(r['schemaId']) ??
                                     'Mô phỏng',
                                 style: const TextStyle(

@@ -70,6 +70,7 @@ class _TeacherAssignmentScreenState extends State<TeacherAssignmentScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: Text(open ? 'Mở lại bài?' : 'Đóng bài?'),
         content: Text(
           open
@@ -562,6 +563,7 @@ class _GradeSheetState extends State<_GradeSheet> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: const Text('Trả bài để học sinh làm lại?'),
         content: const Text('Học sinh sẽ được sửa và nộp lại bài này.'),
         actions: [
@@ -1079,6 +1081,7 @@ class _EditAssignmentScreenState extends State<_EditAssignmentScreen> {
                         labelText: 'Hạn nộp',
                         suffixIcon: _dueAt != null
                             ? IconButton(
+                                tooltip: 'Bỏ hạn nộp',
                                 icon: const Icon(Icons.clear_rounded, size: 18),
                                 onPressed: _busy
                                     ? null

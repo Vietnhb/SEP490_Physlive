@@ -173,13 +173,16 @@ class Pill extends StatelessWidget {
               decoration: BoxDecoration(color: c.fg, shape: BoxShape.circle),
             ),
           const SizedBox(width: 5),
-          Text(
-            label,
-            style: TextStyle(
-              color: c.fg,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              height: 1.2,
+          // large system text in a narrow place wraps instead of running out of the pill
+          Flexible(
+            child: Text(
+              label,
+              style: TextStyle(
+                color: c.fg,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                height: 1.2,
+              ),
             ),
           ),
         ],
@@ -1007,7 +1010,11 @@ class Loader<T> extends StatefulWidget {
     super.key,
     this.reloadKey,
     this.skeleton,
+    this.followsChanges = true,
   });
+
+  /// Whether what others change is read again at once; not where the user is working on what was loaded.
+  final bool followsChanges;
   final Future<T> Function() load;
   final Widget Function(
     BuildContext context,
@@ -1041,7 +1048,7 @@ class _LoaderState<T> extends State<Loader<T>> {
   @override
   void initState() {
     super.initState();
-    dataRevision.addListener(_changed);
+    if (widget.followsChanges) dataRevision.addListener(_changed);
     unawaited(_reload());
   }
 
@@ -1095,18 +1102,23 @@ class _LoaderState<T> extends State<Loader<T>> {
         ),
       );
     } else {
-      child = Column(
+      final data = widget.builder(context, _data as T, _reload);
+      child = LayoutBuilder(
         key: const ValueKey('data'),
-        children: [
-          if (_error != null)
-            MaterialBanner(
-              content: Text(_error!),
-              actions: [
-                TextButton(onPressed: _reload, child: const Text('Thử lại')),
-              ],
-            ),
-          Expanded(child: widget.builder(context, _data as T, _reload)),
-        ],
+        // inside a page that scrolls there is no height to fill: the content takes its own
+        builder: (context, limits) => Column(
+          mainAxisSize: limits.hasBoundedHeight ? MainAxisSize.max : MainAxisSize.min,
+          children: [
+            if (_error != null)
+              MaterialBanner(
+                content: Text(_error!),
+                actions: [
+                  TextButton(onPressed: _reload, child: const Text('Thử lại')),
+                ],
+              ),
+            if (limits.hasBoundedHeight) Expanded(child: data) else data,
+          ],
+        ),
       );
     }
     return AnimatedSwitcher(
@@ -1114,6 +1126,38 @@ class _LoaderState<T> extends State<Loader<T>> {
       child: child,
     );
   }
+}
+
+/// Holds the fields a dialog or sheet types into and frees them when it is gone from the screen. Freeing them as soon
+/// as the answer arrives breaks the app: the dialog is still on screen, fading out.
+class OwnsFields extends StatefulWidget {
+  const OwnsFields({required this.fields, required this.child, super.key});
+  final List<TextEditingController> fields;
+  final Widget child;
+
+  @override
+  State<OwnsFields> createState() => _OwnsFieldsState();
+}
+
+class _OwnsFieldsState extends State<OwnsFields> {
+  late final List<TextEditingController> _fields = widget.fields;
+
+  @override
+  void initState() {
+    super.initState();
+    _fields;
+  }
+
+  @override
+  void dispose() {
+    for (final field in _fields) {
+      field.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// A heading between groups of a list.
@@ -1156,6 +1200,7 @@ Future<bool> confirm(
   final ok = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
+      scrollable: true,
       title: Text(title),
       content: Text(message),
       actions: [

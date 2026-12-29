@@ -227,6 +227,7 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: const Text('Nộp bài?'),
         content: const Text('Sau khi nộp, bạn chỉ sửa được khi giáo viên trả bài lại.'),
         actions: [
@@ -330,10 +331,6 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
           ] else if (a.needsPrediction) _predictionForm(p) else ...[
             Section(title: steps[1], icon: Icons.science_outlined, child: _simulation(p)),
             const SizedBox(height: 12),
-            if (_notebook.used && !a.done && _scene != null && _scene!.parameters.any((x) => x.adjustable)) ...[
-              LabNotebookCard(notebook: _notebook, scene: _scene!, onRecord: _record, onRemove: _removeTrial),
-              const SizedBox(height: 12),
-            ],
             _answer(p, steps[2]),
           ],
         ]),
@@ -485,6 +482,10 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
         scene: scene,
         recompute: measuring || _a.reviewOnly ? null : _recompute,
         locked: own == null ? const {} : own.values.keys.toSet(),
+        // every run is recorded where its sliders are, not a long scroll below the readings
+        underParameters: _notebook.used && !_a.done && !_a.reviewOnly && scene.parameters.any((x) => x.adjustable)
+            ? LabNotebookCard(notebook: _notebook, scene: scene, onRecord: _record, onRemove: _removeTrial)
+            : null,
         onRun: () {
           if (mounted) setState(() {});
         },

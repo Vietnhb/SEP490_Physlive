@@ -70,6 +70,8 @@ class SimulationScreen extends StatelessWidget {
         title: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
       body: Loader<SimulationScene>(
+        // a scene read again would put the stored run over the one the sliders are at
+        followsChanges: false,
         load: () => _load(api),
         builder: (context, scene, _) => ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
@@ -179,7 +181,7 @@ class _TeacherSimulationActionsState extends State<_TeacherSimulationActions> {
     final content = TextEditingController();
     final submitted = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => OwnsFields(fields: [subject, content], child: AlertDialog(
         title: const Text('Báo lỗi cho Reviewer'),
         content: SingleChildScrollView(
           child: Column(
@@ -214,13 +216,9 @@ class _TeacherSimulationActionsState extends State<_TeacherSimulationActions> {
             child: const Text('Gửi báo lỗi'),
           ),
         ],
-      ),
+      )),
     );
     final title = subject.text.trim(), body = content.text.trim();
-    // Dialog route animations can still reference these controllers on pop.
-    await Future<void>.delayed(const Duration(milliseconds: 300));
-    subject.dispose();
-    content.dispose();
     if (submitted != true || !mounted) return;
     setState(() => _busy = true);
     try {
