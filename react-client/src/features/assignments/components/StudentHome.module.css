@@ -1,5 +1,5 @@
 /* The student's home: one assignment to open now, the journey so far, then results. */
-.home { display:grid; gap:28px; max-width:1240px; margin-inline:auto; color:var(--ink); }
+.home { display:grid; gap:28px; color:var(--ink); }
 .home h1, .home h2, .home h3, .home p { margin:0; }
 .home h2 { font-size:19px; line-height:1.4; font-weight:650; letter-spacing:-.01em; }
 .home ul, .home ol { margin:0; padding:0; list-style:none; }
@@ -24,7 +24,8 @@
 .heroSecond.heroSecond { height:48px; padding-inline:20px; border-radius:14px; background:rgb(255 255 255 / 14%); color:white; font-size:16px; box-shadow:none; }
 .heroButton:focus-visible, .heroSecond:focus-visible { outline:3px solid white; outline-offset:3px; }
 .heroButton svg { width:18px; height:18px; }
-.heroPoster { min-height:300px; }
+.heroPoster { position:relative; min-height:317px; }
+.heroPoster > * { position:absolute; inset:0; }
 /* the same room as the filled page, so nothing below moves when the data arrives */
 .heroWaiting { height:317px; }
 .heroWaiting > div, .heroWaiting > div > div { height:100%; }
