@@ -281,6 +281,7 @@ public class AIService {
         return within(topic, client, () -> {
             ObjectNode computed = solve(request, topic, chosen);
             ObjectNode fieldMeta = written(spec) ? models.fieldMeta(spec) : solverFieldMeta(definition(request, topic), spec);
+            settle(computed.path(SOLVER_TIMELINE), fieldMeta);
             ObjectNode result = json.createObjectNode();
             result.set(SOLVER_TIMELINE, computed.path(SOLVER_TIMELINE));
             result.set(VALIDATION, computed.path(VALIDATION));
@@ -313,6 +314,7 @@ public class AIService {
         JsonNode definition = written ? context(schema) : definition(request, schema);
         ObjectNode computed = solve(request, schema, json.createObjectNode());
         ObjectNode fieldMeta = written ? models.fieldMeta(brief) : solverFieldMeta(definition, brief);
+        settle(computed.path(SOLVER_TIMELINE), fieldMeta);
         ObjectNode input = completeVisualInput(json, request, definition, fieldMeta, computed);
         JsonNode diagnostics = request.path(RENDER_DIAGNOSTICS);
         if (!diagnostics.isMissingNode()) {
@@ -488,12 +490,42 @@ public class AIService {
         JsonNode spec = request.path(SIMULATION_SPEC);
         ObjectNode result = solvedInTurn(request, schema, rules);
         JsonNode fieldMeta = written(spec) ? models.fieldMeta(spec) : solverFieldMeta(definition(request, schema, true), spec);
+        settle(result.path(SOLVER_TIMELINE), fieldMeta);
         shorten(result.path(SOLVER_TIMELINE));
         result.set(PRESENTATION, TeacherSimulationPresentation.create((ObjectNode) result.path(SOLVER_TIMELINE), spec, perMember(fieldMeta), request.path(PARAMETERS)));
         if (key != null) {
             try { resultCache.put(key, json.writeValueAsBytes(result)); } catch (java.io.IOException ignored) { /* not kept */ }
         }
         return result;
+    }
+
+    private static final double ROUNDING = 1e-12;
+    private static final java.util.Set<String> MOTION = java.util.Set.of("m/s", "m/s2", "m/s²", "m/s^2", "rad/s", "rad/s2", "rad/s²", "rad/s^2");
+
+    /**
+     * A body that forces hold still moves by 1e-14 m/s in a run: what is left of numbers that cancel. A quantity that starts
+     * at nought and never leaves it by more than that is nought. It is held against what else the same object has in that
+     * unit, never against another object: an electron beside a magnet is small and real.
+     */
+    static void settle(JsonNode timeline, JsonNode fieldMeta) {
+        JsonNode frames = timeline.path(FRAMES);
+        Map<String, Double> reach = new java.util.HashMap<>(), most = new java.util.HashMap<>();
+        for (JsonNode frame : frames)
+            frame.path(VALUES).fields().forEachRemaining(value -> reach.merge(value.getKey(), Math.abs(value.getValue().asDouble()), Math::max));
+        reach.forEach((name, size) -> { if (Double.isFinite(size)) most.merge(ownerAndUnit(name, fieldMeta), size, Math::max); });
+        java.util.Set<String> still = new java.util.HashSet<>();
+        reach.forEach((name, size) -> {
+            String unit = fieldMeta.path(name).path("unit").asText("").trim();
+            if (unit.isEmpty() || size == 0 || frames.path(0).path(VALUES).path(name).asDouble(1) != 0) return;
+            if (size < ROUNDING * most.get(ownerAndUnit(name, fieldMeta)) || size < ROUNDING && MOTION.contains(unit)) still.add(name);
+        });
+        if (still.isEmpty()) return;
+        for (JsonNode frame : frames)
+            if (frame.path(VALUES) instanceof ObjectNode values) still.forEach(name -> { if (values.has(name)) values.put(name, 0.0); });
+    }
+
+    private static String ownerAndUnit(String name, JsonNode fieldMeta) {
+        return name.substring(0, Math.max(0, name.indexOf('.'))) + '|' + fieldMeta.path(name).path("unit").asText("").trim();
     }
 
     private static final java.math.MathContext SENT_DIGITS = new java.math.MathContext(9);
