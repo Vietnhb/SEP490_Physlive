@@ -924,7 +924,7 @@ class _ModerationSheetState extends State<_ModerationSheet> {
         context,
         decision == 'REJECTED'
             ? 'Cần nhập lý do khi từ chối.'
-            : 'Cần nhập lý do khi gỡ khỏi thư viện.',
+            : 'Cần nhập lý do khi gỡ khỏi cộng đồng.',
         error: true,
       );
       return;
@@ -939,7 +939,7 @@ class _ModerationSheetState extends State<_ModerationSheet> {
           ? 'Duyệt & đánh dấu nổi bật?'
           : 'Đánh dấu nổi bật?',
       'REJECTED': 'Từ chối mô phỏng?',
-      'REMOVED': 'Gỡ khỏi thư viện?',
+      'REMOVED': 'Gỡ khỏi cộng đồng?',
     };
     final msgMap = {
       'APPROVED':
@@ -949,7 +949,7 @@ class _ModerationSheetState extends State<_ModerationSheet> {
       'REJECTED':
           'Giáo viên sẽ nhận được lý do và mô phỏng không được công khai.',
       'REMOVED':
-          'Mô phỏng sẽ bị gỡ khỏi thư viện cộng đồng và gửi lý do cho giáo viên.',
+          'Mô phỏng sẽ bị gỡ khỏi kho cộng đồng và gửi lý do cho giáo viên.',
     };
     final ok = await confirm(
       context,
@@ -979,7 +979,7 @@ class _ModerationSheetState extends State<_ModerationSheet> {
         'APPROVED' => 'Đã phê duyệt mô phỏng.',
         'FEATURED' => 'Đã đánh dấu nổi bật mô phỏng.',
         'REJECTED' => 'Đã từ chối và gửi lý do cho giáo viên.',
-        'REMOVED' => 'Đã gỡ mô phỏng khỏi thư viện.',
+        'REMOVED' => 'Đã gỡ mô phỏng khỏi kho cộng đồng.',
         _ => 'Đã cập nhật.',
       };
       showMessage(context, doneMsg);
@@ -1132,7 +1132,7 @@ class _ModerationSheetState extends State<_ModerationSheet> {
                 Text(
                   _askingReasonFor == 'REJECTED'
                       ? 'Lý do từ chối (bắt buộc)'
-                      : 'Lý do gỡ khỏi thư viện (bắt buộc)',
+                      : 'Lý do gỡ khỏi cộng đồng (bắt buộc)',
                   style: const TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 14,
@@ -1294,7 +1294,7 @@ class _ModerationSheetState extends State<_ModerationSheet> {
                             ? null
                             : () =>
                                   setState(() => _askingReasonFor = 'REMOVED'),
-                        child: const Text('Gỡ khỏi thư viện'),
+                        child: const Text('Gỡ khỏi cộng đồng'),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -1323,7 +1323,7 @@ class _ModerationSheetState extends State<_ModerationSheet> {
                             ? null
                             : () =>
                                   setState(() => _askingReasonFor = 'REMOVED'),
-                        child: const Text('Gỡ khỏi thư viện'),
+                        child: const Text('Gỡ khỏi cộng đồng'),
                       ),
                     ),
                     const SizedBox(width: 10),

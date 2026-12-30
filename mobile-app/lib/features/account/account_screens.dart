@@ -12,7 +12,15 @@ import 'package:physlive_mobile/core/models.dart';
 import 'package:physlive_mobile/core/session.dart';
 import 'package:physlive_mobile/ui/theme.dart';
 import 'package:physlive_mobile/ui/widgets.dart';
+import 'package:physlive_mobile/features/admin/payments_screen.dart';
+import 'package:physlive_mobile/features/library/library_screen.dart';
+import 'package:physlive_mobile/features/manager/manager_support_screen.dart';
+import 'package:physlive_mobile/features/reviewer/reviewer_screens.dart';
+import 'package:physlive_mobile/features/reviewer/reviewer_topics_and_gaps_screen.dart';
+import 'package:physlive_mobile/features/school/school_billing_and_reports_screen.dart';
 import 'package:physlive_mobile/features/student/student_assignment_screen.dart';
+import 'package:physlive_mobile/features/teacher/teacher_assignment_screen.dart';
+import 'package:physlive_mobile/features/teacher/teacher_overview_screen.dart';
 
 /// What the bell brings this account, in its own words (the server builds each role's notices).
 String _noticeSummary(User user) {
@@ -845,15 +853,56 @@ class _NotifItem {
     'ASSIGNMENT_DUE' ||
     'ASSIGNMENT_OVERDUE' ||
     'ASSIGNMENT_NEW' => ref != null,
-    'SUPPORT_ANSWER' => ref != null,
-    _ => false,
+    'SUPPORT_ANSWER' || 'GRADING_WAITING' => ref != null,
+    _ => _queues.contains(kind),
+  };
+
+  /// Notices about a list of work; the screen of that list is where they are handled.
+  static const _queues = {
+    'MODERATION_WAITING',
+    'COMPLAINTS_WAITING',
+    'LAW_GAPS_WAITING',
+    'SUPPORT_WAITING',
+    'APPEALS_WAITING',
+    'LIBRARY_DECIDED',
+    'LICENSE',
+    'AI_QUOTA',
+    'PAYMENT_PAID',
+    'PAYMENT_REVIEW',
+  };
+
+  Widget _queue(bool reviewer) => switch (kind) {
+    'MODERATION_WAITING' =>
+      reviewer
+          ? const ModerationScreen()
+          : const TeacherDepartmentScreen(initialTab: 'library'),
+    'COMPLAINTS_WAITING' => const ComplaintsScreen(),
+    'LAW_GAPS_WAITING' => const ReviewerLawGapsScreen(),
+    'SUPPORT_WAITING' => const ManagerSupportScreen(),
+    'APPEALS_WAITING' => const SchoolAppealsScreen(),
+    'LICENSE' || 'AI_QUOTA' => const SchoolBillingScreen(),
+    'PAYMENT_PAID' || 'PAYMENT_REVIEW' => const PaymentsScreen(),
+    _ => const LibraryScreen(),
   };
 
   /// Opens what the notice is about, looking it up fresh so the screen shows its current state.
   Future<void> open(BuildContext context) async {
     final api = SessionScope.api(context);
     final navigator = Navigator.of(context);
+    final reviewer = SessionScope.read(context).user?.isReviewer == true;
     switch (kind) {
+      case 'GRADING_WAITING':
+        final assignments = asJsonList(
+          await api.get('/assignments/mine/teacher'),
+        ).map(Assignment.new);
+        final match = assignments.where((a) => a.id == ref).firstOrNull;
+        if (match == null)
+          throw const FormatException('Bài tập này không còn thuộc lớp bạn dạy.');
+        await navigator.push(
+          MaterialPageRoute(
+            builder: (_) => TeacherAssignmentScreen(assignment: match),
+          ),
+        );
       case 'SUBMISSION_GRADED' ||
           'SUBMISSION_RETURNED' ||
           'ASSIGNMENT_DUE' ||
@@ -881,6 +930,10 @@ class _NotifItem {
           throw const FormatException('Không tìm thấy yêu cầu hỗ trợ này.');
         await navigator.push(
           MaterialPageRoute(builder: (_) => MySupportDetailScreen(item: match)),
+        );
+      default:
+        await navigator.push(
+          MaterialPageRoute(builder: (_) => _queue(reviewer)),
         );
     }
   }

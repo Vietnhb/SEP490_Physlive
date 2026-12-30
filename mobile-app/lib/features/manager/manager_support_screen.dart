@@ -200,15 +200,13 @@ class _ManagerSupportDetailScreenState
     }
     setState(() => _busy = true);
     try {
-      final data = await SessionScope.api(context).put(
-        '/support/admin/${_item.id}',
-        {
-          'status': status,
-          if (reply.isNotEmpty) 'response': reply,
-          'expectedStatus': _item.status,
-          'expectedRespondedAt': ?_item.json['respondedAt'],
-        },
-      );
+      final data = await SessionScope.api(context)
+          .put('/support/admin/${_item.id}', {
+            'status': status,
+            if (reply.isNotEmpty) 'response': reply,
+            'expectedStatus': _item.status,
+            'expectedRespondedAt': ?_item.json['respondedAt'],
+          });
       if (!mounted) return;
       setState(() {
         _item = SupportItem(asJson(data));
@@ -302,46 +300,55 @@ class _ManagerSupportDetailScreenState
                           style: TextStyle(color: p.muted, fontSize: 12),
                         ),
                       ),
-                    TextField(
-                      controller: _reply,
-                      enabled: !_busy,
-                      minLines: 3,
-                      maxLines: 8,
-                      maxLength: 10000,
-                      decoration: const InputDecoration(
-                        hintText: 'Nhập phản hồi gửi người dùng…',
+                    if (item.resolved) ...[
+                      if (item.response?.trim().isNotEmpty == true)
+                        SelectableText(
+                          item.response!,
+                          style: const TextStyle(height: 1.45),
+                        ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Yêu cầu đã hoàn tất. Người gửi có thể gửi yêu cầu mới nếu cần.',
+                        style: TextStyle(color: p.muted, height: 1.4),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: _busy ? null : () => _save('READ'),
-                            child: Text(
-                              item.resolved ? 'Mở lại' : 'Lưu phản hồi',
+                    ] else ...[
+                      TextField(
+                        controller: _reply,
+                        enabled: !_busy,
+                        minLines: 3,
+                        maxLines: 8,
+                        maxLength: 10000,
+                        decoration: const InputDecoration(
+                          hintText: 'Nhập phản hồi gửi người dùng…',
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: _busy ? null : () => _save('READ'),
+                              child: const Text('Lưu phản hồi'),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: FilledButton(
-                            onPressed: _busy || item.resolved
-                                ? null
-                                : () => _save('RESOLVED'),
-                            child: _busy
-                                ? const SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : const Text('Hoàn tất'),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: FilledButton(
+                              onPressed: _busy ? null : () => _save('RESOLVED'),
+                              child: _busy
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Text('Hoàn tất'),
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),

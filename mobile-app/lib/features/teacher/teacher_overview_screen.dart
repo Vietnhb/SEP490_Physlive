@@ -724,8 +724,13 @@ class _MoreTile extends StatelessWidget {
 
 /// MTeacherDepartment — Quản lý chuyên môn Tổ bộ môn (Lớp & phân công, Bài tập trong trường, Duyệt nội dung nội bộ).
 class TeacherDepartmentScreen extends StatefulWidget {
-  const TeacherDepartmentScreen({super.key, this.embedded = false});
+  const TeacherDepartmentScreen({
+    super.key,
+    this.embedded = false,
+    this.initialTab = 'classes',
+  });
   final bool embedded;
+  final String initialTab;
 
   @override
   State<TeacherDepartmentScreen> createState() =>
@@ -740,7 +745,7 @@ class _DeptData {
 }
 
 class _TeacherDepartmentScreenState extends State<TeacherDepartmentScreen> {
-  String _tab = 'classes'; // classes | assignments | library
+  late String _tab = widget.initialTab; // classes | assignments | library
   String _libStatus = 'PENDING';
   String _query = '';
   int _reload = 0;
