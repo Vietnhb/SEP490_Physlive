@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:physlive_mobile/core/api.dart';
 import 'package:physlive_mobile/core/input_rules.dart';
 import 'package:physlive_mobile/core/format.dart';
 import 'package:physlive_mobile/core/password_rules.dart';
@@ -370,10 +371,28 @@ class _PublicCommunityScreenState extends State<PublicCommunityScreen> {
   String _query = '';
   bool _featuredOnly = false;
   String? _topic;
+  Map<String, String> _topicNames = const {};
 
-  Future<List<LibraryItem>> _load() async => asJsonList(
-    await SessionScope.api(context).get('/library/community'),
-  ).map(LibraryItem.new).toList();
+  Future<List<LibraryItem>> _load() async {
+    final api = SessionScope.api(context);
+    final names = _loadTopicNames(api);
+    final items = asJsonList(await api.get('/library/community')).map(LibraryItem.new).toList();
+    _topicNames = await names;
+    return items;
+  }
+
+  /// Topic codes (KINEMATICS) in the curriculum's own words; it is what a visitor may read without signing in.
+  Future<Map<String, String>> _loadTopicNames(ApiClient api) async {
+    try {
+      return {
+        for (final t in asJsonList(asJson(await api.get('/curriculum'))['topics']))
+          if (asString(asJson(t['name'])['en']) case final String code)
+            if (asString(asJson(t['name'])['vi']) case final String name) code: name,
+      };
+    } catch (_) {
+      return const {}; // without names the cards simply leave the topic out
+    }
+  }
 
   void _openFilters(List<String> topics) {
     unawaited(showModalBottomSheet<void>(
@@ -414,7 +433,7 @@ class _PublicCommunityScreenState extends State<PublicCommunityScreen> {
                     ),
                     for (final t in topics)
                       ChoiceChip(
-                        label: Text(t),
+                        label: Text(_topicNames[t] ?? t),
                         selected: _topic == t,
                         onSelected: (_) {
                           setSheet(() => _topic = t);
@@ -446,17 +465,15 @@ class _PublicCommunityScreenState extends State<PublicCommunityScreen> {
         builder: (context, items, reload) {
           final topics = <String>{
             for (final i in items)
-              if (i.topic != null && i.topic!.trim().isNotEmpty) i.topic!.trim(),
+              if (_topicNames[i.topic] != null) i.topic!,
           }.toList()
-            ..sort();
+            ..sort((a, b) => _topicNames[a]!.compareTo(_topicNames[b]!));
 
           final shown = items.where((item) {
-            if (_featuredOnly && item.json['featured'] != true && item.json['status'] != 'FEATURED') {
-              return false;
-            }
+            if (_featuredOnly && item.communityStatus != 'FEATURED') return false;
             if (_topic != null && item.topic != _topic) return false;
             if (_query.isEmpty) return true;
-            return '${item.title} ${item.topic ?? ''} ${item.sharedByName ?? ''} ${item.schoolName ?? ''}'
+            return '${item.title} ${_topicNames[item.topic] ?? ''} ${item.sharedByName ?? ''} ${item.schoolName ?? ''}'
                 .folded
                 .contains(_query);
           }).toList();
@@ -504,14 +521,14 @@ class _PublicCommunityScreenState extends State<PublicCommunityScreen> {
                 if (shown.isEmpty)
                   EmptyState(
                     art: Art.community,
-                    title: _query.isEmpty ? 'Chưa có mô phỏng công khai' : 'Không tìm thấy mô phỏng phù hợp',
-                    message: _query.isEmpty
+                    title: items.isEmpty ? 'Chưa có mô phỏng công khai' : 'Không tìm thấy mô phỏng phù hợp',
+                    message: items.isEmpty
                         ? 'Các mô phỏng giáo viên chia sẻ ra cộng đồng sẽ xuất hiện tại đây.'
                         : 'Thử từ khóa khác hoặc xóa bộ lọc.',
                   )
                 else
                   for (final item in shown) ...[
-                    _PublicSimCard(item: item),
+                    _PublicSimCard(item: item, topic: _topicNames[item.topic]),
                     const SizedBox(height: 14),
                   ],
               ],
@@ -524,13 +541,14 @@ class _PublicCommunityScreenState extends State<PublicCommunityScreen> {
 }
 
 class _PublicSimCard extends StatelessWidget {
-  const _PublicSimCard({required this.item});
+  const _PublicSimCard({required this.item, this.topic});
   final LibraryItem item;
+  final String? topic;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final isFeatured = item.json['featured'] == true || item.json['status'] == 'FEATURED';
+    final isFeatured = item.communityStatus == 'FEATURED';
     final by = item.sharedByName ?? item.schoolName ?? 'Cộng đồng PhysLive';
 
     return Card(
@@ -572,10 +590,10 @@ class _PublicSimCard extends StatelessWidget {
                       ],
                     ],
                   ),
-                  if (item.topic != null && item.topic!.trim().isNotEmpty) ...[
+                  if (topic != null) ...[
                     const SizedBox(height: 4),
                     Text(
-                      item.topic!,
+                      topic!,
                       style: TextStyle(color: p.muted, fontSize: 12),
                     ),
                   ],

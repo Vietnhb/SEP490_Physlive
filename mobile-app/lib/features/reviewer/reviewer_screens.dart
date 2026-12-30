@@ -43,35 +43,33 @@ class ReviewerHomeScreen extends StatelessWidget {
 
   Future<_ReviewerOverviewData> _load(BuildContext context, User user) async {
     final api = SessionScope.api(context);
-    Future<Json> safeObj(String path) =>
-        api.get(path).then<Json>(asJson, onError: (_) => <String, dynamic>{});
-    Future<List<Json>> safeList(String path) => api
-        .get(path)
-        .then<List<Json>>(asJsonList, onError: (_) => const <Json>[]);
+    // a request that failed is shown as one that failed, not as "0 waiting"
+    Future<Json> object(String path, [Map<String, String>? query]) => api.get(path, query: query).then(asJson);
+    Future<List<Json>> list(String path) => api.get(path).then(asJsonList);
 
     final results = await Future.wait([
       if (user.canReviewContent)
-        safeObj('/reviewer/library/counts')
+        object('/reviewer/library/counts')
       else
         Future.value(<String, dynamic>{}),
       if (user.canHandleComplaints)
-        safeObj('/support/complaints/counts')
+        object('/support/complaints/counts')
       else
         Future.value(<String, dynamic>{}),
       if (user.canEditContent)
-        safeObj('/reviewer/law-gaps/counts')
+        object('/reviewer/law-gaps/counts')
       else
         Future.value(<String, dynamic>{}),
       if (user.canEditContent)
-        safeList('/reviewer/schemas/summary')
+        list('/reviewer/schemas/summary')
       else
         Future.value(const <Json>[]),
       if (user.canHandleComplaints)
-        safeList('/support/complaints/review')
+        list('/support/complaints/review')
       else
         Future.value(const <Json>[]),
       if (user.canEditContent)
-        safeObj('/reviewer/ai-usage?month=ALL')
+        object('/reviewer/ai-usage', const {'month': 'ALL'})
       else
         Future.value(<String, dynamic>{}),
     ]);

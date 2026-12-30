@@ -50,14 +50,11 @@ class _TeacherOverviewScreenState extends State<TeacherOverviewScreen> {
     final api = SessionScope.api(context);
     final results = await Future.wait([
       api
-          .get('/assignments/mine/teacher/classes')
-          .then<Object?>((v) => v, onError: (_) => null),
+          .get('/assignments/mine/teacher/classes'),
       api
-          .get('/assignments/mine/teacher')
-          .then<Object?>((v) => v, onError: (_) => null),
+          .get('/assignments/mine/teacher'),
       api
-          .get('/assignments/mine/teacher/progress')
-          .then<Object?>((v) => v, onError: (_) => null),
+          .get('/assignments/mine/teacher/progress'),
     ]);
     final classes = asJsonList(results[0]).map(TeacherClass.new).toList()
       ..sort((a, b) => a.name.compareTo(b.name));

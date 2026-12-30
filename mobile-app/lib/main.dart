@@ -9,6 +9,7 @@ import 'package:physlive_mobile/features/account/account_screens.dart';
 import 'package:physlive_mobile/features/home/home_shell.dart';
 import 'package:physlive_mobile/features/public/public_screens.dart';
 import 'package:physlive_mobile/ui/theme.dart';
+import 'package:physlive_mobile/ui/widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -116,19 +117,26 @@ class _Gate extends StatelessWidget {
     final session = SessionScope.of(context);
     final user = session.user;
     final Widget screen;
+    final String showing;
     if (session.restoring) {
-      screen = const Scaffold(key: ValueKey('splash'), body: Center(child: CircularProgressIndicator()));
+      showing = 'splash';
+      screen = const Scaffold(body: Center(child: CircularProgressIndicator()));
     } else if (user == null) {
-      screen = const PublicShell(key: ValueKey('public'));
+      showing = 'public';
+      screen = const PublicShell();
     } else if (user.suspended) {
-      screen = const MySupportScreen(key: ValueKey('suspended-support'));
+      showing = 'suspended-support';
+      screen = const MySupportScreen();
     } else if (user.mustChangePassword) {
-      screen = const ChangePasswordScreen(key: ValueKey('password'), forced: true);
+      showing = 'password';
+      screen = const ChangePasswordScreen(forced: true);
     } else if (!user.usesApp) {
-      screen = const WebOnlyScreen(key: ValueKey('web-only'));
+      showing = 'web-only';
+      screen = const WebOnlyScreen();
     } else {
-      screen = HomeShell(key: ValueKey('home-${user.id}'));
+      showing = 'home-${user.id}';
+      screen = const HomeShell();
     }
-    return AnimatedSwitcher(duration: const Duration(milliseconds: 220), child: screen);
+    return FadeBetween(showing: showing, child: screen);
   }
 }

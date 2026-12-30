@@ -75,7 +75,7 @@ class _SchoolBillingScreenState extends State<SchoolBillingScreen>
     final api = SessionScope.api(context);
     final res = await Future.wait([
       api.get('/school/billing'),
-      api.get('/auth/plans').then<Object?>((v) => v, onError: (_) => null),
+      api.get('/auth/plans'),
     ]);
     final billing = asJson(res[0]);
     final plans = asJsonList(
@@ -587,11 +587,9 @@ class _SchoolReportsScreenState extends State<SchoolReportsScreen> {
     final res = await Future.wait([
       api.get('/schools/$schoolId/reports/summary', query: periodQuery),
       api
-          .get('/schools/$schoolId/reports/classes')
-          .then<Object?>((v) => v, onError: (_) => null),
+          .get('/schools/$schoolId/reports/classes'),
       api
-          .get('/schools/$schoolId/reports/tokens/monthly', query: periodQuery)
-          .then<Object?>((v) => v, onError: (_) => null),
+          .get('/schools/$schoolId/reports/tokens/monthly', query: periodQuery),
     ]);
     return (asJson(res[0]), asJsonList(res[1]), asJsonList(res[2]));
   }

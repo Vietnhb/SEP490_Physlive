@@ -36,7 +36,7 @@ class _TeacherAssignmentsScreenState extends State<TeacherAssignmentsScreen> {
     final results = await Future.wait([
       api.get('/assignments/mine/teacher'),
       // the counts are a bonus: the list still shows without them
-      api.get('/assignments/mine/teacher/progress').then<Object?>((v) => v, onError: (_) => null),
+      api.get('/assignments/mine/teacher/progress'),
     ]);
     final items = asJsonList(results[0]).map(Assignment.new).toList()
       ..sort((a, b) => (b.assignedAt ?? DateTime(0)).compareTo(a.assignedAt ?? DateTime(0)));

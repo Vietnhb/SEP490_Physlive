@@ -1704,8 +1704,9 @@ class _ReviewerAiUsageScreenState extends State<ReviewerAiUsageScreen> {
   int _reloadTick = 0;
 
   Future<Json> _load(BuildContext context) async {
-    final q = _selectedMonth.isNotEmpty ? '?month=$_selectedMonth' : '';
-    final raw = await SessionScope.api(context).get('/reviewer/ai-usage$q');
+    final raw = await SessionScope.api(
+      context,
+    ).get('/reviewer/ai-usage', query: _selectedMonth.isEmpty ? null : {'month': _selectedMonth});
     return asJson(raw);
   }
 

@@ -84,7 +84,7 @@ class _AccountScreenState extends State<AccountScreen> {
       _syncedNotifs = true;
       final session = SessionScope.read(context);
       if (session.user != null) {
-        unawaited(_NotifStore.fetchAll(session));
+        unawaited(syncNotifications(session));
       }
     }
   }
