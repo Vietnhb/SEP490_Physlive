@@ -214,16 +214,16 @@ public class LibraryModerationService {
     }
 
     private LibraryItemResponse decide(User actor, LibraryItem item, LibraryModerationStatus status, String comment) {
-        if (!item.isActive() && item.getModerationStatus() != LibraryModerationStatus.REMOVED)
+        if (!item.isActive())
             throw ApiException.conflict("Tài nguyên đã được chủ sở hữu gỡ khỏi thư viện.");
         requireDecision(status, comment);
         LibraryModerationAudit audit = new LibraryModerationAudit(); audit.setLibraryItem(item); audit.setReviewer(actor);
         audit.setFromStatus(item.getModerationStatus()); audit.setToStatus(status); audit.setComment(comment == null ? null : comment.trim()); audits.save(audit);
+        // only the community share is decided here: the simulation stays in its teacher's own library, and in the school's
         item.setModerationStatus(status);
         item.setModerationComment(comment == null ? null : comment.trim());
         item.setModeratedAt(Instant.now()); item.setModeratedBy(actor);
         item.setAssignedTo(null);
-        item.setActive(status != LibraryModerationStatus.REMOVED);
         return response(items.save(item));
     }
 

@@ -198,7 +198,7 @@ public class SimulationService {
     }
 
     private boolean canPreviewModerationItem(LibraryItem item) {
-        return item.getSimulation() != null && (item.isActive() || item.getModerationStatus() == LibraryModerationStatus.REMOVED);
+        return item.getSimulation() != null && item.isActive();
     }
 
     /** Recomputes a temporary learner preview from the immutable signed plan; the saved run is never changed. */

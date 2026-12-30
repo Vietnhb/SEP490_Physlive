@@ -307,16 +307,17 @@ export default function SupportInbox({ schoolOnly = false }: Readonly<{ schoolOn
           {selected && !canProcess && <p className={detail.readOnly}>{readOnlyReason(selected)}</p>}
           {selected?.appeal && <AppealEvidenceGallery key={selected.appeal.id} appealId={selected.appeal.id} />}
           {error && <p role="alert" className="admin-error-banner">{error}</p>}
-          {selected && canProcess && (!selected.appeal || selected.status === "PENDING") && <label className="support-field">Phản hồi / lý do xử lý<TextArea rows={4} maxLength={10000} disabled={busy} value={response} onChange={e => setResponse(e.target.value)} /></label>}
+          {selected?.support && canProcess && done(selected) && <p className={detail.readOnly}>Yêu cầu đã hoàn tất. Người gửi có thể gửi yêu cầu mới nếu cần.</p>}
+          {selected && canProcess && !done(selected) && <label className="support-field">Phản hồi / lý do xử lý<TextArea rows={4} maxLength={10000} disabled={busy} value={response} onChange={e => setResponse(e.target.value)} /></label>}
           <Flex justify="end" gap="3" wrap="wrap">
             <Button variant="soft" color="gray" disabled={busy} onClick={() => setSelectedKey("")}>Đóng</Button>
             {selected?.appeal && canProcess && selected.status === "PENDING" && <>
               <Button variant="outline" color="red" disabled={busy || !response.trim()} onClick={() => void act("REJECTED")}>Từ chối</Button>
               <Button loading={busy} disabled={busy || !response.trim()} onClick={() => void act("APPROVED")}>Duyệt & mở khóa</Button>
             </>}
-            {selected?.support && canProcess && <>
-              <Button variant="soft" disabled={busy} onClick={() => void act("READ")}>{done(selected) ? "Mở lại xử lý" : "Lưu, tiếp tục xử lý"}</Button>
-              {!done(selected) && <Button loading={busy} disabled={busy || !response.trim()} onClick={() => void act("RESOLVED")}>Phản hồi & hoàn tất</Button>}
+            {selected?.support && canProcess && !done(selected) && <>
+              <Button variant="soft" disabled={busy} onClick={() => void act("READ")}>Lưu, tiếp tục xử lý</Button>
+              <Button loading={busy} disabled={busy || !response.trim()} onClick={() => void act("RESOLVED")}>Phản hồi & hoàn tất</Button>
             </>}
           </Flex>
         </div>

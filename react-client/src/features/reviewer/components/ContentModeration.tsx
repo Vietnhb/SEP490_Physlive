@@ -520,7 +520,7 @@ function ReasonForm({ asking, reason, busy, onReason, onBack, onSubmit }: Readon
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { field.current?.focus(); }, []);
   return <form className={s.reasonBox} onSubmit={onSubmit}>
-    <span className={s.sectionLabel}>{asking === "REJECTED" ? "Lý do từ chối" : "Lý do gỡ khỏi thư viện"}</span>
+    <span className={s.sectionLabel}>{asking === "REJECTED" ? "Lý do từ chối" : "Lý do gỡ khỏi cộng đồng"}</span>
     <span className={s.claimText}>Giáo viên sẽ nhận được lý do này. Chọn nhanh hoặc tự viết.</span>
     <div className={s.reasonChips}>
       {(asking === "REJECTED" ? REJECT_REASONS : REMOVE_REASONS).map(value => (
@@ -602,7 +602,7 @@ function ModerationDetail({
       APPROVED: "Đã phê duyệt mô phỏng.",
       FEATURED: "Đã phê duyệt và đánh dấu nổi bật.",
       REJECTED: "Đã từ chối và gửi lý do cho giáo viên.",
-      REMOVED: "Đã gỡ mô phỏng khỏi thư viện.",
+      REMOVED: "Đã gỡ mô phỏng khỏi kho cộng đồng.",
     };
     const finalComment = comment ?? reviewNote;
     const ok = await action.run(
@@ -705,7 +705,7 @@ function ModerationDetail({
             <>
               <button type="button" className={s.surfaceBtn} disabled={action.busy} onClick={() => setAsking("REMOVED")}>
                 <ReviewerIcon name="trash" size={15} />
-                Gỡ khỏi thư viện
+                Gỡ khỏi cộng đồng
               </button>
               <button type="button" className={s.primaryBtn} disabled={action.busy} onClick={() => void decide("FEATURED")}>
                 <ReviewerIcon name="star" size={15} />
@@ -718,7 +718,7 @@ function ModerationDetail({
             <>
               <button type="button" className={s.surfaceBtn} disabled={action.busy} onClick={() => setAsking("REMOVED")}>
                 <ReviewerIcon name="trash" size={15} />
-                Gỡ khỏi thư viện
+                Gỡ khỏi cộng đồng
               </button>
               <button type="button" className={s.surfaceBtn} disabled={action.busy} onClick={() => void decide("APPROVED")}>
                 Bỏ nổi bật

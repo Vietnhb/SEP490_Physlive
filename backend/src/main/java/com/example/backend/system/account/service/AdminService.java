@@ -260,6 +260,9 @@ public class AdminService {
         requireOwnSuspension(actor, user, schoolActor);
         String actorScope = schoolActor ? SCHOOL : SYSTEM;
         if (active) {
+            // the appeal against this suspension has what it asked for; left waiting, nobody could answer it any more
+            if (user.getSuspensionId() != null)
+                userRepository.grantOpenAppeals(user.getSuspensionId(), "Tài khoản đã được mở khóa.", java.time.Instant.now());
             reactivate(user);
         } else {
             requireSuspendReason(reason);

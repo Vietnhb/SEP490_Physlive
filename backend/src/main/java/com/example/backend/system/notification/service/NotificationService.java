@@ -142,6 +142,7 @@ public class NotificationService {
             drafts.addAll(libraryDecisions(p));
             drafts.addAll(labelChanges(p));
         }
+        if (access.isDepartmentHead(user) && user.getSchool() != null) drafts.addAll(schoolSharesWaiting(user));
         if (RoleName.SCHOOL.matches(role) && user.getSchool() != null) drafts.addAll(school(user, p, now));
         if (RoleName.REVIEWER.matches(role)) drafts.addAll(reviewer(user));
         if (RoleName.MANAGER.matches(role)) drafts.addAll(manager(p));
@@ -261,18 +262,48 @@ public class NotificationService {
         });
     }
 
+    /**
+     * What was decided about the teacher's shared simulations: by a reviewer for the community, by the department head for
+     * the school. Each share has its own decision, so each has its own notice.
+     */
     private List<Draft> libraryDecisions(Map<String, Object> p) {
         return jdbc.query("""
-                SELECT id,title,moderation_status,moderation_comment,moderated_at FROM library_items
-                WHERE owner_id=:me AND moderation_status IN('APPROVED','REJECTED') AND visibility='PUBLIC'
-                  AND moderated_at IS NOT NULL AND moderated_at>=:since
+                SELECT id,title,'library' AS share,moderation_status AS decision,moderation_comment AS comment,moderated_at AS at FROM library_items
+                WHERE owner_id=:me AND moderation_status IN('APPROVED','FEATURED','REJECTED','REMOVED') AND visibility='PUBLIC'
+                  AND active AND moderated_at IS NOT NULL AND moderated_at>=:since
+                UNION ALL
+                SELECT id,title,'library-school',school_moderation_status,school_moderation_comment,school_moderated_at FROM library_items
+                WHERE owner_id=:me AND school_moderation_status IN('APPROVED','REJECTED','REMOVED') AND school_shared AND active
+                  AND school_moderated_by IS DISTINCT FROM :me AND school_moderated_at IS NOT NULL AND school_moderated_at>=:since
                 """, p, (r, i) -> {
-            Instant at = time(r, "moderated_at");
-            boolean approved = "APPROVED".equals(r.getString("moderation_status"));
-            return new Draft("library:" + r.getObject("id") + ":" + at.toEpochMilli(), "LIBRARY_DECIDED",
-                    approved ? "Mô phỏng được duyệt lên cộng đồng" : "Mô phỏng chưa được duyệt",
-                    quote(r.getString("title"), r.getString("moderation_comment")), "/lab/library", at);
+            Instant at = time(r, "at");
+            boolean school = "library-school".equals(r.getString("share"));
+            String place = school ? "trong trường" : "lên cộng đồng";
+            String title = switch (r.getString("decision")) {
+                case "REJECTED" -> "Mô phỏng chưa được duyệt " + place;
+                case "REMOVED" -> school ? "Mô phỏng đã bị gỡ khỏi phần chia sẻ trong trường" : "Mô phỏng đã bị gỡ khỏi thư viện cộng đồng";
+                case "FEATURED" -> "Mô phỏng được chọn nổi bật trên cộng đồng";
+                default -> "Mô phỏng được duyệt " + place;
+            };
+            return new Draft(r.getString("share") + ":" + r.getObject("id") + ":" + at.toEpochMilli(), "LIBRARY_DECIDED", title,
+                    quote(r.getString("title"), r.getString("comment")), "/lab/library", at);
         });
+    }
+
+    /** The simulations teachers of the school share inside it, waiting for the department head: the same ones as the head's queue. */
+    private List<Draft> schoolSharesWaiting(User user) {
+        List<Draft> drafts = new ArrayList<>();
+        jdbc.query("""
+                SELECT count(*) AS waiting,max(coalesce(i.updated_at,i.created_at)) AS latest FROM library_items i JOIN users o ON o.id=i.owner_id
+                WHERE i.school_shared AND i.school_moderation_status='PENDING' AND i.active AND o.school_id=:school AND i.owner_id<>:me
+                  AND (coalesce(btrim(i.shared_institution_id),'')='' OR i.shared_institution_id=:institution)
+                """, Map.of("school", user.getSchool().getId(), "institution", user.getSchool().getId().toString(), ME, user.getId()), r -> {
+            if (r.getLong("waiting") == 0 || r.getTimestamp("latest") == null) return;
+            Instant latest = time(r, "latest");
+            drafts.add(new Draft("school-library:" + latest.toEpochMilli(), "MODERATION_WAITING", r.getLong("waiting") + " mô phỏng chờ duyệt trong trường",
+                    "Giáo viên gửi mô phỏng để chia sẻ với đồng nghiệp trong trường.", "/lab/department?tab=library", latest));
+        });
+        return drafts;
     }
 
     private static final Map<String, String> LABELS = Map.of(

@@ -163,14 +163,14 @@ public interface LibraryItemRepository extends JpaRepository<LibraryItem, UUID> 
         long getTotal();
     }
 
-    @Query("select i.moderationStatus as status, count(i) as total from LibraryItem i where i.visibility in :visibilities and (i.active = true or i.moderationStatus = com.example.backend.system.library.model.enums.LibraryModerationStatus.REMOVED) group by i.moderationStatus")
+    @Query("select i.moderationStatus as status, count(i) as total from LibraryItem i where i.visibility in :visibilities and i.active = true group by i.moderationStatus")
     List<ModerationStatusCount> countByVisibilityInGroupByModerationStatus(@Param("visibilities") java.util.Set<Visibility> visibilities);
 
     /** The moderation queue's filters as the query reads them; an id below 0, an empty topic or pattern, or a flag off means "any". */
     record ModerationSearch(java.util.Set<Visibility> visibilities, LibraryModerationStatus status, int assignedToId, boolean unassignedOnly,
                             boolean useSla, java.time.Instant slaBefore, String topic, String pattern) { }
 
-    @Query("select i from LibraryItem i where i.visibility in :visibilities and i.moderationStatus = :status and (i.active = true or i.moderationStatus = com.example.backend.system.library.model.enums.LibraryModerationStatus.REMOVED) order by i.createdAt asc")
+    @Query("select i from LibraryItem i where i.visibility in :visibilities and i.moderationStatus = :status and i.active = true order by i.createdAt asc")
     List<LibraryItem> findByVisibilityInAndModerationStatusOrderByCreatedAtAsc(@Param("visibilities") java.util.Set<Visibility> visibilities, @Param("status") LibraryModerationStatus status);
     @EntityGraph(attributePaths = {"specification", "owner", "owner.school", "assignedTo"})
     @Query("""
@@ -180,7 +180,7 @@ public interface LibraryItemRepository extends JpaRepository<LibraryItem, UUID> 
             left join i.assignedTo assignee
             where i.visibility in :#{#search.visibilities()}
               and i.moderationStatus = :#{#search.status()}
-              and (i.active = true or i.moderationStatus = com.example.backend.system.library.model.enums.LibraryModerationStatus.REMOVED)
+              and i.active = true
               and (:#{#search.assignedToId()} < 0 or assignee.id = :#{#search.assignedToId()})
               and (:#{#search.unassignedOnly()} = false or assignee is null)
               and (:#{#search.useSla()} = false or i.createdAt < :#{#search.slaBefore()})
