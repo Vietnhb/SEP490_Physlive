@@ -536,14 +536,25 @@ public final class LawChecks {
             List<Symbol> apart = withoutRepeats(computed);
             return apart.size() == 1 ? apart : withoutRepeats(found);
         }
+        List<Symbol> told = new ArrayList<>();
         return found.stream().filter(symbol -> {
-            if (!symbol.given()) return true;
+            if (!symbol.given()) return toldOnce(symbol, told);
             List<Symbol> beside = computed.stream().filter(other -> other.attributes().entrySet().containsAll(symbol.attributes().entrySet())).toList();
             if (beside.isEmpty()) return true;
             if (evolving.contains(symbol.get("role"))) return false;
             // a set value the model also writes as its own quantity, equal at every instant (F_x = F), is one force, not two
             return beside.stream().noneMatch(other -> sameSeries(other.values(), symbol.values()));
         }).toList();
+    }
+
+    /**
+     * A body has one velocity along an axis: a boat's against the water and against the bank, equal while the water is
+     * still, are one part of its speed, not two. Forces of one size are each their own and are never left out.
+     */
+    private static boolean toldOnce(Symbol symbol, List<Symbol> told) {
+        if (!"velocity".equals(symbol.get("role")) || symbol.get("of") == null) return true;
+        if (told.stream().anyMatch(other -> other.attributes().equals(symbol.attributes()) && sameSeries(other.values(), symbol.values()))) return false;
+        return told.add(symbol);
     }
 
     /**

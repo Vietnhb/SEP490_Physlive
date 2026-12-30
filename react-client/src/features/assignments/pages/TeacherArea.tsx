@@ -178,7 +178,7 @@ export default function TeacherAreaLayout({ children, mini = false }: Readonly<{
       <aside className={"side" + (isMini ? " side-mini" : "")}>
         <Link className="brand" to={teaches ? "/teacher" : "/department"} aria-label="PhysLive — về trang chủ"><img className="logo" src="/studio/logo.png" alt="" /><span className="side-txt"><b>PhysLive</b><small>Phòng học tương tác</small></span></Link>
         {/* a fresh state each click: the workspace clears whatever simulation is open and waits for a new description */}
-        {teaches && <Link className="side-create" to="/workspace" onClick={event => { if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) { return; } event.preventDefault(); navigate("/workspace", { state: { fresh: Date.now() } }); }}>
+        {teaches && <Link className="side-create" to="/workspace" aria-label="Mô phỏng mới" title={isMini ? "Mô phỏng mới" : undefined} onClick={event => { if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) { return; } event.preventDefault(); navigate("/workspace", { state: { fresh: Date.now() } }); }}>
           <span className="side-create-ic"><StudioIcon name="throw" /></span>
           <span className="side-txt"><b>Mô phỏng mới</b><small>Dựng từ đề bài vật lý</small></span>
         </Link>}

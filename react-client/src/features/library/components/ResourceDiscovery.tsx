@@ -175,7 +175,7 @@ export function ResourceDiscovery({ items, headingLevel = "h1", titleHidden = fa
   return <Theme asChild accentColor="indigo" grayColor="slate" radius="large" scaling="100%" hasBackground={false}><motion.section className={styles.discovery + (studentDesign ? " " + styles.studentCommunity : "")} aria-label="Kho cộng đồng" initial={reducedMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={transition}>
     <header className={titleHidden && !studentDesign ? "sr-only" : styles.pageHeading}><div>{headingLevel === "h1" ? <h1>Kho cộng đồng</h1> : <h2>Kho cộng đồng</h2>}<p>Mô phỏng giáo viên chia sẻ, đã được duyệt.</p></div></header>
     <div className={`${styles.layout} ${curriculum ? "" : styles.withoutCatalog}`}>
-      {studentDesign && <nav className={styles.studentCatalog} aria-label="Mục lục mô phỏng"><h2>Mục lục</h2><button type="button" aria-pressed={!selection.subjectId} onClick={() => setSelection({})}><span>Tất cả mô phỏng</span><small>{loading ? "—" : scopedItems.length}</small></button>{catalog.map(subject => <div key={subject.id}>{catalog.length > 1 && <h3>{subject.name}</h3>}{subject.grades.map(grade => <StudentGradeNav key={grade.name} subject={subject} grade={grade} selection={selection} counts={counts} loading={loading} onSelect={setSelection} />)}</div>)}{!loading && !catalog.length && <p>Chưa có mục lục chương trình học.</p>}</nav>}
+      {studentDesign && <nav className={styles.studentCatalog} aria-label="Mục lục mô phỏng"><h2>Mục lục</h2><button type="button" aria-pressed={!selection.subjectId} onClick={() => setSelection({})}><span>Tất cả mô phỏng</span><small>{loading || (error && !items.length) ? "—" : scopedItems.length}</small></button>{catalog.map(subject => <div key={subject.id}>{catalog.length > 1 && <h3>{subject.name}</h3>}{subject.grades.map(grade => <StudentGradeNav key={grade.name} subject={subject} grade={grade} selection={selection} counts={counts} loading={loading} onSelect={setSelection} />)}</div>)}{!loading && !catalog.length && <p>Chưa có mục lục chương trình học.</p>}</nav>}
       <div className={styles.results}>
         {studentDesign ? <div className={styles.toolbar}>{search}<div className={styles.filterRow}>{scopes}{sorting}</div></div>
           : <div className={styles.filters}>
@@ -184,7 +184,7 @@ export function ResourceDiscovery({ items, headingLevel = "h1", titleHidden = fa
             <div className={styles.finder}>{search}{sorting}</div>
           </div>}
         {(studentDesign || query.trim()) && <div className={styles.resultHead} aria-live="polite">
-          <p>{loading ? <ShimmerText width="6em" /> : <><strong>{visible.length}</strong> mô phỏng{breadcrumb.length > 0 && <> trong <span className={styles.crumbs}>{breadcrumb.join(" › ")}</span></>}</>}</p>
+          <p>{loading ? <ShimmerText width="6em" /> : <><strong>{error && !items.length ? "—" : visible.length}</strong> mô phỏng{breadcrumb.length > 0 && <> trong <span className={styles.crumbs}>{breadcrumb.join(" › ")}</span></>}</>}</p>
           {filtered && !loading && <button type="button" className={styles.navReset} onClick={resetFilters}><Cross2Icon /> Xóa bộ lọc</button>}
         </div>}
         {error && items.length > 0 && <div role="alert"><p>{error}</p>{onRetry && <Button variant="soft" onClick={onRetry}>Thử lại</Button>}</div>}

@@ -236,14 +236,17 @@ public class NotificationService {
 
     // ---- teacher --------------------------------------------------------------------------------------------------
 
-    /** Per assignment the teacher grades: submissions handed in and not yet confirmed. A newer one makes it unread again. */
+    /**
+     * Per assignment the teacher grades: submissions handed in and not yet confirmed. A newer one makes it unread again.
+     * Work of a class belongs to who teaches it now, as in AssignmentService: a class handed over or ended asks nothing of its former teacher.
+     */
     private List<Draft> gradingQueue(Map<String, Object> p) {
         return jdbc.query("""
                 SELECT a.id,a.title,a.school_class_id,c.name AS class_name,count(*) AS waiting,max(s.completed_at) AS latest
                 FROM assignment_submissions s JOIN assignments a ON a.id=s.assignment_id
                 LEFT JOIN school_classes c ON c.id=a.school_class_id
                 WHERE s.completed_at IS NOT NULL AND s.grading_status IN('PENDING','AI_GRADED')
-                  AND (a.teacher_id=:me OR EXISTS(SELECT 1 FROM class_teacher_assignments t
+                  AND (a.school_class_id IS NULL AND a.teacher_id=:me OR c.is_active AND EXISTS(SELECT 1 FROM class_teacher_assignments t
                        WHERE t.class_id=a.school_class_id AND t.teacher_id=:me AND t.is_active))
                 GROUP BY a.id,a.title,a.school_class_id,c.name
                 """, p, (r, i) -> {

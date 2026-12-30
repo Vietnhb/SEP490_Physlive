@@ -204,14 +204,11 @@ export function ReviewerOverview({
 
   // Donut 1: Personal token share by Model (helps reviewer choose cost-effective models)
   const modelSlices = useMemo<DonutSlice[]>(() => {
-    return (usage?.byModel ?? [])
-      .filter(b => b.tokens > 0)
-      .slice(0, 5)
-      .map((b, idx) => ({
-        label: b.key,
-        value: b.tokens,
-        color: DONUT_COLORS[idx % DONUT_COLORS.length],
-      }));
+    const used = (usage?.byModel ?? []).filter(b => b.tokens > 0);
+    const shown = used.slice(0, 5).map((b, idx) => ({ label: b.key, value: b.tokens, color: DONUT_COLORS[idx] }));
+    // the rest stays in the ring: without it the shares would not be of the total written at its centre
+    const rest = used.slice(5).reduce((sum, b) => sum + b.tokens, 0);
+    return rest > 0 ? [...shown, { label: `${used.length - 5} model khác`, value: rest, color: DONUT_COLORS[5] }] : shown;
   }, [usage?.byModel]);
 
   // Donut 2: Physics topics distribution by grade (active APPROVED topics)

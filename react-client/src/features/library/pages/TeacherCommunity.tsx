@@ -126,7 +126,7 @@ export default function TeacherCommunity() {
           <select className="input" style={{ width: 140 }} aria-label="Sắp xếp tài nguyên" value={sort} onChange={event => setSort(event.target.value as Sort)}><option value="latest">Mới nhất</option><option value="featured">Nổi bật</option><option value="title">Tên A–Z</option></select>
         </div>
         <p className="muted" style={{ margin: 0, fontSize: 13, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }} aria-live="polite">
-          <span>{crumbs.join(" › ")} · {library.loading ? <ShimmerText width="6em" /> : visible.length + " mô phỏng"}</span>
+          <span>{crumbs.join(" › ")} · {library.loading ? <ShimmerText width="6em" /> : (library.error && !library.items.length ? "–" : visible.length) + " mô phỏng"}</span>
           {filtered && !library.loading && <button type="button" className="btn btn-ghost btn-sm" onClick={reset}>{icon("x")}Xóa bộ lọc</button>}</p>
         {library.error && library.items.length > 0 && <p className="badge b-danger" role="alert" style={{ alignSelf: "flex-start" }}>{library.error}</p>}
         {renderLoading()}

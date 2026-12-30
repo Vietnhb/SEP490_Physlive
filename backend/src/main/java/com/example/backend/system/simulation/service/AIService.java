@@ -551,8 +551,10 @@ public class AIService {
     private ObjectNode solvedInTurn(JsonNode request, SchemaVersion schema, Rules rules) {
         try { return solves.solve(askerOf(request), () -> solve(request, schema, request.path(PARAMETERS), rules)); }
         catch (ApiException refused) {
-            // the plan was solved at its own values before it was signed; what the solver says is for whoever writes equations
-            if (!written(request.path(SIMULATION_SPEC)) || refused.getStatus() != HttpStatus.UNPROCESSABLE_ENTITY) throw refused;
+            // the plan was solved at its own values before it was signed; what the solver says is for whoever writes equations,
+            // except the limits a topic's own equations put on a slider, which are written for its reader
+            boolean forReader = !written(request.path(SIMULATION_SPEC)) && !String.valueOf(refused.getMessage()).startsWith(SchemaEquationRuntime.NOT_FINITE);
+            if (forReader || refused.getStatus() != HttpStatus.UNPROCESSABLE_ENTITY) throw refused;
             log.info("No run at these slider values: {}", refused.getMessage());
             throw ApiException.unprocessable("Với các giá trị đang chọn, mô phỏng này không tính được. Hãy chọn giá trị khác.");
         }
