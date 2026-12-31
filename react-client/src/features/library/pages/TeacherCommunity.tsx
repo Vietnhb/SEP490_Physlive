@@ -92,7 +92,7 @@ export default function TeacherCommunity() {
     if (visible.length) return <div className="res">{visible.map(item => {
             const path = paths.get(item.lessonId);
             return <button key={item.id} type="button" className="card rcard" aria-label={"Xem " + item.title} onClick={event => { returnFocus.current = event.currentTarget; void library.open(item); }}>
-              <span className="thumb"><SimulationThumb simulationId={item.simulationId} /></span>
+              <span className="thumb"><SimulationThumb simulationId={item.simulationId} about={[item.title, path?.lesson, path?.module, item.topic]} /></span>
               <span className="card-b">
                 <span style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "flex-start" }}><b className="clamp-2" style={{ fontWeight: 500 }} title={item.title}>{item.title}</b>{item.moderationStatus === "FEATURED" && <span className="badge b-brand">Nổi bật</span>}</span>
                 <small className="muted clamp-1" style={{ fontSize: 13 }}>{[path?.module ?? item.topic, path?.grade].filter(Boolean).join(" · ") || "Mô phỏng vật lý"}</small>

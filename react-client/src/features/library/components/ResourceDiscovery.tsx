@@ -1,6 +1,4 @@
 import { ShimmerCards, ShimmerBlock, ShimmerText } from "../../../shared/ui/Shimmer";
-import { PhysicsPoster } from "./PhysicsPoster";
-import { physicsKind } from "../model/physicsTopic";
 import SimulationThumb from "./SimulationThumb";
 import { useMemo, useRef, useState } from "react";
 import { Avatar, Badge, Button, Dialog, IconButton, SegmentedControl, Select, TextField, Theme } from "@radix-ui/themes";
@@ -140,7 +138,7 @@ export function ResourceDiscovery({ items, headingLevel = "h1", titleHidden = fa
   const resetFilters = () => { setQuery(""); setSelection({}); setScope("ALL"); };
 
   const renderLoading = () => {
-    if (loading) return <ShimmerCards className={styles.resourceGrid} cover={studentDesign ? 168 : 210} body={studentDesign ? 146 : 118} label="Đang tải thư viện…" />;
+    if (loading) return <ShimmerCards className={styles.resourceGrid} cover={210} body={studentDesign ? 146 : 118} label="Đang tải thư viện…" />;
     if (error && items.length === 0) return <div className={styles.empty}><h2>Không tải được tài nguyên</h2><p>{error}</p>{onRetry && <Button variant="soft" onClick={onRetry}>Thử lại</Button>}</div>;
     const renderFiltered = () => {
       if (filtered) return "Thử từ khóa khác, hoặc chọn khối lớp, chương khác.";
@@ -155,7 +153,7 @@ export function ResourceDiscovery({ items, headingLevel = "h1", titleHidden = fa
           const featured = item.moderationStatus === "FEATURED";
           return <motion.article layout className={styles.resourceMotion} key={item.id} initial={reducedMotion ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: reducedMotion ? 1 : .97 }} whileHover={reducedMotion ? undefined : { y: -4 }} transition={reducedMotion ? transition : { duration: .28, delay: Math.min(index, 8) * .035 }}>
             <SpotlightCard className={styles.resource}>
-              <div className={styles.cover} data-accent={accent}>{studentDesign ? <PhysicsPoster kind={physicsKind(item.title, path?.lesson, path?.module, item.topic)} /> : <SimulationThumb simulationId={item.simulationId} />}{featured && <span className={styles.featured}><StarFilledIcon /> Nổi bật</span>}</div>
+              <div className={styles.cover} data-accent={accent}><SimulationThumb simulationId={item.simulationId} about={[item.title, path?.lesson, path?.module, item.topic]} />{featured && <span className={styles.featured}><StarFilledIcon /> Nổi bật</span>}</div>
               <div className={styles.resourceBody}>
                 <p className={styles.eyebrow}>{[path?.grade, path?.module].filter(Boolean).join(" · ") || "Mô phỏng vật lý"}</p>
                 <h2 title={item.title}><button type="button" className={studentDesign ? styles.studentTitle : styles.cardTitle} onClick={event => { returnFocusRef.current = event.currentTarget; onOpen(item); }}>{item.title}</button></h2>
@@ -183,7 +181,7 @@ export function ResourceDiscovery({ items, headingLevel = "h1", titleHidden = fa
             {scopes}
             <div className={styles.finder}>{search}{sorting}</div>
           </div>}
-        {(studentDesign || query.trim()) && <div className={styles.resultHead} aria-live="polite">
+        {query.trim() && <div className={styles.resultHead} aria-live="polite">
           <p>{loading ? <ShimmerText width="6em" /> : <><strong>{error && !items.length ? "—" : visible.length}</strong> mô phỏng{breadcrumb.length > 0 && <> trong <span className={styles.crumbs}>{breadcrumb.join(" › ")}</span></>}</>}</p>
           {filtered && !loading && <button type="button" className={styles.navReset} onClick={resetFilters}><Cross2Icon /> Xóa bộ lọc</button>}
         </div>}
