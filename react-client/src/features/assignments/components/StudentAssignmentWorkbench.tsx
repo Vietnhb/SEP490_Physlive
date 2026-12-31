@@ -17,7 +17,7 @@ import { interpolateAtTime, learningSeries, numberLabel, type LearningControl } 
 import { StudentParameterPanel } from "./StudentParameterPanel";
 import { StudentSlider } from "./StudentSlider";
 import type { VectorVisibility } from "../model/studentTypes";
-import { PhysicsPoster } from "../../library/components/PhysicsPoster";
+import { AssignmentCover } from "./AssignmentCover";
 import { physicsField } from "../../library/model/physicsTopic";
 import { assignmentKind, dueDistance, dueMoment } from "../model/assignmentPresentation";
 import { activityLabels } from "../model/activityLabels";
@@ -275,7 +275,7 @@ export function AssignmentWorkbench({
       <details className={s.more}><summary>Bảng số liệu và đồ thị</summary><div ref={setDataSlot} /></details>
       {(savedScene.explanation || (savedScene.formulas?.length ?? 0) > 0) && !missed && <details className={`${s.more} student-formulas`}><summary>Công thức và giải thích</summary>
         {savedScene.explanation && <Text as="p" size="2" className="simulation-explanation">{savedScene.explanation}</Text>}
-        <FormulaReview intent={savedScene} />
+        <FormulaReview intent={savedScene} values={lab.values} />
       </details>}
     </>}
     {!savedScene && !missed && parameterControls.length > 0 && <div className={s.sliders}><StudentParameterPanel controls={parameterControls} initialValues={parameterInitialValues} draft={parameterDraft} error={parameterError} onChange={onParameterChange} onReset={onParameterReset} /></div>}
@@ -364,7 +364,7 @@ export function AssignmentWorkbench({
           <h1>{assignment.title}</h1>
           <dl className={s.facts}><div><dt>Hạn nộp</dt><dd>{assignment.dueAt ? dueMoment(assignment.dueAt) : "Không giới hạn"}{waiting && assignment.dueAt && <small>{dueDistance(assignment.dueAt, deadlineNow).toLocaleLowerCase("vi")}{assignment.allowLateSubmission === false ? ", không nhận nộp trễ" : ""}</small>}</dd></div><div><dt>Thang điểm</dt><dd>{gradeText(assignment.maxScore ?? 10)}</dd></div></dl>
         </div>
-        <div className={s.poster}><PhysicsPoster kind={kind} tone="solid" /></div>
+        <div className={s.poster}><AssignmentCover item={{ ...assignment, predictionSubmitted }} tone="solid" /></div>
       </div>
       <div className={s.task}>
         {promptParagraphs.length > 0 && <section className={s.prompt} aria-label="Yêu cầu bài tập"><h2>Đề bài</h2>{promptParagraphs.map(text => <p key={text}>{text}</p>)}</section>}

@@ -239,7 +239,11 @@ class _StudentOverviewScreenState extends State<StudentOverviewScreen> {
                                   Text(
                                     graded.isEmpty
                                         ? 'Chưa có bài được chấm'
-                                        : (delta != null && delta >= 0 ? 'Bạn đang tiến bộ' : 'Giữ vững phong độ'),
+                                        : (delta ?? 0) > 0
+                                        ? 'Bạn đang tiến bộ'
+                                        : (delta ?? 0) < 0
+                                        ? 'Điểm đang thấp hơn bài đầu'
+                                        : 'Giữ vững phong độ',
                                     style: Theme.of(context).textTheme.titleSmall?.copyWith(fontSize: 15),
                                   ),
                                   const SizedBox(height: 4),
@@ -272,6 +276,7 @@ class _StudentOverviewScreenState extends State<StudentOverviewScreen> {
                                     .skip(math.max(0, graded.length - 6))
                                     .map((a) => (a.score! / (a.maxScore > 0 ? a.maxScore : 10) * 10).clamp(0.0, 10.0))
                                     .toList(),
+                                firstNumber: math.max(0, graded.length - 6) + 1,
                                 accent: p.accent,
                                 gridColor: p.line,
                                 labelColor: p.muted,
@@ -614,12 +619,16 @@ class _ResultRow extends StatelessWidget {
 class _ScoreTrendPainter extends CustomPainter {
   _ScoreTrendPainter({
     required this.scores,
+    required this.firstNumber,
     required this.accent,
     required this.gridColor,
     required this.labelColor,
     required this.dotBg,
   });
   final List<double> scores;
+
+  /// Which of the graded assignments the first point is.
+  final int firstNumber;
   final Color accent;
   final Color gridColor;
   final Color labelColor;
@@ -686,7 +695,7 @@ class _ScoreTrendPainter extends CustomPainter {
 
       final tp = TextPainter(
         text: TextSpan(
-          text: 'Bài ${i + 1}',
+          text: 'Bài ${firstNumber + i}',
           style: TextStyle(color: labelColor, fontSize: 10),
         ),
         textDirection: TextDirection.ltr,
@@ -697,7 +706,7 @@ class _ScoreTrendPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _ScoreTrendPainter old) => old.scores != scores || old.accent != accent;
+  bool shouldRepaint(covariant _ScoreTrendPainter old) => old.scores != scores || old.firstNumber != firstNumber || old.accent != accent;
 }
 
 /// MStudentClass — Lớp của tôi (giáo viên phụ trách, bài tập và kết quả trong lớp).

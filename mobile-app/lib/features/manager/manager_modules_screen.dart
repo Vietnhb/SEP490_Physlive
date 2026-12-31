@@ -836,8 +836,7 @@ class _ManagerSchoolUsageDetailScreenState
           .get(
             '/reports/customer-usage/$schoolId/emails',
             query: {'page': '0', 'size': '10'},
-          )
-          .then<Object?>((v) => v, onError: (_) => null),
+          ),
     ]);
     final usage = asJson(res[0]);
     final emails = res[1] == null
@@ -1781,7 +1780,7 @@ class _ManagerValidationScreenState extends State<ManagerValidationScreen> {
   int _page = 0;
   int _reload = 0;
 
-  Future<(Json, Json)> _load() async {
+  Future<(Json, Json, List<Json>)> _load() async {
     final api = SessionScope.api(context);
     final res = await Future.wait([
       api.get(
@@ -1789,18 +1788,22 @@ class _ManagerValidationScreenState extends State<ManagerValidationScreen> {
         query: {'status': _status, 'page': '$_page', 'size': '15'},
       ),
       api
-          .get('/admin/metrics/validation')
-          .then<Object?>((v) => v, onError: (_) => null),
+          .get('/admin/metrics/validation'),
       api
           .get('/schemas/topic-names')
           .then<Object?>((v) => v, onError: (_) => null),
+      // the latest failures, whatever the list below is showing
+      api.get(
+        '/admin/validation-runs/page',
+        query: const {'status': 'FAIL', 'page': '0', 'size': '100'},
+      ),
     ]);
     _topicNames = {
       for (final row in asJsonList(res[2]))
         if ((asString(row['name']) ?? '').isNotEmpty)
           asString(row['topic']) ?? '': asString(row['name'])!,
     };
-    return (asJson(res[0]), asJson(res[1]));
+    return (asJson(res[0]), asJson(res[1]), asJsonList(asJson(res[3])['items']));
   }
 
   @override
@@ -1808,12 +1811,12 @@ class _ManagerValidationScreenState extends State<ManagerValidationScreen> {
     final p = context.palette;
     return Scaffold(
       appBar: const RoleTopBar(subtitle: 'Vận hành', showBack: true),
-      body: Loader<(Json, Json)>(
+      body: Loader<(Json, Json, List<Json>)>(
         load: _load,
         reloadKey: _reload,
         skeleton: const SkeletonList(withStats: true),
         builder: (context, pairData, reload) {
-          final (data, metrics) = pairData;
+          final (data, metrics, failures) = pairData;
           final items = asJsonList(data['items']);
           final totalPages = asInt(data['totalPages']) ?? 1;
           final total =
@@ -1826,9 +1829,8 @@ class _ManagerValidationScreenState extends State<ManagerValidationScreen> {
               : ((passedCount / total) * 100).round();
           final weekAgo = DateTime.now().subtract(const Duration(days: 7));
           final failedTopicsWeek = <String>{
-            for (final r in items)
-              if (r['passed'] == false &&
-                  (asDate(r['createdAt'])?.isAfter(weekAgo) ?? false))
+            for (final r in failures)
+              if (asDate(r['createdAt'])?.isAfter(weekAgo) ?? false)
                 asString(r['topic']) ?? 'OTHER',
           }.length;
 

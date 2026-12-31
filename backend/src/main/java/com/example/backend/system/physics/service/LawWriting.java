@@ -36,7 +36,7 @@ final class LawWriting {
         if (part.isNumber()) return null;
         if (part.isTextual()) {
             String name = part.asText();
-            return bind.has(name) || name.equals("t") || constants.contains(name) ? null : "công thức dùng kí hiệu chưa khai báo «" + name + "»";
+            return bind.has(name) || name.equals("t") || constants.contains(name) ? null : "công thức dùng kí hiệu chưa khai báo “" + name + "”";
         }
         String operation = part.path(0).asText("");
         int terms = LawChecks.TWO_SIDED.contains(operation) ? 2 : 1;

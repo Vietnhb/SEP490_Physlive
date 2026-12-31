@@ -1,9 +1,9 @@
+import type { SolveScene } from "../../simulation/model/sceneReview";
 import axiosClient from "../../../shared/api/client";
 
 type SupportKind = "FEEDBACK" | "MESSAGE" | "COMPLAINT";
 export type SupportStatus = "OPEN" | "READ" | "RESOLVED";
 /** Where the law gap raised from a complaint stands. */
-type LawGapStatus = "OPEN" | "RESOLVED" | "DISMISSED";
 export type SupportItem = { id: string; kind: SupportKind; senderId: number; senderName: string; senderEmail: string; subject: string; content: string; status: SupportStatus; adminResponse?: string | null; createdAt: string; respondedAt?: string | null; reviewerReferred?: boolean; responderName?: string | null };
 export type ComplaintCounts = {
   open: number;
@@ -26,8 +26,6 @@ export type SimulationComplaint = SupportItem & {
   assignedToId?: number | null;
   assignedToName?: string | null;
   responderName?: string | null;
-  lawGapId?: string | null;
-  lawGapStatus?: LawGapStatus | null;
 };
 export type ComplaintPage = {
   items: SimulationComplaint[];
@@ -51,5 +49,6 @@ export const resolveComplaint = (id: string, status: SupportStatus, response?: s
   }).then(r => r.data);
 export const claimComplaint = (id: string, release = false, force = false) =>
   axiosClient.post<SimulationComplaint>(`/support/complaints/review/${id}/claim`, null, { params: { release, force } }).then(r => r.data);
-export const escalateComplaintToLawGap = (id: string, payload?: { schemaId?: string; topic?: string; note?: string }) =>
-  axiosClient.post<SimulationComplaint>(`/support/complaints/review/${id}/escalate-law-gap`, payload ?? {}).then(r => r.data);
+/** Solves the simulation a complaint is about again with other slider values; nothing is saved. */
+export const solveComplaintSimulation = (id: string, values: Record<string, number>, signal: AbortSignal) =>
+  axiosClient.post<Awaited<ReturnType<SolveScene>>>(`/support/complaints/review/${id}/compute`, values, { signal, timeout: 30000 }).then(r => r.data);

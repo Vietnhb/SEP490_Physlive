@@ -1,0 +1,9 @@
+/* The cover of a shared simulation's card. Colours follow the card's accent (--cover-ink). */
+.simulation-thumb { position: relative; display: grid; place-items: center; width: 100%; height: 100%; overflow: hidden; }
+.simulation-thumb > .simulation-thumb { position: absolute; inset: 0; }
+.simulation-thumb__still { width: 100%; height: 100%; object-fit: cover; background: var(--surface); }
+.simulation-thumb__playing { position: absolute; inset: 0; background: var(--surface); opacity: 0; transition: opacity .2s; }
+.simulation-thumb__playing[data-drawn="true"] { opacity: 1; }
+.simulation-thumb__skeleton { width: 62%; height: 46%; border-radius: 10px; background: linear-gradient(90deg, color-mix(in srgb, var(--cover-ink, var(--accent)) 10%, transparent) 25%, color-mix(in srgb, var(--cover-ink, var(--accent)) 20%, transparent) 45%, color-mix(in srgb, var(--cover-ink, var(--accent)) 10%, transparent) 65%); background-size: 300% 100%; animation: simulation-thumb-sweep 1.4s ease-in-out infinite; }
+@keyframes simulation-thumb-sweep { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .simulation-thumb__skeleton { animation: none; } }

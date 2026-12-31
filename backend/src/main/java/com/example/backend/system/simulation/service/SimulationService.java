@@ -162,12 +162,31 @@ public class SimulationService {
     /** The run a reviewer sees after moving a slider: solved from the stored plan, never saved. */
     @Transactional(readOnly = true)
     public ObjectNode recomputeShared(UUID id, Map<String, Double> parameters) {
-        ObjectNode adjusted = adjust(getSharedGenerated(id), parameters);
+        return solved(adjust(getSharedGenerated(id), parameters));
+    }
+
+    private ObjectNode solved(ObjectNode adjusted) {
         ObjectNode run = json.createObjectNode();
         run.set("solverTimeline", adjusted.path("simulationSpec").path("solverTimeline"));
         run.set("validation", adjusted.path("validation"));
         run.set("presentation", adjusted.path("presentation"));
         return run;
+    }
+
+    /**
+     * The same for the simulation a complaint is about: the saved one, else the unsaved one its sender attached. That
+     * one came from a browser, so it is solved only while its signature still holds.
+     */
+    @Transactional(readOnly = true)
+    public ObjectNode recomputeForComplaint(UUID complaintId, Map<String, Double> parameters) {
+        if (!access.canHandleComplaints(currentUser.requireCurrentUser())) throw ApiException.forbidden("Chỉ người kiểm duyệt được thử mô phỏng của khiếu nại.");
+        var complaint = supportItems.findById(complaintId).filter(item -> item.getKind() == SupportKind.COMPLAINT)
+                .orElseThrow(() -> ApiException.notFound("Không tìm thấy khiếu nại."));
+        if (complaint.getSimulationId() != null) return recomputeShared(complaint.getSimulationId(), parameters);
+        JsonNode attached = complaint.getSimulationSnapshot();
+        if (attached == null || !attached.path("simulationSpec").isObject()) throw ApiException.notFound("Khiếu nại này không kèm mô phỏng.");
+        ai.requireSigned(attached);
+        return solved(adjust(attached, parameters));
     }
 
     private Simulation sharedSimulation(UUID id) {
@@ -198,7 +217,7 @@ public class SimulationService {
     }
 
     private boolean canPreviewModerationItem(LibraryItem item) {
-        return item.getSimulation() != null && (item.isActive() || item.getModerationStatus() == LibraryModerationStatus.REMOVED);
+        return item.getSimulation() != null && item.isActive();
     }
 
     /** Recomputes a temporary learner preview from the immutable signed plan; the saved run is never changed. */

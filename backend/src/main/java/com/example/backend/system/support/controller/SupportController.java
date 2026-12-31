@@ -18,6 +18,7 @@ public class SupportController {
     private final SupportService service;
     private final com.example.backend.system.support.service.SupportInboxService inbox;
     private final com.example.backend.system.realtime.controller.RealtimeEvents realtime;
+    private final com.example.backend.system.simulation.service.SimulationService simulations;
 
     @GetMapping("/inbox")
     public com.example.backend.system.support.service.SupportInboxService.InboxPage inbox(
@@ -74,17 +75,16 @@ public class SupportController {
     public SupportContracts.SupportView complaintForReview(@PathVariable UUID id) {
         return service.complaintForReview(id);
     }
+    /** The sliders of the simulation a complaint is about (the solver only: no AI call, nothing saved). */
+    @PostMapping("/complaints/review/{id}/compute")
+    public com.fasterxml.jackson.databind.node.ObjectNode compute(@PathVariable UUID id, @RequestBody java.util.Map<String, Double> parameters) {
+        return simulations.recomputeForComplaint(id, parameters);
+    }
     @PostMapping("/complaints/review/{id}/claim")
     public SupportContracts.SupportView claimComplaint(@PathVariable UUID id,
                                                        @RequestParam(defaultValue = "false") boolean release,
                                                        @RequestParam(defaultValue = "false") boolean force) {
         return service.claimComplaint(id, release, force);
-    }
-    @PostMapping("/complaints/review/{id}/escalate-law-gap")
-    public SupportContracts.SupportView escalateComplaintToLawGap(
-            @PathVariable UUID id,
-            @Valid @RequestBody(required = false) SupportContracts.EscalateLawGapRequest request) {
-        return service.escalateComplaintToLawGap(id, request);
     }
     @PutMapping("/complaints/review/{id}")
     public SupportContracts.SupportView resolveComplaint(@PathVariable UUID id,

@@ -34,10 +34,9 @@ const unsavedPillStyle = {
 
 /** Visual editor for the parts of a topic pack a physics expert edits most;
  *  everything else stays reachable through the advanced JSON view. */
-export function TopicDefinitionForm({ value, sharedCatalogue, autoOpenParts, unsavedDiff, onChange }: Readonly<{
+export function TopicDefinitionForm({ value, sharedCatalogue, unsavedDiff, onChange }: Readonly<{
   value: Definition;
   sharedCatalogue?: Definition;
-  autoOpenParts?: readonly string[];
   unsavedDiff?: UnsavedTopicDiff;
   onChange: (next: Definition) => void;
 }>) {
@@ -60,7 +59,6 @@ export function TopicDefinitionForm({ value, sharedCatalogue, autoOpenParts, uns
       <LawBook
         value={value.lawCatalogue && typeof value.lawCatalogue === "object" && !Array.isArray(value.lawCatalogue) ? value.lawCatalogue as Definition : {}}
         shared={sharedCatalogue}
-        autoOpenParts={autoOpenParts}
         changedLawKeys={unsavedDiff?.changedLawKeys}
         changedRoleKeys={unsavedDiff?.changedRoleKeys}
         onChange={next => set("lawCatalogue", next)}

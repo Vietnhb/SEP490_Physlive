@@ -50,7 +50,7 @@ details[open] > summary > .chevron { transform: rotate(180deg); }
 .note ul { padding-left: 18px; color: var(--ink-2); }
 .technical { display: grid; gap: 6px; padding: 0 16px 14px; color: var(--ink-2); overflow-wrap: anywhere; }
 .source { padding: 10px 16px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
-.source a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.source a { color: var(--accent-11); text-decoration: none; }
 
 /* room for one line per law: name, formula, gap */
 @container (min-width: 520px) {

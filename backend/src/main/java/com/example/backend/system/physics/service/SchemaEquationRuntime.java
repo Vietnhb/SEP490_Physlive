@@ -50,7 +50,8 @@ public class SchemaEquationRuntime {
     private static final String OP_FLOOR = "floor";
     private static final String OP_MOD = "mod";
     private static final String OP_LATCHED = "latched";
-    private static final String NOT_FINITE = "Phương trình trả về giá trị không xác định hoặc vô hạn";
+    /** How the message of a run whose numbers blew up begins; what follows names equations, for whoever writes them. */
+    public static final String NOT_FINITE = "Phương trình trả về giá trị không xác định hoặc vô hạn";
     private final ObjectMapper json;
     private final double defaultStep;
     private final double maxDuration;

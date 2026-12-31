@@ -125,11 +125,10 @@ function rolesUsedByOthers(laws: Law[], index: number) {
  * The laws a topic checks simulations against, laid out like a formula sheet: grouped by part of the programme,
  * each law with its formula, what every letter stands for and when it applies. With onChange it is editable.
  */
-export function LawBook({ value, shared, onChange, autoOpenParts, changedLawKeys, changedRoleKeys }: Readonly<{
+export function LawBook({ value, shared, onChange, changedLawKeys, changedRoleKeys }: Readonly<{
   value: Catalogue;
   shared?: Catalogue;
   onChange?: (next: Catalogue) => void;
-  autoOpenParts?: readonly string[];
   changedLawKeys?: ReadonlySet<string>;
   changedRoleKeys?: ReadonlySet<string>;
 }>) {
@@ -137,16 +136,6 @@ export function LawBook({ value, shared, onChange, autoOpenParts, changedLawKeys
   const [editing, setEditing] = useState<number | null>(null);
   const [editingPart, setEditingPart] = useState<string>(UNSORTED);
   const [openParts, setOpenParts] = useState<Record<string, boolean>>({});
-  const [lastAutoOpenKey, setLastAutoOpenKey] = useState("");
-  const autoOpenKey = autoOpenParts?.length ? autoOpenParts.join("|") : "";
-  if (autoOpenKey && autoOpenKey !== lastAutoOpenKey) {
-    setLastAutoOpenKey(autoOpenKey);
-    setOpenParts(prev => {
-      const next = { ...prev };
-      autoOpenParts?.forEach(p => { next[p] = true; });
-      return next;
-    });
-  }
   const laws = useMemo(() => (Array.isArray(value.laws) ? value.laws as Law[] : []), [value.laws]);
   const ownRoles = record(value.roles);
   const roles = useMemo(() => ({ ...FALLBACK_ROLES, ...record(shared?.roles), ...ownRoles }), [shared, ownRoles]);

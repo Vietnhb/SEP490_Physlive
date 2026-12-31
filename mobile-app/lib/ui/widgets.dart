@@ -1085,14 +1085,13 @@ class _LoaderState<T> extends State<Loader<T>> {
   @override
   Widget build(BuildContext context) {
     final Widget child;
+    final String showing;
     if (_loading) {
-      child = KeyedSubtree(
-        key: const ValueKey('loading'),
-        child: widget.skeleton ?? const SkeletonList(),
-      );
+      showing = 'loading';
+      child = widget.skeleton ?? const SkeletonList();
     } else if (_data == null) {
+      showing = 'error';
       child = EmptyState(
-        key: const ValueKey('error'),
         art: Art.web,
         title: 'Chưa tải được',
         message: _error,
@@ -1103,8 +1102,8 @@ class _LoaderState<T> extends State<Loader<T>> {
       );
     } else {
       final data = widget.builder(context, _data as T, _reload);
+      showing = 'data';
       child = LayoutBuilder(
-        key: const ValueKey('data'),
         // inside a page that scrolls there is no height to fill: the content takes its own
         builder: (context, limits) => Column(
           mainAxisSize: limits.hasBoundedHeight ? MainAxisSize.max : MainAxisSize.min,
@@ -1121,11 +1120,35 @@ class _LoaderState<T> extends State<Loader<T>> {
         ),
       );
     }
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 220),
-      child: child,
-    );
+    return FadeBetween(showing: showing, child: child);
   }
+}
+
+/// Fades from one screen to the next when [showing] names another one. Going back to a screen that is still fading
+/// out (a retry that fails at once) shows it anew: two of the same name in one fade break the app.
+class FadeBetween extends StatefulWidget {
+  const FadeBetween({required this.showing, required this.child, super.key});
+  final String showing;
+  final Widget child;
+
+  @override
+  State<FadeBetween> createState() => _FadeBetweenState();
+}
+
+class _FadeBetweenState extends State<FadeBetween> {
+  int _turn = 0;
+
+  @override
+  void didUpdateWidget(covariant FadeBetween oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.showing != widget.showing) _turn++;
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+    duration: const Duration(milliseconds: 220),
+    child: KeyedSubtree(key: ValueKey(_turn), child: widget.child),
+  );
 }
 
 /// Holds the fields a dialog or sheet types into and frees them when it is gone from the screen. Freeing them as soon

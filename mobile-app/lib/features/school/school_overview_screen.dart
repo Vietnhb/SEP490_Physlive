@@ -38,9 +38,9 @@ class _SchoolOverviewScreenState extends State<SchoolOverviewScreen> {
     final results = await Future.wait([
       api.get('/schools/$schoolId/reports/summary'),
       api.get('/auth/plans').then<Object?>((v) => v, onError: (_) => null),
-      api.get('/support/inbox/pending-count').then<Object?>((v) => v, onError: (_) => null),
-      api.get('/schools/$schoolId/classes').then<Object?>((v) => v, onError: (_) => null),
-      api.get('/schools/$schoolId/reports/tokens/monthly').then<Object?>((v) => v, onError: (_) => null),
+      api.get('/support/inbox/pending-count'),
+      api.get('/schools/$schoolId/classes'),
+      api.get('/schools/$schoolId/reports/tokens/monthly'),
     ]);
     final summary = asJson(results[0]);
     final code = asString(summary['planCode']);

@@ -528,14 +528,15 @@ class _SchoolClassDetailScreenState extends State<SchoolClassDetailScreen> {
     return (asJson(res[0]), res[1] == null ? null : asJson(res[1]));
   }
 
-  Future<void> _pickAndAddMember({required bool isTeacher, required Set<int> existingIds}) async {
+  /// [replacing] is the class's present teacher: a class has one, so choosing another hands the class over.
+  Future<void> _pickAndAddMember({required bool isTeacher, required Set<int> existingIds, Json? replacing}) async {
     final schoolId = SessionScope.read(context).user!.schoolId!;
     final api = SessionScope.api(context);
     try {
       final allUsers = asJsonList(await api.get('/schools/$schoolId/users'));
       final candidates = allUsers.where((u) {
         final id = asInt(u['id']);
-        if (id == null || existingIds.contains(id)) return false;
+        if (id == null || existingIds.contains(id) || u['active'] == false) return false;
         final role = asString(u['role']) ?? '';
         return isTeacher ? role == 'STAFF' : role == 'STUDENT';
       }).toList();
@@ -559,7 +560,7 @@ class _SchoolClassDetailScreenState extends State<SchoolClassDetailScreen> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
                   child: Text(
-                    isTeacher ? 'Phân công giáo viên' : 'Thêm học sinh vào lớp',
+                    replacing != null ? 'Chọn giáo viên thay thế' : (isTeacher ? 'Phân công giáo viên' : 'Thêm học sinh vào lớp'),
                     style: Theme.of(ctx).textTheme.titleLarge,
                   ),
                 ),
@@ -585,13 +586,28 @@ class _SchoolClassDetailScreenState extends State<SchoolClassDetailScreen> {
       );
 
       if (chosenId == null || !mounted) return;
-      if (isTeacher) {
+      if (replacing != null) {
+        final next = candidates.firstWhere((u) => asInt(u['id']) == chosenId);
+        final ok = await confirm(
+          context,
+          title: 'Thay giáo viên?',
+          message: 'Thay ${asString(replacing['fullName']) ?? 'giáo viên hiện tại'} bằng '
+              '${asString(next['fullName']) ?? asString(next['email']) ?? 'giáo viên mới'} cho lớp ${widget.className}? '
+              'Bài đã giao và bài nộp của lớp được giữ nguyên.',
+          action: 'Thay giáo viên',
+        );
+        if (!ok || !mounted) return;
+        await api.put('/schools/$schoolId/classes/${widget.classId}/teacher', {
+          'teacherId': chosenId,
+          'expectedTeacherId': asInt(replacing['id']),
+        });
+      } else if (isTeacher) {
         await api.post('/schools/$schoolId/classes/${widget.classId}/teachers', {'teacherId': chosenId});
       } else {
         await api.post('/schools/$schoolId/classes/${widget.classId}/students', {'studentId': chosenId});
       }
       if (!mounted) return;
-      showMessage(context, isTeacher ? 'Đã phân công giáo viên.' : 'Đã thêm học sinh vào lớp.');
+      showMessage(context, replacing != null ? 'Đã thay giáo viên.' : (isTeacher ? 'Đã phân công giáo viên.' : 'Đã thêm học sinh vào lớp.'));
       setState(() => _reload++);
     } catch (error) {
       if (mounted) showMessage(context, errorText(error), error: true);
@@ -832,6 +848,8 @@ class _SchoolClassDetailScreenState extends State<SchoolClassDetailScreen> {
             final (detail, gradebook) = data;
             final students = asJsonList(detail['students']);
             final teachers = asJsonList(detail['teachers']);
+            // an ended class is a record: its members can be read but no longer changed
+            final open = detail['active'] != false;
             final studentIds = {for (final s in students) if (asInt(s['id']) != null) asInt(s['id'])!};
             final teacherIds = {for (final t in teachers) if (asInt(t['id']) != null) asInt(t['id'])!};
             final q = _query.folded;
@@ -847,12 +865,14 @@ class _SchoolClassDetailScreenState extends State<SchoolClassDetailScreen> {
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
                     children: [
-                      FilledButton.icon(
-                        onPressed: () => _pickAndAddMember(isTeacher: false, existingIds: studentIds),
-                        icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
-                        label: const Text('Thêm học sinh vào lớp'),
-                      ),
-                      const SizedBox(height: 12),
+                      if (open) ...[
+                        FilledButton.icon(
+                          onPressed: () => _pickAndAddMember(isTeacher: false, existingIds: studentIds),
+                          icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
+                          label: const Text('Thêm học sinh vào lớp'),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
                       SearchBox(hint: 'Tìm học sinh...', onChanged: (v) => setState(() => _query = v)),
                       const SizedBox(height: 12),
                       if (shownStudents.isEmpty)
@@ -871,7 +891,7 @@ class _SchoolClassDetailScreenState extends State<SchoolClassDetailScreen> {
                                   ),
                                   title: Text(asString(shownStudents[i]['fullName']) ?? 'Học sinh', style: const TextStyle(fontWeight: FontWeight.w600)),
                                   subtitle: Text(asString(shownStudents[i]['email']) ?? '', style: TextStyle(color: p.muted, fontSize: 12)),
-                                  trailing: Row(
+                                  trailing: !open ? null : Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       IconButton(
@@ -908,12 +928,18 @@ class _SchoolClassDetailScreenState extends State<SchoolClassDetailScreen> {
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
                     children: [
-                      FilledButton.icon(
-                        onPressed: () => _pickAndAddMember(isTeacher: true, existingIds: teacherIds),
-                        icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
-                        label: const Text('Phân công giáo viên'),
-                      ),
-                      const SizedBox(height: 12),
+                      if (open) ...[
+                        FilledButton.icon(
+                          onPressed: () => _pickAndAddMember(
+                            isTeacher: true,
+                            existingIds: teacherIds,
+                            replacing: teachers.isEmpty ? null : teachers.first,
+                          ),
+                          icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
+                          label: Text(teachers.isEmpty ? 'Phân công giáo viên' : 'Thay giáo viên'),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
                       if (teachers.isEmpty)
                         const EmptyState(art: Art.users, title: 'Chưa phân công giáo viên cho lớp này')
                       else
@@ -930,7 +956,7 @@ class _SchoolClassDetailScreenState extends State<SchoolClassDetailScreen> {
                                   ),
                                   title: Text(asString(teachers[i]['fullName']) ?? 'Giáo viên', style: const TextStyle(fontWeight: FontWeight.w600)),
                                   subtitle: Text(asString(teachers[i]['email']) ?? '', style: TextStyle(color: p.muted, fontSize: 12)),
-                                  trailing: IconButton(
+                                  trailing: !open ? null : IconButton(
                                     tooltip: 'Gỡ giáo viên',
                                     icon: Icon(Icons.close_rounded, color: p.muted, size: 19),
                                     onPressed: () => _removeMember(

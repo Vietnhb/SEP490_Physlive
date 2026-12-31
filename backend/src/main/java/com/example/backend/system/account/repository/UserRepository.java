@@ -54,4 +54,14 @@ public interface UserRepository extends JpaRepository<User, Integer>, org.spring
         @Param("roleName") String roleName,
         @Param("active") Boolean active
     );
+
+    /** Closes the appeals still waiting against a suspension that is being lifted. */
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("""
+            update AccountAppeal a set a.status = 'APPROVED', a.resolutionNote = :note, a.resolvedAt = :at
+            where a.suspensionId = :suspensionId and a.status = 'PENDING'
+            """)
+    int grantOpenAppeals(@org.springframework.data.repository.query.Param("suspensionId") java.util.UUID suspensionId,
+                         @org.springframework.data.repository.query.Param("note") String note,
+                         @org.springframework.data.repository.query.Param("at") java.time.Instant at);
 }

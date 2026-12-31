@@ -323,8 +323,6 @@ class SupportItem {
   Json? get simulationSnapshot => json['simulationSnapshot'] is Map ? asJson(json['simulationSnapshot']) : null;
   int? get assignedToId => asInt(json['assignedToId']);
   String? get assignedToName => asString(json['assignedToName']);
-  String? get lawGapId => asString(json['lawGapId']);
-  String? get lawGapStatus => asString(json['lawGapStatus']);
 
   /// Simulation complaints belong to reviewers; the operations team only reads them.
   bool get isComplaint => kind == 'COMPLAINT';

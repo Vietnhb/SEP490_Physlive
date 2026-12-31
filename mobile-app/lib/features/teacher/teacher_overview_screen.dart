@@ -50,14 +50,11 @@ class _TeacherOverviewScreenState extends State<TeacherOverviewScreen> {
     final api = SessionScope.api(context);
     final results = await Future.wait([
       api
-          .get('/assignments/mine/teacher/classes')
-          .then<Object?>((v) => v, onError: (_) => null),
+          .get('/assignments/mine/teacher/classes'),
       api
-          .get('/assignments/mine/teacher')
-          .then<Object?>((v) => v, onError: (_) => null),
+          .get('/assignments/mine/teacher'),
       api
-          .get('/assignments/mine/teacher/progress')
-          .then<Object?>((v) => v, onError: (_) => null),
+          .get('/assignments/mine/teacher/progress'),
     ]);
     final classes = asJsonList(results[0]).map(TeacherClass.new).toList()
       ..sort((a, b) => a.name.compareTo(b.name));
@@ -727,8 +724,13 @@ class _MoreTile extends StatelessWidget {
 
 /// MTeacherDepartment — Quản lý chuyên môn Tổ bộ môn (Lớp & phân công, Bài tập trong trường, Duyệt nội dung nội bộ).
 class TeacherDepartmentScreen extends StatefulWidget {
-  const TeacherDepartmentScreen({super.key, this.embedded = false});
+  const TeacherDepartmentScreen({
+    super.key,
+    this.embedded = false,
+    this.initialTab = 'classes',
+  });
   final bool embedded;
+  final String initialTab;
 
   @override
   State<TeacherDepartmentScreen> createState() =>
@@ -743,7 +745,7 @@ class _DeptData {
 }
 
 class _TeacherDepartmentScreenState extends State<TeacherDepartmentScreen> {
-  String _tab = 'classes'; // classes | assignments | library
+  late String _tab = widget.initialTab; // classes | assignments | library
   String _libStatus = 'PENDING';
   String _query = '';
   int _reload = 0;

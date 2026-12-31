@@ -15,7 +15,7 @@ class SchoolEmailReminderServiceTest {
  final NamedParameterJdbcTemplate jdbc=mock(NamedParameterJdbcTemplate.class);
  final CustomerContactService contacts=mock(CustomerContactService.class);
  final RealtimeChangePublisher changes=mock(RealtimeChangePublisher.class);
- final CustomerEmailProperties bridge=new CustomerEmailProperties(true,"https://mail.example.org","x".repeat(32),"secret");
+ final CustomerEmailProperties bridge=new CustomerEmailProperties(true,"https://mail.example.org","x".repeat(32),"secret","","");
  SchoolEmailReminderService service(boolean enabled){return new SchoolEmailReminderService(bridge,new SchoolEmailReminderProperties(enabled,"https://physlive.example.org"),jdbc,changes,contacts);}
  SchoolEmailReminderService.School school(LocalDate end,long used,Long quota){return new SchoolEmailReminderService.School(UUID.randomUUID(),"Test School","school@example.org",true,today.minusMonths(1),end,today.withDayOfMonth(1),used,quota);}
  @Test void licenceThresholdsAndEndDateInclusive(){

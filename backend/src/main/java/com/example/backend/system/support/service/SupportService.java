@@ -29,25 +29,22 @@ public class SupportService {
     private final com.example.backend.system.account.service.AccountAccessService accountAccess;
     private final com.example.backend.system.simulation.repository.SimulationRepository simulations;
     private final com.example.backend.system.library.repository.LibraryItemRepository library;
-    private final com.example.backend.system.reviewer.service.LawGapService lawGapService;
 
     @org.springframework.beans.factory.annotation.Autowired
     public SupportService(SupportItemRepository repository, CurrentUserService currentUser,
             com.example.backend.system.account.service.AccountAccessService accountAccess,
             com.example.backend.system.simulation.repository.SimulationRepository simulations,
-            com.example.backend.system.library.repository.LibraryItemRepository library,
-            com.example.backend.system.reviewer.service.LawGapService lawGapService) {
+            com.example.backend.system.library.repository.LibraryItemRepository library) {
         this.repository = repository;
         this.currentUser = currentUser;
         this.accountAccess = accountAccess;
         this.simulations = simulations;
         this.library = library;
-        this.lawGapService = lawGapService;
     }
 
     public SupportService(SupportItemRepository repository, CurrentUserService currentUser,
             com.example.backend.system.account.service.AccountAccessService accountAccess) {
-        this(repository, currentUser, accountAccess, null, null, null);
+        this(repository, currentUser, accountAccess, null, null);
     }
 
     @Transactional
@@ -83,6 +80,8 @@ public class SupportService {
         User sender = currentUser.requireCurrentUser();
         if (!accountAccess.canTeach(sender))
             throw ApiException.forbidden("Chỉ giáo viên mới gửi được khiếu nại về mô phỏng.");
+        if (request.simulationId() == null && request.simulationSnapshot() == null)
+            throw ApiException.badRequest("Hãy mở mô phỏng bị lỗi rồi bấm “Báo lỗi”, để người kiểm duyệt xem được đúng mô phỏng đó.");
         if (request.simulationId() != null && simulations != null && library != null) {
             var simulation = simulations.findById(request.simulationId())
                     .orElseThrow(() -> ApiException.notFound("Không tìm thấy mô phỏng đính kèm."));
@@ -102,8 +101,6 @@ public class SupportService {
         }
         SupportView created = createItem(SupportKind.COMPLAINT,
                 new CreateSupportRequest(request.subject(), request.content()));
-        if (request.simulationId() == null && request.simulationSnapshot() == null)
-            return created;
         SupportItem item = repository.findById(created.id())
                 .orElseThrow(() -> ApiException.notFound("Không tìm thấy yêu cầu hỗ trợ"));
         if (request.simulationId() != null)
@@ -221,39 +218,6 @@ public class SupportService {
     }
 
     @Transactional
-    public SupportView escalateComplaintToLawGap(UUID id, SupportContracts.EscalateLawGapRequest request) {
-        User reviewer = requireReviewer();
-        if (lawGapService == null) {
-            throw ApiException.badRequest("Chức năng chuyển sang rà soát định luật chưa sẵn sàng.");
-        }
-        SupportItem item = repository.findByIdForUpdate(id).filter(value -> value.getKind() == SupportKind.COMPLAINT)
-                .orElseThrow(() -> ApiException.notFound(COMPLAINT_NOT_FOUND));
-        if (item.getStatus() == SupportStatus.RESOLVED)
-            throw ApiException.conflict("Khiếu nại đã hoàn tất, không thể chuyển sang rà soát định luật.");
-        if (item.getSender().getId().equals(reviewer.getId()))
-            throw ApiException.conflict("Không thể tự chuyển khiếu nại của chính mình.");
-        if (item.getAssignedTo() != null && !item.getAssignedTo().getId().equals(reviewer.getId()))
-            throw claimedByAnother(item);
-        if (item.getLawGap() != null)
-            throw ApiException.conflict("Khiếu nại này đã được chuyển sang mục Định luật cần rà soát.");
-
-        GapTarget target = gapTarget(item, request);
-        String note = request == null ? null : request.note();
-        var gap = lawGapService.createFromComplaint(item.getId(), item.getSubject(), item.getContent(), target.schemaId(), target.topic(), note);
-        item.setLawGap(gap);
-        item.setReviewerReferred(true);
-        if (item.getStatus() == SupportStatus.OPEN) {
-            item.setStatus(SupportStatus.READ);
-        }
-        if (item.getAdminResponse() == null || item.getAdminResponse().isBlank()) {
-            item.setAdminResponse("Đã ghi nhận lỗi hiển thị/tính toán và chuyển sang bộ phận biên soạn dữ liệu chuẩn để khắc phục.");
-            item.setRespondedBy(reviewer);
-            item.setRespondedAt(Instant.now());
-        }
-        return view(repository.save(item), true);
-    }
-
-    @Transactional
     public SupportView resolveComplaint(UUID id, UpdateSupportRequest request) {
         User reviewer = requireReviewer();
         SupportItem item = repository.findByIdForUpdate(id).filter(value -> value.getKind() == SupportKind.COMPLAINT)
@@ -272,6 +236,8 @@ public class SupportService {
         if (status == SupportStatus.RESOLVED && withoutResult(item, response))
             throw ApiException.badRequest("Cần ghi kết quả xử lý trước khi đánh dấu đã giải quyết.");
         respond(item, reviewer, status, response);
+        // who answers a complaint is the one handling it, until it is resolved or handed back
+        if (item.getStatus() != SupportStatus.RESOLVED && !blank(response)) item.setAssignedTo(reviewer);
         return view(repository.save(item));
     }
 
@@ -307,33 +273,6 @@ public class SupportService {
         if (next == SupportStatus.RESOLVED) {
             item.setAssignedTo(null);
         }
-    }
-
-    private record GapTarget(String schemaId, String topic) {
-        boolean complete() {
-            return !blank(schemaId) && !blank(topic);
-        }
-
-        /** Fills what is still missing from a saved snapshot's plan. */
-        GapTarget orFrom(com.fasterxml.jackson.databind.JsonNode spec) {
-            return new GapTarget(blank(schemaId) ? filledOr(spec.path("schemaId").asText(""), schemaId) : schemaId,
-                    blank(topic) ? filledOr(spec.path("topic").asText(""), topic) : topic);
-        }
-    }
-
-    /** The schema and topic the gap is about: as the reviewer gave them, else from the snapshot, else from the saved simulation. */
-    private GapTarget gapTarget(SupportItem item, SupportContracts.EscalateLawGapRequest request) {
-        GapTarget target = new GapTarget(request == null ? null : request.schemaId(), request == null ? null : request.topic());
-        if (item.getSimulationSnapshot() != null) target = target.orFrom(item.getSimulationSnapshot().path("simulationSpec"));
-        if (target.complete() || item.getSimulationId() == null || simulations == null) return target;
-        var sim = simulations.findById(item.getSimulationId()).orElse(null);
-        if (sim == null || sim.getSpecification() == null) return target;
-        return new GapTarget(blank(target.schemaId()) ? sim.getSpecification().getSchemaId() : target.schemaId(),
-                blank(target.topic()) ? sim.getSpecification().getTopic() : target.topic());
-    }
-
-    private static String filledOr(String candidate, String fallback) {
-        return candidate.isBlank() ? fallback : candidate;
     }
 
     @Transactional(readOnly = true)
@@ -391,7 +330,6 @@ public class SupportService {
     private SupportView view(SupportItem item, boolean includeSnapshot) {
         User sender = item.getSender();
         User assignee = item.getAssignedTo();
-        var lawGap = item.getLawGap();
         boolean hasSnapshot = item.getSimulationSnapshot() != null && !item.getSimulationSnapshot().isNull();
         return new SupportView(item.getId(), item.getKind(), sender.getId(), sender.getFullName(), sender.getEmail(),
                 item.getSubject(), item.getContent(), item.getStatus(), item.getAdminResponse(), item.getCreatedAt(),
@@ -400,9 +338,7 @@ public class SupportService {
                 includeSnapshot ? item.getSimulationSnapshot() : null,
                 assignee == null ? null : assignee.getId(),
                 assignee == null ? null : assignee.getFullName(),
-                hasSnapshot,
-                lawGap == null ? null : lawGap.getId(),
-                lawGap == null ? null : lawGap.getStatus());
+                hasSnapshot);
     }
 
     /** Another reviewer holds the complaint: the caller should reload to see who and where it stands. */

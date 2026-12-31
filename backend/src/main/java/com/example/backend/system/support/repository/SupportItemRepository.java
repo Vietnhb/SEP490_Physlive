@@ -29,7 +29,7 @@ public interface SupportItemRepository extends JpaRepository<SupportItem, UUID> 
     @Query("select min(s.createdAt) from SupportItem s where s.kind = :kind and s.status <> :excludedStatus")
     Instant findOldestCreatedAtByKindAndStatusNot(@Param("kind") SupportKind kind, @Param("excludedStatus") SupportStatus excludedStatus);
 
-    @EntityGraph(attributePaths = {"sender", "assignedTo", "respondedBy", "lawGap"})
+    @EntityGraph(attributePaths = {"sender", "assignedTo", "respondedBy"})
     @Query("select s from SupportItem s where s.id = :id and s.kind = :kind")
     java.util.Optional<SupportItem> findDetailedByIdAndKind(@Param("id") UUID id, @Param("kind") SupportKind kind);
 
@@ -37,7 +37,7 @@ public interface SupportItemRepository extends JpaRepository<SupportItem, UUID> 
     record ComplaintSearch(String statusGroup, String exactStatus, int assignedToId, boolean unassignedOnly, boolean useSla,
                            Instant slaBefore, Instant fromInstant, Instant untilInstant, String pattern) { }
 
-    @EntityGraph(attributePaths = {"sender", "assignedTo", "respondedBy", "lawGap"})
+    @EntityGraph(attributePaths = {"sender", "assignedTo", "respondedBy"})
     @Query("""
             select s from SupportItem s
             join s.sender sender

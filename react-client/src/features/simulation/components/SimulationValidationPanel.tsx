@@ -38,7 +38,8 @@ export default function SimulationValidationPanel({ validation, quantities, open
     { title: "Xác nhận từ chính kết quả mô phỏng", items: validation?.derivedQuantities?.map(item => `${labelOf(item.id) || item.id} ${item.how}`) ?? [] },
     { title: "Chưa có định luật để đối chiếu", items: validation?.uncheckedQuantities?.map(id => labelOf(id) || id) ?? [] },
     { title: "Giả định của mô hình", items: validation?.assumptions?.map(item => item.replace(/\.$/, "")) ?? [] },
-  ].filter(note => note.items.length > 0);
+    // things of one kind (three pendulums) each bring the same assumption: said once
+  ].map(note => ({ ...note, items: [...new Set(note.items)] })).filter(note => note.items.length > 0);
   return (
     <div className={s.panel}>
       <div className={s.verdict} data-tone={reading.tone} aria-atomic="true" aria-live="polite">

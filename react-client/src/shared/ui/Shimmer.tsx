@@ -105,8 +105,6 @@ const SHAPES: Readonly<Record<string, Shape>> = {
   "/reviewer/topics": { heading: "art", figures: 5, columns: "right" },
   "/reviewer/gaps": { heading: "art", tabs: true, columns: "right", asides: 2 },
   "/reviewer/complaints": { heading: "art", figures: 3 },
-  "/reviewer/ai-usage": { heading: "plain", figures: 3 },
-  "/reviewer/sandbox-simulations": { heading: "plain" },
   "/school": { tiles: 4, columns: "right", asides: 2 },
   "/school/reports": { figures: 4, body: "panels" },
   "/school/import": { heading: "art", columns: "right", body: "form" },

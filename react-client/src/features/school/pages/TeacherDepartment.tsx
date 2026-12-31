@@ -101,7 +101,7 @@ export default function TeacherDepartment() {
       <section className="card"><div className="card-h"><h2 className="h2">Bài giao theo giáo viên</h2><span className="muted" style={{ fontSize: 12 }}>{partial ? `${OVERVIEW} bài gần nhất` : "Tất cả bài"}</span></div>
         <div className="card-b form" style={{ gap: 14 }}><LoadedContent loading={Boolean(overview.loading)} empty={!teachers.length} loadingView={<ShimmerBars rows={2} />} emptyView={overview.error ? <span className="muted">Chưa tải được số liệu.</span> : <span className="muted">Chưa có bài tập nào trong trường.</span>}>{() => teachers.slice(0, 6).map(([name, count], index) => <div className="hrow" key={name}>
           <span><span className="clamp-1" title={name}>{name}</span><b>{count}</b></span><span className="bar"><i style={{ width: Math.round(count / busiest * 100) + "%", animationDelay: index * 70 + "ms" }}></i></span></div>)}</LoadedContent></div></section>
-      <section className="card"><div className="card-h"><h2 className="h2">Duyệt nội dung nội bộ</h2><span className="muted" style={{ fontSize: 12 }}>{pending.loading ? "…" : (pending.data?.length ?? 0) + " mô phỏng"}</span></div>
+      <section className="card"><div className="card-h"><h2 className="h2">Duyệt nội dung nội bộ</h2><span className="muted" style={{ fontSize: 12 }}>{pending.loading ? "…" : (pending.data?.length ?? "–") + " mô phỏng"}</span></div>
         <div className="card-b form" style={{ gap: 14 }}><LoadedValue loading={Boolean(pending.loading)} value={pending.data} isEmpty={list => !list.length} loadingView={<ShimmerRows rows={1} thumb={{ width: 30, height: 30 }} rowHeight={92} />} emptyView={pending.error ? <span className="muted">Chưa tải được danh sách.</span> : <span className="muted">Không có mô phỏng nào chờ duyệt.</span>}>{(waiting) => <>
           <ul className="mini-list">{waiting.slice(0, 3).map(item => <li key={item.id}><span className="tile" style={{ width: 30, height: 30, fontSize: 12 }}>{initials(item.sharedByName)}</span>
             <span className="row-t"><b className="clamp-1" title={item.title}>{item.title}</b><small>{item.sharedByName || "Giáo viên"} · gửi {timeAgo(item.createdAt)}</small></span><span className="badge b-warn">Chờ duyệt</span></li>)}</ul>
@@ -144,7 +144,7 @@ function Assignments({ schoolId, portal, onRefresh }: Readonly<{ schoolId: strin
           <td><span className={"badge " + assignmentState(item, now).tone}>{assignmentState(item, now).label}</span></td>
         </tr>)}</tbody>
       </table></div>}</LoadedContent>
-    <Pager text={`${(resource.data?.totalElements ?? 0).toLocaleString("vi-VN")} bài tập trong trường`} page={Math.min(page, pages)} pages={pages} onPage={turn} />
+    <Pager text={`${resource.data?.totalElements.toLocaleString("vi-VN") ?? "–"} bài tập trong trường`} page={Math.min(page, pages)} pages={pages} onPage={turn} />
     {opened && <SchoolAssignmentDialog schoolId={schoolId} assignmentId={opened} portal={portal} onClose={() => setOpened(null)} />}
   </section>;
 }
