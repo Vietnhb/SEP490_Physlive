@@ -110,7 +110,8 @@ public class SchoolReportService {
     /** What one class was given in the period. */
     public record ClassAssignments(UUID id, String name, String schoolYear, ClassAssignmentReportService.Totals totals) { }
     /** What one teacher gave in the period, and to how many classes. */
-    public record TeacherAssignments(Integer id, String name, long classes, ClassAssignmentReportService.Totals totals) { }
+    public record TeacherAssignments(Integer id, String name, long classes, ClassAssignmentReportService.Totals totals,
+                                     List<ClassAssignments> classList) { }
     /** What was given from one day to another: a week of the month, or a month of the year. */
     public record SpanAssignments(LocalDate from, LocalDate to, ClassAssignmentReportService.Totals totals) { }
     /** What the whole school was given in the period, and by whom, to whom and when. */
@@ -139,20 +140,39 @@ public class SchoolReportService {
         var ids = rooms.stream().map(SchoolClass::getId).toList();
         Map<UUID, ClassAssignmentReportService.Totals> byClass = new HashMap<>();
         Map<LocalDate, ClassAssignmentReportService.Totals> bySpan = new HashMap<>();
-        Map<Integer, TeacherAssignments> byTeacher = new LinkedHashMap<>();
+        Map<Integer, String> names = new LinkedHashMap<>();
+        Map<Integer, ClassAssignmentReportService.Totals> teacherTotals = new HashMap<>();
+        Map<Integer, Map<UUID, ClassAssignmentReportService.Totals>> teaching = new HashMap<>();
         var all = new ClassAssignmentReportService.Share(null, null, null, null, 0, 0, NOTHING_ASSIGNED);
         for (var share : assignments.shares(ids, period.from(), period.to(), period.year())) {
-            if (share.classId() != null) byClass.put(share.classId(), share.totals());
-            else if (share.teacherId() != null) byTeacher.put(share.teacherId(), new TeacherAssignments(share.teacherId(), share.teacher(), share.classes(), share.totals()));
+            if (share.classId() != null && share.teacherId() != null) {
+                teaching.computeIfAbsent(share.teacherId(), key -> new HashMap<>()).put(share.classId(), share.totals());
+            } else if (share.classId() != null) byClass.put(share.classId(), share.totals());
+            else if (share.teacherId() != null) {
+                names.put(share.teacherId(), share.teacher());
+                teacherTotals.put(share.teacherId(), share.totals());
+            }
             else if (share.start() != null) bySpan.put(share.start(), share.totals());
             else all = share;
         }
-        if (!ids.isEmpty()) teacherAssignments.activeTeachers(ids).forEach(teacher ->
-                byTeacher.putIfAbsent(teacher.getId(), new TeacherAssignments(teacher.getId(), teacher.getFullName(), 0, NOTHING_ASSIGNED)));
+        // Keep historical work even after reassignment, and include current classes with no work yet.
+        if (!ids.isEmpty()) teacherAssignments.activeTeachers(ids).forEach(teacher -> {
+            names.putIfAbsent(teacher.getId(), teacher.getFullName());
+            teaching.computeIfAbsent(teacher.getId(), key -> new HashMap<>())
+                    .putIfAbsent(teacher.getClassId(), NOTHING_ASSIGNED);
+        });
+        var byTeacher = names.entrySet().stream().map(entry -> {
+            var pairs = teaching.getOrDefault(entry.getKey(), Map.of());
+            var classList = rooms.stream().filter(room -> pairs.containsKey(room.getId()))
+                    .map(room -> new ClassAssignments(room.getId(), room.getName(), room.getSchoolYear(), pairs.get(room.getId())))
+                    .toList();
+            return new TeacherAssignments(entry.getKey(), entry.getValue(), classList.size(),
+                    teacherTotals.getOrDefault(entry.getKey(), NOTHING_ASSIGNED), classList);
+        }).toList();
         return new AssignmentReport(all.teachers(), all.totals(), timeline(period, bySpan), rooms.stream()
                 .filter(room -> byClass.containsKey(room.getId()) || Boolean.TRUE.equals(room.getIsActive()))
                 .map(room -> new ClassAssignments(room.getId(), room.getName(), room.getSchoolYear(), byClass.getOrDefault(room.getId(), NOTHING_ASSIGNED))).toList(),
-                List.copyOf(byTeacher.values()));
+                byTeacher);
     }
 
     /** The months of the year, or the weeks (Monday to Sunday) of the month, cut to the period. */
@@ -226,26 +246,27 @@ public class SchoolReportService {
         return new TokenOptions(tokenAudits.operations(schoolId), tokenAudits.months(schoolId));
     }
 
-    public TokenPage tokenPage(UUID schoolId, int page, int size, String query, String operation, String month, Integer year) {
+    public TokenPage tokenPage(UUID schoolId, int page, int size, String query, String operation, String month, Integer year, String teacherName) {
         requireAccess(schoolId);
         if (page < 0 || size < 1 || size > 100) throw ApiException.badRequest("Phân trang không hợp lệ (1–100 dòng/trang).");
-        if ((query != null && query.length() > 200) || (operation != null && operation.length() > 64))
+        if ((teacherName != null && teacherName.length() > 200) || (query != null && query.length() > 200) || (operation != null && operation.length() > 64))
             throw ApiException.badRequest("Bộ lọc quá dài.");
         LocalDate usageMonth = (month == null || month.isBlank()) ? null : parseMonth(month);
         if (usageMonth == null && year != null) validateYear(year);
         String needle = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
-        Specification<TokenUsageAudit> filter = tokenFilter(schoolId, usageMonth, year, operation, needle);
+        Specification<TokenUsageAudit> filter = tokenFilter(schoolId, usageMonth, year, operation, needle,
+                teacherName == null ? "" : com.example.backend.common.text.SearchText.fold(teacherName.trim()));
         Sort sort = Sort.by(Sort.Order.desc("recordedAt"), Sort.Order.desc("id"));
         var result = tokenAudits.findAll(filter, com.example.backend.common.dto.PageResponse.request(page, size, sort));
         if (result.getTotalElements() > 0 && page >= result.getTotalPages())
             result = tokenAudits.findAll(filter, PageRequest.of(result.getTotalPages() - 1, size, sort));
-        var items = result.getContent().stream().map(row -> new TokenRow(row.getUser().getEmail(), row.getOperation(),
+        var items = result.getContent().stream().map(row -> new TokenRow(row.getUser().getFullName(), row.getUser().getEmail(), row.getOperation(),
                 row.getTokens(), row.getUsageMonth(), row.getRecordedAt())).toList();
         return new TokenPage(items, result.getTotalElements(), result.getTotalPages(), result.getNumber(), result.getSize());
     }
 
-    /** The school's token records of a month (or a year), of one operation, by an email containing the search text. */
-    private static Specification<TokenUsageAudit> tokenFilter(UUID schoolId, LocalDate usageMonth, Integer year, String operation, String needle) {
+    /** The school's token records of a month (or a year), of one operation, by email and teacher name. */
+    private static Specification<TokenUsageAudit> tokenFilter(UUID schoolId, LocalDate usageMonth, Integer year, String operation, String needle, String teacherName) {
         return (root, criteria, cb) -> {
             var predicates = new java.util.ArrayList<jakarta.persistence.criteria.Predicate>();
             predicates.add(cb.equal(root.get("school").get("id"), schoolId));
@@ -255,6 +276,10 @@ public class SchoolReportService {
                 predicates.add(cb.lessThanOrEqualTo(root.get(KEY_USAGE_MONTH), LocalDate.of(year, 12, 31)));
             }
             if (operation != null && !operation.isBlank()) predicates.add(cb.equal(root.get("operation"), operation));
+            if (!teacherName.isEmpty()) {
+                var folded = cb.function("vn_fold", String.class, root.get("user").get("fullName"));
+                predicates.add(cb.gt(cb.locate(folded, teacherName), 0));
+            }
             if (!needle.isEmpty()) {
                 String escaped = needle.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
                 predicates.add(cb.like(cb.lower(root.get("user").get("email")), "%" + escaped + "%", '\\'));

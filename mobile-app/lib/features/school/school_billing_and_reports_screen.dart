@@ -217,6 +217,7 @@ class _SchoolBillingScreenState extends State<SchoolBillingScreen>
           final b = data.billing;
           final planCode = asString(b['planCode']) ?? 'Chưa thiết lập';
           final licenseStart = asDate(b['licenseStart']);
+          final upcoming = licenseStart?.isAfter(DateTime.now()) == true;
           final licenseEnd = asDate(b['licenseEnd']);
           final daysLeft = licenseEnd?.difference(DateTime.now()).inDays;
           final payments = asJsonList(b['payments']);
@@ -251,7 +252,7 @@ class _SchoolBillingScreenState extends State<SchoolBillingScreen>
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'Chọn gói phù hợp với quy mô trường.',
+                            upcoming ? 'Gói sẽ tự kích hoạt ngày ${_dmy(licenseStart)}. Không cần thanh toán thêm.' : 'Chọn gói phù hợp với quy mô trường.',
                             style: TextStyle(color: p.muted, fontSize: 13),
                           ),
                         ],
@@ -315,7 +316,7 @@ class _SchoolBillingScreenState extends State<SchoolBillingScreen>
                 const SizedBox(height: 14),
 
                 // Plan upgrade/renewal card
-                Card(
+                if (!upcoming) Card(
                   child: Padding(
                     padding: const EdgeInsets.all(16),
                     child: Column(
@@ -884,6 +885,7 @@ class _SchoolTokenAuditCard extends StatefulWidget {
 }
 
 class _SchoolTokenAuditCardState extends State<_SchoolTokenAuditCard> {
+  String _teacherName = '';
   String _query = '';
   int _page = 0;
   int _reload = 0;
@@ -904,6 +906,7 @@ class _SchoolTokenAuditCardState extends State<_SchoolTokenAuditCard> {
     final query = <String, String>{
       'page': '$_page',
       'size': '10',
+      if (_teacherName.trim().isNotEmpty) 'teacherName': _teacherName.trim(),
       if (_query.trim().isNotEmpty) 'query': _query.trim(),
       if (widget.periodMode == 'MONTH')
         'month': widget.monthIso
@@ -944,8 +947,17 @@ class _SchoolTokenAuditCardState extends State<_SchoolTokenAuditCard> {
             ),
             const SizedBox(height: 4),
             Text(
-              'Tra cứu theo email tài khoản trong kỳ đang chọn.',
+              'Tra cứu theo tên giáo viên và email tài khoản trong kỳ đang chọn.',
               style: TextStyle(color: p.muted, fontSize: 12),
+            ),
+            const SizedBox(height: 10),
+            SearchBox(
+              hint: 'Tìm theo tên giáo viên...',
+              onChanged: (v) => setState(() {
+                _teacherName = v;
+                _page = 0;
+                _reload++;
+              }),
             ),
             const SizedBox(height: 10),
             SearchBox(
@@ -1001,13 +1013,19 @@ class _SchoolTokenAuditCardState extends State<_SchoolTokenAuditCard> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    asString(items[i]['userEmail']) ?? '',
+                                    asString(items[i]['teacherName']) ?? '—',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
                                       fontWeight: FontWeight.w600,
                                       fontSize: 13,
                                     ),
+                                  ),
+                                  Text(
+                                    asString(items[i]['userEmail']) ?? '',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(color: p.muted, fontSize: 12),
                                   ),
                                   const SizedBox(height: 2),
                                   Text(

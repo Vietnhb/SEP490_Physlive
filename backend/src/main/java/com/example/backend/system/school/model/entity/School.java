@@ -95,6 +95,10 @@ public class School {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    public boolean isLicenseUpcoming() {
+        return licenseStart != null && licenseEnd != null && licenseStart.isAfter(LocalDate.now());
+    }
+
     @PrePersist
     protected void onCreate() {
         Instant now = Instant.now();

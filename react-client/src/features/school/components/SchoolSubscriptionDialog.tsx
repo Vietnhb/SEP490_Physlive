@@ -38,6 +38,7 @@ export default function SchoolSubscriptionDialog({ schoolId, onClose }: Readonly
           <div className={s.plan}><strong>{data.planName || data.school.planCode || "Chưa mua gói"}</strong><Badge color={SUBSCRIPTION_STATUS[data.school.subscriptionStatus ?? "UNKNOWN"].color}>{SUBSCRIPTION_STATUS[data.school.subscriptionStatus ?? "UNKNOWN"].label}</Badge></div>
           <Usage label="Học sinh đang hoạt động" used={data.studentsUsed} quota={data.school.studentQuota} />
           <Usage label={`Token AI tháng ${data.usageMonth.slice(0, 7).split("-").reverse().join("/")}`} used={data.tokensUsed} quota={data.school.monthlyTokenQuota} />
+          {data.initialGrant && <p>Gói ban đầu do Manager cấp · {data.initialGrant.planCode} · {dateLabel(data.initialGrant.licenseStart)} – {dateLabel(data.initialGrant.licenseEnd)}</p>}
           <dl className={s.details}>
             <div><dt>Ngày bắt đầu</dt><dd>{dateLabel(data.school.licenseStart)}</dd></div>
             <div><dt>Ngày hết hạn</dt><dd>{dateLabel(data.school.licenseEnd)}</dd></div>

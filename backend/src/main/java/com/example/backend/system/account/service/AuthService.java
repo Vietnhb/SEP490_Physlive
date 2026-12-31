@@ -132,7 +132,8 @@ public class AuthService {
         userRepository.save(user);
 
         boolean billingRequired = roleName == RoleName.SCHOOL
-                && !licenseCheckService.isLicenseActive(user);
+                && !licenseCheckService.isLicenseActive(user)
+                && (user.getSchool() == null || !user.getSchool().isLicenseUpcoming());
         return new LoginResponse(jwtUtil.generateToken(user.getEmail(), role, user.getPassword()),
                 UserResponse.from(user, billingRequired));
     }

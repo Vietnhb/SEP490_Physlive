@@ -25,7 +25,13 @@ import com.example.backend.system.school.repository.ClassEnrollmentRepository;
 import com.example.backend.system.school.repository.ClassTeacherAssignmentRepository;
 import com.example.backend.system.school.repository.SchoolClassRepository;
 import com.example.backend.system.school.repository.SchoolRepository;
+import com.example.backend.system.school.dto.SchoolClassContracts.ClosingCheck;
+import com.example.backend.system.school.dto.SchoolClassContracts.PromotionPreview;
+import com.example.backend.system.school.dto.SchoolClassContracts.PromotionRequest;
+import com.example.backend.system.school.dto.SchoolClassContracts.Outcome;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -165,9 +171,13 @@ public class SchoolClassService {
         if (!historicalIds.isEmpty()) studentRows.addAll(enrollments.countHistoricalByClasses(historicalIds));
         var students = studentRows.stream().collect(java.util.stream.Collectors.toMap(
                 ClassEnrollmentRepository.ClassCount::getClassId, ClassEnrollmentRepository.ClassCount::getTotal));
+        var next = new java.util.HashMap<UUID, SchoolClassRepository.NextClass>();
+        if (!historicalIds.isEmpty()) classes.successors(historicalIds).forEach(link -> next.put(link.getSourceId(), link));
         return rows.stream().map(row -> new ClassSummary(row.getId(), row.getName(), row.getGradeLevel(), row.getSchoolYear(),
                 row.getSubject(), Boolean.TRUE.equals(row.getIsActive()), teachers.getOrDefault(row.getId(), List.of()).size(),
-                students.getOrDefault(row.getId(), 0L), teachers.getOrDefault(row.getId(), List.of()))).toList();
+                students.getOrDefault(row.getId(), 0L), teachers.getOrDefault(row.getId(), List.of()),
+                next.containsKey(row.getId()) ? next.get(row.getId()).getTargetId() : null,
+                next.containsKey(row.getId()) ? next.get(row.getId()).getTargetName() : null)).toList();
     }
 
     @Transactional(readOnly = true)
@@ -246,6 +256,8 @@ public class SchoolClassService {
         requireSchoolManager(schoolId);
         schools.findByIdForUpdate(schoolId).orElseThrow(() -> ApiException.notFound(SCHOOL_NOT_FOUND));
         SchoolClass schoolClass = activeClassInSchool(schoolId, classId);
+        if (assignments.pendingForClosure(classId) > 0)
+            throw ApiException.conflict("Còn bài nộp chưa chấm hoặc chưa xác nhận điểm. Hãy xử lý trước khi kết thúc lớp.");
         schoolClass.setIsActive(false); classes.save(schoolClass);
         teacherAssignments.findByClassIdAndIsActiveTrue(classId).forEach(item -> { item.setIsActive(false); teacherAssignments.save(item); });
         enrollments.findActiveStudentsByClassId(classId).forEach(item -> { item.setStatus(ClassEnrollment.EnrollmentStatus.COMPLETED); enrollments.save(item); });
@@ -259,17 +271,129 @@ public class SchoolClassService {
                 });
     }
 
-    @Transactional
-    public ClassSummary restore(UUID schoolId, UUID classId) {
+    @Transactional(readOnly = true)
+    public ClosingCheck closingCheck(UUID schoolId, UUID classId) {
         requireSchoolManager(schoolId);
-        schools.findByIdForUpdate(schoolId).orElseThrow(() -> ApiException.notFound(SCHOOL_NOT_FOUND));
-        SchoolClass schoolClass = classInSchool(schoolId, classId);
-        if (!Boolean.TRUE.equals(schoolClass.getIsActive())) {
-            // Old memberships remain closed: people may have joined a different class since archiving.
-            schoolClass.setIsActive(true);
-            classes.save(schoolClass);
+        activeClassInSchool(schoolId, classId);
+        return new ClosingCheck(assignments.openForClosure(classId), assignments.pendingForClosure(classId));
+    }
+
+    private User requirePromotionAccess(UUID schoolId) {
+        var actor = requireSchoolManager(schoolId);
+        if (actor.getRole() == null || !RoleName.SCHOOL.matches(actor.getRole().getName()))
+            throw ApiException.forbidden("Chỉ tài khoản trường được lên lớp.");
+        return actor;
+    }
+
+    private SchoolClass promotionSource(UUID schoolId, UUID classId) {
+        SchoolClass source = classInSchool(schoolId, classId);
+        if (source.getGradeLevel() == null || !Set.of(10, 11).contains(source.getGradeLevel()))
+            throw ApiException.badRequest("Chỉ lớp khối 10 và 11 được lên lớp.");
+        requireSchoolYear(source.getSchoolYear());
+        if (!classes.successors(List.of(classId)).isEmpty())
+            throw ApiException.conflict("Lớp này đã lên lớp.");
+        return source;
+    }
+
+    private static String nextYear(SchoolClass source) {
+        int year = Integer.parseInt(source.getSchoolYear().substring(5));
+        return year + "-" + (year + 1);
+    }
+
+    // History includes transfers and removals. Only the final roster advances.
+    private List<Person> finalRoster(SchoolClass source) {
+        var status = Boolean.TRUE.equals(source.getIsActive()) ? ClassEnrollment.EnrollmentStatus.ACTIVE
+                : ClassEnrollment.EnrollmentStatus.COMPLETED;
+        return enrollments.findByClassId(source.getId()).stream().collect(Collectors.toMap(
+                e -> e.getStudent().getId(), e -> e, java.util.function.BinaryOperator.maxBy(
+                        java.util.Comparator.comparing(ClassEnrollment::getEnrolledAt,
+                                java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder())))))
+                .values().stream().filter(e -> e.getStatus() == status).map(e -> person(e.getStudent()))
+                .sorted(java.util.Comparator.comparing(Person::id)).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public PromotionPreview preview(UUID schoolId, UUID classId) {
+        requirePromotionAccess(schoolId);
+        var source = promotionSource(schoolId, classId);
+        String year = nextYear(source);
+        requireSchoolYear(year);
+        int grade = source.getGradeLevel() + 1;
+        var placed = enrollments.placedStudents(schoolId, year);
+        var people = users.findBySchoolId(schoolId);
+        var available = people.stream().filter(u -> Boolean.TRUE.equals(u.getActive()) && u.getRole() != null
+                && RoleName.STUDENT.matches(u.getRole().getName()) && !placed.contains(u.getId()))
+                .map(SchoolClassService::person).toList();
+        var teachers = people.stream().filter(accountAccess::canTeach).map(SchoolClassService::person).toList();
+        var staff = source.getIsActive() ? teacherAssignments.findByClassIdAndIsActiveTrue(classId)
+                : teacherAssignments.findHistoryByClassId(classId);
+        Integer teacherId = staff.isEmpty() ? null : staff.getLast().getTeacher().getId();
+        var targets = classes.findBySchoolIdAndIsActiveTrue(schoolId).stream()
+                .filter(c -> year.equals(c.getSchoolYear()) && c.getGradeLevel() == grade).toList();
+        return new PromotionPreview(grade, year, finalRoster(source), available, teachers, teacherId, summaries(targets),
+                assignments.openForClosure(classId), assignments.pendingForClosure(classId));
+    }
+
+    @Transactional
+    public ClassDetail promote(UUID schoolId, UUID classId, PromotionRequest request) {
+        User actor = requirePromotionAccess(schoolId);
+        School school = schools.findByIdForUpdate(schoolId).orElseThrow(() -> ApiException.notFound(SCHOOL_NOT_FOUND));
+        var source = promotionSource(schoolId, classId);
+        String year = nextYear(source);
+        int grade = source.getGradeLevel() + 1;
+        if (!year.equals(request.schoolYear()) || request.gradeLevel() != grade)
+            throw ApiException.conflict("Khối hoặc năm học đã thay đổi. Hãy tải lại danh sách.");
+        var remaining = finalRoster(source).stream().map(Person::id).collect(Collectors.toSet());
+        var decisions = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
+        var selected = new java.util.HashSet<Integer>();
+        for (var decision : request.students()) {
+            String key = decision.studentId().toString();
+            boolean added = decision.status() == Outcome.ADDED;
+            boolean inRoster = remaining.remove(decision.studentId());
+            if (decisions.has(key) || (added && inRoster) || (!added && !inRoster))
+                throw ApiException.conflict("Danh sách học sinh bị trùng hoặc đã thay đổi. Hãy tải lại.");
+            decisions.put(key, decision.status().name());
+            if (added || decision.status() == Outcome.PROMOTED) selected.add(decision.studentId());
         }
-        return summary(schoolClass);
+        if (!remaining.isEmpty() || selected.isEmpty())
+            throw ApiException.badRequest("Cần xử lý đủ danh sách cuối kỳ và chọn ít nhất một học sinh vào lớp mới.");
+        if (!java.util.Collections.disjoint(selected, enrollments.placedStudents(schoolId, year)))
+            throw ApiException.conflict("Có học sinh đã được xếp lớp năm học mới. Hãy tải lại danh sách.");
+        var students = users.findAllById(selected);
+        if (students.size() != selected.size() || students.stream().anyMatch(u -> u.getSchool() == null
+                || !schoolId.equals(u.getSchool().getId()) || !Boolean.TRUE.equals(u.getActive())
+                || u.getRole() == null || !RoleName.STUDENT.matches(u.getRole().getName())))
+            throw ApiException.conflict("Có học sinh không còn hoạt động trong trường.");
+
+        SchoolClass target;
+        if (request.targetId() == null) {
+            if (clean(request.name()).isBlank()) throw ApiException.badRequest("Vui lòng nhập tên lớp mới.");
+            var created = create(schoolId, new SchoolClassRequest(request.name(), grade, year, request.subject()));
+            target = activeClassInSchool(schoolId, created.id());
+            if (request.teacherId() != null) assignTeacher(schoolId, target.getId(), request.teacherId());
+        } else {
+            target = activeClassInSchool(schoolId, request.targetId());
+            if (!year.equals(target.getSchoolYear()) || target.getGradeLevel() != grade)
+                throw ApiException.conflict("Lớp đích phải thuộc khối và năm học kế tiếp.");
+        }
+        if (source.getIsActive()) archive(schoolId, classId);
+        var additions = students.stream().map(student -> {
+            var enrollment = new ClassEnrollment();
+            enrollment.setSchoolClass(target);
+            enrollment.setStudent(student);
+            enrollment.setSchoolYear(year);
+            return enrollment;
+        }).toList();
+        enrollments.saveAll(additions);
+        if (school.getStudentQuota() != null && enrollments.countActiveStudentsBySchoolId(schoolId) > school.getStudentQuota())
+            throw ApiException.conflict("Số học sinh vượt giới hạn gói hiện tại.");
+        if (request.targetId() != null)
+            assignments.findOpenForTransfer(target.getId(), java.time.Instant.now())
+                    .forEach(a -> a.getAssignedStudentIds().addAll(selected));
+        UUID id = UUID.randomUUID();
+        classes.recordPromotion(id, classId, target.getId(), actor.getId());
+        classes.recordDecisions(id, decisions.toString());
+        return getInternal(schoolId, target.getId());
     }
 
     @Transactional
@@ -379,28 +503,16 @@ public class SchoolClassService {
             throw ApiException.badRequest("Năm học cần dạng 2026-2027 với hai năm liên tiếp.");
     }
 
-    private ClassSummary summary(SchoolClass schoolClass) {
-        var names = teacherAssignments.activeTeacherNames(List.of(schoolClass.getId())).stream()
-                .map(ClassTeacherAssignmentRepository.ClassTeacherName::getFullName).toList();
-        return new ClassSummary(schoolClass.getId(), schoolClass.getName(), schoolClass.getGradeLevel(), schoolClass.getSchoolYear(),
-                schoolClass.getSubject(), Boolean.TRUE.equals(schoolClass.getIsActive()),
-                names.size(), enrollments.countActiveByClass(schoolClass.getId()), names);
-    }
-
     private User requireWriteAccess(UUID schoolId) {
         User actor = requireSchoolAccess(schoolId);
         if (!RoleName.MANAGER.matches(actor.getRole() == null ? null : actor.getRole().getName())) licenseCheck.requireWriteAccess(actor);
         return actor;
     }
 
-    /**
-     * Renaming, deleting (archiving) and reopening a class belong to the school account. A department head only
-     * places teachers and students in classes, so these stay closed to them even inside their own school.
-     */
     private User requireSchoolManager(UUID schoolId) {
         User actor = requireWriteAccess(schoolId);
         if (!roleValidation.canManageSchool(actor, schoolId))
-            throw ApiException.forbidden("Chỉ tài khoản trường được sửa, xóa hoặc mở lại lớp học.");
+            throw ApiException.forbidden("Chỉ tài khoản trường được quản lý lớp học.");
         return actor;
     }
 

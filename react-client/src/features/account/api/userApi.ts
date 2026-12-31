@@ -24,6 +24,7 @@ export const changePassword = async (currentPassword: string, newPassword: strin
 };
 
 export type LicenseStatus = {
+  upcomingStart?: string | null;
     active: boolean;
     inGraceMode: boolean;
     showRenewalBanner: boolean;

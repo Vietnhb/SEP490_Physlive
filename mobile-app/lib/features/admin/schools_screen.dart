@@ -260,7 +260,8 @@ void _show(
                 children: [
                   Pill(label, tone: tone),
                   // a school without a plan already says so in its status
-                  if (_hasPlan(s.planCode)) Pill(_plan(s.planCode), tone: Tone.accent),
+                  if (_hasPlan(s.planCode))
+                    Pill(_plan(s.planCode), tone: Tone.accent),
                 ],
               ),
               const SizedBox(height: 8),
@@ -349,13 +350,6 @@ void _show(
                             'name': s.name,
                             'address': s.address ?? '',
                             'active': !s.active,
-                            'licenseStart': s.licenseStart == null
-                                ? null
-                                : _isoDate(s.licenseStart),
-                            'licenseEnd': s.licenseEnd == null
-                                ? null
-                                : _isoDate(s.licenseEnd),
-                            'monthlyTokenQuota': s.tokenQuota,
                           });
                           if (!ctx.mounted) return;
                           Navigator.of(ctx).pop();
@@ -406,16 +400,44 @@ class _SchoolFormScreenState extends State<_SchoolFormScreen> {
     text: widget.school?.address ?? '',
   );
   late final _start = TextEditingController(
-    text: _isoDate(widget.school?.licenseStart),
+    text: _isoDate(DateTime.now().toUtc().add(const Duration(hours: 7))),
   );
-  late final _end = TextEditingController(
-    text: _isoDate(widget.school?.licenseEnd),
-  );
-  late final _quota = TextEditingController(
-    text: widget.school?.tokenQuota == null
-        ? ''
-        : '${widget.school!.tokenQuota}',
-  );
+  String? _planCode;
+  List<Json>? _plans;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_editing) _loadPlans();
+  }
+
+  Future<void> _loadPlans() async {
+    try {
+      final items = asJsonList(
+        await SessionScope.api(context).get('/admin/plans'),
+      );
+      if (mounted)
+        setState(() {
+          _plans = items.where((p) => p['active'] == true).toList();
+          _error = null;
+        });
+    } catch (e) {
+      if (mounted)
+        setState(() {
+          _plans = [];
+          _error = errorText(e);
+        });
+    }
+  }
+
+  DateTime get _end {
+    final d = DateTime.parse(_start.text);
+    final anniversary = DateTime.utc(d.year + 1, d.month, d.day);
+    return anniversary.subtract(
+      Duration(days: anniversary.month == d.month ? 1 : 2),
+    );
+  }
+
   late bool _active = widget.school?.active ?? true;
   bool _busy = false;
   String? _error;
@@ -428,8 +450,6 @@ class _SchoolFormScreenState extends State<_SchoolFormScreen> {
     _name.dispose();
     _address.dispose();
     _start.dispose();
-    _end.dispose();
-    _quota.dispose();
     super.dispose();
   }
 
@@ -454,15 +474,13 @@ class _SchoolFormScreenState extends State<_SchoolFormScreen> {
       _error = null;
     });
     try {
-      final quotaText = _quota.text.trim();
       final payload = {
         'code': _code.text.trim(),
         'name': _name.text.trim(),
         'address': _address.text.trim(),
         'active': _active,
-        'licenseStart': _start.text.trim().isEmpty ? null : _start.text.trim(),
-        'licenseEnd': _end.text.trim().isEmpty ? null : _end.text.trim(),
-        'monthlyTokenQuota': quotaText.isEmpty ? null : int.tryParse(quotaText),
+        if (!_editing) 'licenseStart': _start.text,
+        if (!_editing) 'planCode': _planCode,
       };
       if (_editing) {
         await SessionScope.api(
@@ -534,48 +552,57 @@ class _SchoolFormScreenState extends State<_SchoolFormScreen> {
                       decoration: const InputDecoration(labelText: 'Địa chỉ'),
                     ),
                     const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextFormField(
-                            controller: _start,
-                            readOnly: true,
-                            onTap: _busy ? null : () => _pickDate(_start),
-                            decoration: const InputDecoration(
-                              labelText: 'Bắt đầu bản quyền',
-                              suffixIcon: Icon(
-                                Icons.calendar_today_rounded,
-                                size: 18,
-                              ),
-                            ),
-                          ),
+                    if (_editing)
+                      Text(
+                        'Gói hiện tại · ${_plan(widget.school!.planCode)}\n${_date(widget.school!.licenseStart)} – ${_date(widget.school!.licenseEnd)}',
+                      )
+                    else ...[
+                      if (_plans == null) const LinearProgressIndicator(),
+                      if (_plans?.isEmpty == true)
+                        TextButton(
+                          onPressed: _loadPlans,
+                          child: const Text('Chưa có gói khả dụng. Tải lại'),
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: TextFormField(
-                            controller: _end,
-                            readOnly: true,
-                            onTap: _busy ? null : () => _pickDate(_end),
-                            decoration: const InputDecoration(
-                              labelText: 'Hết hạn bản quyền',
-                              suffixIcon: Icon(
-                                Icons.calendar_today_rounded,
-                                size: 18,
-                              ),
-                            ),
-                          ),
+                      DropdownButtonFormField<String>(
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Gói dịch vụ',
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _quota,
-                      enabled: !_busy,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Token AI / tháng (trống = không giới hạn)',
+                        items: [
+                          for (final plan in _plans ?? const <Json>[])
+                            DropdownMenuItem(
+                              value: plan['code'] as String,
+                              child: Text(plan['name'].toString()),
+                            ),
+                        ],
+                        onChanged: _busy
+                            ? null
+                            : (v) => setState(() => _planCode = v),
+                        validator: (value) =>
+                            value == null ? 'Chọn gói dịch vụ.' : null,
                       ),
-                    ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _start,
+                        readOnly: true,
+                        onTap: _busy ? null : () => _pickDate(_start),
+                        decoration: const InputDecoration(
+                          labelText: 'Ngày bắt đầu gói',
+                          suffixIcon: Icon(Icons.calendar_today_rounded),
+                        ),
+                      ),
+                      for (final plan in _plans ?? const <Json>[])
+                        if (plan['code'] == _planCode) ...[
+                          const SizedBox(height: 12),
+                          Text(
+                            '12 tháng · Đến hết ${_date(_end)}\n'
+                            '${groupDigits(asInt(plan['studentQuota'])!)} học sinh · '
+                            '${plan['monthlyTokenQuota'] == null ? 'Không giới hạn token' : '${groupDigits(asInt(plan['monthlyTokenQuota'])!)} token/tháng'}\n'
+                            '${groupDigits(asInt(plan['annualPriceVnd'])!)} đ/năm\n'
+                            'Manager cấp trực tiếp. Trường không cần thanh toán khi kích hoạt.',
+                          ),
+                        ],
+                    ],
                     const SizedBox(height: 8),
                     SwitchListTile.adaptive(
                       contentPadding: EdgeInsets.zero,

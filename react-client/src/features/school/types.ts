@@ -23,6 +23,8 @@ export interface PlanQuote {
 }
 
 export interface SchoolClassSummary {
+  nextClassId?: string | null;
+  nextClassName?: string | null;
   id: string;
   name: string;
   gradeLevel: number;
@@ -41,3 +43,24 @@ export interface SchoolClassOverview extends Omit<SchoolClassSummary, "teacherCo
   teachers: { id: number; fullName: string; email: string; avatarUrl?: string | null }[];
 }
 export interface SchoolClassRequest { name: string; gradeLevel: number; schoolYear: string; subject: string; }
+
+export type PromotionStatus = "PROMOTED" | "RETAINED" | "TRANSFERRED" | "UNPLACED" | "ADDED";
+export interface ClosingCheck { openWork: number; pending: number }
+export interface PromotionPreview extends ClosingCheck {
+  gradeLevel: number;
+  schoolYear: string;
+  roster: SchoolClassDetail["students"];
+  available: SchoolClassDetail["students"];
+  teachers: SchoolClassDetail["teachers"];
+  teacherId: number | null;
+  targets: SchoolClassSummary[];
+}
+export interface PromotionRequest {
+  gradeLevel: number;
+  schoolYear: string;
+  name?: string;
+  subject?: string;
+  teacherId?: number;
+  targetId?: string;
+  students: {studentId: number; status: PromotionStatus}[];
+}

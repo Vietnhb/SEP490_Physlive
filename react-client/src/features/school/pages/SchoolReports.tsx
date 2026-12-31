@@ -49,6 +49,7 @@ export default function SchoolReports() {
   const [classGrade, setClassGrade] = useState("ALL");
   const [classYear, setClassYear] = useState("ALL");
   const [classPage, setClassPage] = useState(0);
+  const [teacherName, setTeacherName] = useState("");
   const [tokenQuery, setTokenQuery] = useState("");
   const [tokenOperation, setTokenOperation] = useState("ALL");
   const [tokenMonth, setTokenMonth] = useState("ALL");
@@ -69,8 +70,10 @@ export default function SchoolReports() {
   const assignmentsResource = useResource<SchoolAssignmentReport>(base + "/assignments" + summaryQuery, Boolean(schoolId));
   const optionsResource = useResource<SchoolTokenOptions>(base + "/token-audit/options", Boolean(schoolId));
   const search = useDebouncedValue(tokenQuery.trim());
+  const teacherSearch = useDebouncedValue(teacherName.trim());
   const params = new URLSearchParams({ page: String(tokenPage), size: String(tokenSize) });
   if (search) params.set("query", search);
+  if (teacherSearch) params.set("teacherName", teacherSearch);
   if (tokenOperation !== "ALL") params.set("operation", tokenOperation);
   if (tokenMonth !== "ALL") params.set("month", tokenMonth);
   else if (periodMode === "YEAR") params.set("year", String(reportYear));
@@ -103,7 +106,7 @@ export default function SchoolReports() {
     && (classGrade === "ALL" || item.gradeLevel === Number(classGrade)) && (classYear === "ALL" || item.schoolYear === classYear)), [classes, classQuery, classGrade, classYear]);
   const currentClassPage = Math.min(classPage, Math.max(0, Math.ceil(filteredClasses.length / 10) - 1));
   const visibleClasses = filteredClasses.slice(currentClassPage * 10, currentClassPage * 10 + 10);
-  const hasTokenFilters = !!tokenQuery.trim() || tokenOperation !== "ALL" || tokenMonth !== "ALL";
+  const hasTokenFilters = !!teacherName.trim() || !!tokenQuery.trim() || tokenOperation !== "ALL" || tokenMonth !== "ALL";
 
   const exportClasses = async (format: ExportFormat) => {
     if (!schoolId || exporting) return;
@@ -122,17 +125,18 @@ export default function SchoolReports() {
   };
   const renderTokenHistory = () => (
     <Card size="3" asChild><section data-panel className={`admin-panel ${s.dataPanel}`}>
-      <div className="admin-panel-heading"><div><h2 id="report-token-history">Lịch sử sử dụng AI</h2><p className="admin-panel-description">Tra cứu theo tài khoản, hoạt động và tháng sử dụng.</p></div></div>
+      <div className="admin-panel-heading"><div><h2 id="report-token-history">Lịch sử sử dụng AI</h2><p className="admin-panel-description">Tra cứu theo tên giáo viên, email, hoạt động và tháng sử dụng.</p></div></div>
       <div className={s.tokenToolbar}>
-        <TextField.Root size="2" value={tokenQuery} onChange={event => { setTokenQuery(event.target.value); setTokenPage(0); }} placeholder="Tìm theo email tài khoản…" aria-label="Tìm lịch sử token AI"><TextField.Slot><LearningIcon name="search" /></TextField.Slot></TextField.Root>
+        <TextField.Root size="2" maxLength={200} value={teacherName} onChange={event => { setTeacherName(event.target.value); setTokenPage(0); }} placeholder="Tìm theo tên giáo viên…" aria-label="Tìm theo tên giáo viên"><TextField.Slot><LearningIcon name="search" /></TextField.Slot></TextField.Root>
+        <TextField.Root size="2" maxLength={200} value={tokenQuery} onChange={event => { setTokenQuery(event.target.value); setTokenPage(0); }} placeholder="Tìm theo email tài khoản…" aria-label="Tìm theo email tài khoản"><TextField.Slot><LearningIcon name="search" /></TextField.Slot></TextField.Root>
         <Select.Root size="2" value={tokenOperation} onValueChange={value => { setTokenOperation(value); setTokenPage(0); }}><Select.Trigger aria-label="Lọc theo hoạt động" /><Select.Content position="popper"><Select.Item value="ALL">Tất cả hoạt động</Select.Item>{options.operations.map(operation => <Select.Item key={operation} value={operation}>{operationLabel(operation)}</Select.Item>)}</Select.Content></Select.Root>
         <Select.Root size="2" value={tokenMonth} onValueChange={value => { setTokenMonth(value); setTokenPage(0); }}><Select.Trigger aria-label="Lọc theo tháng" /><Select.Content position="popper"><Select.Item value="ALL">Tất cả tháng</Select.Item>{options.months.map(month => <Select.Item key={month} value={month.slice(0, 7)}>{monthLabel(month)}</Select.Item>)}</Select.Content></Select.Root>
-        <Button size="2" variant="soft" color="gray" disabled={!hasTokenFilters} onClick={() => { setTokenQuery(""); setTokenOperation("ALL"); setTokenMonth("ALL"); setTokenPage(0); }}>Xóa bộ lọc</Button>
+        <Button size="2" variant="soft" color="gray" disabled={!hasTokenFilters} onClick={() => { setTeacherName(""); setTokenQuery(""); setTokenOperation("ALL"); setTokenMonth("ALL"); setTokenPage(0); }}>Xóa bộ lọc</Button>
       </div>
       {tokenError && <Callout.Root color="red" role="alert"><Callout.Text>{tokenError}</Callout.Text><Button variant="soft" onClick={() => void tokensResource.refresh()}>Thử lại lịch sử</Button></Callout.Root>}
-      {tokenLoading && !tokenResult ? <><p className={s.loadingStatus}><ShimmerText width="14em" /></p><TableLoadingSkeleton headers={["Thời điểm", "Tài khoản", "Hoạt động", "Tháng", "Token"]} rows={tokenSize} widths={[24.5, 23.5, 23, 18.6, 10.4]} head={44} headSize={12} tinted pad={12} rowHeight={44} footer={60} label="Đang tải lịch sử sử dụng AI…" /></> : (!tokenError || tokenResult) && <>
+      {tokenLoading && !tokenResult ? <><p className={s.loadingStatus}><ShimmerText width="14em" /></p><TableLoadingSkeleton headers={["Thời điểm", "Tên giáo viên", "Tài khoản", "Hoạt động", "Tháng", "Token"]} rows={tokenSize} widths={[16, 17, 21, 22, 14, 10]} head={44} headSize={12} tinted pad={12} rowHeight={44} footer={60} label="Đang tải lịch sử sử dụng AI…" /></> : (!tokenError || tokenResult) && <>
         <p className={s.loadingStatus} aria-live="polite" aria-atomic="true">{tokensResource.refreshing ? "Đang cập nhật lịch sử…" : `${number(tokenResult?.totalElements ?? 0)} lượt sử dụng${pickTokenMonth()}`}</p>
-        <section className={s.tableScroll} aria-labelledby="report-token-history" aria-busy={tokenLoading}><Table.Root size="2" variant="surface"><Table.Header><Table.Row>{["Thời điểm", "Tài khoản", "Hoạt động", "Tháng", "Token"].map(label => <Table.ColumnHeaderCell key={label}>{label}</Table.ColumnHeaderCell>)}</Table.Row></Table.Header><Table.Body>{tokenResult?.items.length ? tokenResult.items.map((item, index) => <Table.Row key={`${item.recordedAt}-${item.userEmail}-${index}`}><Table.Cell>{dayTimeText(item.recordedAt)}</Table.Cell><Table.Cell>{item.userEmail}</Table.Cell><Table.Cell>{operationLabel(item.operation)}</Table.Cell><Table.Cell>{monthLabel(item.usageMonth)}</Table.Cell><Table.Cell>{number(item.tokens)}</Table.Cell></Table.Row>) : <Table.Row><Table.Cell colSpan={5}>Không có lượt sử dụng phù hợp với bộ lọc.</Table.Cell></Table.Row>}</Table.Body></Table.Root></section>
+        <section className={s.tableScroll} aria-labelledby="report-token-history" aria-busy={tokenLoading}><Table.Root size="2" variant="surface"><Table.Header><Table.Row>{["Thời điểm", "Tên giáo viên", "Tài khoản", "Hoạt động", "Tháng", "Token"].map(label => <Table.ColumnHeaderCell key={label}>{label}</Table.ColumnHeaderCell>)}</Table.Row></Table.Header><Table.Body>{tokenResult?.items.length ? tokenResult.items.map((item, index) => <Table.Row key={`${item.recordedAt}-${item.userEmail}-${index}`}><Table.Cell>{dayTimeText(item.recordedAt)}</Table.Cell><Table.Cell>{item.teacherName || "—"}</Table.Cell><Table.Cell>{item.userEmail}</Table.Cell><Table.Cell>{operationLabel(item.operation)}</Table.Cell><Table.Cell>{monthLabel(item.usageMonth)}</Table.Cell><Table.Cell>{number(item.tokens)}</Table.Cell></Table.Row>) : <Table.Row><Table.Cell colSpan={6}>Không có lượt sử dụng phù hợp với bộ lọc.</Table.Cell></Table.Row>}</Table.Body></Table.Root></section>
         <div className={s.tokenFooter}><Select.Root value={String(tokenSize)} onValueChange={value => { setTokenSize(Number(value)); setTokenPage(0); }}><Select.Trigger aria-label="Số lượt sử dụng trên mỗi trang" /><Select.Content position="popper">{[10, 25, 50, 100].map(size => <Select.Item key={size} value={String(size)}>{size} dòng/trang</Select.Item>)}</Select.Content></Select.Root><Paging page={tokenResult?.page ?? 0} size={tokenSize} total={tokenResult?.totalElements ?? 0} onPage={setTokenPage} disabled={tokenLoading} /></div>
       </>}
     </section></Card>

@@ -31,7 +31,8 @@ class SchoolReportServiceTest {
     private final CurrentUserService current = mock(CurrentUserService.class);
     private final RoleValidationService roles = mock(RoleValidationService.class);
     private final TokenUsageAuditRepository audits = mock(TokenUsageAuditRepository.class);
-    private final SchoolReportService service = new SchoolReportService(schools, quota, classes, enrollments, teachers, users, current, roles, audits, mock(ClassAssignmentReportService.class));
+    private final ClassAssignmentReportService lessons = mock(ClassAssignmentReportService.class);
+    private final SchoolReportService service = new SchoolReportService(schools, quota, classes, enrollments, teachers, users, current, roles, audits, lessons);
     private final User actor = new User();
 
     @BeforeEach
@@ -59,12 +60,13 @@ class SchoolReportServiceTest {
 
     @Test
     void historyPagesPastOldTwoHundredLimitAndKeepsTotalForPaging() {
-        User user = new User(); user.setEmail("teacher@example.test");
+        User user = new User(); user.setFullName("Đinh Hoàng Thái"); user.setEmail("teacher@example.test");
         TokenUsageAudit audit = new TokenUsageAudit(); audit.setUser(user); audit.setTokens(2500); audit.setOperation("AI_GENERATION"); audit.setUsageMonth(LocalDate.of(2026, 9, 1));
         when(audits.findAll(any(Specification.class), any(Pageable.class)))
                 .thenAnswer(invocation -> new PageImpl<>(List.of(audit), invocation.getArgument(1), 526));
-        var result = service.tokenPage(schoolId, 8, 25, "teacher", "AI_GENERATION", "2026-09", null);
+        var result = service.tokenPage(schoolId, 8, 25, "teacher", "AI_GENERATION", "2026-09", null, null);
         assertEquals(526, result.totalElements()); assertEquals(22, result.totalPages()); assertEquals(8, result.page());
+        assertEquals("Đinh Hoàng Thái", result.items().getFirst().teacherName());
         assertEquals(2500, result.items().getFirst().tokens());
         verify(audits).findAll(any(Specification.class), argThat((Pageable page) -> page.getPageNumber() == 8
                 && page.getSort().getOrderFor("recordedAt").isDescending() && page.getSort().getOrderFor("id").isDescending()));
@@ -73,12 +75,13 @@ class SchoolReportServiceTest {
     @Test
     void filterSpecificationScopesSchoolMonthOperationAndLiteralEmailSearch() {
         when(audits.findAll(any(Specification.class), any(Pageable.class))).thenReturn(Page.empty(PageRequest.of(0, 10)));
-        service.tokenPage(schoolId, 0, 10, "TEACH_ER%", "MODEL", "2026-09", null);
+        service.tokenPage(schoolId, 0, 10, "TEACH_ER%", "MODEL", "2026-09", null, "  Đinh Hoàng Thái  ");
         var captor = org.mockito.ArgumentCaptor.forClass(Specification.class);
         verify(audits).findAll(captor.capture(), any(Pageable.class));
         var root = mock(jakarta.persistence.criteria.Root.class, RETURNS_DEEP_STUBS);
         var cb = mock(jakarta.persistence.criteria.CriteriaBuilder.class);
         captor.getValue().toPredicate(root, null, cb);
+        verify(cb).locate((jakarta.persistence.criteria.Expression<String>) null, "dinh hoang thai");
         verify(cb).equal(root.get("school").get("id"), schoolId);
         verify(cb).equal(root.get("usageMonth"), LocalDate.of(2026, 9, 1));
         verify(cb).equal(root.get("operation"), "MODEL");
@@ -94,12 +97,12 @@ class SchoolReportServiceTest {
 
     @Test
     void invalidPagingAndMonthAreRejectedAndOtherSchoolsCannotRead() {
-        assertThrows(ApiException.class, () -> service.tokenPage(schoolId, -1, 10, null, null, null, null));
-        assertThrows(ApiException.class, () -> service.tokenPage(schoolId, 0, 101, null, null, null, null));
-        assertThrows(ApiException.class, () -> service.tokenPage(schoolId, 0, 10, null, null, "2026-99", null));
+        assertThrows(ApiException.class, () -> service.tokenPage(schoolId, -1, 10, null, null, null, null, null));
+        assertThrows(ApiException.class, () -> service.tokenPage(schoolId, 0, 101, null, null, null, null, null));
+        assertThrows(ApiException.class, () -> service.tokenPage(schoolId, 0, 10, null, null, "2026-99", null, null));
         when(roles.canManageSchool(actor, schoolId)).thenReturn(false);
         assertThrows(ApiException.class, () -> service.tokenOptions(schoolId));
-        assertThrows(ApiException.class, () -> service.tokenPage(schoolId, 0, 10, null, null, null, null));
+        assertThrows(ApiException.class, () -> service.tokenPage(schoolId, 0, 10, null, null, null, null, null));
         verifyNoInteractions(audits);
     }
 
@@ -135,5 +138,35 @@ class SchoolReportServiceTest {
         when(roles.canManageSchool(actor, schoolId)).thenReturn(false);
         assertThrows(ApiException.class, () -> service.monthlyTokens(schoolId, null, null));
         verifyNoInteractions(audits, schools, quota);
+    }
+
+    @Test
+    void linksEachTeacherToTheirOwnClassesAndFiltersLessonsByBothIds() {
+        var a = new com.example.backend.system.school.model.entity.SchoolClass();
+        var b = new com.example.backend.system.school.model.entity.SchoolClass();
+        a.setId(UUID.randomUUID()); a.setName("10A1");
+        b.setId(UUID.randomUUID()); b.setName("10A2");
+        when(classes.findBySchoolIdOrderByNameAsc(schoolId)).thenReturn(List.of(a, b));
+        var ids = List.of(a.getId(), b.getId());
+        var teacher = mock(ClassTeacherAssignmentRepository.TeacherName.class);
+        when(teacher.getId()).thenReturn(5);
+        when(teacher.getClassId()).thenReturn(b.getId());
+        when(teacher.getFullName()).thenReturn("Thái");
+        when(teachers.activeTeachers(ids)).thenReturn(List.of(teacher));
+        var start = LocalDate.of(2026, 12, 1);
+        var end = start.plusDays(30);
+        var totals = new ClassAssignmentReportService.Totals(1, 2, 1, 0, 1, 0, 0, 0, null, null);
+        when(lessons.shares(ids, start, end, false)).thenReturn(List.of(
+                new ClassAssignmentReportService.Share(null, 5, "Thái", null, 1, 1, totals),
+                new ClassAssignmentReportService.Share(a.getId(), 5, null, null, 1, 1, totals),
+                new ClassAssignmentReportService.Share(null, 6, "Phúc", null, 1, 1, totals),
+                new ClassAssignmentReportService.Share(a.getId(), 6, null, null, 1, 1, totals)));
+        var result = service.assignments(schoolId, "2026-12", null).teacherList();
+        assertEquals(2, result.getFirst().classList().size());
+        assertEquals(0, result.getFirst().classList().getLast().totals().assignments());
+        assertEquals(1, result.getLast().classList().size());
+        when(lessons.lessons(java.util.Set.of(a.getId()), 5, start, end, 1, 10))
+                .thenReturn(new ClassAssignmentReportService.Lessons(List.of(), 1, 2));
+        assertEquals(1, service.assignmentLessons(schoolId, "2026-12", null, a.getId(), 5, 1).page());
     }
 }

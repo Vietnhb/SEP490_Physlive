@@ -79,8 +79,19 @@ public class SchoolClassController {
     @DeleteMapping("/{classId}")
     @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
     public void archive(@PathVariable UUID schoolId, @PathVariable UUID classId) { service.archive(schoolId, classId); }
-    @PostMapping("/{classId}/restore")
-    public SchoolClassContracts.ClassSummary restore(@PathVariable UUID schoolId, @PathVariable UUID classId) { return service.restore(schoolId, classId); }
+    @GetMapping("/{classId}/closing-check")
+    public SchoolClassContracts.ClosingCheck closingCheck(@PathVariable UUID schoolId, @PathVariable UUID classId) {
+        return service.closingCheck(schoolId, classId);
+    }
+    @GetMapping("/{classId}/promotion")
+    public SchoolClassContracts.PromotionPreview preview(@PathVariable UUID schoolId, @PathVariable UUID classId) {
+        return service.preview(schoolId, classId);
+    }
+    @PostMapping("/{classId}/promotion")
+    public SchoolClassContracts.ClassDetail promote(@PathVariable UUID schoolId, @PathVariable UUID classId,
+            @Valid @RequestBody SchoolClassContracts.PromotionRequest request) {
+        return service.promote(schoolId, classId, request);
+    }
     @PostMapping("/{classId}/teachers")
     public SchoolClassContracts.TeacherAssignment assignTeacher(@PathVariable UUID schoolId, @PathVariable UUID classId, @Valid @RequestBody AssignTeacherRequest request) { return service.assignTeacher(schoolId, classId, request.teacherId()); }
     @PutMapping("/{classId}/teacher")

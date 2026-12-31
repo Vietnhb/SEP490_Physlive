@@ -14,14 +14,15 @@ import { AlertDialog, Badge, Button, Callout, Card, Dialog, Flex, Select, Table,
 import { MagnifyingGlassIcon, PlusIcon, CheckCircledIcon } from "@radix-ui/react-icons";
 import { motion, useReducedMotion } from "motion/react";
 import { Link, useNavigate } from "react-router-dom";
-import { archiveSchoolClass, createSchoolClass, restoreSchoolClass } from "../api/schoolApi";
-import type { SchoolClassRequest, SchoolClassSummary } from "../types";
+import { archiveSchoolClass, createSchoolClass } from "../api/schoolApi";
+import type { ClosingCheck, SchoolClassRequest, SchoolClassSummary } from "../types";
 import { apiMessage } from "../../../shared/lib/apiError";
 import { useSessionStore } from "../../../shared/auth/sessionStore";
 import s from "./SchoolClasses.module.css";
 import { ClassTableLoading } from "./SchoolLoading";
 import { FormField } from "../../../shared/ui/ManagementUI";
 import modal from "../../../shared/ui/ModalScroll.module.css";
+import ClassPromotion from "./ClassPromotion";
 import { NoticeToast } from "../../../shared/ui/NoticeToast";
 
 type ClassStatistics = {
@@ -49,6 +50,8 @@ export default function SchoolClasses() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [statusTarget, setStatusTarget] = useState<SchoolClassSummary | null>(null);
+  const [promotion, setPromotion] = useState<SchoolClassSummary | null>(null);
+  const closing = useResource<ClosingCheck>(`/schools/${schoolId}/classes/${statusTarget?.id}/closing-check`, Boolean(statusTarget));
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState<SchoolClassRequest>(blankClass);
   const [formError, setFormError] = useState("");
@@ -98,18 +101,11 @@ export default function SchoolClasses() {
     setBusy(true);
     setError(""); setNotice("");
     try {
-      if (target.active) {
-        await archiveSchoolClass(schoolId, target.id);
-        load();
-        setNotice(`Đã kết thúc lớp ${target.name}. Lịch sử giáo viên, học sinh, bài tập và điểm vẫn được lưu.`);
-      } else {
-        const restored = await restoreSchoolClass(schoolId, target.id);
-        load();
-        setStatus("ACTIVE"); setClassPage(1);
-        setNotice(`Đã mở lại lớp ${restored.name}. Chọn Sửa để phân công giáo viên và xếp học sinh lại.`);
-      }
+      await archiveSchoolClass(schoolId, target.id);
+      load();
+      setNotice(`Đã kết thúc lớp ${target.name}. Lịch sử giáo viên, học sinh, bài tập và điểm vẫn được lưu.`);
     } catch (err) {
-      setError(apiMessage(err, target.active ? "Không thể kết thúc lớp học." : "Không thể mở lại lớp học."));
+      setError(apiMessage(err, "Không thể kết thúc lớp học."));
     } finally {
       setBusy(false);
     }
@@ -124,8 +120,31 @@ export default function SchoolClasses() {
     return "Chưa có lớp cần phân công.";
   };
   const renderStatusDialog = () => (
-    <AlertDialog.Root open={statusTarget !== null} onOpenChange={open => { if (!open) setStatusTarget(null); }}><AlertDialog.Content maxWidth="480px"><AlertDialog.Title>{statusTarget?.active ? "Kết thúc lớp học?" : "Mở lại lớp học?"}</AlertDialog.Title><AlertDialog.Description size="2">{statusTarget?.active ? `Lớp “${statusTarget.name}” sẽ chuyển sang chế độ lịch sử chỉ đọc: phân công giáo viên và xếp lớp học sinh kết thúc, các bài đang mở được đóng lại. Giáo viên, học sinh, bài tập, bài nộp và điểm vẫn được lưu để tra cứu và xuất tệp; bạn có thể mở lại lớp.` : `Lớp “${statusTarget?.name}” sẽ hoạt động trở lại. Bạn cần phân công giáo viên và xếp học sinh lại; các phân công và bài tập đã đóng không tự động mở lại.`}</AlertDialog.Description><Flex gap="3" mt="4" justify="end"><AlertDialog.Cancel><Button variant="soft" color="gray">Hủy</Button></AlertDialog.Cancel><AlertDialog.Action><Button color={statusTarget?.active ? "red" : "green"} disabled={busy} onClick={() => void confirmStatusChange()}>{statusTarget?.active ? "Kết thúc lớp" : "Mở lại lớp"}</Button></AlertDialog.Action></Flex></AlertDialog.Content></AlertDialog.Root>
+    <AlertDialog.Root open={!!statusTarget} onOpenChange={open => { if (!open) setStatusTarget(null); }}>
+      <AlertDialog.Content maxWidth="480px">
+        <AlertDialog.Title>Kết thúc lớp {statusTarget?.name}?</AlertDialog.Title>
+        <AlertDialog.Description size="2">
+          Lớp năm học {statusTarget?.schoolYear} sẽ chuyển sang chế độ chỉ đọc và không thể mở lại.
+          Danh sách, bài tập, bài nộp và điểm vẫn được lưu để tra cứu.
+        </AlertDialog.Description>
+        <Callout.Root mt="3" color={closing.error || closing.data?.pending ? "red" : "amber"}>
+          <Callout.Text>{closing.error || (closing.loading || !closing.data ? "Đang kiểm tra bài tập…" :
+            closing.data.pending ? `Còn ${closing.data.pending} bài nộp chưa xác nhận điểm. Hãy chấm xong trước khi kết thúc lớp.` :
+            closing.data.openWork ? `Có ${closing.data.openWork} bài tập đang mở sẽ bị đóng.` : "Thao tác này không thể hoàn tác.")}</Callout.Text>
+        </Callout.Root>
+        <Flex gap="3" mt="4" justify="end">
+          <AlertDialog.Cancel><Button variant="soft" color="gray">Hủy</Button></AlertDialog.Cancel>
+          <Button color="red" disabled={busy || closing.loading || !!closing.error || !closing.data || !!closing.data.pending}
+            onClick={() => void confirmStatusChange()}>Kết thúc lớp</Button>
+        </Flex>
+      </AlertDialog.Content>
+    </AlertDialog.Root>
   );
+
+  const promotionActions = (item: SchoolClassSummary) => {
+    if (item.nextClassId) return [{ label: "Xem lớp kế tiếp", onSelect: () => navigate(`/school/classes/${item.nextClassId}`) }];
+    return item.gradeLevel < 12 ? [{ label: "Lên lớp", onSelect: () => setPromotion(item) }] : [];
+  };
 
   const failed = failedLoads(resource, statistics);
   if (failed.length) return <div className={`admin-content ${s.managementPage}`}><LoadFailed title="Quản lý lớp học" parts={failed} /></div>;
@@ -182,12 +201,13 @@ export default function SchoolClasses() {
                 <Table.Cell>{item.subject || "—"}</Table.Cell>
                 <Table.Cell>{item.teacherNames?.filter(Boolean).join(", ") || "Chưa phân công"}</Table.Cell>
                 <Table.Cell>{item.studentCount}</Table.Cell>
-                <Table.Cell><Badge color={item.active ? "green" : "gray"} variant="soft">{item.active ? "Hoạt động" : "Đã kết thúc"}</Badge></Table.Cell>
+                <Table.Cell><Badge color={item.active ? "green" : "gray"} variant="soft">{item.active ? "Hoạt động" : "Đã kết thúc"}</Badge>{item.nextClassId && <Link className={s.classLink} to={`/school/classes/${item.nextClassId}`}> ↗ {item.nextClassName}</Link>}</Table.Cell>
                 <Table.Cell>{actorRole === "SCHOOL" ? <RowActions subject={item.name} disabled={busy || planEnded} actions={item.active ? [
-                  { label: "Xem lớp", onSelect: () => navigate(`/school/classes/${item.id}`) },
-                  { label: "Sửa lớp", onSelect: () => navigate(`/school/classes/${item.id}?mode=edit`) },
+                  { label: "Xem chi tiết", onSelect: () => navigate(`/school/classes/${item.id}`) },
+                  { label: "Chỉnh sửa lớp", onSelect: () => navigate(`/school/classes/${item.id}?mode=edit`) },
+                  ...promotionActions(item),
                   { label: "Kết thúc lớp", danger: true, onSelect: () => setStatusTarget(item) },
-                ] : [{ label: "Xem lịch sử", onSelect: () => navigate(`/school/classes/${item.id}`) }, { label: "Mở lại lớp", onSelect: () => setStatusTarget(item) }]} /> : <span className={s.empty} style={{ padding: 0 }}>—</span>}</Table.Cell>
+                ] : [{ label: "Xem lịch sử", onSelect: () => navigate(`/school/classes/${item.id}`) }, ...promotionActions(item)]} /> : <span className={s.empty} style={{ padding: 0 }}>—</span>}</Table.Cell>
               </Table.Row>)}
             </Table.Body>
           </Table.Root></div>
@@ -223,6 +243,12 @@ export default function SchoolClasses() {
     </Dialog.Root>
 
     {renderStatusDialog()}
+    {promotion && <ClassPromotion schoolId={schoolId} source={promotion} close={() => setPromotion(null)}
+      done={target => {
+        setPromotion(null);
+        load();
+        setNotice(`Đã lên lớp từ ${promotion.name} sang ${target.name} · ${target.schoolYear}.`);
+      }} />}
   </div>;
 }
 

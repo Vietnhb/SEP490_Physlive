@@ -42,3 +42,15 @@
   .handed { grid-template-columns: auto; gap: 2px; }
   .handed .track { display: none; }
 }
+
+.rooms { display: flex; flex-wrap: wrap; gap: 6px; min-width: 116px; max-width: 280px; }
+.rooms button {
+  padding: 4px 10px;
+  border: 1px solid var(--accent-5);
+  background: var(--accent-2);
+  color: var(--accent-11);
+  border-radius: var(--radius-2);
+  font-weight: 550;
+  white-space: nowrap;
+}
+.rooms button:hover { background: var(--accent-4); text-decoration: none; }

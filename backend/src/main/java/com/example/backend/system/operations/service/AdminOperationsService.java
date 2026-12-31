@@ -14,6 +14,8 @@ import com.example.backend.system.school.model.entity.School;
 import com.example.backend.system.school.repository.LicensePlanRepository;
 import com.example.backend.system.school.repository.SchoolRepository;
 import com.example.backend.system.simulation.repository.SimulationRunRepository;
+import com.example.backend.system.account.service.CurrentUserService;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -31,6 +33,8 @@ public class AdminOperationsService {
     private final LicensePlanRepository planRepository;
     private final com.example.backend.system.account.repository.UserRepository users;
     private final com.example.backend.system.school.service.AiQuotaService aiQuota;
+
+    private final CurrentUserService currentUser;
 
     public record OverviewCounts(java.util.Map<String, Long> accounts, long schools, long activeSchools, ValidationMetrics validation) { }
 
@@ -87,7 +91,9 @@ public class AdminOperationsService {
                         !Boolean.FALSE.equals(user.getActive())))
                 .toList();
         return new SchoolContracts.Subscription(SchoolContracts.Response.from(school), planName, managers,
-                users.countActiveStudents(id), aiQuota.usedThisMonth(school), aiQuota.currentMonth());
+                users.countActiveStudents(id), aiQuota.usedThisMonth(school), aiQuota.currentMonth(),
+                schoolRepository.initialGrant(id).map(g -> new SchoolContracts.InitialGrant(g.getGrantedBy(),
+                        g.getGrantedAt(), g.getPlanCode(), g.getLicenseStart(), g.getLicenseEnd())).orElse(null));
     }
 
     @Transactional
@@ -97,14 +103,34 @@ public class AdminOperationsService {
             throw ApiException.conflict("Mã trường đã tồn tại");
         }
         requireFreeSchoolName(request.name(), null);
+        if (request.planCode() == null || request.planCode().isBlank() || request.licenseStart() == null)
+            throw ApiException.badRequest("Hãy chọn gói dịch vụ và ngày bắt đầu.");
+        LicensePlan plan = planRepository.findById(request.planCode()).filter(LicensePlan::isActive)
+                .orElseThrow(() -> ApiException.badRequest("Gói dịch vụ không tồn tại hoặc đã ngừng hoạt động."));
+        LocalDate start = request.licenseStart();
+        if (start.getYear() < 1 || start.getYear() > 9998)
+            throw ApiException.badRequest("Ngày bắt đầu không hợp lệ.");
+        LocalDate end = start.plusYears(1).minusDays(1);
+        if (end.isBefore(LocalDate.now()))
+            throw ApiException.badRequest("Không thể cấp gói đã hết hạn. Hãy chọn ngày bắt đầu khác.");
+        var manager = currentUser.requireCurrentUser();
         School school = new School();
         school.setCode(code);
-        return saveSchool(school, request);
+        school.setPlanCode(plan.getCode());
+        school.setLicenseStart(start);
+        school.setLicenseEnd(end);
+        school.setAnnualPriceVnd(plan.getAnnualPriceVnd());
+        school.setStudentQuota(plan.getStudentQuota());
+        school.setMonthlyTokenQuota(plan.getMonthlyTokenQuota());
+        var saved = saveSchool(school, request);
+        if (schoolRepository.recordInitialGrant(saved.id(), manager.getId()) != 1)
+            throw new IllegalStateException("Không ghi được lịch sử cấp gói.");
+        return saved;
     }
 
     @Transactional
     public SchoolContracts.Response updateSchool(UUID id, SchoolContracts.Save request) {
-        School school = schoolRepository.findById(id)
+        School school = schoolRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> ApiException.notFound("Không tìm thấy trường"));
         if (!school.getCode().equals(normalizeCode(request.code()))) {
             throw ApiException.conflict("Không thể thay đổi mã trường");
@@ -178,13 +204,6 @@ public class AdminOperationsService {
     }
 
     private SchoolContracts.Response saveSchool(School school, SchoolContracts.Save request) {
-        if ((request.licenseStart() == null) != (request.licenseEnd() == null)
-                || (request.licenseStart() != null && request.licenseEnd().isBefore(request.licenseStart()))) {
-            throw ApiException.badRequest("Vui lòng nhập khoảng thời gian hiệu lực hợp lệ");
-        }
-        school.setLicenseStart(request.licenseStart());
-        school.setLicenseEnd(request.licenseEnd());
-        school.setMonthlyTokenQuota(request.monthlyTokenQuota());
         school.setName(InputRules.name(request.name()));
         school.setAddress(request.address());
         school.setActive(request.active());

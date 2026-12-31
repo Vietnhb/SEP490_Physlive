@@ -53,6 +53,7 @@ public class LicenseCheckService {
         var end = user.getSchool() == null ? null : user.getSchool().getLicenseEnd();
         return new LicenseStatusResponse(isLicenseActive(user), isInGraceMode(user),
                 shouldShowRenewalBanner(user), end == null ? 0 : ChronoUnit.DAYS.between(LocalDate.now(), end),
-                canPerformWriteOperations(user), end == null ? null : end.toString());
+                canPerformWriteOperations(user), end == null ? null : end.toString(),
+                user.getSchool() != null && user.getSchool().isLicenseUpcoming() ? user.getSchool().getLicenseStart() : null);
     }
 }

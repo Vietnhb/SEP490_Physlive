@@ -67,4 +67,7 @@ public interface ClassEnrollmentRepository extends JpaRepository<ClassEnrollment
     boolean existsBySchoolClassIdAndStudentId(UUID classId, Integer studentId);
 
     java.util.Optional<ClassEnrollment> findBySchoolClassIdAndStudentIdAndStatus(UUID classId, Integer studentId, ClassEnrollment.EnrollmentStatus status);
+
+    @Query("select e.student.id from ClassEnrollment e where e.schoolClass.school.id = :schoolId and e.schoolYear = :year and e.status = 'ACTIVE'")
+    java.util.Set<Integer> placedStudents(@Param("schoolId") UUID schoolId, @Param("year") String year);
 }

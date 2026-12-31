@@ -80,7 +80,7 @@ public class UserService {
     private UserResponse toResponse(User user) {
         String role = user.getRole() == null ? "UNKNOWN" : user.getRole().getName();
         boolean billingRequired = RoleName.SCHOOL.matches(role)
-                && (user.getSchool() == null || !user.getSchool().isLicenseActive());
+                && (user.getSchool() == null || (!user.getSchool().isLicenseActive() && !user.getSchool().isLicenseUpcoming()));
         return UserResponse.from(user, billingRequired);
     }
 

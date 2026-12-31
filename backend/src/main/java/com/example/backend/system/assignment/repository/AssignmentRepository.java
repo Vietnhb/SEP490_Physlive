@@ -1,6 +1,7 @@
 package com.example.backend.system.assignment.repository;
 
 import com.example.backend.system.assignment.model.entity.Assignment;
+import org.springframework.data.repository.query.Param;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -56,4 +57,14 @@ public interface AssignmentRepository extends JpaRepository<Assignment, UUID> {
     @Query("select a from Assignment a left join a.schoolClass c where c.school.id = :schoolId "
             + "or (c is null and a.teacher.school.id = :schoolId)")
     Page<Assignment> findSchoolAssignments(UUID schoolId, Pageable pageable);
+
+    @Query("""
+            select count(s) from AssignmentSubmission s where s.assignment.schoolClass.id = :classId
+            and s.completedAt is not null and s.retryAllowed = false
+            and (s.gradingStatus is null or s.gradingStatus not in ('TEACHER_CONFIRMED', 'MISSED_DEADLINE'))
+            """)
+    long pendingForClosure(@Param("classId") UUID classId);
+
+    @Query("select count(a) from Assignment a where a.schoolClass.id = :classId and a.status = 'ACTIVE'")
+    long openForClosure(@Param("classId") UUID classId);
 }

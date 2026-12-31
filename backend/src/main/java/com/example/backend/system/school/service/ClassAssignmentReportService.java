@@ -128,7 +128,7 @@ public class ClassAssignmentReportService {
         p.put("span", byMonth ? "month" : "week"); p.put("zone", ZONE.getId());
         return jdbc.query(REPORT_SQL + ", spans AS (SELECT report.*, CAST(date_trunc(:span, assigned_at AT TIME ZONE :zone) AS date) AS span_start FROM report)"
                 + " SELECT school_class_id, teacher_id, assigned_by, span_start, count(DISTINCT teacher_id) AS teachers, count(DISTINCT school_class_id) AS classes, " + TOTALS_SQL
-                + " FROM spans GROUP BY GROUPING SETS ((school_class_id), (teacher_id, assigned_by), (span_start), ())", p,
+                + " FROM spans GROUP BY GROUPING SETS ((school_class_id, teacher_id), (school_class_id), (teacher_id, assigned_by), (span_start), ())", p,
                 (rs, index) -> new Share(rs.getObject("school_class_id", UUID.class), rs.getObject("teacher_id", Integer.class), rs.getString("assigned_by"),
                         rs.getObject("span_start", LocalDate.class), rs.getLong("teachers"), rs.getLong("classes"), TOTALS.mapRow(rs, index)));
     }

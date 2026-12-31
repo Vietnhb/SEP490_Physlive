@@ -13,6 +13,9 @@ export default function LicenseNotice() {
   // the billing page says all this itself
   if (!user || !plan || pathname === "/school/billing") return null;
   const school = user.role === ROLE_NAMES.SCHOOL;
+  if (plan.upcomingStart) return <div role="status" className="license-notice">
+    <p>Gói của trường sẽ tự kích hoạt ngày {plan.upcomingStart.split("-").reverse().join("/")}. Không cần thanh toán thêm.</p>
+  </div>;
   const renew = school && <Link to="/school/billing">Gia hạn gói</Link>;
   if (!plan.canPerformWriteOperations) return <div role="status" className="license-notice">
     <p>{school

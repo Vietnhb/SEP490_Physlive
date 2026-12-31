@@ -58,9 +58,10 @@ public class SchoolReportController {
     @GetMapping("/token-audit/page")
     public SchoolReportContracts.TokenPage tokenPage(@PathVariable UUID schoolId,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "25") int size,
-            @RequestParam(required = false) String query, @RequestParam(required = false) String operation,
+            @RequestParam(required = false) String query, @RequestParam(required = false) String teacherName,
+            @RequestParam(required = false) String operation,
             @RequestParam(required = false) String month, @RequestParam(required = false) Integer year) {
-        return service.tokenPage(schoolId, page, size, query, operation, month, year);
+        return service.tokenPage(schoolId, page, size, query, operation, month, year, teacherName);
     }
 
     @GetMapping("/token-audit/options")

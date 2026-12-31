@@ -11,6 +11,8 @@ import com.example.backend.system.school.model.entity.School;
 import com.example.backend.system.school.model.entity.SchoolClass;
 import com.example.backend.system.school.repository.*;
 import jakarta.persistence.EntityManager;
+import com.example.backend.system.school.dto.SchoolClassContracts.*;
+import com.example.backend.system.school.model.entity.ClassEnrollment;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -19,7 +21,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-class SchoolClassRestoreTest {
+class SchoolClassPromotionTest {
     private final SchoolClassRepository classes = mock(SchoolClassRepository.class);
     private final ClassEnrollmentRepository enrollments = mock(ClassEnrollmentRepository.class);
     private final ClassTeacherAssignmentRepository assignments = mock(ClassTeacherAssignmentRepository.class);
@@ -29,8 +31,9 @@ class SchoolClassRestoreTest {
     private final LicenseCheckService license = mock(LicenseCheckService.class);
     private final com.example.backend.system.assignment.repository.AssignmentRepository assignmentRepository =
             mock(com.example.backend.system.assignment.repository.AssignmentRepository.class);
+    private final UserRepository users = mock(UserRepository.class);
     private final SchoolClassService service = new SchoolClassService(classes, enrollments, assignments, schools,
-            mock(UserRepository.class), currentUser, roles, license, mock(AccountAccessService.class), mock(EntityManager.class), assignmentRepository);
+            users, currentUser, roles, license, mock(AccountAccessService.class), mock(EntityManager.class), assignmentRepository);
     private final UUID schoolId = UUID.randomUUID(), classId = UUID.randomUUID();
     private final SchoolClass classroom = new SchoolClass();
     private final User actor = new User();
@@ -74,25 +77,103 @@ class SchoolClassRestoreTest {
     }
 
     @Test
-    void restoresSameClassWithoutReactivatingOldTeacherOrStudentMemberships() {
-        var restored = service.restore(schoolId, classId);
-        assertTrue(restored.active()); assertEquals(classId, restored.id());
-        assertEquals("2026-2027", restored.schoolYear());
-        assertEquals(0, restored.teacherCount()); assertEquals(0, restored.studentCount());
-        verify(classes).save(classroom);
-        verify(enrollments, never()).save(any()); verify(assignments, never()).save(any());
-        var order = inOrder(license, schools, classes);
-        order.verify(license).requireWriteAccess(actor);
-        order.verify(schools).findByIdForUpdate(schoolId);
-        order.verify(classes).findById(classId);
+    void blocksUnconfirmedGradesBeforeChangingMemberships() {
+        classroom.setIsActive(true);
+        when(assignmentRepository.pendingForClosure(classId)).thenReturn(1L);
+        assertThrows(ApiException.class, () -> service.archive(schoolId, classId));
+        assertTrue(classroom.getIsActive());
+        verifyNoInteractions(enrollments, assignments);
     }
 
     @Test
-    void repeatedRestoreDoesNotResetAnAlreadyActiveClass() {
+    void rejectsGraduatesAndRepeatedPromotion() {
+        classroom.setGradeLevel(12);
+        assertThrows(ApiException.class, () -> service.preview(schoolId, classId));
+        classroom.setGradeLevel(10);
+        when(classes.successors(List.of(classId))).thenReturn(List.of(mock(SchoolClassRepository.NextClass.class)));
+        assertThrows(ApiException.class, () -> service.preview(schoolId, classId));
+    }
+
+    private ClassEnrollment member(int id, ClassEnrollment.EnrollmentStatus status) {
+        var student = new User();
+        var role = new Role();
+        role.setName("STUDENT");
+        student.setRole(role);
+        student.setId(id);
+        student.setActive(true);
+        student.setSchool(classroom.getSchool());
+        var row = new ClassEnrollment();
+        row.setStudent(student);
+        row.setStatus(status);
+        row.setSchoolClass(classroom);
+        return row;
+    }
+
+    @Test
+    void createsNextYearAndClosesSourceOnlyAfterRosterValidation() {
         classroom.setIsActive(true);
-        assertTrue(service.restore(schoolId, classId).active());
+        var first = member(1, ClassEnrollment.EnrollmentStatus.ACTIVE);
+        var second = member(2, ClassEnrollment.EnrollmentStatus.ACTIVE);
+        when(enrollments.findByClassId(classId)).thenReturn(List.of(first, second));
+        when(enrollments.findActiveStudentsByClassId(classId)).thenReturn(List.of(first, second));
+        var missing = new PromotionRequest(null, "11A1", "Vật lý", null, "2027-2028", 11,
+                List.of(new Decision(1, Outcome.PROMOTED)));
+        assertThrows(ApiException.class, () -> service.promote(schoolId, classId, missing));
         verify(classes, never()).save(any());
-        verify(enrollments, never()).save(any()); verify(assignments, never()).save(any());
+        assertTrue(classroom.getIsActive());
+        var newId = UUID.randomUUID();
+        var target = new SchoolClass[1];
+        when(classes.save(any(SchoolClass.class))).thenAnswer(call -> {
+            SchoolClass saved = call.getArgument(0);
+            if (saved.getId() == null) {
+                saved.setId(newId);
+                target[0] = saved;
+            }
+            return saved;
+        });
+        when(classes.findById(newId)).thenAnswer(call -> Optional.of(target[0]));
+        when(users.findAllById(java.util.Set.of(1))).thenReturn(List.of(first.getStudent()));
+        var request = new PromotionRequest(null, "11A1", "Vật lý", null, "2027-2028", 11,
+                List.of(new Decision(1, Outcome.PROMOTED), new Decision(2, Outcome.TRANSFERRED)));
+        var result = service.promote(schoolId, classId, request);
+        assertEquals(newId, result.id());
+        assertEquals("11A1", result.name());
+        assertEquals("2027-2028", result.schoolYear());
+        assertEquals(11, result.gradeLevel());
+        assertEquals("10A1", classroom.getName());
+        assertFalse(classroom.getIsActive());
+        assertEquals(ClassEnrollment.EnrollmentStatus.COMPLETED, second.getStatus());
+        verify(classes).recordPromotion(any(), eq(classId), eq(newId), eq(actor.getId()));
+    }
+
+    @Test
+    void promotesOnlySelectedFinalMembersWithoutReopeningSource() {
+        var first = member(1, ClassEnrollment.EnrollmentStatus.COMPLETED);
+        var held = member(2, ClassEnrollment.EnrollmentStatus.COMPLETED);
+        var left = member(3, ClassEnrollment.EnrollmentStatus.TRANSFERRED);
+        when(enrollments.findByClassId(classId)).thenReturn(List.of(first, held, left));
+        var preview = service.preview(schoolId, classId);
+        assertEquals(List.of(1, 2), preview.roster().stream().map(Person::id).toList());
+        assertEquals("2027-2028", preview.schoolYear());
+        var target = new SchoolClass();
+        target.setSchool(classroom.getSchool());
+        target.setId(UUID.randomUUID());
+        target.setGradeLevel(11);
+        target.setSchoolYear(preview.schoolYear());
+        when(classes.findById(target.getId())).thenReturn(Optional.of(target));
+        when(users.findAllById(java.util.Set.of(1))).thenReturn(List.of(first.getStudent()));
+        var request = new PromotionRequest(target.getId(), null, null, null, preview.schoolYear(), 11,
+                List.of(new Decision(1, Outcome.PROMOTED), new Decision(2, Outcome.RETAINED)));
+        when(enrollments.placedStudents(schoolId, preview.schoolYear())).thenReturn(java.util.Set.of(1));
+        assertThrows(ApiException.class, () -> service.promote(schoolId, classId, request));
+        verify(enrollments, never()).saveAll(anyList());
+        when(enrollments.placedStudents(schoolId, preview.schoolYear())).thenReturn(java.util.Set.of());
+        assertEquals(target.getId(), service.promote(schoolId, classId, request).id());
+        verify(enrollments).saveAll(argThat((List<ClassEnrollment> rows) -> rows.size() == 1
+                && rows.getFirst().getStudent() == first.getStudent() && rows.getFirst().getSchoolClass() == target));
+        assertFalse(classroom.getIsActive());
+        assertEquals(ClassEnrollment.EnrollmentStatus.COMPLETED, first.getStatus());
+        verify(classes).recordDecisions(any(), contains("RETAINED"));
     }
 
     @Test
@@ -118,24 +199,24 @@ class SchoolClassRestoreTest {
     }
 
     @Test
-    void cannotRestoreClassBelongingToAnotherSchool() {
+    void cannotPreviewClassBelongingToAnotherSchool() {
         School other = new School(); other.setId(UUID.randomUUID()); classroom.setSchool(other);
-        assertThrows(ApiException.class, () -> service.restore(schoolId, classId));
+        assertThrows(ApiException.class, () -> service.preview(schoolId, classId));
         assertFalse(classroom.getIsActive()); verify(classes, never()).save(any());
     }
 
     @Test
-    void deniedSchoolAccessCannotListOrRestoreArchivedClasses() {
+    void deniedSchoolAccessCannotListOrPreviewArchivedClasses() {
         when(roles.canManageSchool(actor, schoolId)).thenReturn(false);
         assertThrows(ApiException.class, () -> service.list(schoolId, true));
-        assertThrows(ApiException.class, () -> service.restore(schoolId, classId));
+        assertThrows(ApiException.class, () -> service.preview(schoolId, classId));
         verifyNoInteractions(classes, schools);
     }
 
     @Test
-    void readOnlyLicenceCannotRestoreClass() {
+    void readOnlyLicenceCannotPreviewClass() {
         doThrow(ApiException.forbidden("Gói dịch vụ không cho phép cập nhật.")).when(license).requireWriteAccess(actor);
-        assertThrows(ApiException.class, () -> service.restore(schoolId, classId));
+        assertThrows(ApiException.class, () -> service.preview(schoolId, classId));
         assertFalse(classroom.getIsActive()); verifyNoInteractions(classes, schools);
     }
 

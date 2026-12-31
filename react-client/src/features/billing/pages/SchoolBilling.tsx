@@ -95,6 +95,7 @@ export default function SchoolBilling() {
   const licenseResource = useResource<LicenseStatus>("/user/me/license");
   const billing = billingResource.data ?? null;
   const plans = plansResource.data ?? [];
+  const upcoming = licenseResource.data?.upcomingStart;
   const licenseWritable = licenseResource.data?.canPerformWriteOperations ?? null;
   const loading = billingResource.loading || plansResource.loading;
   const error = actionError || billingResource.error || plansResource.error || "";
@@ -103,10 +104,10 @@ export default function SchoolBilling() {
   const load = () => { setActionError(""); setQuote(null); return Promise.all([billingResource.refresh(), plansResource.refresh(), licenseResource.refresh()]); };
   useEffect(() => {
     const actor = useSessionStore.getState().user;
-    if (actor && licenseWritable !== null && actor.billingRequired !== !licenseWritable) {
+    if (actor && !upcoming && licenseWritable !== null && actor.billingRequired !== !licenseWritable) {
       useSessionStore.getState().setUser({ ...actor, billingRequired: !licenseWritable });
     }
-  }, [licenseWritable]);
+  }, [licenseWritable, upcoming]);
 
   const getQuote = async () => {
     if (busy || !selected || billing?.planChoices?.find(choice => choice.planCode === selected)?.allowed !== true) return;
@@ -171,11 +172,11 @@ export default function SchoolBilling() {
   return <motion.div className={`admin-content ${s.billing}`} initial={reducedMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reducedMotion ? 0 : .18 }}>
     <RefreshButton onClick={() => void load()} disabled={loading || busy} />
     <header className={s.pageHeading}><h1>Mua & gia hạn gói</h1><PageArt name="billing" /></header>
-    {user?.billingRequired && <div className="admin-error-banner" aria-live="polite" aria-atomic="true">Trường chưa có gói còn hiệu lực. Hãy chọn gói và thanh toán để thêm, sửa tài khoản, lớp học và để giáo viên tạo mô phỏng bằng AI.</div>}
+    {!upcoming && user?.billingRequired && <div className="admin-error-banner" aria-live="polite" aria-atomic="true">Trường chưa có gói còn hiệu lực. Hãy chọn gói và thanh toán để thêm, sửa tài khoản, lớp học và để giáo viên tạo mô phỏng bằng AI.</div>}
     {error && <div className="admin-error-banner" role="alert">{error}<Button variant="soft" color="red" onClick={() => void load()}>Tải lại</Button></div>}
     {loading ? <BillingLoading /> : billing && <>
       {renderCurrentPlan(billing)}
-      <Card asChild size="3"><section className={`admin-panel ${s.planPanel}`}>
+      {upcoming ? <p className={s.notice}>Gói sẽ tự kích hoạt ngày {date(upcoming)}. Trường không cần thanh toán thêm.</p> : <Card asChild size="3"><section className={`admin-panel ${s.planPanel}`}>
         <div className={s.sectionHeading}><h2>{user?.billingRequired ? "Chọn gói để bắt đầu" : "Nâng gói hoặc gia hạn"}</h2><span className={s.caption}>Gói năm</span></div>
         <p className={s.planGuide}>Nâng gói có hiệu lực ngay sau khi thanh toán, thu chênh lệch theo thời hạn còn lại. Gia hạn gói hiện tại thêm một năm.</p>
         {licenseWritable === false && <p className={s.notice} aria-live="polite" aria-atomic="true">Gói đã hết hạn hoặc chưa hiệu lực. Chọn gói phù hợp với số học sinh để gia hạn.</p>}
@@ -208,7 +209,7 @@ export default function SchoolBilling() {
           <div className={s.quote} aria-live="polite">{quote ? <><p>Tổng thanh toán: <strong>{money(quote.amountVnd)}</strong></p><small>{paymentPurposeLabel({ purpose: quote.purpose, planCode: quote.planCode, previousPlanCode: billing.planCode })} · {date(quote.licenseStart)} — {date(quote.licenseEnd)}</small>{quote.purpose === "UPGRADE" && <small>Giữ ngày hết hạn hiện tại. Gói mới có hiệu lực sau thanh toán.</small>}</> : <p className={s.quoteHint}>Chọn gói và lấy báo giá để xem số tiền thanh toán.</p>}</div>
           <div className={s.checkoutActions}><Button variant="outline" color="gray" disabled={!selected || busy || selectedChoice?.allowed !== true} loading={busy && !quote} onClick={() => void getQuote()}>Lấy báo giá</Button><Button disabled={!quote || busy} loading={busy && !!quote} onClick={() => void pay()}>Xác nhận và thanh toán qua VNPAY</Button></div>
         </div>
-      </section></Card>
+      </section></Card>}
       {renderHistory(billing)}
       <PaymentDetails payment={viewing} planName={code => plans.find(plan => plan.code === code)?.name || code} onClose={() => setViewing(null)} />
     </>}

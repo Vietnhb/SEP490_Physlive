@@ -2,7 +2,7 @@ import { isAccountSuspended } from "../auth/permissions";
 import { useSessionStore } from "../auth/sessionStore";
 import { useResource } from "./operationsData";
 
-type Plan = { canPerformWriteOperations: boolean; showRenewalBanner: boolean; daysUntilExpiry: number };
+type Plan = { upcomingStart?: string | null; canPerformWriteOperations: boolean; showRenewalBanner: boolean; daysUntilExpiry: number };
 
 /** The plan of the account's school, for those it concerns: the school itself and its teachers. */
 export function useSchoolPlan() {

@@ -76,7 +76,7 @@ export default function DepartmentClassPage() {
           <span style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 8 }}><span className="badge b-brand plain">Phân công lớp</span><span className={"badge " + (editable ? "b-success" : "")}>{editable ? "Hoạt động" : "Đã xóa"}</span></span>
           <h1 className="h1">{room.name}</h1>
           <p className="sub">Khối {room.gradeLevel} · {room.schoolYear} · {room.subject || "Vật lý"}</p></div></div>
-        {!editable && <p className="badge b-warn" aria-live="polite" aria-atomic="true" style={{ alignSelf: "flex-start" }}>Lớp đã bị xóa. Tài khoản trường cần mở lại lớp trước khi phân công.</p>}
+        {!editable && <p className="badge b-warn" aria-live="polite" aria-atomic="true" style={{ alignSelf: "flex-start" }}>Lớp đã kết thúc. Chỉ có thể xem lịch sử.</p>}
         <NoticeToast message={notice} onDismiss={() => setNotice("")} />
         {(users.error || classes.error) && <p className="badge b-danger" role="alert" style={{ alignSelf: "flex-start" }}>{users.error || classes.error}</p>}
 

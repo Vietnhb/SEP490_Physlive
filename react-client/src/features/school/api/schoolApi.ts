@@ -1,7 +1,7 @@
 import axiosClient from "../../../shared/api/client";
 import { saveFile } from "../../../shared/lib/saveFile";
 import type { ExportFormat } from "../../../shared/lib/spreadsheet";
-import type { SchoolClassDetail, SchoolClassRequest, SchoolClassSummary } from "../types";
+import type { SchoolClassDetail, SchoolClassRequest, PromotionRequest } from "../types";
 
 const classesPath = (schoolId: string) => `/schools/${schoolId}/classes`;
 
@@ -17,7 +17,8 @@ export const updateSchoolClass = (schoolId: string, classId: string, payload: Sc
 
 export const archiveSchoolClass = (schoolId: string, classId: string) => axiosClient.delete<void>(`${classesPath(schoolId)}/${classId}`).then(r => r.data);
 
-export const restoreSchoolClass = (schoolId: string, classId: string) => axiosClient.post<SchoolClassSummary>(`${classesPath(schoolId)}/${classId}/restore`).then(r => r.data);
+export const promoteSchoolClass = (schoolId: string, classId: string, payload: PromotionRequest) =>
+  axiosClient.post<SchoolClassDetail>(`${classesPath(schoolId)}/${classId}/promotion`, payload).then(r => r.data);
 
 export const assignClassTeacher = (schoolId: string, classId: string, teacherId: number) => axiosClient.post(`${classesPath(schoolId)}/${classId}/teachers`, { teacherId }).then(r => r.data);
 export const replaceClassTeacher = (schoolId: string, classId: string, teacherId: number, expectedTeacherId: number) =>
@@ -40,7 +41,7 @@ export type SchoolAssignmentReport = {
   teachers: number; totals: AssignmentTotals;
   timeline: { from: string; to: string; totals: AssignmentTotals }[];
   classes: { id: string; name: string; schoolYear: string; totals: AssignmentTotals }[];
-  teacherList: { id: number; name: string; classes: number; totals: AssignmentTotals }[];
+  teacherList: { id: number; name: string; classes: number; classList: SchoolAssignmentReport["classes"]; totals: AssignmentTotals }[];
 };
 export type SchoolAssignmentLessons = {
   items: { className: string; row: { id: string; title: string; assignedBy: string; status: string; assignedAt: string; dueAt: string | null; recipients: number; submitted: number; late: number; awaitingGrade: number; average10: number | null } }[];
@@ -48,7 +49,7 @@ export type SchoolAssignmentLessons = {
 };
 export type SchoolReportClass = { id: string; name: string; gradeLevel: number; schoolYear: string; teachers: number; students: number };
 
-type SchoolTokenAudit = { userEmail: string; tokens: number; operation: string; usageMonth: string; recordedAt: string };
+type SchoolTokenAudit = { teacherName: string | null; userEmail: string; tokens: number; operation: string; usageMonth: string; recordedAt: string };
 
 const reportPath = (schoolId: string) => `/schools/${schoolId}/reports`;
 
@@ -67,13 +68,13 @@ export const downloadSchoolAssignments = async (schoolId: string, period: string
 
 export type ManagedSchool = { id: string; code: string; name: string; address?: string | null; active: boolean; licenseStart?: string | null; licenseEnd?: string | null; monthlyTokenQuota?: number | null; studentQuota?: number | null; planCode?: string | null; annualPriceVnd?: number | null; nextPlanCode?: string | null; subscriptionStatus?: "ACTIVE" | "UPCOMING" | "EXPIRED" | "UNLICENSED" | "SUSPENDED" };
 
-export type SchoolSubscription = { school: ManagedSchool; planName: string | null; managers: { id: number; fullName: string; email: string; active: boolean }[]; studentsUsed: number; tokensUsed: number; usageMonth: string };
+export type SchoolSubscription = { initialGrant?: { planCode: string; licenseStart: string; licenseEnd: string; grantedAt: string; grantedBy: number } | null; school: ManagedSchool; planName: string | null; managers: { id: number; fullName: string; email: string; active: boolean }[]; studentsUsed: number; tokensUsed: number; usageMonth: string };
 export const schoolSubscription = (id: string) => axiosClient.get<SchoolSubscription>(`/admin/schools/${id}/subscription`).then(r => r.data);
 
-type SchoolRequest = { code: string; name: string; address?: string; active: boolean; licenseStart?: string | null; licenseEnd?: string | null; monthlyTokenQuota?: number | null };
+type SchoolRequest = { code: string; name: string; address?: string; active: boolean };
 
 export const adminSchools = () => axiosClient.get<ManagedSchool[]>("/admin/schools").then(r => r.data);
 
-export const createSchool = (payload: SchoolRequest) => axiosClient.post<ManagedSchool>("/admin/schools", payload).then(r => r.data);
+export const createSchool = (payload: SchoolRequest & { planCode: string; licenseStart: string }) => axiosClient.post<ManagedSchool>("/admin/schools", payload).then(r => r.data);
 
 export const updateSchool = (id: string, payload: SchoolRequest) => axiosClient.put<ManagedSchool>(`/admin/schools/${id}`, payload).then(r => r.data);

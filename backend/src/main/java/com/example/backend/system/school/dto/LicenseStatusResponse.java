@@ -2,6 +2,7 @@ package com.example.backend.system.school.dto;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;
+import java.time.LocalDate;
 import lombok.NoArgsConstructor;
 
 /**
@@ -42,4 +43,5 @@ public class LicenseStatusResponse {
      * License end date (ISO format).
      */
     private String licenseEnd;
+    private LocalDate upcomingStart;
 }

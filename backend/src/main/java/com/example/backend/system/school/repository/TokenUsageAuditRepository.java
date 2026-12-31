@@ -6,6 +6,11 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface TokenUsageAuditRepository extends JpaRepository<TokenUsageAudit, UUID>, org.springframework.data.jpa.repository.JpaSpecificationExecutor<TokenUsageAudit> {
+    @Override
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = "user")
+    org.springframework.data.domain.Page<TokenUsageAudit> findAll(
+            org.springframework.data.jpa.domain.Specification<TokenUsageAudit> filter, org.springframework.data.domain.Pageable page);
+
     @org.springframework.data.jpa.repository.Query("select distinct a.operation from TokenUsageAudit a where a.school.id = :schoolId order by a.operation")
     List<String> operations(@org.springframework.data.repository.query.Param("schoolId") UUID schoolId);
 

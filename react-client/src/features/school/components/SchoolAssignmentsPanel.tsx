@@ -35,19 +35,30 @@ function Timeline({ spans, yearly }: Readonly<{ spans: SchoolAssignmentReport["t
   </figure>;
 }
 
-type Group = { key: string | number; name: string; note?: string; totals: AssignmentTotals; scope: LessonScope };
+const headers = ["Giáo viên", "Lớp giảng dạy", "Bài đã giao", "Lượt nộp", "Nộp trễ", "Chờ chấm", "Điểm TB"];
 
-/** The same counts for each class or each teacher, most given first; a row with assignments opens them. */
-function GroupTable({ title, head, groups, onOpen }: Readonly<{ title: string; head: string; groups: Group[]; onOpen: (scope: LessonScope) => void }>) {
+function TeacherTable({ groups, onOpen }: Readonly<{
+  groups: SchoolAssignmentReport["teacherList"];
+  onOpen: (scope: LessonScope) => void;
+}>) {
   const [page, setPage] = useState(0);
   const sorted = [...groups].sort((a, b) => b.totals.assignments - a.totals.assignments || a.name.localeCompare(b.name, "vi", { numeric: true }));
   const pages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
-  if (!sorted.length) return null;
-  return <section className={s.group}><h3>{title}</h3>
+  if (!sorted.length) return <p className={s.empty}>Chưa có giáo viên được phân công.</p>;
+  return <section className={s.group}><h3>Theo giáo viên</h3>
     <div className={s.scroll}><table className={s.table}>
-      <thead><tr>{[head, "Bài đã giao", "Lượt nộp", "Nộp trễ", "Chờ chấm", "Điểm TB"].map(header => <th key={header} scope="col">{header}</th>)}</tr></thead>
-      <tbody>{sorted.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(({ key, name, note, totals, scope }) => <tr key={key}>
-        <th scope="row">{totals.assignments ? <button type="button" onClick={() => onOpen(scope)}>{name}</button> : name}{note && <small>{note}</small>}</th>
+      <thead><tr>{headers.map(header => <th key={header} scope="col">{header}</th>)}</tr></thead>
+      <tbody>{sorted.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(({ id, name, classList, totals }) => <tr key={id}>
+        <th scope="row">{name || "Giáo viên"}<small>{classList.length} lớp</small></th>
+        <td><div className={s.rooms}>
+          {classList.map(room => <button type="button" key={room.id}
+            aria-label={`Xem bài của ${name} · ${room.name} · ${room.schoolYear}`}
+            title={`${room.schoolYear} · ${room.totals.assignments} bài đã giao`}
+            onClick={() => onOpen({ teacherId: id, classId: room.id, totals: room.totals,
+              title: `${name} · Lớp ${room.name} · ${room.schoolYear}` })}>
+            {room.name}{classList.some(other => other.name === room.name && other.id !== room.id) && " · " + room.schoolYear}
+          </button>)}
+        </div></td>
         <td>{totals.assignments ? number(totals.assignments) : <span className={s.none}>Chưa giao</span>}</td>
         <td>{totals.recipients ? <span className={s.handed}><span>{number(totals.submitted)} / {number(totals.recipients)}</span><span className={s.track}><i style={{ width: (totals.submissionRate ?? 0) + "%" }} /></span><span>{number(totals.submissionRate ?? 0)}%</span></span> : "—"}</td>
         <td>{count(totals.late, totals.assignments)}</td><td>{count(totals.awaitingGrade, totals.assignments)}</td><td>{totals.average10 == null ? "—" : number(totals.average10)}</td>
@@ -66,7 +77,6 @@ export default function SchoolAssignmentsPanel({ schoolId, period, periodQuery, 
   const [exportError, setExportError] = useState("");
   const totals = report?.totals;
   const waiting = loading && !report;
-  const years = new Set(report?.classes.map(item => item.schoolYear));
   const save = async (format: ExportFormat) => {
     setExporting(true); setExportError("");
     try { await downloadSchoolAssignments(schoolId, periodQuery, format); }
@@ -76,14 +86,14 @@ export default function SchoolAssignmentsPanel({ schoolId, period, periodQuery, 
   const details = () => {
     if (waiting) return <>
       <section><h3>{yearly ? "Bài giao theo tháng" : "Bài giao theo tuần"}</h3><ShimmerChart height={170} columns={yearly ? 12 : 5} label="Đang tải thống kê giao bài…" /></section>
-      {["Lớp", "Giáo viên"].map(head => <section key={head}><h3>Theo {head.toLocaleLowerCase("vi")}</h3>
-        <TableLoadingSkeleton headers={[head, "Bài đã giao", "Lượt nộp", "Nộp trễ", "Chờ chấm", "Điểm TB"]} rows={3} widths={head === "Lớp" ? [8.5, 14, 42.9, 10.4, 12.9, 11.3] : [19.6, 12.3, 37.7, 9.2, 11.3, 9.9]} head={42} pad={12} rowHeight={50} phone={{ width: 0, rowHeight: head === "Lớp" ? 64 : 90, head: 79, widths: head === "Lớp" ? [15.5, 16.9, 21.8, 13.4, 16.7, 15.7] : [19.1, 15.8, 21.6, 12.7, 15.8, 15] }} label="Đang tải thống kê giao bài…" /></section>)}
+      <section><h3>Theo giáo viên</h3><TableLoadingSkeleton headers={headers} rows={3} label="Đang tải thống kê giao bài…" /></section>
     </>;
-    if (!report || !totals?.assignments) return <p className={s.empty}>Chưa có bài nào được giao trong {period.toLocaleLowerCase("vi")}.</p>;
+    if (!report || !totals) return null;
     return <>
-      <section><h3>{yearly ? "Bài giao theo tháng" : "Bài giao theo tuần"}</h3><Timeline spans={report.timeline} yearly={yearly} /></section>
-      <GroupTable title="Theo lớp" head="Lớp" onOpen={setScope} groups={report.classes.map(item => ({ key: item.id, name: item.name, note: years.size > 1 ? item.schoolYear : undefined, totals: item.totals, scope: { classId: item.id, title: "Lớp " + item.name } }))} />
-      <GroupTable title="Theo giáo viên" head="Giáo viên" onOpen={setScope} groups={report.teacherList.map(item => ({ key: item.id, name: item.name || "Giáo viên", note: item.classes ? number(item.classes) + " lớp" : undefined, totals: item.totals, scope: { teacherId: item.id, title: item.name || "Giáo viên" } }))} />
+      {totals.assignments > 0 ?
+        <section><h3>{yearly ? "Bài giao theo tháng" : "Bài giao theo tuần"}</h3><Timeline spans={report.timeline} yearly={yearly} /></section>
+        : <p className={s.empty}>Chưa có bài nào được giao trong {period.toLocaleLowerCase("vi")}.</p>}
+      <TeacherTable groups={report.teacherList} onOpen={setScope} />
       {totals.missedDeadline > 0 && <p className={s.note}>Điểm trung bình tính cả {number(totals.missedDeadline)} lượt 0 điểm vì quá hạn không nộp.</p>}
     </>;
   };
