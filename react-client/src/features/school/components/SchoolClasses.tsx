@@ -137,7 +137,7 @@ export default function SchoolClasses() {
     <NoticeToast message={notice} onDismiss={() => setNotice("")} />
     {(error || resource.error) && <div className="admin-error-banner" role="alert">{error || resource.error}<Button variant="soft" color="red" onClick={load}>Tải lại</Button></div>}
 
-    <Figures flush label="Thống kê lớp đang hoạt động" loading={statistics.loading} items={[
+    <Figures flush thirds label="Thống kê lớp đang hoạt động" loading={statistics.loading} items={[
       { art: "class", label: "Lớp đang hoạt động", value: stats?.activeClasses },
       { art: "teacher", label: "Chưa có giáo viên", value: stats?.unassignedClasses, attention: Boolean(stats?.unassignedClasses) },
       { art: "students", label: "Học sinh đã xếp lớp", value: stats?.enrolledStudents, note: stats?.multiClassStudents ? `${number(stats.multiClassStudents)} em học nhiều lớp` : undefined },

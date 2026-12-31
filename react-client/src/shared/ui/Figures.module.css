@@ -15,4 +15,7 @@
   .figures > div { flex-basis: 45%; grid-template-columns: 36px minmax(0, 1fr); column-gap: 10px; padding: 0 12px; box-shadow: none; }
   .figures svg { width: 36px; height: 36px; }
   .figures dd { font-size: 18px; }
+  .thirds > div { flex: 1 1 0; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; justify-items: center; row-gap: 4px; padding: 0 8px; text-align: center; }
+  .thirds svg { grid-row: auto; }
+  .thirds dt { align-self: start; }
 }
