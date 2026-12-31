@@ -8,7 +8,7 @@ import type { BackendFieldMeta } from "../model/sceneModel";
 
 /** A saved simulation exactly as stored (its illustration, timeline, parameters and watched values), or as solved again with other slider values. */
 export default function SavedScene({ scene, run, reference, ...player }: Readonly<{ scene: GeneratedSimulationResult; run?: SceneRun | null; /** What the run is compared with; the stored run otherwise, null for no comparison. */ reference?: SolverTimeline | null }
-  & Pick<ComponentProps<typeof SvgPixiScene>, "cover" | "coverPlaying" | "onCoverFailed" | "playToTime" | "readoutsTarget" | "chartsTarget">>) {
+  & Pick<ComponentProps<typeof SvgPixiScene>, "cover" | "coverPlaying" | "onCoverFailed" | "onStill" | "playToTime" | "readoutsTarget" | "chartsTarget">>) {
   const spec = scene.simulationSpec;
   if (!spec.solverTimeline) return null;
   return <SvgPixiScene {...player} program={spec.visualProgram ?? { code: "" }} timeline={run?.solverTimeline ?? spec.solverTimeline} presentation={run?.presentation} reference={run && reference !== null ? reference ?? spec.solverTimeline : undefined}

@@ -2,7 +2,7 @@
 // sampleTimeline is injected by the host. The generated lifecycle owns all stage objects.
 export const PIXI_WORKER = String.raw`
 (() => {
-let app, lifecycle, data, playing = true, loop = false, speed = 1, t = 0, last = performance.now(), nextAsset = 0;
+let app, surface, lifecycle, data, playing = true, loop = false, speed = 1, t = 0, last = performance.now(), nextAsset = 0;
 let frames = 0, lastSent = -1, dirty = true, disposed = false, mountScene = null, sceneApi = null, dropPictures = null;
 const assets = new Map(), textureIds = new WeakMap(), pictures = new Set();
 const QUIET_KEYS = new Set(['toJSON', 'then', 'asymmetricMatch', 'nodeType', '$$typeof']);
@@ -85,7 +85,7 @@ function checkVisible() {
 }
 async function start(message) {
   setData(message);
-  app = new PIXI.Application();
+  app = new PIXI.Application(); surface = message.canvas;
   await app.init({canvas: message.canvas, width: message.width, height: message.height, resolution: message.dpr || 1,
     // at twice the CSS pixels edges are already smooth; multisampling there only costs phones frame time
     backgroundAlpha: 0, antialias: (message.dpr || 1) < 2, preference: 'webgl', autoStart: false});
@@ -194,6 +194,10 @@ async function handle(message) {
       case 'seek': t = Math.max(0, Math.min(data.timeline.durationSeconds, message.t)); break;
       case 'resize': app.renderer.resize(message.width, message.height); await lifecycle?.resize?.(message.width, message.height); break;
       case 'pointer': lifecycle?.pointer?.(message.event); break;
+      case 'still': {
+        // the picture has to be taken in the same task as the drawing: a frame later the surface is empty
+        render(); const picture = surface.convertToBlob({type: 'image/webp', quality: .86}); send('still', {blob: await picture}); break;
+      }
       case 'dispose': disposed = true; await lifecycle?.destroy?.(); close(); break;
       case 'asset': {
         const pending = assets.get(message.id); assets.delete(message.id);
@@ -300,14 +304,14 @@ addEventListener('message', ({source, data}) => {
         } catch (error) { worker.postMessage({type: 'asset', id: result.id, error: String(error.message)}); }
       } else if (result.type === 'release') {
         texturePixels = Math.max(0, texturePixels - (assetPixels.get(result.id) || 0)); assetPixels.delete(result.id);
-      } else if (['tick','ready','ended'].includes(result.type)) {
+      } else if (['tick','ready','ended','still'].includes(result.type)) {
         lastHeartbeat = Date.now(); send(result.type, result);
       } else if (result.type === 'error') stop(String(result.message));
     };
     worker.onerror = event => stop(event.message || 'PixiJS worker failed.');
     lastHeartbeat = Date.now();
     const offscreen = canvas.transferControlToOffscreen();
-    worker.postMessage({...data, canvas: offscreen, width: innerWidth, height: innerHeight, dpr: Math.min(2, devicePixelRatio || 1),
+    worker.postMessage({...data, canvas: offscreen, width: data.size?.width || innerWidth, height: data.size?.height || innerHeight, dpr: Math.min(2, devicePixelRatio || 1),
       bundle: undefined, runtime: undefined}, [offscreen]);
   } else worker?.postMessage(data);
 });

@@ -14,6 +14,7 @@ import type { TeacherPresentation } from "../model/teacherPresentation";
 
 const RUNTIME = "const sampleTimeline = (" + sampleTimeline.toString() + ");\n" + PIXI_WORKER;
 const SPEEDS = [0.25, 0.5, 1, 2];
+const STILL_AFTER_MS = 400;
 const formatRate = (value: number) => formatNumber(value >= 100 ? value : Math.round(value * 10) / 10, 3);
 
 /** Says how far playback is from real time, once it is more than half again faster or slower. */
@@ -23,7 +24,7 @@ function rateNoteOf(effectiveRate: number) {
   return "";
 }
 
-export default function SvgPixiScene({ program, timeline, parameters, parameterInfo, verificationStatus, models, fieldMeta, observables, onRenderError, toolbarActions, cover = false, coverPlaying = false, onCoverFailed, readoutsTarget, chartsTarget, presentation, playToTime, reference }: Readonly<{
+export default function SvgPixiScene({ program, timeline, parameters, parameterInfo, verificationStatus, models, fieldMeta, observables, onRenderError, toolbarActions, cover = false, coverPlaying = false, onCoverFailed, onStill, readoutsTarget, chartsTarget, presentation, playToTime, reference }: Readonly<{
   program: PixiVisualProgram; timeline: SolverTimeline; parameters: Record<string, number>; verificationStatus: string;
   presentation?: TeacherPresentation;
   models?: readonly SimulationModelRef[]; fieldMeta?: BackendFieldMeta; onRenderError?: (message: string) => void;
@@ -43,6 +44,8 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
   coverPlaying?: boolean;
   /** In cover mode, called when the authored scene cannot be drawn. */
   onCoverFailed?: () => void;
+  /** In cover mode, called with a picture of the scene once it is drawn. */
+  onStill?: (picture: Blob) => void;
   /** External replay command: restart at zero, play, then pause exactly at target. */
   playToTime?: { target: number; revision: number };
   /** The run this one is compared with after a slider moved: what the scene was first drawn for. */
@@ -73,6 +76,10 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
   const dataRef = useRef({ referenceRanges, timeline, parameters, verificationStatus, fieldMeta, models, observables, parameterInfo, presentation });
   const callbackRef = useRef(onRenderError);
   const coverRef = useRef(cover);
+  const stillRef = useRef(onStill);
+  const coverPlayingRef = useRef(coverPlaying);
+  useEffect(() => { coverPlayingRef.current = coverPlaying; }, [coverPlaying]);
+  useEffect(() => { stillRef.current = onStill; }, [onStill]);
   useEffect(() => { callbackRef.current = onRenderError; }, [onRenderError]);
   const nonce = useMemo(() => crypto.randomUUID(), []);
   const limits = useMemo(() => ({
@@ -115,7 +122,8 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
         setError("Hình minh họa chưa chạy được. Số liệu vật lý không bị ảnh hưởng.", message); setReady(false);
         callbackRef.current?.(message);
       }
-      if (event.data.type === "ready") setReady(true);
+      if (event.data.type === "ready") { setReady(true); if (coverRef.current && stillRef.current) takeStill(); }
+      if (event.data.type === "still" && event.data.blob instanceof Blob) stillRef.current?.(event.data.blob);
       if (event.data.type === "ended") setPlaying(false);
       if (event.data.sample) setReceivedSample({contract: dataRef.current.presentation, sample: {t: event.data.sample.t, dt: event.data.sample.dt, values: event.data.sample.fields}});
       if ((event.data.type === "tick" || event.data.type === "ready" || event.data.type === "ended") && Number.isFinite(event.data.t)) {
@@ -134,9 +142,14 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
         if (!pending) pending = requestAnimationFrame(() => { pending = 0; setTime(latestTime); });
       }
     };
-    let latestTime = 0, pending = 0;
+    // At rest a scene is often bare: its picture is taken a third of the way, after what it loads has had time to come.
+    const takeStill = () => {
+      if (!coverPlayingRef.current) send({ type: "seek", t: dataRef.current.timeline.durationSeconds / 3 });
+      stillTimer = window.setTimeout(send, coverPlayingRef.current ? 0 : STILL_AFTER_MS, { type: "still" });
+    };
+    let latestTime = 0, pending = 0, stillTimer = 0;
     addEventListener("message", receive);
-    return () => { removeEventListener("message", receive); cancelAnimationFrame(pending); };
+    return () => { removeEventListener("message", receive); cancelAnimationFrame(pending); clearTimeout(stillTimer); };
   }, [send, setError]);
 
   useEffect(() => {
@@ -159,7 +172,9 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
     }
     if (code.length > limits.maxCode) { const message = "Generated code exceeds its resource budget."; setError(message); callbackRef.current?.(message); return; }
     setReady(false); setError("");
-    send({ type: "start", code, ...dataRef.current, theme, limits, bundle: pixiBundle, runtime: RUNTIME });
+    // a frame out of sight may not know its own size yet
+    const size = cover && iframe.current ? { width: iframe.current.offsetWidth, height: iframe.current.offsetHeight } : undefined;
+    send({ type: "start", code, ...dataRef.current, size, theme, limits, bundle: pixiBundle, runtime: RUNTIME });
     send({ type: "speed", speed: speed * rate }); send({ type: "loop", loop }); send({ type: "play", playing: cover ? coverPlaying : playing });
   };
   const togglePlay = () => { const next = !playing; setPlaying(next); send({ type: "play", playing: next }); };
@@ -170,7 +185,7 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
   useEffect(() => { if (cover && error) coverFailedRef.current?.(); }, [cover, error]);
   useEffect(() => {
     if (!cover) return;
-    if (!coverPlaying) send({ type: "seek", t: 0 });
+    if (!coverPlaying && !stillRef.current) send({ type: "seek", t: 0 });
     send({ type: "play", playing: coverPlaying });
   }, [cover, coverPlaying, send]);
   const progress = timeline.durationSeconds > 0 ? Math.min(100, time / timeline.durationSeconds * 100) : 0;

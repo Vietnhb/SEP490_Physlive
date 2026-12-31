@@ -3,7 +3,8 @@ import { ShimmerBar, ShimmerText } from "../../../shared/ui/Shimmer";
 import { gradeText } from "../../../shared/lib/decimal";
 import s from "./StudentAssignmentList.module.css";
 import { PhysicsPoster } from "../../library/components/PhysicsPoster";
-import { activityOf, assignmentKind, dueDistance, dueMoment } from "../model/assignmentPresentation";
+import { AssignmentCover } from "./AssignmentCover";
+import { activityOf, dueDistance, dueMoment } from "../model/assignmentPresentation";
 import RefreshButton from "../../../shared/ui/RefreshButton";
 import { compareStudentWork, studentAssignmentState, studentAssignmentSummary } from "../model/studentAssignmentState";
 import { missedDeadline } from "../model/assignmentDeadline";
@@ -115,7 +116,7 @@ export function AssignmentList({ assignments, loading, error, onRefresh, onSelec
       const { label: status, color, action, actionable } = studentAssignmentState(item, now);
       const scored = (missed || item.score != null) && !item.retryAllowed;
       return <li key={item.id} className={s.row}>
-        <span className={s.poster}><PhysicsPoster kind={assignmentKind(item)} /></span>
+        <span className={s.poster}><AssignmentCover item={item} /></span>
         <div className={s.rowText}>
           <div className={s.rowState}><Badge color={color} size="2">{status}</Badge>{actionable && item.dueAt && Date.parse(item.dueAt) > now && <span>{dueDistance(item.dueAt, now)}</span>}</div>
           <h2 title={item.title}>{item.title}</h2>

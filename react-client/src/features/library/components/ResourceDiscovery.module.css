@@ -116,6 +116,7 @@
 .studentCatalog button small { flex-shrink:0; color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; }
 .studentCatalog button.studentModule { padding-left:24px; font-size:13.5px; font-weight:400; color:var(--ink-2); }
 .studentCommunity .toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:0; background:transparent; border:0; }
+.studentCommunity .toolbar + .resourceGrid { margin-top:18px; }
 .studentCommunity .search { flex:1; min-width:200px; }
 .studentCommunity .filterRow { gap:10px; }
 .studentCommunity .sort { min-width:130px; }

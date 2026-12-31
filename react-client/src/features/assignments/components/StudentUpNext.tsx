@@ -3,6 +3,7 @@ import { ShimmerBlock } from "../../../shared/ui/Shimmer";
 import { Button } from "@radix-ui/themes";
 import type { Assignment } from "../../../shared/types/physlive";
 import { PhysicsPoster } from "../../library/components/PhysicsPoster";
+import { AssignmentCover } from "./AssignmentCover";
 import LearningIcon from "../../../shared/ui/LearningIcon";
 import { useAssignmentClock } from "../../../shared/hooks/useAssignmentClock";
 import { activityLabels } from "../model/activityLabels";
@@ -40,21 +41,20 @@ export function StudentUpNext({ assignments, loading, error, onRefresh, onSelect
     <div className={s.heroPoster}><PhysicsPoster kind="general" tone="solid" animated /></div>
   </section>;
   const state = studentAssignmentState(first, now);
-  const kind = assignmentKind(first);
   return <>
-    <section className={s.hero} data-field={physicsField(kind)} aria-label="Bài cần làm tiếp theo">
+    <section className={s.hero} data-field={physicsField(assignmentKind(first))} aria-label="Bài cần làm tiếp theo">
       <div className={s.heroText}>
         <p className={s.heroStatus}><strong>{state.label}</strong>{state.key !== "late" && <span>{dueDistance(first.dueAt, now)}</span>}</p>
         <h2 title={first.title}>{first.title}</h2>
         <p className={s.heroMeta}>{[first.className, activityLabels[activityOf(first)], first.dueAt && `Hạn ${dueMoment(first.dueAt)}`].filter(Boolean).join(" · ")}</p>
         <div className={s.heroActions}><Button size="3" className={s.heroButton} onClick={() => onSelect(first)} aria-label={`${state.action}: ${first.title}`}>{state.action}<LearningIcon name="arrow" /></Button></div>
       </div>
-      <div className={s.heroPoster}><PhysicsPoster kind={kind} tone="solid" animated /></div>
+      <div className={s.heroPoster}><AssignmentCover item={first} tone="solid" animated /></div>
     </section>
     {rest.length > 0 && <section className={s.following} aria-labelledby="student-following-title">
       <div className={s.sectionHead}><h2 id="student-following-title">Tiếp theo</h2>{rest.length > FOLLOWING && <Button variant="ghost" onClick={onAll}>Còn {rest.length - FOLLOWING} bài nữa<LearningIcon name="arrow" /></Button>}</div>
       <ul>{rest.slice(0, FOLLOWING).map(item => <li key={item.id}><button type="button" className={s.nextCard} onClick={() => onSelect(item)}>
-        <span className={s.nextPoster}><PhysicsPoster kind={assignmentKind(item)} /></span>
+        <span className={s.nextPoster}><AssignmentCover item={item} /></span>
         <span className={s.nextText}><strong title={item.title}>{item.title}</strong><small>{studentAssignmentState(item, now).label} · {dueDistance(item.dueAt, now)}</small></span>
       </button></li>)}</ul>
     </section>}
