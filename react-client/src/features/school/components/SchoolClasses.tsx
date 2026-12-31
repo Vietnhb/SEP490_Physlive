@@ -25,7 +25,7 @@ import modal from "../../../shared/ui/ModalScroll.module.css";
 import { NoticeToast } from "../../../shared/ui/NoticeToast";
 
 type ClassStatistics = {
-  activeClasses: number; unassignedClasses: number; averageSize: number; minimumSize: number; maximumSize: number;
+  activeClasses: number; unassignedClasses: number; averageSize: number;
   enrolledStudents: number; multiClassStudents: number;
   grades: { gradeLevel: number; classCount: number; averageSize: number }[];
   needsAttention: { id: string; name: string; gradeLevel: number; studentCount: number }[];
@@ -141,7 +141,6 @@ export default function SchoolClasses() {
       { art: "class", label: "Lớp đang hoạt động", value: stats?.activeClasses },
       { art: "teacher", label: "Chưa có giáo viên", value: stats?.unassignedClasses, attention: Boolean(stats?.unassignedClasses) },
       { art: "students", label: "Học sinh đã xếp lớp", value: stats?.enrolledStudents, note: stats?.multiClassStudents ? `${number(stats.multiClassStudents)} em học nhiều lớp` : undefined },
-      { art: "balance", label: "Sĩ số mỗi lớp", value: stats?.activeClasses ? (stats.minimumSize === stats.maximumSize ? number(stats.minimumSize) : `${number(stats.minimumSize)} đến ${number(stats.maximumSize)}`) : null },
     ]} />
     {statistics.error && <div role="alert" className="admin-error-banner">Không thể tải thống kê lớp học.<Button variant="soft" onClick={() => void statistics.refresh()}>Thử lại</Button></div>}
     <div className={s.directoryLayout}>
