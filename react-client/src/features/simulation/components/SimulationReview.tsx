@@ -77,12 +77,17 @@ const formatBound = (value: number) => formatNumber(value, 6);
 const bindingSource = (row: SimulationFormulaBinding) =>
   { if (row.source === "PARAMETER") { return `thanh trượt “${row.parameterLabel || row.parameter}”`; } if (row.source === "OUTPUT") { return `${row.outputLabel || row.output} của “${row.participantLabel || row.participant}”`; } if (row.source === "FIXED") { return "giá trị cố định (không có thanh trượt)"; } return "giá trị mặc định của định luật"; };
 
-/** Value → law-input table taken from the signed plan, so a wrong binding is visible before confirming. */
-function BindingTable({ bindings }: Readonly<{ bindings: SimulationFormulaBinding[] }>) {
+/** Value → law-input table taken from the signed plan, so a wrong binding is visible before confirming; with `values`, the sliders as they stand now. */
+function BindingTable({ bindings, parameters, values }: Readonly<{ bindings: SimulationFormulaBinding[]; parameters?: readonly SimulationParameter[]; values?: Record<string, number> }>) {
+  const now = (row: SimulationFormulaBinding) => {
+    const moved = row.parameter === undefined ? undefined : values?.[row.parameter];
+    // a law may take the slider's quantity in another unit: only one that starts from the same number follows it
+    return moved !== undefined && parameters?.find(item => item.name === row.parameter)?.value === row.value ? moved : row.value;
+  };
   return <table className="simulation-bindings">
     <caption>Giá trị đưa vào công thức</caption>
     <thead><tr><th scope="col">Đại lượng trong định luật</th><th scope="col">Giá trị</th><th scope="col">Lấy từ</th></tr></thead>
-    <tbody>{bindings.map(row => <tr key={row.quantity}>
+    <tbody>{bindings.map(row => ({ ...row, value: now(row) })).map(row => <tr key={row.quantity}>
       <td>{row.label}</td>
       <td className="simulation-bindings__value">{typeof row.value === "number" && Number.isFinite(row.value)
         ? `${formatNumber(Number(row.value), 6)} ${prettyUnit(row.unit)}`.trim() : "—"}</td>
@@ -100,7 +105,7 @@ export function ChosenValues({ values }: Readonly<{ values?: readonly string[] }
   </div>;
 }
 
-export function FormulaReview({ intent }: Readonly<{ intent: Pick<IntentResult, "formulas" | "simulationSpec"> }>) {
+export function FormulaReview({ intent, values }: Readonly<{ intent: Pick<IntentResult, "formulas" | "simulationSpec">; /** Where the sliders stand, when they can be moved. */ values?: Record<string, number> }>) {
   const labels = new Map((intent.simulationSpec?.physicsModels ?? []).map(model => [model.id, model.label]));
   return <div className="simulation-formulas">
     <h3>Công thức áp dụng</h3>
@@ -108,7 +113,7 @@ export function FormulaReview({ intent }: Readonly<{ intent: Pick<IntentResult, 
       <strong>{formula.label || labels.get(formula.modelId) || "Đối tượng"}</strong>
       {formula.canonical.map((equation, index) => <MathFormula key={index} /* NOSONAR: read-only list rebuilt from the same data on every render and never reordered; its position is its identity */ equation={equation} block />)}
       {!!formula.derived?.length && <div><span>Suy ra: </span>{formula.derived.map((equation, index) => <span key={index} /* NOSONAR: read-only list rebuilt from the same data on every render and never reordered; its position is its identity */>{index > 0 && "; "}<MathFormula equation={equation} /></span>)}</div>}
-      {!!formula.bindings?.length && <BindingTable bindings={formula.bindings} />}
+      {!!formula.bindings?.length && <BindingTable bindings={formula.bindings} parameters={intent.simulationSpec?.parameters} values={values} />}
     </div>) : <p>Hiện chưa có công thức tính toán đã kiểm duyệt cho tình huống này; hình sẽ chỉ mang tính minh họa.</p>}
   </div>;
 }

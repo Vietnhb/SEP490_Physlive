@@ -114,7 +114,7 @@ button.tab[aria-selected="true"]:hover {
   background: transparent;
   color: var(--gray-12);
   font-weight: 600;
-  box-shadow: inset 0 -2px 0 #147B84;
+  box-shadow: inset 0 -2px 0 var(--accent-9);
   transform: none;
 }
 
@@ -127,7 +127,7 @@ button.tab[aria-selected="true"]:hover {
   padding: 0 7px;
   border-radius: 999px;
   background: #E0F1EC;
-  color: #0E6A73;
+  color: var(--accent-11);
   font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -135,7 +135,7 @@ button.tab[aria-selected="true"]:hover {
 
 :global(.dark) .tabCount {
   background: rgba(63, 179, 188, 0.16);
-  color: #7FD0D6; /* NOSONAR: dark theme only; on the dark surface this tint gives at least 5.3:1 */
+  color: var(--accent-11); /* NOSONAR: dark theme only; on the dark surface this tint gives at least 5.3:1 */
 }
 
 /* Filter strip */
@@ -227,7 +227,7 @@ button.tab[aria-selected="true"]:hover {
 }
 
 .cardHighlight {
-  border-color: #147B84;
+  border-color: var(--accent-9);
   box-shadow: 0 0 0 3px rgba(20, 123, 132, 0.22);
 }
 
@@ -290,7 +290,7 @@ button.tab[aria-selected="true"]:hover {
   padding: 0 9px;
   border-radius: 999px;
   background: #E4F3F4;
-  color: #0E6A73;
+  color: var(--accent-11);
   font-size: 12px;
   font-weight: 500;
 }
@@ -321,7 +321,7 @@ button.tab[aria-selected="true"]:hover {
 
 :global(.dark) .tagMe {
   background: rgba(63, 179, 188, 0.16);
-  color: #7FD0D6; /* NOSONAR: dark theme only; on the dark surface this tint gives at least 5.3:1 */
+  color: var(--accent-11); /* NOSONAR: dark theme only; on the dark surface this tint gives at least 5.3:1 */
 }
 
 :global(.dark) .tagOther {
@@ -401,7 +401,7 @@ button.tab[aria-selected="true"]:hover {
 }
 
 .topicLink {
-  color: #0E6A73;
+  color: var(--accent-11);
   font-weight: 500;
   text-decoration: none;
   margin-left: 4px;
@@ -413,7 +413,7 @@ button.tab[aria-selected="true"]:hover {
 }
 
 :global(.dark) .topicLink {
-  color: #7FD0D6;
+  color: var(--accent-11);
 }
 
 .field {
@@ -467,90 +467,11 @@ button.tab[aria-selected="true"]:hover {
 }
 
 /* Buttons */
-button.primaryBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 14px;
-  border-radius: 9px;
-  border: 1px solid transparent;
-  background: #147B84;
-  color: #FFFFFF;
-  font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color 140ms ease;
-}
+.primaryBtn { composes: primary from "./ReviewerButtons.module.css"; }
 
-button.primaryBtn:hover:not(:disabled) {
-  background: #0E6A73;
-  color: #FFFFFF;
-  transform: none;
-}
+.surfaceBtn { composes: surface from "./ReviewerButtons.module.css"; }
 
-button.primaryBtn:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-button.surfaceBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 34px;
-  padding: 0 13px;
-  border-radius: 9px;
-  border: 1px solid var(--gray-5);
-  background: var(--color-panel-solid);
-  color: var(--gray-12);
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease;
-}
-
-button.surfaceBtn:hover:not(:disabled) {
-  background: var(--gray-2);
-  border-color: var(--gray-7);
-  color: var(--gray-12);
-  transform: none;
-}
-
-button.surfaceBtn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-button.ghostBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 32px;
-  padding: 0 12px;
-  border-radius: 9px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--gray-11);
-  font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color 140ms ease, color 140ms ease;
-}
-
-button.ghostBtn:hover:not(:disabled) {
-  background: var(--gray-3);
-  color: var(--gray-12);
-  transform: none;
-}
+.ghostBtn { composes: ghost from "./ReviewerButtons.module.css"; }
 
 /* Right insight cards */
 .cardMuted {
@@ -592,8 +513,8 @@ button.ghostBtn:hover:not(:disabled) {
 }
 
 .hrowBtnActive {
-  background: #E6F4F1;
-  border-color: #99D5D9;
+  background: var(--accent-3);
+  border-color: var(--accent-6);
 }
 
 :global(.dark) .hrowBtnActive {

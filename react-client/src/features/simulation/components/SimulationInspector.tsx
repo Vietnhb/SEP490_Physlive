@@ -171,7 +171,7 @@ export default function SimulationInspector({ experiment, explanation, save, lib
             {intent ? (
               <div style={{ marginTop: 10 }}>
                 {intent.explanation && <p className="simulation-explanation">{intent.explanation}</p>}
-                {(!simulation || Boolean(intent.formulas?.length)) && <FormulaReview intent={intent} />}
+                {(!simulation || Boolean(intent.formulas?.length)) && <FormulaReview intent={intent} values={simulation ? values : undefined} />}
                 {simulation && !intent.explanation && !intent.formulas?.length && <p className="simulation-muted">Mô phỏng này được lưu không kèm lời giải thích và công thức.</p>}
               </div>
             ) : (

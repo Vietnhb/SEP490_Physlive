@@ -27,14 +27,14 @@ export function canUseSupport(user: PermissionHolder | null | undefined): boolea
 export const PERMISSION_LABELS: Record<PermissionCode, string> = {
   TEACH: 'Giáo viên',
   DEPARTMENT_HEAD_PHYSICS: 'Tổ trưởng bộ môn Vật Lý',
-  CONTENT_EDIT: 'Biên soạn',
+  CONTENT_EDIT: 'Soạn chủ đề vật lý',
   CONTENT_REVIEW: 'Kiểm duyệt',
 };
 
 export const PERMISSION_HINTS: Record<PermissionCode, string> = {
   TEACH: 'Tạo mô phỏng, quản lý thư viện cá nhân, giao bài và chấm bài cho lớp được phân công',
   DEPARTMENT_HEAD_PHYSICS: 'Phân công giáo viên và học sinh, xem bài giao toàn trường, duyệt nội dung chia sẻ nội bộ',
-  CONTENT_EDIT: 'Chỉnh sửa ngữ cảnh và dữ liệu chuẩn',
+  CONTENT_EDIT: 'Thêm, sửa, phê duyệt chủ đề và định luật dùng để đối chiếu mô phỏng',
   CONTENT_REVIEW: 'Kiểm duyệt nội dung cộng đồng',
 };
 

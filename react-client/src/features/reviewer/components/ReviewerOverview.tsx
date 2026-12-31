@@ -2,12 +2,17 @@ import { failedLoads } from "../../../shared/hooks/failedLoad";
 import LoadFailed from "../../../shared/ui/LoadFailed";
 import PageArt from "../../../shared/ui/PageArt";
 import Figures, { type Figure } from "../../../shared/ui/Figures";
-import { ShimmerBars, ShimmerChart, ShimmerRows } from "../../../shared/ui/Shimmer";
+import { ShimmerRows } from "../../../shared/ui/Shimmer";
 import { useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { ReloadIcon } from "@radix-ui/react-icons";
 import { useResource } from "../../../shared/hooks/operationsData";
+import type { ComplaintPage } from "../../support/api/supportApi";
+import type { LibraryItem } from "../../../shared/types/physlive";
 import type { ReviewerAccess, ReviewerView } from "../model/reviewerAccess";
+import { timeAgo } from "../model/reviewerUtils";
+import { SimulationTopicThumb } from "./ModerationArt";
+import { SlaBadge } from "./ReviewerKit";
 import s from "./ReviewerOverview.module.css";
 
 type SchemaSummary = {
@@ -18,27 +23,22 @@ type SchemaSummary = {
   grade?: string | null;
 };
 
-type PersonalUsageReport = {
-  currentMonth: string;
-  currentMonthTokens: number;
-  currentMonthCalls: number;
-  totalTokens: number;
-  totalCalls: number;
-  monthlyHistory: { month: string; tokens: number; calls: number }[];
-  byModel?: { key: string; tokens: number; calls: number }[];
-  bySchema: { key: string; label?: string; tokens: number; calls: number }[];
-};
-
 type LibraryCounts = { PENDING?: number; APPROVED?: number; FEATURED?: number; REJECTED?: number };
 type ComplaintCounts = { open?: number; read?: number };
 type GapCounts = { OPEN?: number };
 
-type SandboxItem = {
-  id: string;
-  schemaId: string;
-  topicName?: string | null;
-  validationStatus?: string | null;
+type TopicChange = { id: string; schemaVersionId: string; schemaId: string; topicName: string; version: string; actorName?: string | null; action: string; createdAt: string };
+type Waiting = { id: string; kind: string; title: string; by?: string | null; createdAt: string; to: string };
+
+const CHANGES: Record<string, { label: string; dot: string }> = {
+  CREATE_DRAFT: { label: "Tạo bản nháp", dot: "var(--amber-9)" },
+  UPDATE_DRAFT: { label: "Sửa bản nháp", dot: "var(--amber-9)" },
+  APPROVE: { label: "Phê duyệt", dot: "var(--teal-9)" },
+  RETIRE: { label: "Ngừng dùng", dot: "var(--gray-8)" },
+  AUTO_RETIRE: { label: "Ngừng dùng, có bản mới thay", dot: "var(--gray-8)" },
 };
+const SHOWN_WAITING = 5;
+const SHOWN_CHANGES = 7;
 
 type DonutSlice = {
   label: string;
@@ -46,25 +46,13 @@ type DonutSlice = {
   color: string;
 };
 
-const DONUT_COLORS = ["#0d9488", "#6366f1", "#f59e0b", "#ec4899", "#0ea5e9", "#84cc16"];
+const DONUT_COLORS = ["#0d9488", "#6366f1", "#f59e0b", "#ec4899"];
 
 const number = (value: number) => value.toLocaleString("vi-VN");
 
 function shortGreetingName(name?: string): string {
   const parts = (name || "").trim().split(/\s+/).filter(Boolean);
   return parts.at(-1) ?? "bạn";
-}
-
-function monthShort(ym?: string): string {
-  if (!ym) return "—";
-  const [y, m] = ym.split("-");
-  return y && m ? `T${Number(m)}/${y.slice(-2)}` : ym;
-}
-
-function monthFull(ym?: string): string {
-  if (!ym) return "Tháng này";
-  const [y, m] = ym.split("-");
-  return y && m ? `Tháng ${Number(m)}/${y}` : ym;
 }
 
 function DonutChart({
@@ -141,7 +129,7 @@ function DonutChart({
         </div>
       </div>
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 7, flex: 1, minWidth: 150 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 7, flex: 1, minWidth: 150, maxWidth: 360 }}>
         {computedSlices.map(seg => (
           <div key={seg.label} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, fontSize: 12.5 }}>
             <span style={{ display: "inline-flex", alignItems: "center", gap: 7, minWidth: 0 }}>
@@ -163,55 +151,39 @@ export function ReviewerOverview({
   name,
   onOpen,
 }: Readonly<{ access: ReviewerAccess; name?: string; onOpen: (view: ReviewerView) => void }>) {
-  const navigate = useNavigate();
   const canHandleComplaints = access.canReview && !access.isManager;
 
-  const usageResource = useResource<PersonalUsageReport>("/reviewer/ai-usage?month=ALL", access.canEdit);
   const schemasResource = useResource<SchemaSummary[]>("/reviewer/schemas/summary", access.canEdit);
-  const sandboxResource = useResource<SandboxItem[]>("/reviewer/sandbox-simulations", access.canEdit);
   const libraryCountsResource = useResource<LibraryCounts>("/reviewer/library/counts", access.canReview);
   const complaintCountsResource = useResource<ComplaintCounts>("/support/complaints/counts", canHandleComplaints);
   const gapCountsResource = useResource<GapCounts>("/reviewer/law-gaps/counts", access.canEdit);
 
-  const usage = usageResource.data;
+  const pendingResource = useResource<{ items: LibraryItem[] }>(`/reviewer/library/page?status=PENDING&page=0&size=${SHOWN_WAITING}`, access.canReview);
+  const complaintsResource = useResource<ComplaintPage>(`/support/complaints/review/page?group=TODO&page=0&size=${SHOWN_WAITING}`, canHandleComplaints);
+  const changesResource = useResource<TopicChange[]>("/reviewer/schemas/history", access.canEdit);
+
   const schemas = useMemo(() => schemasResource.data ?? [], [schemasResource.data]);
-  const sandboxes = useMemo(() => sandboxResource.data ?? [], [sandboxResource.data]);
   const pendingModeration = libraryCountsResource.data?.PENDING ?? 0;
   const openComplaints = (complaintCountsResource.data?.open ?? 0) + (complaintCountsResource.data?.read ?? 0);
   const openGaps = gapCountsResource.data?.OPEN ?? 0;
 
   const refreshing =
-    usageResource.refreshing
-    || schemasResource.refreshing
-    || sandboxResource.refreshing
+    schemasResource.refreshing
     || libraryCountsResource.refreshing
     || complaintCountsResource.refreshing
-    || gapCountsResource.refreshing;
+    || gapCountsResource.refreshing
+    || pendingResource.refreshing
+    || complaintsResource.refreshing
+    || changesResource.refreshing;
   const refresh = () => {
     void Promise.all([
-      ...(access.canEdit ? [usageResource.refresh(), schemasResource.refresh(), sandboxResource.refresh(), gapCountsResource.refresh()] : []),
-      ...(access.canReview ? [libraryCountsResource.refresh()] : []),
-      ...(canHandleComplaints ? [complaintCountsResource.refresh()] : []),
+      ...(access.canEdit ? [schemasResource.refresh(), gapCountsResource.refresh(), changesResource.refresh()] : []),
+      ...(access.canReview ? [libraryCountsResource.refresh(), pendingResource.refresh()] : []),
+      ...(canHandleComplaints ? [complaintCountsResource.refresh(), complaintsResource.refresh()] : []),
     ]);
   };
 
-  // Monthly vertical bar chart (up to 6 recent months, chronological left → right)
-  const monthlyBars = useMemo(() => {
-    const raw = (usage?.monthlyHistory ?? []).slice(0, 6).reverse();
-    return raw;
-  }, [usage?.monthlyHistory]);
-  const maxMonthTokens = Math.max(1, ...monthlyBars.map(m => m.tokens));
-
-  // Donut 1: Personal token share by Model (helps reviewer choose cost-effective models)
-  const modelSlices = useMemo<DonutSlice[]>(() => {
-    const used = (usage?.byModel ?? []).filter(b => b.tokens > 0);
-    const shown = used.slice(0, 5).map((b, idx) => ({ label: b.key, value: b.tokens, color: DONUT_COLORS[idx] }));
-    // the rest stays in the ring: without it the shares would not be of the total written at its centre
-    const rest = used.slice(5).reduce((sum, b) => sum + b.tokens, 0);
-    return rest > 0 ? [...shown, { label: `${used.length - 5} model khác`, value: rest, color: DONUT_COLORS[5] }] : shown;
-  }, [usage?.byModel]);
-
-  // Donut 2: Physics topics distribution by grade (active APPROVED topics)
+  // Physics topics distribution by grade (active APPROVED topics)
   const topicStats = useMemo(() => {
     const approved = schemas.filter(item => item.lifecycleStatus === "APPROVED");
     const drafts = schemas.filter(item => item.lifecycleStatus === "DRAFT");
@@ -232,11 +204,12 @@ export function ReviewerOverview({
     return { approvedCount: approved.length, draftCount: drafts.length, slices };
   }, [schemas]);
 
-  // Horizontal bar: Top topics tested by this reviewer
-  const testedTopics = useMemo(() => {
-    return (usage?.bySchema ?? []).filter(b => b.tokens > 0).slice(0, 5);
-  }, [usage?.bySchema]);
-  const maxTestedTokens = Math.max(1, ...testedTopics.map(t => t.tokens));
+  // Oldest first: who has waited longest is seen to first
+  const waiting: Waiting[] = [
+    ...(pendingResource.data?.items ?? []).map(item => ({ id: item.id, kind: "Mô phỏng chờ duyệt", title: item.title, by: item.sharedByName, createdAt: item.createdAt, to: "/reviewer/moderation" })),
+    ...(complaintsResource.data?.items ?? []).map(item => ({ id: item.id, kind: "Khiếu nại", title: item.subject, by: item.senderName, createdAt: item.createdAt, to: "/reviewer/complaints" })),
+  ].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).slice(0, SHOWN_WAITING);
+  const changes = (changesResource.data ?? []).slice(0, SHOWN_CHANGES);
 
   const known = (loading: boolean, value: number) => loading ? null : value;
   const waitingWork: Figure[] = [
@@ -248,7 +221,7 @@ export function ReviewerOverview({
     ] : []),
   ];
 
-  const failed = failedLoads(usageResource, schemasResource, sandboxResource, libraryCountsResource, complaintCountsResource, gapCountsResource);
+  const failed = failedLoads(schemasResource, libraryCountsResource, complaintCountsResource, gapCountsResource, pendingResource, complaintsResource, changesResource);
   if (failed.length) return <div className={s.page}><LoadFailed title="Tổng quan" parts={failed} /></div>;
   return (
     <div className={s.page} data-testid="reviewer-dashboard" data-analytics="dashboard" data-dashboard-role="reviewer">
@@ -279,144 +252,68 @@ export function ReviewerOverview({
 
       <Figures label="Việc đang chờ" items={waitingWork} />
 
-      {/* Personal Visual Charts Grid */}
-      {access.canEdit && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, max(340px, 40%)), 1fr))", gap: 16, marginBottom: 16 }}>
-          {/* Vertical Bar Chart: Personal Monthly Tokens */}
-          <section className={s.card} aria-labelledby="ov-monthly-tokens">
-            <div className={s.cardHeader}>
-              <div>
-                <h2 className={s.cardTitle} id="ov-monthly-tokens">Token AI của bạn theo tháng</h2>
-                <p style={{ fontSize: 12, color: "var(--gray-11)", margin: "2px 0 0" }}>
-                  {monthFull(usage?.currentMonth)}: {number(usage?.currentMonthTokens ?? 0)} token ({number(usage?.currentMonthCalls ?? 0)} lượt) · Tổng: {number(usage?.totalTokens ?? 0)}
-                </p>
+      <div className={s.columns}>
+        <div className={s.column}>
+          {(access.canReview || canHandleComplaints) && (
+            <section className={s.card} aria-labelledby="ov-waiting">
+              <div className={s.cardHeader}><h2 className={s.cardTitle} id="ov-waiting">Chờ lâu nhất</h2></div>
+              {pendingResource.loading || complaintsResource.loading
+                ? <div className={s.cardLoading}><ShimmerRows rows={2} rowHeight={52} /></div>
+                : <ul className={s.rows}>
+                    {waiting.length === 0 && <li className={s.nothing}>Không có mô phỏng hay khiếu nại nào đang chờ.</li>}
+                    {waiting.map(item => <li key={item.id}><Link to={item.to} className={s.row}>
+                      <span className={s.rowThumb}><SimulationTopicThumb title={item.title} /></span>
+                      <span className={s.rowText}>
+                        <strong>{item.title}</strong>
+                        <small>{[item.kind, item.by, timeAgo(item.createdAt)].filter(Boolean).join(" · ")}</small>
+                      </span>
+                      <SlaBadge createdAt={item.createdAt} />
+                    </Link></li>)}
+                  </ul>}
+            </section>
+          )}
+          {access.canEdit && (
+            <section className={s.card} aria-labelledby="ov-topics-grade">
+              <div className={s.cardHeader}>
+                <h2 className={s.cardTitle} id="ov-topics-grade">Chủ đề vật lý theo khối lớp</h2>
+                <span style={{ fontSize: 12, color: "var(--gray-11)" }}>
+                  {number(topicStats.approvedCount)} đang dùng · {number(topicStats.draftCount)} bản nháp
+                </span>
               </div>
-              <button
-                type="button"
-                className={s.surfaceBtn}
-                style={{ fontSize: 12, padding: "4px 10px" }}
-                onClick={() => navigate("/reviewer/ai-usage")}
-              >
-                Chi tiết →
-              </button>
-            </div>
-            <div style={{ padding: "12px 18px 18px" }}>
-              {usageResource.loading && <ShimmerChart height={150} label="Đang tải số token theo tháng…" />}
-              {!usageResource.loading && (monthlyBars.length === 0 ? (
-                <p style={{ fontSize: 13, color: "var(--gray-11)", margin: 0 }}>
-                  Chưa có lượt gọi AI kiểm thử nào từ tài khoản của bạn.
-                </p>
-              ) : (
-                <div style={{ display: "flex", alignItems: "flex-end", gap: 14, height: 150, paddingTop: 18 }}>
-                  {monthlyBars.map(item => {
-                    const heightPct = Math.max(12, Math.round((item.tokens / maxMonthTokens) * 100));
-                    const isCurrent = item.month === usage?.currentMonth;
-                    return (
-                      <div
-                        key={item.month}
-                        style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 6, height: "100%", justifyContent: "flex-end" }}
-                        title={`${monthFull(item.month)}: ${number(item.tokens)} token (${number(item.calls)} lượt)`}
-                      >
-                        <span style={{ fontSize: 12, color: "var(--gray-11)", fontVariantNumeric: "tabular-nums" }}>
-                          {item.tokens >= 1000 ? `${(item.tokens / 1000).toFixed(1)}k` : number(item.tokens)}
-                        </span>
-                        <div
-                          style={{
-                            width: "100%",
-                            maxWidth: 44,
-                            height: `${heightPct}%`,
-                            borderRadius: "8px 8px 4px 4px",
-                            background: isCurrent ? "#0d9488" : "#818cf8",
-                            transition: "height 0.25s ease",
-                          }}
-                        />
-                        <span style={{ fontSize: 12, color: "var(--gray-11)" }}>{monthShort(item.month)}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {/* Donut Chart: Personal Token Share by Model */}
-          <section className={s.card} aria-labelledby="ov-model-donut">
-            <div className={s.cardHeader}>
-              <h2 className={s.cardTitle} id="ov-model-donut">Phân bố Token theo Model của bạn</h2>
-              <span style={{ fontSize: 12, color: "var(--gray-11)" }}>{number(usage?.totalCalls ?? 0)} lượt gọi</span>
-            </div>
-            <div style={{ padding: "14px 18px 18px" }}>
-              <DonutChart
-                loading={usageResource.loading}
-                slices={modelSlices}
-                centerValue={usage?.totalTokens ? (usage.totalTokens >= 1000 ? `${(usage.totalTokens / 1000).toFixed(1)}k` : number(usage.totalTokens)) : "0"}
-                centerLabel="tổng token"
-                emptyText="Chưa có dữ liệu model AI của tài khoản bạn."
-              />
-            </div>
-          </section>
-
-          {/* Donut Chart: Topics by Grade */}
-          <section className={s.card} aria-labelledby="ov-topics-grade">
-            <div className={s.cardHeader}>
-              <h2 className={s.cardTitle} id="ov-topics-grade">Chủ đề vật lý theo khối lớp</h2>
-              <span style={{ fontSize: 12, color: "var(--gray-11)" }}>
-                {number(topicStats.approvedCount)} đang dùng · {number(topicStats.draftCount)} bản nháp
-              </span>
-            </div>
-            <div style={{ padding: "14px 18px 18px" }}>
-              <DonutChart
-                loading={schemasResource.loading}
-                slices={topicStats.slices}
-                centerValue={number(topicStats.approvedCount)}
-                centerLabel="đang dùng"
-                emptyText="Chưa có chủ đề vật lý nào được phê duyệt."
-              />
-            </div>
-          </section>
-
-          {/* Horizontal Bar Chart: Topics You Tested Most */}
-          <section className={s.card} aria-labelledby="ov-tested-topics">
-            <div className={s.cardHeader}>
-              <h2 className={s.cardTitle} id="ov-tested-topics">Chủ đề bạn kiểm thử gần đây</h2>
-              <span style={{ fontSize: 12, color: "var(--gray-11)" }}>
-                {number(sandboxes.length)} mô phỏng đã lưu
-              </span>
-            </div>
-            <div style={{ padding: "14px 18px 18px", display: "flex", flexDirection: "column", gap: 10 }}>
-              {usageResource.loading && <ShimmerBars rows={3} label="Đang tải chủ đề đã kiểm thử…" />}
-              {!usageResource.loading && (testedTopics.length === 0 ? (
-                <p style={{ fontSize: 13, color: "var(--gray-11)", margin: 0 }}>
-                  Chưa có chủ đề nào được chạy thử từ tài khoản của bạn.
-                </p>
-              ) : (
-                testedTopics.map((item, idx) => (
-                  <div key={item.key || idx} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12.5 }}>
-                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                        {item.label || item.key || "Chủ đề khác"} ({number(item.calls)} lượt)
-                      </span>
-                      <span style={{ fontVariantNumeric: "tabular-nums", color: "var(--gray-11)" }}>
-                        {number(item.tokens)} token
-                      </span>
-                    </div>
-                    <div style={{ height: 7, borderRadius: 999, background: "var(--gray-3)", overflow: "hidden" }}>
-                      <div
-                        style={{
-                          height: "100%",
-                          borderRadius: 999,
-                          background: idx === 0 ? "#0d9488" : "#6366f1",
-                          width: `${Math.max(8, Math.round((item.tokens / maxTestedTokens) * 100))}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
-                ))
-              ))}
-            </div>
-          </section>
+              <div style={{ padding: "14px 18px 18px" }}>
+                <DonutChart
+                  loading={schemasResource.loading}
+                  slices={topicStats.slices}
+                  centerValue={number(topicStats.approvedCount)}
+                  centerLabel="đang dùng"
+                  emptyText="Chưa có chủ đề vật lý nào được phê duyệt."
+                />
+              </div>
+            </section>
+          )}
         </div>
-      )}
+        {access.canEdit && (
+          <section className={s.card} aria-labelledby="ov-changes">
+            <div className={s.cardHeader}>
+              <h2 className={s.cardTitle} id="ov-changes">Chủ đề thay đổi gần đây</h2>
+              <Link to="/reviewer/topics?mode=history" className={s.cardLink}>Xem lịch sử</Link>
+            </div>
+            {changesResource.loading
+              ? <div className={s.cardLoading}><ShimmerRows rows={SHOWN_CHANGES} rowHeight={40} /></div>
+              : <ul className={s.rows}>
+                  {changes.length === 0 && <li className={s.nothing}>Chưa có thay đổi nào.</li>}
+                  {changes.map(entry => <li key={entry.id}><Link to={`/reviewer/topics?${new URLSearchParams({ schemaId: entry.schemaId, versionId: entry.schemaVersionId })}`} className={s.row}>
+                    <i className={s.dot} style={{ background: CHANGES[entry.action]?.dot ?? "var(--gray-8)" }} aria-hidden="true" />
+                    <span className={s.rowText}>
+                      <strong>{entry.topicName}</strong>
+                      <small>{[`v${entry.version}`, CHANGES[entry.action]?.label ?? "Cập nhật", entry.actorName].filter(Boolean).join(" · ")}</small>
+                    </span>
+                    <time className={s.when} dateTime={entry.createdAt}>{timeAgo(entry.createdAt)}</time>
+                  </Link></li>)}
+                </ul>}
+          </section>
+        )}
+      </div>
 
     </div>
   );

@@ -1,0 +1,17 @@
+/* The reviewer pages' own buttons, the size and colours of the shared ones. */
+button.primary, button.surface, button.danger, button.ghost, button.icon {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; gap: 6px;
+  height: 32px; min-height: 32px; padding: 0 12px; border: 1px solid transparent; border-radius: 6px;
+  box-shadow: none; font-family: inherit; font-size: 14px; font-weight: 600; line-height: 1; white-space: nowrap; cursor: pointer; transform: none;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+button.primary { background: var(--accent-9); color: #fff; }
+button.primary:hover:not(:disabled) { background: var(--accent-10); color: #fff; }
+button.danger { background: var(--red-9); color: #fff; }
+button.danger:hover:not(:disabled) { background: var(--red-10); color: #fff; }
+button.surface, button.icon { border-color: var(--gray-6); background: var(--color-panel-solid); color: var(--gray-12); }
+button.surface:hover:not(:disabled), button.icon:hover:not(:disabled) { border-color: var(--gray-8); background: var(--gray-2); color: var(--gray-12); }
+button.ghost { background: transparent; color: var(--gray-11); }
+button.ghost:hover:not(:disabled) { background: var(--gray-3); color: var(--gray-12); }
+button.icon { width: 32px; padding: 0; color: var(--gray-11); }
+button:is(.primary, .surface, .danger, .ghost, .icon):disabled { opacity: 0.5; cursor: not-allowed; }

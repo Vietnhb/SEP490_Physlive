@@ -1,11 +1,11 @@
 import { ShimmerBlock } from "../../../shared/ui/Shimmer";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button, Text } from "@radix-ui/themes";
 import { getSharedSimulation } from "../../simulation/api/simulationApi";
 import { openSharedGeneratedSimulation, type GeneratedSimulationResult } from "../../simulation/api/simulationUnderstandingApi";
 import SavedScene from "../../simulation/components/SavedScene";
 import SceneReview from "../../simulation/components/SceneReview";
-import type { ReviewPart } from "../../simulation/model/sceneReview";
+import { valuesOf, type ReviewPart, type SolveScene } from "../../simulation/model/sceneReview";
 import { solveSharedSimulation } from "../api/moderationApi";
 import PhysicsScene from "../../simulation/components/BackendSimulationView";
 import type { Simulation } from "../../../shared/types/physlive";
@@ -13,7 +13,7 @@ import { indexAtTime } from "../../simulation/model/learningModel";
 import { ReviewerIcon } from "./ReviewerKit";
 
 /** Inline player so the reviewer judges the simulation itself, not just its title; with onPart, everything it carries is laid out and each part gone through is reported. */
-export function SimulationPreviewPane({ simulationId, onLoaded, onScene, onPart, onMeta, errorText }: Readonly<{ simulationId: string; onLoaded?: (ok: boolean) => void; onScene?: (scene: GeneratedSimulationResult) => void; onPart?: (part: ReviewPart) => void; onMeta?: (meta: { schemaId?: string; topic?: string }) => void; errorText?: string }>) {
+export function SimulationPreviewPane({ simulationId, onLoaded, onScene, onPart, onMeta, errorText, startValues, solveWith }: Readonly<{ simulationId: string; onLoaded?: (ok: boolean) => void; onScene?: (scene: GeneratedSimulationResult) => void; onPart?: (part: ReviewPart) => void; onMeta?: (meta: { schemaId?: string; topic?: string }) => void; errorText?: string; /** Lays everything out with working sliders, opened at these values (null: the stored ones). */ startValues?: Record<string, number> | null; solveWith?: SolveScene }>) {
   const [state, setState] = useState<{ id: string; simulation?: Simulation; generated?: GeneratedSimulationResult; error?: string }>({ id: "" });
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -53,8 +53,9 @@ export function SimulationPreviewPane({ simulationId, onLoaded, onScene, onPart,
   const simulation = state.id === simulationId ? state.simulation : undefined;
   const generated = state.id === simulationId ? state.generated : undefined;
   const error = state.id === simulationId ? state.error : undefined;
+  const opened = useMemo(() => generated && startValues ? valuesOf(generated, startValues) : null, [generated, startValues]);
   if (error) return <div className="reviewer-preview reviewer-preview-message" role="alert"><ReviewerIcon name="ban" size={22} /><Text size="2">{error}</Text></div>;
-  if (generated?.simulationSpec.solverTimeline && onPart) return <SceneReview key={simulationId} scene={generated} solve={solve} onPart={onPart} />;
+  if (generated?.simulationSpec.solverTimeline && (onPart || solveWith)) return <SceneReview key={simulationId} scene={generated} solve={solveWith ?? solve} start={opened} onPart={onPart} />;
   if (generated?.simulationSpec.solverTimeline) return <div className="reviewer-preview">
     <SavedScene scene={generated} />
   </div>;

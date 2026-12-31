@@ -127,6 +127,12 @@ button.segItem[aria-selected="true"]:hover {
   margin-bottom: 20px;
 }
 
+/* the two cards are as tall as each other; the boxes fill what is left */
+.insights .card, .insights .cardBody { display: flex; flex-direction: column; }
+.insights .cardBody { flex: 1; }
+.insights .age { flex: 1; }
+.insights .ageBox { display: flex; flex-direction: column; justify-content: center; }
+
 .card {
   border-radius: 16px;
   border: 1px solid var(--gray-4);
@@ -435,7 +441,7 @@ button.segItem[aria-selected="true"]:hover {
 
 .tagMe {
   background: #E4F3F4;
-  color: #0E6A73;
+  color: var(--accent-11);
 }
 
 .tagOther {
@@ -458,7 +464,7 @@ button.segItem[aria-selected="true"]:hover {
   color: #15803D;
 }
 
-:global(.dark) .tagMe { background: rgba(63, 179, 188, 0.16); color: #7FD0D6; /* NOSONAR: dark theme only; on the dark surface this tint gives at least 5.3:1 */ }
+:global(.dark) .tagMe { background: rgba(63, 179, 188, 0.16); color: var(--accent-11); /* NOSONAR: dark theme only; on the dark surface this tint gives at least 5.3:1 */ }
 :global(.dark) .tagOther { background: rgba(224, 122, 162, 0.16); color: #EFA3C1; /* NOSONAR: dark theme only; on the dark surface this tint gives at least 5.3:1 */ }
 :global(.dark) .tagLaw { background: rgba(142, 157, 204, 0.16); color: #B3BEE0; /* NOSONAR: dark theme only; on the dark surface this tint gives at least 5.3:1 */ }
 :global(.dark) .tagLawDone { background: rgba(74, 222, 128, 0.14); color: #86EFAC; /* NOSONAR: dark theme only; on the dark surface this tint gives at least 5.3:1 */ }
@@ -510,83 +516,11 @@ button.segItem[aria-selected="true"]:hover {
 }
 
 /* Buttons */
-button.primaryBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 13px;
-  border-radius: 9px;
-  border: 1px solid transparent;
-  background: #147B84;
-  color: #FFFFFF;
-  font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color 140ms ease;
-}
+.primaryBtn { composes: primary from "./ReviewerButtons.module.css"; }
 
-button.primaryBtn:hover:not(:disabled) {
-  background: #0E6A73;
-  color: #FFFFFF;
-  transform: none;
-}
+.surfaceBtn { composes: surface from "./ReviewerButtons.module.css"; }
 
-button.surfaceBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 12px;
-  border-radius: 9px;
-  border: 1px solid var(--gray-5);
-  background: var(--color-panel-solid);
-  color: var(--gray-12);
-  font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease;
-}
-
-button.surfaceBtn:hover:not(:disabled) {
-  background: var(--gray-2);
-  border-color: var(--gray-7);
-  color: var(--gray-12);
-  transform: none;
-}
-
-button.surfaceBtn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-button.iconBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  border-radius: 9px;
-  border: 1px solid var(--gray-5);
-  background: var(--color-panel-solid);
-  color: var(--gray-11);
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-button.iconBtn:hover:not(:disabled) {
-  background: var(--gray-2);
-  border-color: var(--gray-7);
-  color: var(--gray-12);
-  transform: none;
-}
+.iconBtn { composes: icon from "./ReviewerButtons.module.css"; }
 
 .pager {
   display: flex;
@@ -613,6 +547,8 @@ button.iconBtn:hover:not(:disabled) {
   color: var(--gray-11);
   font-size: 13.5px;
 }
+
+.empty p { margin: 0 0 12px; }
 
 /* Dialog styles (preserved for rich complaint detail modal) */
 .dialogHeader {
@@ -689,7 +625,7 @@ button.iconBtn:hover:not(:disabled) {
 .context summary {
   cursor: pointer;
   font-weight: 500;
-  color: #0E6A73;
+  color: var(--accent-11);
 }
 
 .response {
@@ -736,16 +672,6 @@ button.iconBtn:hover:not(:disabled) {
 
 .reply small {
   font-size: 12px;
-  color: var(--gray-11);
-}
-
-.escalateHint {
-  margin: 0;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: var(--gray-2);
-  font-size: 13px;
-  line-height: 1.5;
   color: var(--gray-11);
 }
 

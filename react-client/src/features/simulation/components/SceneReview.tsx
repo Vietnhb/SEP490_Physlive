@@ -28,8 +28,8 @@ function Part({ part, title, action, onRead, children }: Readonly<{ part: Review
 }
 
 /** Everything a shared simulation carries, on one page: the scene with working sliders, the problem and its explanation, the formulas with their values, the laws it was checked against. */
-export default function SceneReview({ scene, solve, onPart }: Readonly<{ scene: GeneratedSimulationResult; solve: SolveScene; onPart?: (part: ReviewPart) => void }>) {
-  const sliders = useSceneSliders(scene, solve);
+export default function SceneReview({ scene, solve, start, onPart }: Readonly<{ scene: GeneratedSimulationResult; solve: SolveScene; /** The slider values to open with, when they are not the stored ones. */ start?: Record<string, number> | null; onPart?: (part: ReviewPart) => void }>) {
+  const sliders = useSceneSliders(scene, solve, start);
   // the tables wait below the sliders, so the picture stays in view while a slider moves
   const [tables, setTables] = useState<HTMLDivElement | null>(null);
   return <div className={s.review}>
@@ -46,7 +46,7 @@ export default function SceneReview({ scene, solve, onPart }: Readonly<{ scene: 
       <p className={s.problem}>{scene.description}</p>
       <p className={s.text}>{scene.explanation || "Mô phỏng này không có lời giải thích."}</p>
     </Part>
-    <Part part="formulas" title="Công thức áp dụng" onRead={onPart}><div className={s.formulas}><FormulaReview intent={scene} /></div></Part>
+    <Part part="formulas" title="Công thức áp dụng" onRead={onPart}><div className={s.formulas}><FormulaReview intent={scene} values={sliders.values} /></div></Part>
     <Part part="checks" title={sliders.run ? "Đối chiếu định luật với giá trị đang thử" : "Đối chiếu định luật"} onRead={onPart}>
       <SimulationValidationPanel validation={sliders.run?.validation ?? scene.validation} quantities={scene.simulationSpec.model?.quantities} open />
     </Part>

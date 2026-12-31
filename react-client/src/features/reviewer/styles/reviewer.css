@@ -52,6 +52,8 @@
 
 /* Simulation preview */
 .reviewer-academic .reviewer-preview { border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; background: var(--surface-2); }
+/* the player brings its own frame */
+.reviewer-academic .reviewer-preview:has(> .sim-player) { overflow: visible; border: 0; border-radius: 0; background: none; }
 .reviewer-academic .reviewer-preview-stage { height: clamp(260px, 42vh, 420px); }
 .reviewer-academic .reviewer-preview-controls { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-top: 1px solid var(--line); background: var(--surface); }
 .reviewer-academic .reviewer-preview-controls input[type="range"] { flex: 1; min-width: 80px; accent-color: var(--accent); }
@@ -134,7 +136,7 @@
 .reviewer-academic .reviewer-evidence-grid dd { margin: 0; color: var(--ink-2); overflow-wrap: anywhere; font-size: 14px; }
 .reviewer-academic .ops-alert { display: block; padding: 12px 16px; border-radius: var(--radius); margin: 0; font-size: 14px; }
 .reviewer-academic .ops-alert { color: var(--danger); background: var(--danger-soft); border: 1px solid var(--danger-line); }
-.reviewer-academic .ops-alert button:not([class*="rt-"]) { margin-left: 8px; border: 0; background: transparent; color: inherit; text-decoration: underline; cursor: pointer; }
+.reviewer-academic .ops-alert button:not([class*="rt-"]) { margin-left: 8px; border: 0; background: transparent; color: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
 .reviewer-academic .reviewer-panel .ops-alert { margin-bottom: 16px; }
 
 /* ── Responsive ─────────────────────────────────────────── */

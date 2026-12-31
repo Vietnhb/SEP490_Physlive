@@ -275,7 +275,7 @@ export function AssignmentWorkbench({
       <details className={s.more}><summary>Bảng số liệu và đồ thị</summary><div ref={setDataSlot} /></details>
       {(savedScene.explanation || (savedScene.formulas?.length ?? 0) > 0) && !missed && <details className={`${s.more} student-formulas`}><summary>Công thức và giải thích</summary>
         {savedScene.explanation && <Text as="p" size="2" className="simulation-explanation">{savedScene.explanation}</Text>}
-        <FormulaReview intent={savedScene} />
+        <FormulaReview intent={savedScene} values={lab.values} />
       </details>}
     </>}
     {!savedScene && !missed && parameterControls.length > 0 && <div className={s.sliders}><StudentParameterPanel controls={parameterControls} initialValues={parameterInitialValues} draft={parameterDraft} error={parameterError} onChange={onParameterChange} onReset={onParameterReset} /></div>}

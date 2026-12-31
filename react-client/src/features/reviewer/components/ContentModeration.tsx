@@ -349,7 +349,7 @@ export function ContentModeration() {
             <div className={s.queuePager}>
               <button
                 type="button"
-                className={`${s.surfaceBtn} ${s.surfaceBtnSm}`}
+                className={`${s.surfaceBtn}`}
                 disabled={page <= 0}
                 onClick={() => { setPage(p => Math.max(0, p - 1)); setSelectedId(""); }}
               >
@@ -358,7 +358,7 @@ export function ContentModeration() {
               <span>Trang {page + 1}/{totalPages}</span>
               <button
                 type="button"
-                className={`${s.surfaceBtn} ${s.surfaceBtnSm}`}
+                className={`${s.surfaceBtn}`}
                 disabled={page + 1 >= totalPages}
                 onClick={() => { setPage(p => p + 1); setSelectedId(""); }}
               >
@@ -443,7 +443,7 @@ function ClaimBar({ claimedByMe, claimedByOther, holder, busy, onToggle }: Reado
       <span className={s.claimText}>{claimText(claimedByMe, claimedByOther)}</span>
     </div>
     {!claimedByOther && (
-      <button type="button" className={`${s.surfaceBtn} ${s.surfaceBtnSm}`} disabled={busy} onClick={() => onToggle(claimedByMe)}>
+      <button type="button" className={`${s.surfaceBtn}`} disabled={busy} onClick={() => onToggle(claimedByMe)}>
         {claimedByMe ? "Bỏ nhận duyệt" : "Nhận duyệt"}
       </button>
     )}

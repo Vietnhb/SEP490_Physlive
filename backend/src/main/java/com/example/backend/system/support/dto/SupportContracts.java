@@ -49,12 +49,6 @@ public final class SupportContracts {
         }
     }
 
-    public record EscalateLawGapRequest(
-            @Size(max = 80) String schemaId,
-            @Size(max = 200) String topic,
-            @Size(max = 2000) String note) {
-    }
-
     public record ComplaintPage(java.util.List<SupportView> items, int page, int size,
                                 long totalElements, int totalPages) { }
 
@@ -62,18 +56,7 @@ public final class SupportContracts {
                               String subject, String content, SupportStatus status, String adminResponse,
                               Instant createdAt, Instant respondedAt, UUID simulationId, String responderName,
                               boolean reviewerReferred, JsonNode simulationSnapshot,
-                              Integer assignedToId, String assignedToName, boolean hasSimulationSnapshot,
-                              UUID lawGapId, String lawGapStatus) {
-        public SupportView(UUID id, SupportKind kind, Integer senderId, String senderName, String senderEmail,
-                           String subject, String content, SupportStatus status, String adminResponse,
-                           Instant createdAt, Instant respondedAt, UUID simulationId, String responderName,
-                           boolean reviewerReferred, JsonNode simulationSnapshot,
-                           Integer assignedToId, String assignedToName, boolean hasSimulationSnapshot) {
-            this(id, kind, senderId, senderName, senderEmail, subject, content, status, adminResponse,
-                    createdAt, respondedAt, simulationId, responderName, reviewerReferred, simulationSnapshot,
-                    assignedToId, assignedToName, hasSimulationSnapshot, null, null);
-        }
-
+                              Integer assignedToId, String assignedToName, boolean hasSimulationSnapshot) {
         public SupportView(UUID id, SupportKind kind, Integer senderId, String senderName, String senderEmail,
                            String subject, String content, SupportStatus status, String adminResponse,
                            Instant createdAt, Instant respondedAt, UUID simulationId, String responderName,
@@ -81,7 +64,7 @@ public final class SupportContracts {
                            Integer assignedToId, String assignedToName) {
             this(id, kind, senderId, senderName, senderEmail, subject, content, status, adminResponse,
                     createdAt, respondedAt, simulationId, responderName, reviewerReferred, simulationSnapshot,
-                    assignedToId, assignedToName, simulationSnapshot != null, null, null);
+                    assignedToId, assignedToName, simulationSnapshot != null);
         }
 
         public SupportView(UUID id, SupportKind kind, Integer senderId, String senderName, String senderEmail,
@@ -89,7 +72,7 @@ public final class SupportContracts {
                            Instant createdAt, Instant respondedAt, UUID simulationId, String responderName,
                            boolean reviewerReferred) {
             this(id, kind, senderId, senderName, senderEmail, subject, content, status, adminResponse,
-                    createdAt, respondedAt, simulationId, responderName, reviewerReferred, null, null, null, false, null, null);
+                    createdAt, respondedAt, simulationId, responderName, reviewerReferred, null, null, null, false);
         }
     }
 }

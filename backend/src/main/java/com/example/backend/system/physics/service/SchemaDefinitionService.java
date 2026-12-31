@@ -176,7 +176,7 @@ public class SchemaDefinitionService {
             List<String> missing = new ArrayList<>(LawWriting.missing(law, constants));
             if (!ids.add(law.path("id").asText(""))) missing.add("trùng mã với định luật khác");
             String title = law.path("title").asText("").trim();
-            if (!missing.isEmpty()) unfinished.add("«" + (title.isEmpty() ? "Định luật chưa đặt tên" : title) + "»: " + String.join("; ", missing));
+            if (!missing.isEmpty()) unfinished.add("“" + (title.isEmpty() ? "Định luật chưa đặt tên" : title) + "”: " + String.join("; ", missing));
         }
         return unfinished;
     }

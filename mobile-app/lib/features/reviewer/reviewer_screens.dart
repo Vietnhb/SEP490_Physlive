@@ -19,14 +19,12 @@ class _ReviewerOverviewData {
     this.gaps,
     this.draftSchemas,
     this.openComplaints,
-    this.aiUsage,
   );
   final Json library;
   final Json complaints;
   final Json gaps;
   final int draftSchemas;
   final List<SupportItem> openComplaints;
-  final Json aiUsage;
 }
 
 /// MReviewer — Tổng quan (ẩn/hiện KPI theo quyền CONTENT_REVIEW và CONTENT_EDIT).
@@ -44,7 +42,7 @@ class ReviewerHomeScreen extends StatelessWidget {
   Future<_ReviewerOverviewData> _load(BuildContext context, User user) async {
     final api = SessionScope.api(context);
     // a request that failed is shown as one that failed, not as "0 waiting"
-    Future<Json> object(String path, [Map<String, String>? query]) => api.get(path, query: query).then(asJson);
+    Future<Json> object(String path) => api.get(path).then(asJson);
     Future<List<Json>> list(String path) => api.get(path).then(asJsonList);
 
     final results = await Future.wait([
@@ -68,10 +66,6 @@ class ReviewerHomeScreen extends StatelessWidget {
         list('/support/complaints/review')
       else
         Future.value(const <Json>[]),
-      if (user.canEditContent)
-        object('/reviewer/ai-usage', const {'month': 'ALL'})
-      else
-        Future.value(<String, dynamic>{}),
     ]);
     final schemas = results[3] as List<Json>;
     final draftCount = schemas
@@ -96,7 +90,6 @@ class ReviewerHomeScreen extends StatelessWidget {
       results[2] as Json,
       draftCount,
       complaintsList,
-      results[5] as Json,
     );
   }
 
@@ -128,7 +121,7 @@ class ReviewerHomeScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Tài khoản kiểm duyệt cần ít nhất một quyền: kiểm duyệt nội dung hoặc biên soạn dữ liệu chuẩn. Hãy liên hệ bộ phận vận hành để được cấp quyền.',
+                      'Tài khoản kiểm duyệt cần ít nhất một quyền: kiểm duyệt nội dung hoặc soạn chủ đề vật lý. Hãy liên hệ bộ phận vận hành để được cấp quyền.',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: p.muted, height: 1.45),
                     ),
@@ -144,7 +137,7 @@ class ReviewerHomeScreen extends StatelessWidget {
     final permissions = <String>[
       if (user.canReviewContent) 'Kiểm duyệt nội dung',
       if (user.canHandleComplaints) 'Hỗ trợ giáo viên',
-      if (user.canEditContent) 'Biên soạn dữ liệu chuẩn',
+      if (user.canEditContent) 'Soạn chủ đề vật lý',
     ];
 
     return Scaffold(
@@ -243,7 +236,7 @@ class ReviewerHomeScreen extends StatelessWidget {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'Không gian cá nhân — theo dõi kiểm duyệt, biên soạn và mức dùng AI của bạn.',
+                            'Không gian cá nhân — theo dõi việc kiểm duyệt và chủ đề vật lý.',
                             style: TextStyle(color: p.muted, fontSize: 13),
                           ),
                         ],
@@ -275,19 +268,6 @@ class ReviewerHomeScreen extends StatelessWidget {
                     kpiTiles[i],
                 ],
                 const SizedBox(height: 14),
-
-                // Thống kê Token AI cá nhân theo tháng (chỉ đọc, không nhập key trên Mobile)
-                if (user.canEditContent) ...[
-                  ReviewerPersonalAiTokenCard(
-                    usage: data.aiUsage,
-                    onOpenDetail: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const ReviewerAiUsageScreen(),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                ],
 
                 // Ưu tiên xử lý
                 Card(
@@ -1419,11 +1399,6 @@ const _complaintTemplates = [
     text:
         'Đề bài hiện còn thiếu một số dữ kiện ban đầu (đơn vị hoặc điều kiện biên). Thầy/cô vui lòng bổ sung rõ hơn rồi chạy lại.',
   ),
-  (
-    label: 'Chuyển đội biên soạn',
-    text:
-        'Đã ghi nhận lỗi hiển thị/tính toán và chuyển sang bộ phận biên soạn dữ liệu chuẩn để khắc phục.',
-  ),
 ];
 
 String _complaintCode(String id) =>
@@ -1439,7 +1414,7 @@ String _complaintCode(String id) =>
   );
 }
 
-/// MReviewerComplaints & MReviewerComplaint — Khiếu nại mô phỏng (xem mô phỏng đính kèm, nhận xử lý, phản hồi & chuyển rà soát định luật).
+/// MReviewerComplaints & MReviewerComplaint — Khiếu nại mô phỏng (xem mô phỏng đính kèm, nhận xử lý và phản hồi).
 class ComplaintsScreen extends StatefulWidget {
   const ComplaintsScreen({super.key});
 
@@ -1517,7 +1492,7 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Kiểm tra mô phỏng đính kèm, phản hồi giáo viên hoặc chuyển sang rà soát định luật.',
+                  'Kiểm tra mô phỏng đính kèm rồi phản hồi giáo viên.',
                   style: TextStyle(color: p.muted, fontSize: 13),
                 ),
                 const SizedBox(height: 12),
@@ -1581,8 +1556,7 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> {
                           onTap: () => _openComplaint(i),
                           leading: Avatar(name: i.senderName),
                           title: i.subject,
-                          subtitle:
-                              '${_complaintCode(i.id)} · ${i.senderName}${i.lawGapId != null ? ' · Đã chuyển rà soát định luật' : ''}',
+                          subtitle: '${_complaintCode(i.id)} · ${i.senderName}',
                           trailing: Pill(
                             i.statusLabel,
                             tone: i.resolved
@@ -1636,9 +1610,7 @@ class _ComplaintReplySheet extends StatefulWidget {
 class _ComplaintReplySheetState extends State<_ComplaintReplySheet> {
   late SupportItem _item = widget.item;
   late final _reply = TextEditingController(text: widget.item.response ?? '');
-  final _escalateNote = TextEditingController();
   bool _loadingDetail = true;
-  bool _showEscalate = false;
   bool _busy = false;
 
   @override
@@ -1650,7 +1622,6 @@ class _ComplaintReplySheetState extends State<_ComplaintReplySheet> {
   @override
   void dispose() {
     _reply.dispose();
-    _escalateNote.dispose();
     super.dispose();
   }
 
@@ -1745,38 +1716,6 @@ class _ComplaintReplySheetState extends State<_ComplaintReplySheet> {
     }
   }
 
-  Future<void> _escalate() async {
-    setState(() => _busy = true);
-    try {
-      final snap = _item.simulationSnapshot;
-      final spec = snap != null && snap['simulationSpec'] is Map
-          ? asJson(snap['simulationSpec'])
-          : const <String, dynamic>{};
-      final schemaId = asString(spec['schemaId']);
-      final topic = asString(spec['topic']);
-      final note = _escalateNote.text.trim();
-
-      await SessionScope.api(
-        context,
-      ).post('/support/complaints/review/${_item.id}/escalate-law-gap', {
-        if (schemaId != null && schemaId.isNotEmpty) 'schemaId': schemaId,
-        if (topic != null && topic.isNotEmpty) 'topic': topic,
-        if (note.isNotEmpty) 'note': note,
-      });
-      if (!mounted) return;
-      Navigator.of(context).pop(true);
-      showMessage(context, 'Đã chuyển sang danh sách Định luật cần rà soát.');
-    } catch (error) {
-      if (!mounted) return;
-      showMessage(context, errorText(error), error: true);
-      if (error is ApiException && error.status == 409) {
-        Navigator.of(context).pop(true);
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -1789,7 +1728,6 @@ class _ComplaintReplySheetState extends State<_ComplaintReplySheet> {
     final hasSnapshot =
         i.simulationSnapshot != null &&
         SimulationScene.hasScene(i.simulationSnapshot);
-    final canEscalate = !i.resolved && i.lawGapId == null;
 
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
@@ -1822,17 +1760,6 @@ class _ComplaintReplySheetState extends State<_ComplaintReplySheet> {
                     Pill(
                       '${i.assignedToName ?? 'Đồng nghiệp'} đang xử lý',
                       tone: Tone.warning,
-                    ),
-                  if (i.lawGapId != null)
-                    Pill(
-                      i.lawGapStatus == 'RESOLVED'
-                          ? 'Định luật: Đã bổ sung'
-                          : i.lawGapStatus == 'DISMISSED'
-                          ? 'Định luật: Không cần bổ sung'
-                          : 'Định luật: Đang rà soát',
-                      tone: i.lawGapStatus == 'RESOLVED'
-                          ? Tone.success
-                          : Tone.accent,
                     ),
                 ],
               ),
@@ -1952,130 +1879,75 @@ class _ComplaintReplySheetState extends State<_ComplaintReplySheet> {
 
               if (!i.resolved) ...[
                 const SizedBox(height: 14),
-                if (_showEscalate && canEscalate) ...[
-                  const Text(
-                    'Chuyển sang Định luật cần rà soát',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                Text(
+                  'Mẫu phản hồi nhanh',
+                  style: TextStyle(
+                    color: p.muted,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Hệ thống sẽ tạo 1 mục mới trong Định luật cần rà soát gắn với ${_complaintCode(i.id)} để đội biên soạn xử lý.',
-                    style: TextStyle(color: p.muted, fontSize: 12.5),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final tpl in _complaintTemplates)
+                      ActionChip(
+                        label: Text(
+                          tpl.label,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        onPressed: _busy || claimedByOther
+                            ? null
+                            : () => setState(() => _reply.text = tpl.text),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _reply,
+                  enabled: !_busy && !claimedByOther,
+                  minLines: 3,
+                  maxLines: 6,
+                  maxLength: 4000,
+                  decoration: const InputDecoration(
+                    labelText: 'Phản hồi gửi giáo viên',
+                    hintText:
+                        'Nhập kết quả kiểm tra, cách khắc phục hoặc thông tin cần bổ sung...',
+                    alignLabelWithHint: true,
                   ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _escalateNote,
-                    enabled: !_busy && !claimedByOther,
-                    minLines: 2,
-                    maxLines: 4,
-                    maxLength: 2000,
-                    decoration: const InputDecoration(
-                      labelText: 'Ghi chú chuyên môn (không bắt buộc)',
-                      hintText:
-                          'Ví dụ: Công thức tầm xa thiếu trường hợp ném từ độ cao h...',
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: _busy || claimedByOther
+                            ? null
+                            : () => _respond('READ'),
+                        child: const Text('Gửi phản hồi'),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: _busy
-                              ? null
-                              : () => setState(() => _showEscalate = false),
-                          child: const Text('Quay lại phản hồi'),
-                        ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: _busy || claimedByOther
+                            ? null
+                            : () => _respond('RESOLVED'),
+                        child: _busy
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.2,
+                                ),
+                              )
+                            : const Text('Hoàn tất xử lý'),
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: FilledButton(
-                          onPressed: _busy || claimedByOther ? null : _escalate,
-                          child: const Text('Xác nhận chuyển'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ] else ...[
-                  Text(
-                    'Mẫu phản hồi nhanh',
-                    style: TextStyle(
-                      color: p.muted,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final tpl in _complaintTemplates)
-                        ActionChip(
-                          label: Text(
-                            tpl.label,
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                          onPressed: _busy || claimedByOther
-                              ? null
-                              : () => setState(() => _reply.text = tpl.text),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _reply,
-                    enabled: !_busy && !claimedByOther,
-                    minLines: 3,
-                    maxLines: 6,
-                    maxLength: 4000,
-                    decoration: const InputDecoration(
-                      labelText: 'Phản hồi gửi giáo viên',
-                      hintText:
-                          'Nhập kết quả kiểm tra, cách khắc phục hoặc thông tin cần bổ sung...',
-                      alignLabelWithHint: true,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: _busy || claimedByOther
-                              ? null
-                              : () => _respond('READ'),
-                          child: const Text('Gửi phản hồi'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: FilledButton(
-                          onPressed: _busy || claimedByOther
-                              ? null
-                              : () => _respond('RESOLVED'),
-                          child: _busy
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2.2,
-                                  ),
-                                )
-                              : const Text('Hoàn tất xử lý'),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (canEscalate) ...[
-                    const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                      onPressed: _busy || claimedByOther
-                          ? null
-                          : () => setState(() => _showEscalate = true),
-                      icon: const Icon(Icons.functions_rounded, size: 18),
-                      label: const Text('Chuyển sang định luật cần rà soát'),
                     ),
                   ],
-                ],
+                ),
               ],
             ],
           ),

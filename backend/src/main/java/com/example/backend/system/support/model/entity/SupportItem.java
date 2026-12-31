@@ -67,8 +67,4 @@ public class SupportItem extends AuditedEntity {
 
     @Column(name = "reviewer_referred", nullable = false)
     private boolean reviewerReferred;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "law_gap_id")
-    private com.example.backend.system.reviewer.model.entity.LawGap lawGap;
 }

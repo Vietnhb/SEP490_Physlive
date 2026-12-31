@@ -30,7 +30,10 @@ class SupportPermissionsTest {
         }
         User teacher = actor("STAFF"); when(access.canTeach(teacher)).thenReturn(true);
         when(repository.save(any())).thenAnswer(call -> call.getArgument(0));
-        assertEquals(SupportKind.COMPLAINT, service.createComplaint(new CreateComplaintRequest("Sai", "Nội dung", null)).kind());
+        assertThrows(ApiException.class, () -> service.createComplaint(new CreateComplaintRequest("Sai", "Nội dung", null)));
+        UUID simulation = UUID.randomUUID();
+        when(repository.findById(any())).thenReturn(Optional.of(new SupportItem() {{ setKind(SupportKind.COMPLAINT); setSender(teacher); setStatus(SupportStatus.OPEN); }}));
+        assertEquals(simulation, service.createComplaint(new CreateComplaintRequest("Sai", "Nội dung", simulation)).simulationId());
     }
     @Test void managerSeesComplaintsButCannotResolve() {
         actor("MANAGER");
@@ -82,47 +85,6 @@ class SupportPermissionsTest {
         item.setStatus(SupportStatus.READ);
         item.setSender(reviewer);
         assertThrows(ApiException.class, () -> service.resolveComplaint(id, new UpdateSupportRequest(SupportStatus.RESOLVED, "Tự xử lý")));
-    }
-    @Test void reviewerCanEscalateComplaintToLawGapOnceAndRespectsClaimLock() {
-        var lawGapService = mock(com.example.backend.system.reviewer.service.LawGapService.class);
-        SupportService withEscalation = new SupportService(repository, current, access, null, null, lawGapService);
-        User reviewer = actor("REVIEWER");
-        when(access.canHandleComplaints(reviewer)).thenReturn(true);
-        User sender = new User(); sender.setId(2);
-        User otherReviewer = new User(); otherReviewer.setId(3); otherReviewer.setFullName("Reviewer B");
-        UUID id = UUID.randomUUID();
-        SupportItem item = new SupportItem();
-        item.setId(id);
-        item.setKind(SupportKind.COMPLAINT);
-        item.setSender(sender);
-        item.setSubject("Sai tầm xa");
-        item.setContent("Tính sai tầm xa ném ngang");
-        item.setStatus(SupportStatus.OPEN);
-        when(repository.findByIdForUpdate(id)).thenReturn(Optional.of(item));
-        when(repository.save(any())).thenAnswer(call -> call.getArgument(0));
-
-
-        // Claimed by another reviewer blocks escalation
-        item.setAssignedTo(otherReviewer);
-        assertThrows(ApiException.class, () -> withEscalation.escalateComplaintToLawGap(id, new EscalateLawGapRequest("thpt_kinematics", "KINEMATICS", "Thiếu điều kiện")));
-
-        // Claimed by self succeeds
-        item.setAssignedTo(reviewer);
-        var createdGap = new com.example.backend.system.reviewer.model.entity.LawGap();
-        UUID gapId = UUID.randomUUID();
-        createdGap.setId(gapId);
-        createdGap.setStatus("OPEN");
-        when(lawGapService.createFromComplaint(eq(id), eq("Sai tầm xa"), any(), eq("thpt_kinematics"), eq("KINEMATICS"), eq("Thiếu điều kiện")))
-                .thenReturn(createdGap);
-
-        SupportView view = withEscalation.escalateComplaintToLawGap(id, new EscalateLawGapRequest("thpt_kinematics", "KINEMATICS", "Thiếu điều kiện"));
-        assertEquals(gapId, view.lawGapId());
-        assertEquals("OPEN", view.lawGapStatus());
-        assertEquals(SupportStatus.READ, view.status());
-        assertTrue(view.reviewerReferred());
-
-        // Duplicate escalation is rejected
-        assertThrows(ApiException.class, () -> withEscalation.escalateComplaintToLawGap(id, new EscalateLawGapRequest("thpt_kinematics", "KINEMATICS", "Lần 2")));
     }
     @Test void managerInboxIncludesAllSupportTypes() {
         actor("MANAGER");

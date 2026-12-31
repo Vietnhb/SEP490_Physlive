@@ -12,9 +12,7 @@ import { LoadState } from "../../../shared/ui/OperationsKit";
 import RowActions from "../../../shared/ui/RowActions";
 import { useAction, useResource } from "../../../shared/hooks/operationsData";
 import { VersionEditorModal, type VersionSaveOutcome } from "./VersionEditorModal";
-import { AiTopicBatchCreatorModal } from "./AiTopicBatchCreatorModal";
 import { ReviewerDialog } from "./ReviewerDialog";
-import { TopicSandboxModal } from "./TopicSandboxModal";
 import type { Version } from "../model/reviewerTypes";
 import { formatDate, matches, reviewerStatusLabel, timeAgo } from "../model/reviewerUtils";
 import { ReviewStatus } from "./ReviewerKit";
@@ -82,9 +80,7 @@ export function VersionsTab() {
   const [openedAt] = useState(() => Date.now());
   const [pageSize, setPageSize] = useState(10);
   const [selected, setSelected] = useState<Version | null>(null);
-  const [editor, setEditor] = useState<{ version?: Version; clone: boolean; autoExtract?: boolean } | null>(null);
-  const [batchAiOpen, setBatchAiOpen] = useState(false);
-  const [batchAiNotice, setBatchAiNotice] = useState<string | null>(null);
+  const [editor, setEditor] = useState<{ version?: Version; clone: boolean } | null>(null);
   const [decision, setDecision] = useState<{ version: Version; status: "APPROVED" | "RETIRED" | "DELETE" } | null>(null);
 
   const all = useMemo(() => resource.data ?? [], [resource.data]);
@@ -315,7 +311,6 @@ export function VersionsTab() {
       <VersionEditorModal
         initial={editor.version}
         clone={editor.clone}
-        autoOpenExtract={editor.autoExtract}
         sharedCatalogue={sharedCatalogue}
         existingSchemas={all}
         onClose={() => setEditor(null)}
@@ -547,9 +542,6 @@ export function VersionsTab() {
               Lịch sử thay đổi
             </button>
           </fieldset>
-          <Button type="button" variant="soft" color="teal" size="2" onClick={() => setBatchAiOpen(true)}>
-            Tạo chủ đề mới với AI
-          </Button>
           <button type="button" className={s.primaryBtn} onClick={() => setEditor({ clone: false })}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M12 5v14M5 12h14" />
@@ -559,12 +551,6 @@ export function VersionsTab() {
         <PageArt name="topics" /></div>
       </header>
 
-      {batchAiNotice && (
-        <div className="reviewer-diff" style={{ marginBottom: 14, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-          <Text size="2">{batchAiNotice}</Text>
-          <Button type="button" variant="ghost" color="gray" size="1" onClick={() => setBatchAiNotice(null)}>Ẩn</Button>
-        </div>
-      )}
       {viewMode === "history" ? (
         <VersionHistoryDesk
           embedded
@@ -644,20 +630,6 @@ export function VersionsTab() {
           feedback={action.feedback}
           onClose={() => setDecision(null)}
           onConfirm={() => void changeLifecycle()}
-        />
-      )}
-      {batchAiOpen && (
-        <AiTopicBatchCreatorModal
-          existingSchemas={all}
-          onClose={() => setBatchAiOpen(false)}
-          onCreatedDrafts={count => {
-            setBatchAiOpen(false);
-            setFilter("DRAFT");
-            setPage(1);
-            setBatchAiNotice(`Đã đưa ${count} chủ đề mới vào danh sách Bản nháp. Bạn có thể mở từng bản nháp để chỉnh sửa, thử tạo mô phỏng rồi Phê duyệt.`);
-            void queryClient.invalidateQueries({ queryKey: apiKey("/reviewer/schemas/summary") });
-            void resource.refresh();
-          }}
         />
       )}
     </div>
@@ -889,7 +861,6 @@ function VersionDetail({
 }>) {
   const historyResource = useResource<SchemaAudit[]>(`/reviewer/schema-versions/${version.id}/history`);
   const history = historyResource.data ?? [];
-  const [sandboxOpen, setSandboxOpen] = useState(false);
   const definition = (version.definition && typeof version.definition === "object" ? version.definition : {}) as Record<string, unknown>;
   const objects = objectRows(definition.objectTypes);
   const quantities = objectRows(definition.quantityDefinitions);
@@ -904,25 +875,11 @@ function VersionDetail({
         <Button type="button" variant="soft" color="gray" size="2" onClick={onClose}>← Danh sách chủ đề</Button>
         <Heading as="h2" size="5" style={{ flex: 1, minWidth: 0 }}>{version.name || version.schemaId} · v{version.version}</Heading>
         {onDelete && <Button type="button" variant="ghost" color="red" size="2" onClick={onDelete}>Xoá bản nháp</Button>}
-        <Button type="button" variant="soft" color="teal" size="2" onClick={() => setSandboxOpen(true)}>Thử tạo mô phỏng</Button>
         <Button type="button" variant={onApprove ? "outline" : "solid"} color={onApprove ? "gray" : undefined} size="2" onClick={onEdit}>
           {version.lifecycleStatus === "DRAFT" ? "Sửa bản nháp" : "Tạo phiên bản mới để sửa"}
         </Button>
         {onApprove && <Button type="button" size="2" color="green" onClick={onApprove}>Phê duyệt</Button>}
       </div>
-      {sandboxOpen && (
-        <TopicSandboxModal
-          target={{
-            schemaId: version.schemaId,
-            version: version.version,
-            name: version.name || version.schemaId,
-            topic: version.topic || version.schemaId.toUpperCase(),
-            lifecycleStatus: version.lifecycleStatus,
-            definition,
-          }}
-          onClose={() => setSandboxOpen(false)}
-        />
-      )}
       <div className="reviewer-detail-meta">
         <ReviewStatus status={version.lifecycleStatus} />
         <Text size="2" color="gray">Tạo ngày {formatDate(version.createdAt)}</Text>

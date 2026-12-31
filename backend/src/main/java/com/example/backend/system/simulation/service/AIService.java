@@ -99,16 +99,7 @@ public class AIService {
     private final UploadProperties upload;
     private final byte[] signingKey;
     private final int maxProgramCharacters;
-    /** The laws of one topic and the AI client that stand in for the approved laws and the system's own, for work done {@link #within} them. */
-    private final ThreadLocal<ObjectNode> pinnedCatalogue = new ThreadLocal<>();
-    private final ThreadLocal<AIClient> pinnedClient = new ThreadLocal<>();
-
     private final SolverQueue solves = new SolverQueue(Runtime.getRuntime().availableProcessors());
-
-    private AIClient activeClient() {
-        AIClient custom = pinnedClient.get();
-        return custom != null ? custom : client;
-    }
 
     public AIService(SchemaDefinitionService schemas, SchemaEquationRuntime equations,
             GeneratedSimulationStorage storage, JevProperties jev, ObjectMapper json,
@@ -207,17 +198,6 @@ public class AIService {
         return generateForSchema(request, schema);
     }
 
-    /** Analyses a description within one topic, be it a draft, with the AI client given: no routing, and no law gap is recorded. */
-    public ObjectNode understandWithin(SchemaVersion topic, String description, AIClient asked) {
-        if (description == null || description.isBlank()) throw ApiException.badRequest("Vui lòng nhập mô tả mô phỏng để thử nghiệm");
-        if (description.length() > jev.maximumQueryCharacters()) throw ApiException.badRequest("Mô tả mô phỏng vượt quá giới hạn độ dài");
-        return within(topic, asked, () -> {
-            ObjectNode response = analysed(description, UUID.randomUUID().toString(), topic);
-            if (EXPLAIN_STAGE.equals(stageOf(response))) settled(response, topic, settleModel(description, topic, response));
-            return response;
-        });
-    }
-
     /** The AI's reading of a description under one topic; one that explains brings a model with it. */
     private ObjectNode analysed(String description, String sessionId, SchemaVersion topic) {
         ObjectNode response = askModel(description, topic, null).deepCopy();
@@ -249,63 +229,8 @@ public class AIService {
         response.set("formulas", models.formulas(spec));
     }
 
-    /** Draws a plan analysed by {@link #understandWithin} with the AI client given. */
-    public ObjectNode generateWithin(SchemaVersion topic, JsonNode plan, AIClient asked) {
-        requireSignedPlan(plan);
-        return within(topic, asked, () -> generateForSchema(plan, topic));
-    }
-
-    /** Work done with the laws of one topic alone, and with another AI client than the system's own. */
-    private ObjectNode within(SchemaVersion topic, AIClient asked, java.util.function.Supplier<ObjectNode> work) {
-        pinnedCatalogue.set(singleTopicCatalogue(topic));
-        pinnedClient.set(asked);
-        try {
-            return work.get();
-        } finally {
-            pinnedCatalogue.remove();
-            pinnedClient.remove();
-        }
-    }
-
     private static AiFailure unusableModel() {
         return new AiFailure(AiFailure.Kind.BAD_ANSWER, "Kết quả phân tích mô phỏng của AI không hợp lệ");
-    }
-
-    /** Works a simulation out again with the slider values given and the laws of one topic alone; no AI is asked. */
-    public ObjectNode computeWithin(SchemaVersion topic, JsonNode simulation, JsonNode sliders) {
-        JsonNode chosen = sliders != null && sliders.isObject() ? sliders : json.createObjectNode();
-        ObjectNode request = simulation.deepCopy();
-        JsonNode spec = request.path(SIMULATION_SPEC);
-        for (JsonNode slider : spec.path(PARAMETERS))
-            if (slider instanceof ObjectNode own && chosen.has(own.path("name").asText())) reach(own, chosen.path(own.path("name").asText()).asDouble(Double.NaN), spec);
-        return within(topic, client, () -> {
-            ObjectNode computed = solve(request, topic, chosen);
-            ObjectNode fieldMeta = written(spec) ? models.fieldMeta(spec) : solverFieldMeta(definition(request, topic), spec);
-            settle(computed.path(SOLVER_TIMELINE), fieldMeta);
-            ObjectNode result = json.createObjectNode();
-            result.set(SOLVER_TIMELINE, computed.path(SOLVER_TIMELINE));
-            result.set(VALIDATION, computed.path(VALIDATION));
-            result.set(PRESENTATION, TeacherSimulationPresentation.create((ObjectNode) computed.path(SOLVER_TIMELINE), spec, perMember(fieldMeta), chosen));
-            return result;
-        });
-    }
-
-    /** A reviewer may try values beyond a slider's range: it is widened to them, except below zero where it had none, or to a run with no length. */
-    private static void reach(ObjectNode slider, double value, JsonNode spec) {
-        String name = "“" + slider.path(LABEL).asText(slider.path("name").asText()) + "”";
-        if (!Double.isFinite(value)) throw ApiException.unprocessable("Giá trị của " + name + " không hợp lệ.");
-        if (value <= 0 && slider.path("name").asText().equals(spec.path(DURATION_PARAMETER).asText(""))) throw ApiException.unprocessable(name + " phải lớn hơn 0.");
-        if (value < 0 && slider.path("min").asDouble(-1) >= 0) throw ApiException.unprocessable(name + " không được âm.");
-        if (value < slider.path("min").asDouble(value)) slider.put("min", value);
-        if (value > slider.path("max").asDouble(value)) slider.put("max", value);
-    }
-
-    private ObjectNode singleTopicCatalogue(SchemaVersion schema) {
-        java.util.List<JsonNode> one = new java.util.ArrayList<>();
-        if (schema.getDefinition() != null && schema.getDefinition().path(LAW_CATALOGUE).isObject()) {
-            one.add(schema.getDefinition().path(LAW_CATALOGUE));
-        }
-        return LawChecks.merge(json, one);
     }
 
     private ObjectNode generateForSchema(JsonNode request, SchemaVersion schema) {
@@ -324,7 +249,7 @@ public class AIService {
                 throw ApiException.badRequest("Thông tin chẩn đoán hiển thị không hợp lệ");
             input.set(RENDER_DIAGNOSTICS, diagnostics);
         }
-        JsonNode program = activeClient().visual(input, resource("prompts/simulation-visual-system.txt"),
+        JsonNode program = client.visual(input, resource("prompts/simulation-visual-system.txt"),
                 jsonResource("prompts/simulation-response-schema.json")).path(VISUAL_PROGRAM);
         asExpression(program);
         setPlaybackRate(program, computed.path(SOLVER_TIMELINE).path(DURATION_SECONDS).asDouble());
@@ -338,7 +263,7 @@ public class AIService {
             try {
                 ObjectNode again = input.deepCopy();
                 again.putObject(RENDER_DIAGNOSTICS).put("code", program.path("code").asText()).put(MESSAGE, String.join(" ", slips));
-                JsonNode repaired = activeClient().visual(again, resource("prompts/simulation-visual-system.txt"),
+                JsonNode repaired = client.visual(again, resource("prompts/simulation-visual-system.txt"),
                         jsonResource("prompts/simulation-response-schema.json")).path(VISUAL_PROGRAM);
                 asExpression(repaired);
                 setPlaybackRate(repaired, computed.path(SOLVER_TIMELINE).path(DURATION_SECONDS).asDouble());
@@ -451,6 +376,9 @@ public class AIService {
         if (!program.path("playbackRate").isNumber() || !Double.isFinite(rate) || rate < 1e-30 || rate > 1e30)
             throw ApiException.upstream("Tỉ lệ thời gian hiển thị không hợp lệ");
     }
+
+    /** Refuses a plan this server did not sign. */
+    void requireSigned(JsonNode plan) { requireSignedPlan(plan); }
 
     public ObjectNode compute(JsonNode request) {
         requireSignedPlan(request);
@@ -612,8 +540,6 @@ public class AIService {
     private record Rules(Approved approved, ObjectNode catalogue, java.util.Set<String> waived) {}
 
     private Rules rules() {
-        ObjectNode pinned = pinnedCatalogue.get();
-        if (pinned != null) return new Rules(null, pinned, java.util.Set.of());
         Approved now = current();
         return new Rules(now, now == null ? mergedCatalogue() : now.catalogue(), waived());
     }
@@ -712,8 +638,6 @@ public class AIService {
      * topic for its curriculum context, but nothing it describes is outside the reach of another topic's laws.
      */
     private ObjectNode catalogue() {
-        ObjectNode pinned = pinnedCatalogue.get();
-        if (pinned != null) return pinned;
         Approved now = current();
         return now == null ? mergedCatalogue() : now.catalogue();
     }
@@ -921,8 +845,8 @@ public class AIService {
         boolean open = flagged || !checked.path("uncheckedQuantities").isEmpty();
         if (gaps != null && gaps.recordGaps(selected.getSchemaId(), selected.getTopic(), description, response.path(SIMULATION_SPEC), raw) > 0 && open) {
             String notice = flagged
-                    ? "Trường hợp này đã được gửi cho bộ phận biên soạn xem lại định luật liên quan; bạn có thể diễn đạt lại mô tả rồi thử lại."
-                    : "Phần chưa có định luật đối chiếu đã được gửi cho bộ phận biên soạn để bổ sung; mô phỏng vẫn dùng được.";
+                    ? "Trường hợp này đã được gửi cho người kiểm duyệt xem lại định luật liên quan; bạn có thể diễn đạt lại mô tả rồi thử lại."
+                    : "Phần chưa có định luật đối chiếu đã được gửi cho người kiểm duyệt để bổ sung; mô phỏng vẫn dùng được.";
             checked.put("reviewNotice", notice);
             checked.put("verificationScope", checked.path("verificationScope").asText() + ". " + notice);
         }
@@ -1601,7 +1525,7 @@ public class AIService {
                         + "Never create a duplicate quantity with role 'other' just to convert an already-computed SI quantity into another unit (e.g., do not add a separate km copy alongside the m quantity); compute each physical quantity once in SI units.");
         if (planFeedback != null)
             input.set("planFeedback", planFeedback);
-        JsonNode result = activeClient().text(input, () -> resource("prompts/simulation-model-system.txt")
+        JsonNode result = client.text(input, () -> resource("prompts/simulation-model-system.txt")
                 + "\n" + jsonResource("prompts/simulation-model-response-schema.json") + "\n\nVOCABULARY\n" + vocabulary());
         if (result == null || !result.isObject() || !result.path(STATUS).isTextual())
             throw unusableModel();

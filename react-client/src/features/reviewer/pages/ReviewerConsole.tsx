@@ -11,8 +11,6 @@ const ContentModeration = lazy(() => import("../components/ContentModeration").t
 const TopicsWorkspace = lazy(() => import("../components/TopicsWorkspace").then(module => ({ default: module.TopicsWorkspace })));
 const LawGapsDesk = lazy(() => import("../components/LawGapsDesk").then(module => ({ default: module.LawGapsDesk })));
 const ComplaintsDesk = lazy(() => import("../components/ComplaintsDesk").then(module => ({ default: module.ComplaintsDesk })));
-const ReviewerAiUsageDesk = lazy(() => import("../components/ReviewerAiUsageDesk").then(module => ({ default: module.ReviewerAiUsageDesk })));
-const ReviewerSandboxLibraryDesk = lazy(() => import("../components/ReviewerSandboxLibraryDesk").then(module => ({ default: module.ReviewerSandboxLibraryDesk })));
 import "../styles/reviewer.css";
 import "../../support/styles/complaints.css";
 
@@ -43,11 +41,9 @@ export default function ReviewerLayout() {
   const groups: SidebarGroup[] = [{ items: [{ to: "/reviewer", label: "Tổng quan", icon: "grid", end: true }] }];
   if (access.canReview) groups.push({ label: "Kiểm duyệt nội dung", items: [{ to: "/reviewer/moderation", label: "Mô phỏng chờ duyệt", icon: "shield", badge: pending }] });
   if (canHandleComplaints) groups.push({ label: "Hỗ trợ giáo viên", items: [{ to: "/reviewer/complaints", label: "Khiếu nại mô phỏng", icon: "message", badge: openComplaints }] });
-  if (access.canEdit) groups.push({ label: "Biên soạn dữ liệu chuẩn", items: [
+  if (access.canEdit) groups.push({ label: "Kiến thức vật lý", items: [
     { to: "/reviewer/topics", label: "Chủ đề vật lý", icon: "atom" },
     { to: "/reviewer/gaps", label: "Định luật cần rà soát", icon: "chart", badge: openGaps },
-    { to: "/reviewer/sandbox-simulations", label: "Mô phỏng thử nghiệm", icon: "shield" },
-    { to: "/reviewer/ai-usage", label: "Token AI cá nhân", icon: "chart" },
   ] });
   if (access.isManager) groups.push({ label: "Vận hành", items: [{ to: "/manager", label: "Về trang vận hành", icon: "back" }] });
 
@@ -56,7 +52,7 @@ export default function ReviewerLayout() {
       ? <Outlet context={{ access } satisfies ReviewerContext} />
       : <div className="reviewer-blocked"><Card size="4"><span className="reviewer-empty-icon"><ReviewerIcon name="lock" size={28} /></span>
           <Heading as="h1" size="5" mt="3">Tài khoản chưa được cấp quyền</Heading>
-          <Text as="p" color="gray" mt="2">Tài khoản kiểm duyệt cần ít nhất một quyền: <strong>kiểm duyệt nội dung</strong> hoặc <strong>biên soạn dữ liệu chuẩn</strong>. Hãy liên hệ bộ phận vận hành để được cấp quyền.</Text>
+          <Text as="p" color="gray" mt="2">Tài khoản kiểm duyệt cần ít nhất một quyền: <strong>kiểm duyệt nội dung</strong> hoặc <strong>soạn chủ đề vật lý</strong>. Hãy liên hệ bộ phận vận hành để được cấp quyền.</Text>
         </Card></div>}
   </AppSidebarLayout>;
 }
@@ -90,14 +86,4 @@ export function ReviewerComplaintsPage() {
 export function ReviewerGapsPage() {
   const { access } = useReviewer();
   return access.canEdit ? <LawGapsDesk /> : <Navigate to="/reviewer" replace />;
-}
-
-export function ReviewerAiUsagePage() {
-  const { access } = useReviewer();
-  return access.canEdit || access.isManager ? <ReviewerAiUsageDesk /> : <Navigate to="/reviewer" replace />;
-}
-
-export function ReviewerSandboxLibraryPage() {
-  const { access } = useReviewer();
-  return access.canEdit ? <ReviewerSandboxLibraryDesk /> : <Navigate to="/reviewer" replace />;
 }

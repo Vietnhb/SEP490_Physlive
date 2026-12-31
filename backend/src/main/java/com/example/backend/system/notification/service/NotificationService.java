@@ -440,7 +440,7 @@ public class NotificationService {
     }
 
     private static String quote(String subject, String text) {
-        String head = subject == null || subject.isBlank() ? "" : "«" + shorten(subject.strip(), 80) + "»";
+        String head = subject == null || subject.isBlank() ? "" : "“" + shorten(subject.strip(), 80) + "”";
         String tail = shorten(text);
         if (head.isEmpty()) return tail;
         return tail.isEmpty() ? head : head + ": " + tail;

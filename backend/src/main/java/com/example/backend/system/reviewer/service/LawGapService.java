@@ -162,27 +162,6 @@ public class LawGapService implements LawGapSink {
         gaps.save(known);
     }
 
-    @Transactional
-    public LawGap createFromComplaint(UUID complaintId, String subject, String content,
-                                      String schemaId, String topic, String reviewerNote) {
-        String key = "COMPLAINT|" + complaintId;
-        LawGap existing = gaps.findByGapKey(key).orElse(null);
-        if (existing != null) return existing;
-        String code = "KN-" + complaintId.toString().substring(0, 8).toUpperCase(java.util.Locale.ROOT);
-        LawGap gap = new LawGap();
-        gap.setGapKey(key);
-        gap.setKind("COMPLAINT");
-        gap.setSchemaId(schemaId != null && !schemaId.isBlank() ? schemaId.trim() : null);
-        gap.setTopic(topic != null && !topic.isBlank() ? topic.trim() : null);
-        gap.setLabel("[" + code + "] " + (subject == null ? "Khiếu nại mô phỏng" : subject.trim()));
-        gap.setExampleDescription(content);
-        gap.setExampleFormula(reviewerNote != null && !reviewerNote.isBlank() ? reviewerNote.strip() : null);
-        gap.setSourceComplaintId(complaintId);
-        gap.setStatus("OPEN");
-        gap.setOccurrences(1);
-        return gaps.save(gap);
-    }
-
     @Transactional(readOnly = true)
     public List<LawGap> list(String status) {
         return findByStatus(status);
