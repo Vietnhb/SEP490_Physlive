@@ -76,10 +76,10 @@
             <mxPoint x="1030" y="1256" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="box_t_21" value=":Brevo / Resend&lt;br/&gt;Email Gateways" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fontStyle=1;fillColor=#EFF6FF;strokeColor=#2563EB;strokeWidth=1.4;fontFamily=Arial;fontSize=10.5;fontColor=#0F172A;" vertex="1" parent="1">
+        <mxCell id="box_t_21" value=":Resend&lt;br/&gt;Email Gateways" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fontStyle=1;fillColor=#EFF6FF;strokeColor=#2563EB;strokeWidth=1.4;fontFamily=Arial;fontSize=10.5;fontColor=#0F172A;" vertex="1" parent="1">
           <mxGeometry x="954.0" y="24" width="152" height="40" as="geometry" />
         </mxCell>
-        <mxCell id="box_b_22" value=":Brevo / Resend&lt;br/&gt;Email Gateways" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fontStyle=1;fillColor=#EFF6FF;strokeColor=#2563EB;strokeWidth=1.4;fontFamily=Arial;fontSize=10.5;fontColor=#0F172A;" vertex="1" parent="1">
+        <mxCell id="box_b_22" value=":Resend&lt;br/&gt;Email Gateways" style="rounded=1;arcSize=18;whiteSpace=wrap;html=1;fontStyle=1;fillColor=#EFF6FF;strokeColor=#2563EB;strokeWidth=1.4;fontFamily=Arial;fontSize=10.5;fontColor=#0F172A;" vertex="1" parent="1">
           <mxGeometry x="954.0" y="1256" width="152" height="40" as="geometry" />
         </mxCell>
         <mxCell id="ll_23" value="" style="endArrow=none;dashed=1;dashPattern=6 4;strokeColor=#64748B;strokeWidth=1.2;html=1;" edge="1" parent="1">
@@ -142,10 +142,10 @@
         <mxCell id="actbar_41" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DC2626;strokeWidth=1.3;" vertex="1" parent="1">
           <mxGeometry x="1219" y="1096" width="12" height="24.0" as="geometry" />
         </mxCell>
-        <mxCell id="note_42" value="Outbound via Brevo API + Edge Function (customer-mail); Inbound Webhook via Resend" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FEF9C3;strokeColor=#CA8A04;strokeWidth=1.2;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=9.5;fontStyle=0;fontColor=#0F172A;" vertex="1" parent="1">
+        <mxCell id="note_42" value="Outbound via Resend API + Edge Function (customer-mail); Delivery Webhook via Resend" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FEF9C3;strokeColor=#CA8A04;strokeWidth=1.2;align=center;verticalAlign=middle;fontFamily=Arial;fontSize=9.5;fontStyle=0;fontColor=#0F172A;" vertex="1" parent="1">
           <mxGeometry x="616" y="502" width="438" height="24" as="geometry" />
         </mxCell>
-        <mxCell id="msg_43" value="Export customer usage CSV &amp; inspect Brevo/Resend alerts" style="html=1;verticalAlign=bottom;labelPosition=center;verticalLabelPosition=top;endArrow=block;endFill=1;endSize=7;strokeColor=#0F172A;strokeWidth=1.3;fontFamily=Arial;fontSize=9.5;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;rounded=0;" edge="1" parent="1">
+        <mxCell id="msg_43" value="Export customer usage CSV &amp; inspect Resend alerts" style="html=1;verticalAlign=bottom;labelPosition=center;verticalLabelPosition=top;endArrow=block;endFill=1;endSize=7;strokeColor=#0F172A;strokeWidth=1.3;fontFamily=Arial;fontSize=9.5;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;rounded=0;" edge="1" parent="1">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="64" y="122" as="sourcePoint" />
             <mxPoint x="244" y="122" as="targetPoint" />
@@ -235,7 +235,7 @@
         <mxCell id="bdg_62" value="10" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#0F172A;strokeColor=none;fontFamily=Arial;fontSize=8.5;fontStyle=1;fontColor=#FFFFFF;align=center;verticalAlign=middle;" vertex="1" parent="1">
           <mxGeometry x="631" y="535" width="18" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="msg_63" value="Dispatch transactional email via Brevo API (HTTPS)" style="html=1;verticalAlign=bottom;labelPosition=center;verticalLabelPosition=top;endArrow=block;endFill=1;endSize=7;strokeColor=#0F172A;strokeWidth=1.3;fontFamily=Arial;fontSize=9.5;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;rounded=0;" edge="1" parent="1">
+        <mxCell id="msg_63" value="Dispatch transactional email via Resend API (HTTPS)" style="html=1;verticalAlign=bottom;labelPosition=center;verticalLabelPosition=top;endArrow=block;endFill=1;endSize=7;strokeColor=#0F172A;strokeWidth=1.3;fontFamily=Arial;fontSize=9.5;fontColor=#0F172A;labelBackgroundColor=#FFFFFF;rounded=0;" edge="1" parent="1">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="844" y="588" as="sourcePoint" />
             <mxPoint x="1024" y="588" as="targetPoint" />
