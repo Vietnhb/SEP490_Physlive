@@ -236,6 +236,8 @@ public class SupportService {
         if (status == SupportStatus.RESOLVED && withoutResult(item, response))
             throw ApiException.badRequest("Cần ghi kết quả xử lý trước khi đánh dấu đã giải quyết.");
         respond(item, reviewer, status, response);
+        // who answers a complaint is the one handling it, until it is resolved or handed back
+        if (item.getStatus() != SupportStatus.RESOLVED && !blank(response)) item.setAssignedTo(reviewer);
         return view(repository.save(item));
     }
 
