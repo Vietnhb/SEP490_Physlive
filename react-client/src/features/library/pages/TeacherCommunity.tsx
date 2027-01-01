@@ -3,6 +3,7 @@ import { ShimmerLines, ShimmerText } from "../../../shared/ui/Shimmer";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import PageActions from "../../../shared/layout/PageActions";
+import CardReactions from "../components/CardReactions";
 import SimulationThumb from "../components/SimulationThumb";
 import { ResourceViewerDialog } from "../components/ResourceDiscovery";
 import { useCommunityLibrary } from "../hooks/useCommunityLibrary";
@@ -92,11 +93,11 @@ export default function TeacherCommunity() {
     if (visible.length) return <div className="res">{visible.map(item => {
             const path = paths.get(item.lessonId);
             return <button key={item.id} type="button" className="card rcard" aria-label={"Xem " + item.title} onClick={event => { returnFocus.current = event.currentTarget; void library.open(item); }}>
-              <span className="thumb"><SimulationThumb simulationId={item.simulationId} about={[item.title, path?.lesson, path?.module, item.topic]} /></span>
+              <span className="thumb studio-keep"><SimulationThumb simulationId={item.simulationId} about={[item.title, path?.lesson, path?.module, item.topic]} /></span>
               <span className="card-b">
                 <span style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "flex-start" }}><b className="clamp-2" style={{ fontWeight: 500 }} title={item.title}>{item.title}</b>{item.moderationStatus === "FEATURED" && <span className="badge b-brand">Nổi bật</span>}</span>
                 <small className="muted clamp-1" style={{ fontSize: 13 }}>{[path?.module ?? item.topic, path?.grade].filter(Boolean).join(" · ") || "Mô phỏng vật lý"}</small>
-                <small className="muted clamp-1" style={{ fontSize: 12 }}>{item.sharedByName || "Giáo viên"} · {inCommunity(item) ? item.schoolName || "PhysLive" : "Trong trường"}</small>
+                <span style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}><small className="muted clamp-1" style={{ fontSize: 12, minWidth: 0 }}>{item.sharedByName || "Giáo viên"} · {inCommunity(item) ? item.schoolName || "PhysLive" : "Trong trường"}</small><CardReactions item={item} /></span>
               </span>
             </button>;
           })}</div>;

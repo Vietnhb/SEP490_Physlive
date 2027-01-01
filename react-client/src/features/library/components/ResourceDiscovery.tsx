@@ -1,13 +1,15 @@
 import { ShimmerCards, ShimmerBlock, ShimmerText } from "../../../shared/ui/Shimmer";
+import CardReactions from "./CardReactions";
 import SimulationThumb from "./SimulationThumb";
 import { useMemo, useRef, useState } from "react";
-import { Avatar, Badge, Button, Dialog, IconButton, SegmentedControl, Select, TextField, Theme } from "@radix-ui/themes";
+import { Avatar, Button, Dialog, IconButton, SegmentedControl, Select, TextField, Theme } from "@radix-ui/themes";
 import { Cross2Icon, MagnifyingGlassIcon, PauseIcon, PlayIcon, ReaderIcon, ResetIcon, StarFilledIcon } from "@radix-ui/react-icons";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import PhysicsScene from "../../simulation/components/BackendSimulationView";
-import SavedScene from "../../simulation/components/SavedScene";
-import { hasSavedScene, type GeneratedSimulationResult } from "../../simulation/api/simulationUnderstandingApi";
+import SceneExplorer from "../../simulation/components/SceneExplorer";
+import { hasSavedScene, solveSharedSimulation, type GeneratedSimulationResult } from "../../simulation/api/simulationUnderstandingApi";
 import type { Curriculum, LibraryItem, Simulation } from "../../../shared/types/physlive";
+import { useSessionStore } from "../../../shared/auth/sessionStore";
 import { SpotlightCard } from "../../../shared/effects/Motion";
 import { buildCatalog, filterLibrary, indexLessonPaths, type CatalogGrade, type CatalogSelection, type CatalogSubject, type LibraryScope } from "../model/catalogModel";
 import { ResourceDiscussion } from "./ResourceDiscussion";
@@ -87,17 +89,23 @@ type ViewerProps = Pick<Props, "selectedItem" | "simulation" | "generated" | "ti
 export function ResourceViewerDialog({ selectedItem, grade, simulation, generated = null, time, simulationLoading, simulationError, frame, playing, vectors, canClone = false, returnFocus, onClose, onTogglePlaying, onReset, onFrameChange, onTimeChange, onPlaybackEnd }: Readonly<ViewerProps>) {
   const reducedMotion = useReducedMotion();
   const transition = { duration: reducedMotion ? 0 : .18 };
+  const signedIn = useSessionStore(state => Boolean(state.user));
+  const simulationId = selectedItem?.simulationId;
+  const solve = useMemo(() => simulationId ? solveSharedSimulation(simulationId) : null, [simulationId]);
   const savedScene = generated ?? (hasSavedScene(simulation?.result) ? simulation.result : null);
-  return <Dialog.Root open={Boolean(selectedItem)} onOpenChange={open => { if (!open) onClose(); }}><Dialog.Content className={styles.resourceDialog} maxWidth="980px" size="3" onCloseAutoFocus={event => { event.preventDefault(); returnFocus.current?.focus(); }}>
+  return <Dialog.Root open={Boolean(selectedItem)} onOpenChange={open => { if (!open) onClose(); }}><Dialog.Content className={styles.resourceDialog} maxWidth="1180px" size="3" onCloseAutoFocus={event => { event.preventDefault(); returnFocus.current?.focus(); }}>
       <div className={styles.dialogScroll}>
-      <div className={styles.dialogHeading}><div><Badge color="indigo" variant="soft">Vật lý{grade ? ` · ${grade}` : ""}</Badge><Dialog.Title mt="3" mb="2">{selectedItem?.title || "Mô phỏng"}</Dialog.Title><Dialog.Description size="2" color="gray">{selectedItem?.sharedByName || "Giáo viên"}{selectedItem?.schoolName ? ` · ${selectedItem.schoolName}` : ""}</Dialog.Description></div><Dialog.Close><IconButton size="2" variant="soft" color="gray" aria-label="Đóng mô phỏng"><Cross2Icon /></IconButton></Dialog.Close></div>
+      <div className={styles.dialogHeading}>
+        <div className={styles.dialogTitle}><Dialog.Title mb="1">{selectedItem?.title || "Mô phỏng"}</Dialog.Title>
+          <Dialog.Description size="2" color="gray">{[selectedItem?.sharedByName || "Giáo viên", selectedItem?.schoolName, grade].filter(Boolean).join(" · ")}</Dialog.Description></div>
+        <div className={styles.dialogActions}>{selectedItem && canClone && <CloneToLibrary key={`clone-${selectedItem.id}`} item={selectedItem} />}
+          <Dialog.Close><IconButton size="2" variant="soft" color="gray" aria-label="Đóng mô phỏng"><Cross2Icon /></IconButton></Dialog.Close></div>
+      </div>
       {simulationLoading && <ShimmerBlock height={420} label="Đang mở mô phỏng…" />}
       {!simulationLoading && simulationError && <p className={`${styles.playerState} ${styles.error}`}>{simulationError}</p>}
-      {!simulationLoading && !simulationError && savedScene?.simulationSpec.solverTimeline && <div className={styles.savedScene}>
-        <SavedScene scene={savedScene} />
-      </div>}
+      {!simulationLoading && !simulationError && savedScene?.simulationSpec.solverTimeline && solve && <SceneExplorer key={`scene-${selectedItem?.id}`} scene={savedScene} solve={solve}
+        lockedNote={signedIn ? undefined : "Đăng nhập để kéo thanh trượt và xem mô phỏng thay đổi."} />}
       {!simulationLoading && !simulationError && !savedScene && simulation && <motion.div initial={reducedMotion ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={transition}><div className={styles.scene}><PhysicsScene simulation={simulation} index={frame} overlays={vectors} time={time} playing={playing} onTimeChange={onTimeChange} onPlaybackEnd={onPlaybackEnd} /></div><div className={styles.playback}><Button onClick={onTogglePlaying}>{playing ? <PauseIcon /> : <PlayIcon />}{playing ? "Tạm dừng" : "Chạy mô phỏng"}</Button><Button color="gray" variant="soft" onClick={onReset}><ResetIcon /> Về đầu</Button><input aria-label="Thời gian mô phỏng" type="range" min={0} max={Math.max(0, simulation.time.length - 1)} value={frame} onChange={event => onFrameChange(Number(event.target.value))} /><span>{time.toFixed(2)} s</span></div></motion.div>}
-      {selectedItem && canClone && <CloneToLibrary key={`clone-${selectedItem.id}`} item={selectedItem} />}
       {selectedItem && <ResourceDiscussion key={selectedItem.id} resourceId={selectedItem.id} />}
       </div>
     </Dialog.Content></Dialog.Root>;
@@ -157,9 +165,10 @@ export function ResourceDiscovery({ items, headingLevel = "h1", titleHidden = fa
               <div className={styles.resourceBody}>
                 <p className={styles.eyebrow}>{[path?.grade, path?.module].filter(Boolean).join(" · ") || "Mô phỏng vật lý"}</p>
                 <h2 title={item.title}><button type="button" className={studentDesign ? styles.studentTitle : styles.cardTitle} onClick={event => { returnFocusRef.current = event.currentTarget; onOpen(item); }}>{item.title}</button></h2>
-                {!studentDesign && <p className={styles.sharedBy}>{[item.sharedByName || "Giáo viên", item.visibility === "PUBLIC" ? item.schoolName : "Trong trường"].filter(Boolean).join(" · ")}</p>}
+                {!studentDesign && <div className={styles.sharedRow}><p className={styles.sharedBy}>{[item.sharedByName || "Giáo viên", item.visibility === "PUBLIC" ? item.schoolName : "Trong trường"].filter(Boolean).join(" · ")}</p><CardReactions item={item} /></div>}
                 {studentDesign && <div className={styles.resourceFooter}>
                   <div className={styles.author}><Avatar size="1" color={accent} radius="full" fallback={initialsOf(item.sharedByName ?? "") || "GV"} /><div><strong>{item.sharedByName || "Giáo viên"}</strong><span>{item.visibility === "PUBLIC" ? item.schoolName || "PhysLive" : "Trong trường"}</span></div></div>
+                  <CardReactions item={item} />
                   <Button size="2" variant="soft" onClick={event => { returnFocusRef.current = event.currentTarget; onOpen(item); }} aria-label={`Xem ${item.title}`}><PlayIcon />Xem</Button>
                 </div>}
               </div>

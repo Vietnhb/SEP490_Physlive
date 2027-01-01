@@ -8,11 +8,12 @@ import { useResource } from "../../../shared/hooks/operationsData";
 import { useTopicName } from "../../../shared/hooks/useTopicName";
 import type { Assignment, LibraryFolder, LibraryItem } from "../../../shared/types/physlive";
 import StudioTableSkeleton from "../../assignments/components/StudioTableSkeleton";
-import { picture, verification } from "../model/libraryVisuals";
+import { verification } from "../model/libraryVisuals";
+import LibraryCover from "../components/LibraryCover";
 import LibraryItemActions from "../components/LibraryItemActions";
 
-import { inCommunity, inSchool, isPersonal, sideStatus } from "../model/shareStatus";
-import { dayText } from "../../../shared/lib/dateText";
+import { inCommunity, inSchool, isPersonal, originBadge, sideStatus } from "../model/shareStatus";
+import { dayTimeText } from "../../../shared/lib/dateText";
 const icon = (name: string) => <svg className="icon" aria-hidden="true"><use href={`#i-${name}`} /></svg>;
 
 /** One badge per share (school, community); someone else's item only says where it reached the viewer. */
@@ -70,15 +71,15 @@ export default function TeacherLibrary() {
     if (rows.length) return <div className="table-scroll"><table className="table" data-phone-hide="2 3">
             <thead><tr>{headers.map(header => <th scope="col" key={header || "actions"}>{header || <span className="sr">Thao tác</span>}</th>)}</tr></thead>
             <tbody>{rows.map(item => {
-              const v = verification(item), s = sharing(item, tab === "mine");
+              const v = verification(item), s = sharing(item, tab === "mine"), origin = tab === "mine" ? originBadge(item) : null;
               return <tr key={item.id}>
-                <th scope="row" style={{ width: "50%", minWidth: 260 }}><span style={{ display: "flex", alignItems: "center", gap: 10 }}><img src={picture(item.topic)} alt="" style={{ width: 40, height: 30, objectFit: "contain", border: "1px solid var(--border)", borderRadius: 6, background: "var(--surface)", flex: "none" }} />
+                <th scope="row" style={{ width: "50%", minWidth: 260 }}><span style={{ display: "flex", alignItems: "center", gap: 10 }}><span className="lib-cover studio-keep"><LibraryCover item={item} topic={topicName(item.topic)} shared={tab === "shared"} /></span>
                   <span style={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-start", minWidth: 0 }}>
                     {tab === "mine" ? <Link className="clamp-2" title={item.title} to={`/workspace?simulationId=${encodeURIComponent(item.simulationId)}`}>{item.title}</Link> : <Link className="clamp-2" title={item.title} to={`/lab/community?xem=${encodeURIComponent(item.id)}`}>{item.title}</Link>}
-                    <span style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 10px" }}><small className="muted" style={{ fontWeight: 400 }}>{topicName(item.topic) || "Chưa gắn chủ đề"}</small><span className={"badge " + v.tone} title={v.hint} style={{ fontSize: 12 }}>{v.label}</span></span></span></span></th>
+                    <span style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 10px" }}><small className="muted" style={{ fontWeight: 400 }}>{topicName(item.topic) || "Chưa gắn chủ đề"}</small><span className={"badge " + v.tone} title={v.hint} style={{ fontSize: 12 }}>{v.label}</span>{origin && <span className="badge b-copy" title={origin.title} style={{ fontSize: 12 }}>{origin.label}</span>}</span></span></span></th>
                 <td><span style={{ display: "inline-flex", flexWrap: "wrap", gap: 4 }}>{s.map(badge => <span key={badge.label} className={"badge " + badge.tone}>{badge.label}</span>)}</span></td>
                 {tab === "shared" && <td>{item.sharedByName || "—"}{item.schoolName && <small className="muted" style={{ display: "block" }}>{item.schoolName}</small>}</td>}
-                <td className="muted">{dayText(item.createdAt)}</td>
+                <td className="muted">{dayTimeText(item.createdAt)}</td>
                 {tab === "mine" && <td className="num"><span className="actions" style={{ justifyContent: "flex-end" }}><Link className="btn btn-sm btn-primary" to={`/assignments/workspace?libraryItemId=${encodeURIComponent(item.id)}`}>Giao bài</Link><LibraryItemActions item={item} folders={folders.data ?? []} className="btn btn-sm btn-icon" /></span></td>}
               </tr>;
             })}</tbody>

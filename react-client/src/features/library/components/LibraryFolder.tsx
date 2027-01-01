@@ -3,6 +3,7 @@ import type { LibraryFolder as LibraryFolderModel, LibraryItem } from "../../../
 import Icon from "../../../shared/ui/LearningIcon";
 import LibraryItemRow, { LIBRARY_ITEM_DRAG_TYPE } from "./LibraryItem";
 import LibraryFolderMenu from "./LibraryFolderMenu";
+import s from "./LibraryList.module.css";
 import { moveLibraryItem } from "../api/libraryApi";
 import { librarySession, teacherLibraryStore } from "../hooks/useTeacherLibrary";
 
@@ -52,17 +53,17 @@ const LibraryFolder = memo(function LibraryFolder({
   };
 
   return (
-    <details className={`learn-library-folder${legacy ? " unsorted" : ""}`} open data-drop={dropState || undefined}
+    <details className={s.folder} open data-drop={dropState || undefined}
       onDragOver={event => { if (accepts(event)) { event.preventDefault(); event.dataTransfer.dropEffect = "move"; if (dropState !== "over") setDropState("over"); } }}
       onDragLeave={event => { if (dropState === "over" && !event.currentTarget.contains(event.relatedTarget as Node | null)) setDropState(""); }}
       onDrop={event => void drop(event)}>
-      <summary className="learn-library-folder-name">
+      <summary className={s.head}>
         <Icon name="folder" />
         {!renaming && <strong title={title}>{title}</strong>}
-        {!renaming && <small>{items.length}</small>}
+        {!renaming && <span className={s.count}>{items.length}</span>}
         {folder && <LibraryFolderMenu folder={folder} itemCount={total} onRenaming={setRenaming} />}
       </summary>
-      <div className="learn-library-items">
+      <div className={s.items}>
         {items.map(item => (
           <LibraryItemRow
             key={item.id}
@@ -75,7 +76,7 @@ const LibraryFolder = memo(function LibraryFolder({
         ))}
         {items.length === 0 && <p>{legacy ? "Chưa có mô phỏng" : "Chưa có mô phỏng. Kéo mô phỏng vào đây."}</p>}
         {dropState === "saving" && <p aria-live="polite" aria-atomic="true">Đang chuyển…</p>}
-        {dropState === "error" && <p className="library-drop-error" role="alert">Không chuyển được mô phỏng. Vui lòng thử lại.</p>}
+        {dropState === "error" && <p className={s.failed} role="alert">Không chuyển được mô phỏng. Vui lòng thử lại.</p>}
       </div>
     </details>
   );

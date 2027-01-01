@@ -33,11 +33,11 @@ export function CloneToLibrary({ item }: Readonly<{ item: LibraryItem }>) {
     finally { setBusy(false); }
   };
 
-  if (saved) return <Text as="p" size="2" mt="3" aria-live="polite" aria-atomic="true">
+  if (saved) return <Text as="p" size="2" aria-live="polite" aria-atomic="true">
     Đã lưu "{saved.title}" vào thư viện của bạn{saved.originAuthorName ? `, ghi nguồn tác giả ${[saved.originAuthorName, saved.originSchoolName].filter(Boolean).join(" · ")}` : ""}. Bản sao là của riêng bạn, chỉnh sửa không ảnh hưởng bản gốc. <Link to="/library">Mở thư viện</Link>
   </Text>;
 
-  return <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 12 }}>
+  return <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap"}}>
     {folders === null
       ? <Button size="2" variant="soft" disabled={busy} onClick={() => void start()}>Lưu bản sao về thư viện</Button>
       : <>

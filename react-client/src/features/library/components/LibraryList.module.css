@@ -1,0 +1,45 @@
+.folder { margin: 0 0 10px; border-radius: 12px; }
+.folder[data-drop="over"] { background: var(--accent-soft); outline: 2px dashed var(--accent); outline-offset: 2px; }
+.folder[data-drop="saving"] { opacity: .7; }
+.head { position: sticky; top: -8px; z-index: 2; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 4px 4px 6px; border-radius: 10px; background: var(--tw-surface); color: var(--ink); font-size: 14px; list-style: none; cursor: pointer; }
+.head::-webkit-details-marker { display: none; }
+.head:hover { background: var(--tw-high); }
+.head::before { content: ""; flex: none; width: 6px; height: 6px; margin: 0 3px 0 2px; border-right: 1.75px solid var(--muted); border-bottom: 1.75px solid var(--muted); transform: rotate(-45deg); transition: transform .16s ease; }
+.folder[open] > .head::before { transform: rotate(45deg) translate(-1px, -1px); }
+.head > svg { flex: none; width: 18px; height: 18px; color: var(--accent); fill: var(--accent-soft); }
+.head > strong { flex: 1; min-width: 0; overflow: hidden; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.count { flex: none; min-width: 24px; padding: 1px 7px; border-radius: 999px; background: var(--tw-high); color: var(--ink-2); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 18px; text-align: center; }
+
+.items { display: grid; gap: 2px; padding: 2px 0 4px; }
+.items > p { margin: 2px 0 6px; padding: 6px 10px 6px 24px; color: var(--ink-2); font-size: 13px; line-height: 1.5; }
+.items > .failed { color: var(--danger); }
+
+.item { position: relative; min-width: 0; cursor: grab; }
+.item:active { cursor: grabbing; }
+.item > .open.open { display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 6px; width: 100%; height: auto; min-height: 38px; padding: 8px 10px 8px 24px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font-size: 13.5px; font-weight: 500; line-height: 1.4; text-align: left; box-shadow: none; }
+.item:hover > .open.open { background: var(--tw-high); }
+.item > .open.open[aria-current] { background: var(--accent-soft); color: var(--accent-strong); }
+.name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.tag { padding: 1px 8px; border-radius: 6px; background: var(--accent-soft); color: var(--accent-strong); font-size: 11.5px; font-weight: 600; line-height: 18px; white-space: nowrap; }
+.tag[data-state="PENDING"] { background: color-mix(in srgb, var(--warning, #b25e09) 13%, transparent); color: var(--warning, #b25e09); }
+.tag[data-state="REJECTED"] { background: color-mix(in srgb, var(--danger, #c62a2f) 11%, transparent); color: var(--danger, #c62a2f); }
+.tag[data-state="FEATURED"] { background: color-mix(in srgb, #eab308 18%, transparent); color: #854d0e; }
+.tag[data-state="COPY"] { background: color-mix(in srgb, var(--field-electric) 11%, transparent); color: var(--field-electric); }
+:global(.dark) .tag[data-state="FEATURED"] { color: #facc15; }
+:global(.dark) .tag[data-state="COPY"] { background: color-mix(in srgb, var(--field-electric) 32%, transparent); color: color-mix(in srgb, var(--field-electric) 35%, white); }
+
+/* the row's menu lies over the end of the title, only while the row is pointed at */
+.item > .more.more { position: absolute; top: 5px; right: 6px; display: grid; place-items: center; width: 30px; height: 30px; min-height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--tw-surface); color: var(--ink-2); box-shadow: 0 1px 3px rgb(9 9 11 / 10%); }
+.item > .more svg { width: 17px; height: 17px; }
+.item > .more.more:hover, .item > .more.more[aria-expanded="true"] { border-color: var(--line-strong); color: var(--ink); }
+.item > .more:focus-visible, .head:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (hover: hover) {
+  .item > .more { opacity: 0; }
+  .item:hover > .more, .item > .more:focus-visible, .item > .more[aria-expanded="true"] { opacity: 1; }
+}
+@media (hover: none) { .item > .open.open { padding-right: 44px; } }
+@media (hover: hover) {
+  .head :global(.library-folder-more) { opacity: 0; }
+  .head:is(:hover, :focus-within) :global(.library-folder-more), .head :global(.library-folder-more[aria-expanded="true"]) { opacity: 1; }
+}
