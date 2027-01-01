@@ -23,7 +23,9 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
 
+/** Only the changed columns are written: a sign-in saved while the account is being locked must not unlock it. */
 @Entity
+@org.hibernate.annotations.DynamicUpdate
 @Table(name = "users")
 @Data
 public class User {

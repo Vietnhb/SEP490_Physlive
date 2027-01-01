@@ -466,12 +466,16 @@ void _showPayment(BuildContext context, Payment x) {
               if (x.purpose != null)
                 InfoRow(
                   label: 'Loại',
-                  value: x.purpose == 'RENEWAL'
-                      ? 'Gia hạn'
-                      : (x.purpose == 'UPGRADE' ? 'Nâng cấp' : x.purpose!),
+                  value: switch (x.purpose) {
+                    _ when x.byOperator => 'Vận hành tạo',
+                    'RENEWAL' => 'Gia hạn',
+                    'UPGRADE' => 'Nâng cấp',
+                    'REGISTRATION' => 'Đăng ký mới',
+                    _ => x.purpose!,
+                  },
                 ),
               if (x.managerEmail != null)
-                InfoRow(label: 'Người thanh toán', value: x.managerEmail!),
+                InfoRow(label: x.byOperator ? 'Người tạo' : 'Người thanh toán', value: x.managerEmail!),
               InfoRow(label: 'Tạo lúc', value: formatDateTime(x.createdAt)),
               InfoRow(
                 label: 'Thanh toán lúc',

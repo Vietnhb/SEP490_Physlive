@@ -349,13 +349,6 @@ void _show(
                             'name': s.name,
                             'address': s.address ?? '',
                             'active': !s.active,
-                            'licenseStart': s.licenseStart == null
-                                ? null
-                                : _isoDate(s.licenseStart),
-                            'licenseEnd': s.licenseEnd == null
-                                ? null
-                                : _isoDate(s.licenseEnd),
-                            'monthlyTokenQuota': s.tokenQuota,
                           });
                           if (!ctx.mounted) return;
                           Navigator.of(ctx).pop();
@@ -405,22 +398,42 @@ class _SchoolFormScreenState extends State<_SchoolFormScreen> {
   late final _address = TextEditingController(
     text: widget.school?.address ?? '',
   );
-  late final _start = TextEditingController(
-    text: _isoDate(widget.school?.licenseStart),
-  );
-  late final _end = TextEditingController(
-    text: _isoDate(widget.school?.licenseEnd),
-  );
-  late final _quota = TextEditingController(
-    text: widget.school?.tokenQuota == null
-        ? ''
-        : '${widget.school!.tokenQuota}',
-  );
+  final _start = TextEditingController(text: _isoDate(DateTime.now()));
+  List<Json> _plans = const [];
+  String? _plan;
   late bool _active = widget.school?.active ?? true;
   bool _busy = false;
   String? _error;
 
   bool get _editing => widget.school != null;
+
+  /// Only a school without a plan is given one here; one that has a plan renews or upgrades it itself.
+  bool get _choosing => !_hasPlan(widget.school?.planCode);
+
+  Json? get _chosen => _plans.where((plan) => asString(plan['code']) == _plan).firstOrNull;
+
+  /// A plan runs for a year; the server counts the same last day.
+  DateTime? get _lastDay {
+    final start = DateTime.tryParse(_start.text);
+    if (start == null) return null;
+    final sameMonth = DateTime(start.year + 1, start.month + 1, 0).day;
+    return DateTime(start.year + 1, start.month, (start.day < sameMonth ? start.day : sameMonth) - 1);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (_choosing) unawaited(_loadPlans());
+  }
+
+  Future<void> _loadPlans() async {
+    try {
+      final plans = asJsonList(await SessionScope.api(context).get('/admin/plans')).where((plan) => asBool(plan['active'])).toList();
+      if (mounted) setState(() => _plans = plans);
+    } catch (e) {
+      if (mounted) setState(() => _error = errorText(e));
+    }
+  }
 
   @override
   void dispose() {
@@ -428,8 +441,6 @@ class _SchoolFormScreenState extends State<_SchoolFormScreen> {
     _name.dispose();
     _address.dispose();
     _start.dispose();
-    _end.dispose();
-    _quota.dispose();
     super.dispose();
   }
 
@@ -454,15 +465,15 @@ class _SchoolFormScreenState extends State<_SchoolFormScreen> {
       _error = null;
     });
     try {
-      final quotaText = _quota.text.trim();
       final payload = {
         'code': _code.text.trim(),
         'name': _name.text.trim(),
         'address': _address.text.trim(),
         'active': _active,
-        'licenseStart': _start.text.trim().isEmpty ? null : _start.text.trim(),
-        'licenseEnd': _end.text.trim().isEmpty ? null : _end.text.trim(),
-        'monthlyTokenQuota': quotaText.isEmpty ? null : int.tryParse(quotaText),
+        if (_choosing && _plan != null) ...{
+          'planCode': _plan,
+          'licenseStart': _start.text.trim(),
+        },
       };
       if (_editing) {
         await SessionScope.api(
@@ -534,48 +545,41 @@ class _SchoolFormScreenState extends State<_SchoolFormScreen> {
                       decoration: const InputDecoration(labelText: 'Địa chỉ'),
                     ),
                     const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextFormField(
-                            controller: _start,
-                            readOnly: true,
-                            onTap: _busy ? null : () => _pickDate(_start),
-                            decoration: const InputDecoration(
-                              labelText: 'Bắt đầu bản quyền',
-                              suffixIcon: Icon(
-                                Icons.calendar_today_rounded,
-                                size: 18,
-                              ),
-                            ),
-                          ),
+                    if (_choosing) ...[
+                      DropdownButtonFormField<String>(
+                        initialValue: _plan,
+                        isExpanded: true,
+                        decoration: const InputDecoration(labelText: 'Gói'),
+                        items: [
+                          for (final plan in _plans)
+                            DropdownMenuItem(value: asString(plan['code']), child: Text(asString(plan['name']) ?? '')),
+                        ],
+                        validator: (v) => v == null && !_editing ? 'Chọn gói cho trường.' : null,
+                        onChanged: _busy ? null : (v) => setState(() => _plan = v),
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _start,
+                        readOnly: true,
+                        onTap: _busy ? null : () => _pickDate(_start),
+                        decoration: const InputDecoration(
+                          labelText: 'Ngày bắt đầu gói',
+                          suffixIcon: Icon(Icons.calendar_today_rounded, size: 18),
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: TextFormField(
-                            controller: _end,
-                            readOnly: true,
-                            onTap: _busy ? null : () => _pickDate(_end),
-                            decoration: const InputDecoration(
-                              labelText: 'Hết hạn bản quyền',
-                              suffixIcon: Icon(
-                                Icons.calendar_today_rounded,
-                                size: 18,
-                              ),
-                            ),
-                          ),
+                      ),
+                      if (_chosen != null) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          'Hết hạn ${formatDate(_lastDay)} · ${formatVnd(asInt(_chosen!['annualPriceVnd']) ?? 0)}\n'
+                          'Trang Thanh toán sẽ ghi khoản này do vận hành tạo.',
+                          style: TextStyle(color: p.muted, fontSize: 13, height: 1.5),
                         ),
                       ],
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _quota,
-                      enabled: !_busy,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Token AI / tháng (trống = không giới hạn)',
+                    ] else
+                      Text(
+                        'Gói ${widget.school!.planCode} · ${formatDate(widget.school!.licenseStart)} – ${formatDate(widget.school!.licenseEnd)}',
+                        style: TextStyle(color: p.muted, fontSize: 13),
                       ),
-                    ),
                     const SizedBox(height: 8),
                     SwitchListTile.adaptive(
                       contentPadding: EdgeInsets.zero,

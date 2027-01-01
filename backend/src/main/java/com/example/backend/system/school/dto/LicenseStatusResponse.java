@@ -42,4 +42,7 @@ public class LicenseStatusResponse {
      * License end date (ISO format).
      */
     private String licenseEnd;
+
+    /** When the plan begins (ISO), only while that day is still to come: until then the school just looks around. */
+    private String startsOn;
 }

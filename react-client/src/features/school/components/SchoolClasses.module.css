@@ -110,6 +110,7 @@
 .classTable :global(.rt-TableHeader) { background: var(--admin-surface-muted); }
 .classTable :global(.rt-TableBody .rt-TableRow:hover) { background: var(--teal-2); }
 .classIdentity { display: flex; align-items: center; gap: 10px; font-weight: 400; white-space: nowrap; }
+.nextClass { display: block; margin-top: 4px; color: var(--gray-11); font-size: 12.5px; white-space: nowrap; }
 .classLink { color: inherit; font-weight: 500; text-decoration: none; }
 .classLink:hover { color: var(--teal-11); text-decoration: underline; text-underline-offset: 3px; }
 .classLink:focus-visible { outline: 2px solid var(--teal-8); outline-offset: 2px; border-radius: 4px; }

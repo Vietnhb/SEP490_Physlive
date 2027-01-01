@@ -66,6 +66,8 @@ class PerformanceReadIntegrationTest {
     User actor;
     @BeforeEach void setup() {
         em.createNativeQuery("CREATE OR REPLACE FUNCTION vn_fold(input text) RETURNS text LANGUAGE sql IMMUTABLE STRICT AS $$ SELECT translate(lower(input),'àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ','aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd') $$").executeUpdate();
+        // not an entity: only its migration makes it
+        em.createNativeQuery("CREATE TABLE IF NOT EXISTS class_promotions (id uuid PRIMARY KEY, source_class_id uuid NOT NULL UNIQUE, target_class_id uuid NOT NULL, promoted_by integer, promoted_at timestamptz DEFAULT now())").executeUpdate();
         current = mock(CurrentUserService.class); validation = mock(RoleValidationService.class);
         school = school("School A"); other = school("School B");
         actor = user("school", "SCHOOL", school);

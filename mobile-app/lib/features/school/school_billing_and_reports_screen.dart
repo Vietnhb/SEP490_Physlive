@@ -183,7 +183,7 @@ class _SchoolBillingScreenState extends State<SchoolBillingScreen>
                 const SizedBox(height: 14),
                 _InfoRow('Mã giao dịch', asString(tx['id']) ?? '—'),
                 _InfoRow('Gói dịch vụ', asString(tx['planCode']) ?? '—'),
-                _InfoRow('Loại', _purposeLabel(asString(tx['purpose']))),
+                _InfoRow('Loại', _paymentLabel(tx)),
                 _InfoRow('Số tiền', formatVnd(asInt(tx['amountVnd']) ?? 0)),
                 _InfoRow('Ngày tạo', formatDateTime(asDate(tx['createdAt']))),
                 if (asDate(tx['paidAt']) != null)
@@ -521,7 +521,7 @@ class _SchoolBillingScreenState extends State<SchoolBillingScreen>
                             return ListTile(
                               onTap: () => _showTransaction(tx),
                               title: Text(
-                                '${asString(tx['planCode']) ?? ''} · ${_purposeLabel(asString(tx['purpose']))}',
+                                '${asString(tx['planCode']) ?? ''} · ${_paymentLabel(tx)}',
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w600,
                                 ),
@@ -944,12 +944,12 @@ class _SchoolTokenAuditCardState extends State<_SchoolTokenAuditCard> {
             ),
             const SizedBox(height: 4),
             Text(
-              'Tra cứu theo email tài khoản trong kỳ đang chọn.',
+              'Tra cứu theo tên hoặc email trong kỳ đang chọn.',
               style: TextStyle(color: p.muted, fontSize: 12),
             ),
             const SizedBox(height: 10),
             SearchBox(
-              hint: 'Tìm theo email tài khoản...',
+              hint: 'Tìm theo tên hoặc email...',
               onChanged: (v) => setState(() {
                 _query = v;
                 _page = 0;
@@ -1001,7 +1001,7 @@ class _SchoolTokenAuditCardState extends State<_SchoolTokenAuditCard> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    asString(items[i]['userEmail']) ?? '',
+                                    asString(items[i]['userName']) ?? asString(items[i]['userEmail']) ?? '',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
@@ -1009,6 +1009,13 @@ class _SchoolTokenAuditCardState extends State<_SchoolTokenAuditCard> {
                                       fontSize: 13,
                                     ),
                                   ),
+                                  if (asString(items[i]['userName']) != null)
+                                    Text(
+                                      asString(items[i]['userEmail']) ?? '',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(color: p.muted, fontSize: 11.5),
+                                    ),
                                   const SizedBox(height: 2),
                                   Text(
                                     '${_opLabel(asString(items[i]['operation']))} · ${formatDateTime(asDate(items[i]['recordedAt']))}',
@@ -1279,9 +1286,11 @@ String _dmy(DateTime? d) {
   return '$day/$mon/${d.year}';
 }
 
+String _paymentLabel(Json tx) => asBool(tx['byOperator']) ? 'PhysLive cấp' : _purposeLabel(asString(tx['purpose']));
+
 String _purposeLabel(String? p) => switch ((p ?? '').toUpperCase()) {
-  'RENEW' => 'Gia hạn',
+  'RENEW' || 'RENEWAL' => 'Gia hạn',
   'UPGRADE' => 'Nâng cấp',
-  'NEW' => 'Đăng ký mới',
+  'NEW' || 'REGISTRATION' => 'Đăng ký mới',
   _ => p ?? 'Thanh toán',
 };

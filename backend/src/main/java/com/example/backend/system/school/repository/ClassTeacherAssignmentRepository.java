@@ -16,11 +16,12 @@ public interface ClassTeacherAssignmentRepository extends JpaRepository<ClassTea
         long getTotal();
     }
     interface TeacherName {
+        UUID getClassId();
         Integer getId();
         String getFullName();
     }
-    /** The teachers now in charge of any of these classes, each once. */
-    @Query("SELECT DISTINCT t.id AS id, t.fullName AS fullName FROM ClassTeacherAssignment a JOIN a.teacher t WHERE a.schoolClass.id IN :classIds AND a.schoolClass.isActive = true AND a.isActive = true")
+    /** Current teaching pairs, including classes without assignments. */
+    @Query("SELECT DISTINCT a.schoolClass.id AS classId, t.id AS id, t.fullName AS fullName FROM ClassTeacherAssignment a JOIN a.teacher t WHERE a.schoolClass.id IN :classIds AND a.schoolClass.isActive = true AND a.isActive = true")
     List<TeacherName> activeTeachers(@Param("classIds") java.util.Collection<UUID> classIds);
 
     interface ClassTeacherName {

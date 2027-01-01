@@ -48,8 +48,9 @@ public final class SchoolPaymentContracts {
     public record Checkout(UUID paymentId, String paymentUrl) { }
     public record Notification(UUID id, String schoolName, String planCode, Long amountVnd, Instant paidAt, String status) { }
     public record Quote(String planCode, String purpose, long amountVnd, LocalDate licenseStart, LocalDate licenseEnd) { }
-    public record PaymentRow(UUID id, String planCode, String previousPlanCode, String purpose, Long amountVnd, String status, Instant createdAt, Instant paidAt) { }
-    public record AdminPaymentRow(UUID id, String schoolName, String managerEmail, String planCode, String previousPlanCode, String purpose, Long amountVnd, String status, Instant createdAt, Instant paidAt) { }
+    public record PaymentRow(UUID id, String planCode, String previousPlanCode, String purpose, Long amountVnd, String status, Instant createdAt, Instant paidAt, boolean byOperator) { }
+    /** {@code byOperator}: recorded by PhysLive when it gave the school its plan, not paid through VNPAY. */
+    public record AdminPaymentRow(UUID id, String schoolName, String managerEmail, String planCode, String previousPlanCode, String purpose, Long amountVnd, String status, Instant createdAt, Instant paidAt, boolean byOperator) { }
 
     public record PaymentKpis(long grossPaidVnd, long paidTransactions, long pendingTransactions,
                               long reviewTransactions, long failedTransactions, long totalTransactions) { }

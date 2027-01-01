@@ -48,4 +48,28 @@ public interface SchoolClassRepository extends JpaRepository<SchoolClass, UUID>,
             + "FROM ClassEnrollment e JOIN e.schoolClass c WHERE e.student.id = :userId "
             + "AND c.school.id = :schoolId AND c.isActive = true AND e.status = 'ACTIVE' ORDER BY c.schoolYear DESC, c.name, c.id")
     List<ProfileClass> profileStudentClasses(@Param("schoolId") UUID schoolId, @Param("userId") Integer userId);
+
+    interface NextClass {
+        UUID getSourceId();
+        UUID getTargetId();
+        String getTargetName();
+    }
+
+    @Query(value = """
+            SELECT p.source_class_id AS "sourceId", c.id AS "targetId", c.name AS "targetName"
+            FROM class_promotions p JOIN school_classes c ON c.id = p.target_class_id
+            WHERE p.source_class_id IN (:ids)
+            """, nativeQuery = true)
+    List<NextClass> successors(@Param("ids") List<UUID> ids);
+
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
+    @Query(value = "INSERT INTO class_promotions(id, source_class_id, target_class_id, promoted_by) VALUES (:id,:source,:target,:actor)", nativeQuery = true)
+    void recordPromotion(@Param("id") UUID id, @Param("source") UUID source, @Param("target") UUID target, @Param("actor") Integer actor);
+
+    @org.springframework.data.jpa.repository.Modifying
+    @Query(value = """
+            INSERT INTO class_promotion_students(promotion_id,student_id,status)
+            SELECT :id, CAST(key AS integer), value FROM jsonb_each_text(CAST(:decisions AS jsonb))
+            """, nativeQuery = true)
+    void recordDecisions(@Param("id") UUID id, @Param("decisions") String decisions);
 }

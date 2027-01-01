@@ -81,7 +81,7 @@ public class UserService {
         String role = user.getRole() == null ? "UNKNOWN" : user.getRole().getName();
         boolean billingRequired = RoleName.SCHOOL.matches(role)
                 && (user.getSchool() == null || !user.getSchool().isLicenseActive());
-        return UserResponse.from(user, billingRequired);
+        return UserResponse.from(user, billingRequired, licenseCheckService.startsOn(user));
     }
 
     private static String normalizeEmail(String email) {

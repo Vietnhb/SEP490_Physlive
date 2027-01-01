@@ -134,7 +134,7 @@ public class AuthService {
         boolean billingRequired = roleName == RoleName.SCHOOL
                 && !licenseCheckService.isLicenseActive(user);
         return new LoginResponse(jwtUtil.generateToken(user.getEmail(), role, user.getPassword()),
-                UserResponse.from(user, billingRequired));
+                UserResponse.from(user, billingRequired, licenseCheckService.startsOn(user)));
     }
 
 }

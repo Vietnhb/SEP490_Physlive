@@ -52,6 +52,14 @@ public interface ClassEnrollmentRepository extends JpaRepository<ClassEnrollment
     @Query("SELECT e FROM ClassEnrollment e WHERE e.schoolClass.id = :classId AND e.status = 'ACTIVE'")
     List<ClassEnrollment> findActiveStudentsByClassId(@Param("classId") UUID classId);
     
+    @Query("SELECT e FROM ClassEnrollment e WHERE e.schoolClass.id IN :classIds AND e.status = 'ACTIVE'")
+    List<ClassEnrollment> findActiveStudentsByClassIds(@Param("classIds") java.util.Collection<UUID> classIds);
+
+    interface Placement { Integer getStudentId(); String getSchoolYear(); }
+    /** Which of these students are in a class now, and for which school year. */
+    @Query("SELECT e.student.id AS studentId, e.schoolYear AS schoolYear FROM ClassEnrollment e WHERE e.student.id IN :studentIds AND e.status = 'ACTIVE'")
+    List<Placement> findPlacements(@Param("studentIds") java.util.Collection<Integer> studentIds);
+
     @Query("SELECT e.student.id FROM ClassEnrollment e WHERE e.schoolClass.id = :classId AND e.status = 'ACTIVE'")
     java.util.Set<Integer> findActiveStudentIdsByClassId(@Param("classId") UUID classId);
 
@@ -67,4 +75,7 @@ public interface ClassEnrollmentRepository extends JpaRepository<ClassEnrollment
     boolean existsBySchoolClassIdAndStudentId(UUID classId, Integer studentId);
 
     java.util.Optional<ClassEnrollment> findBySchoolClassIdAndStudentIdAndStatus(UUID classId, Integer studentId, ClassEnrollment.EnrollmentStatus status);
+
+    @Query("select e.student.id from ClassEnrollment e where e.schoolClass.school.id = :schoolId and e.schoolYear = :year and e.status = 'ACTIVE'")
+    java.util.Set<Integer> placedStudents(@Param("schoolId") UUID schoolId, @Param("year") String year);
 }

@@ -4,7 +4,6 @@ import com.example.backend.system.school.model.entity.School;
 import com.example.backend.common.text.InputRules;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -18,8 +17,8 @@ public final class SchoolContracts {
     public record Save(@NotBlank @Size(max = 80) @Pattern(regexp = InputRules.SCHOOL_CODE, message = "Chỉ gồm chữ không dấu, số, dấu gạch ngang hoặc gạch dưới") String code,
                        @NotBlank @Size(max = 200) String name,
                        @Size(max = 300) String address, boolean active,
-                       LocalDate licenseStart, LocalDate licenseEnd,
-                       @PositiveOrZero Integer monthlyTokenQuota) { }
+                       /** The plan a school without one is given; its end, quotas and price follow from the plan. */
+                       @Size(max = 80) String planCode, LocalDate licenseStart) { }
 
     public record Response(UUID id, String name, String code, String shortName, String address,
                            String provinceCity, String phoneNumber, String contactEmail,

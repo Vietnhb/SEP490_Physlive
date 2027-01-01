@@ -10,8 +10,9 @@ import { ClassTableLoading } from "../components/SchoolLoading";
 import { Link } from "react-router-dom";
 import { Badge, Button } from "@radix-ui/themes";
 import { motion, useReducedMotion } from "motion/react";
-import type { ComponentProps } from "react";
 import type { LicenseStatus } from "../../account/api/userApi";
+import { getRegistrationPlans } from "../../billing/api/billingApi";
+import { usePlanNames } from "../../../shared/hooks/usePlanNames";
 import type { SchoolReportSummary } from "../api/schoolApi";
 import LearningIcon from "../../../shared/ui/LearningIcon";
 import { useSessionStore } from "../../../shared/auth/sessionStore";
@@ -25,10 +26,9 @@ const monthLabel = (value: string) => { const [year, month] = value.split("-"); 
 const licenseLabels: Record<SchoolReportSummary["licenseStatus"], string> = {
   ACTIVE: "Đang hiệu lực", EXPIRED: "Đã hết hạn", UPCOMING: "Chưa đến hạn sử dụng", UNLICENSED: "Chưa mua gói", SUSPENDED: "Trường tạm khóa",
 };
-type IconName = ComponentProps<typeof LearningIcon>["name"];
-
-function SummaryCard({ label, value, icon, tone, detail }: Readonly<{ label: string; value: number; icon: IconName; tone: "primary" | "success" | "secondary" | "neutral"; detail: string }>) {
-  return <article data-kpi className={s.stat + " " + s[tone]}><h2><LearningIcon name={icon} />{label}</h2><strong>{number(value)}</strong><p data-load>{detail}</p></article>;
+/** A figure of the school beside its picture, a symbol of public/studio/figures.svg. */
+function SummaryCard({ label, value, art, detail }: Readonly<{ label: string; value: number; art: "students" | "teacher" | "class" | "token"; detail: string }>) {
+  return <article data-kpi className={s.stat}><h2>{label}</h2><strong>{number(value)}</strong><p data-load>{detail}</p><svg className={s.statArt} aria-hidden="true"><use href={"/studio/figures.svg#" + art} /></svg></article>;
 }
 
 function QuotaUsage({ label, used, quota, detail }: Readonly<{ label: string; used: number; quota: number | null; detail: string }>) {
@@ -90,6 +90,7 @@ const shortcuts = [
 ] as const;
 
 export default function SchoolDashboard() {
+  const planName = usePlanNames(getRegistrationPlans);
   const reducedMotion = useReducedMotion();
   const user = useSessionStore(state => state.user);
   const schoolId = user?.schoolId;
@@ -140,10 +141,10 @@ export default function SchoolDashboard() {
     {summary && <>
       {!waiting && <AiQuotaNotice used={summary.usedTokens} quota={summary.tokenQuota} month={summary.usageMonth} />}
       <section data-kpis data-skeleton={waiting || undefined} aria-busy={waiting || undefined} className={s.stats} aria-label="Chỉ số trường học">
-        <SummaryCard label="Học sinh đang hoạt động" value={summary.students} icon="users" tone="primary" detail={number(summary.enrolledStudents) + " lượt xếp lớp"} />
-        <SummaryCard label="Giáo viên" value={summary.teachers} icon="book" tone="secondary" detail="Tài khoản thuộc trường" />
-        <SummaryCard label="Lớp đang hoạt động" value={summary.activeClasses} icon="activity" tone="success" detail="Các lớp đang được sử dụng" />
-        <SummaryCard label="Token AI đã dùng" value={summary.usedTokens} icon="chart" tone="neutral" detail={monthLabel(summary.usageMonth)} />
+        <SummaryCard label="Học sinh đang hoạt động" value={summary.students} art="students" detail={number(summary.enrolledStudents) + " lượt xếp lớp"} />
+        <SummaryCard label="Giáo viên" value={summary.teachers} art="teacher" detail="Tài khoản thuộc trường" />
+        <SummaryCard label="Lớp đang hoạt động" value={summary.activeClasses} art="class" detail="Các lớp đang được sử dụng" />
+        <SummaryCard label="Token AI đã dùng" value={summary.usedTokens} art="token" detail={monthLabel(summary.usageMonth)} />
       </section>
       {dashboardActions}
       <motion.div className={s.content} data-school-campus initial={reducedMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .2 }}>
@@ -159,8 +160,7 @@ export default function SchoolDashboard() {
         </div>
         <aside className={s.aside} aria-label="Gói sử dụng và hạn mức">
           <section className={s.license} data-skeleton={waiting || undefined} aria-labelledby="school-license-title">
-            <div className={s.panelHeading}><span className={s.licenseIcon}><LearningIcon name="shield" /></span><Badge data-load color={licenseColor(summary.licenseStatus)}>{licenseLabels[summary.licenseStatus]}</Badge></div>
-            <h2 id="school-license-title">Gói sử dụng</h2><p className={s.planName} data-load>{summary.planCode || "Chưa mua gói"}</p>
+            <div className={s.licenseHeading}><div><h2 id="school-license-title">Gói sử dụng</h2><p className={s.planName} data-load>{planName(summary.planCode) || "Chưa mua gói"}</p><Badge data-load color={licenseColor(summary.licenseStatus)}>{licenseLabels[summary.licenseStatus]}</Badge></div><img src="/studio/campus.webp" alt="" width={480} height={357} /></div>
             {entitlement.error && <p className={s.licenseNotice} aria-live="polite" aria-atomic="true">Chưa tải được thời gian còn lại. Bạn có thể thử làm mới.</p>}
             <dl className={s.licenseDetails}><div><dt>Hạn sử dụng</dt><dd>{dateLabel(license?.licenseEnd ?? summary.licenseEnd)}</dd></div><div><dt>Thời gian còn lại</dt><dd>{remainingDaysText(summary.licenseStatus)}</dd></div></dl>
             <Button asChild><Link to="/school/billing">Xem gói & thanh toán<LearningIcon name="arrow" /></Link></Button>

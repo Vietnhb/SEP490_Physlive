@@ -2,15 +2,19 @@ import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ROLE_NAMES } from "../shared/auth/roles";
 import { useSessionStore } from "../shared/auth/sessionStore";
-import { useSchoolPlan } from "../shared/hooks/useSchoolPlan";
+import { usePlanStartsOn, useSchoolPlan } from "../shared/hooks/useSchoolPlan";
 
-/** Tells the school and its teachers that the plan has ended (for as long as it has) or soon will (until closed). */
+/** Tells everyone of a school that its plan is still to begin; the school and its teachers that it has ended (for as long as it has) or soon will (until closed). */
 export default function LicenseNotice() {
   const user = useSessionStore(state => state.user);
   const { pathname } = useLocation();
   const plan = useSchoolPlan();
+  const startsOn = usePlanStartsOn();
   const [dismissed, setDismissed] = useState("");
   // the billing page says all this itself
+  if (user && startsOn && pathname !== "/school/billing") return <div role="status" className="license-notice">
+    <p>Gói của trường bắt đầu từ ngày <b>{startsOn.split("-").reverse().join("/")}</b>. Trước ngày đó chỉ xem được, chưa thêm hoặc sửa được.</p>
+  </div>;
   if (!user || !plan || pathname === "/school/billing") return null;
   const school = user.role === ROLE_NAMES.SCHOOL;
   const renew = school && <Link to="/school/billing">Gia hạn gói</Link>;

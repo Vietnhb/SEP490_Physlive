@@ -26,6 +26,12 @@ public class LicenseCheckService {
                 && user.getSchool().isActive() && user.getSchool().isLicenseActive();
     }
 
+    /** The day the plan of the person's school begins, while that day is still to come; null otherwise. */
+    public LocalDate startsOn(User user) {
+        LocalDate start = user == null || user.getSchool() == null ? null : user.getSchool().getLicenseStart();
+        return start != null && start.isAfter(LocalDate.now()) ? start : null;
+    }
+
     public boolean isInGraceMode(User user) {
         if (user == null || user.getSchool() == null || !Boolean.TRUE.equals(user.getActive())) return false;
         var school = user.getSchool();
@@ -51,8 +57,9 @@ public class LicenseCheckService {
 
     public LicenseStatusResponse status(User user) {
         var end = user.getSchool() == null ? null : user.getSchool().getLicenseEnd();
+        var start = startsOn(user);
         return new LicenseStatusResponse(isLicenseActive(user), isInGraceMode(user),
                 shouldShowRenewalBanner(user), end == null ? 0 : ChronoUnit.DAYS.between(LocalDate.now(), end),
-                canPerformWriteOperations(user), end == null ? null : end.toString());
+                canPerformWriteOperations(user), end == null ? null : end.toString(), start == null ? null : start.toString());
     }
 }

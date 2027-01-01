@@ -18,12 +18,22 @@ import modal from "../../../shared/ui/ModalScroll.module.css";
 import ManagerSchoolClassesDialog from "../components/ManagerSchoolClassesDialog";
 import SchoolSubscriptionDialog from "../components/SchoolSubscriptionDialog";
 import { SUBSCRIPTION_STATUS } from "../model/schoolSubscription";
-import { adminPlans } from "../../billing/api/billingApi";
+import { adminPlans, type ManagedPlan } from "../../billing/api/billingApi";
 import { usePlanNames } from "../../../shared/hooks/usePlanNames";
 import styles from "./SchoolsView.module.css";
 import { matchesSearch } from "../../../shared/lib/searchText";
-type SchoolForm = { code:string; name:string; address:string; active:boolean; licenseStart:string; licenseEnd:string; monthlyTokenQuota:string };
-const blankSchool:SchoolForm={code:"",name:"",address:"",active:true,licenseStart:"",licenseEnd:"",monthlyTokenQuota:"0"};
+type SchoolForm = { code:string; name:string; address:string; active:boolean; planCode:string; licenseStart:string };
+const todayInVietnam=()=>new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Ho_Chi_Minh"});
+const blankSchool=():SchoolForm=>({code:"",name:"",address:"",active:true,planCode:"",licenseStart:todayInVietnam()});
+const dayFirst=(iso:string)=>iso.split("-").reverse().join("/");
+/** A plan runs for a year: the last day is the one before the same date next year, as the server counts it. */
+function lastDayOf(start:string){
+  const [year,month,date]=start.split("-").map(Number);
+  // 29 February has no same date next year: the year then ends on 27 February
+  const next=new Date(Date.UTC(year+1,month-1,Math.min(date,new Date(Date.UTC(year+1,month,0)).getUTCDate())));
+  next.setUTCDate(next.getUTCDate()-1);
+  return next.toISOString().slice(0,10);
+}
 const SCHOOL_PAGE_SIZES=[10,25,50];
 const colors=["#23919a","#3973d2","#7956d8","#5165a4","#a1a6b1"];
 const accountsOf=(item:ManagedSchool)=>`/manager/schools/${item.id}/users`;
@@ -39,7 +49,7 @@ export function SchoolsView() {
   const filtered=items.filter(item=>matchesSearch(item.code+" "+item.name+" "+(item.address??""),query));
   const pageCount=Math.max(1,Math.ceil(filtered.length/pageSize)),currentPage=Math.min(page,pageCount),pageStart=(currentPage-1)*pageSize;
   const visibleItems=filtered.slice(pageStart,pageStart+pageSize);
-  const today=new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Ho_Chi_Minh"});
+  const today=todayInVietnam();
   const day=(v:string)=>Date.parse(v+"T00:00:00Z");
   const active=items.filter(item=>item.active).length;
   const soon=items.filter(item=>item.active&&item.licenseEnd&&day(item.licenseEnd)>=day(today)&&day(item.licenseEnd)<=day(today)+30*86400000).length;
@@ -52,12 +62,17 @@ export function SchoolsView() {
   const groups=Array.from(new Set(items.map(groupKey))).map(code=>({code,name:groupName(code),count:items.filter(item=>groupKey(item)===code).length})).sort((a,b)=>b.count-a.count);
   const months=Array.from({length:6},(_,i)=>{const date=new Date(day(today));date.setUTCDate(1);date.setUTCMonth(date.getUTCMonth()+i+1);const key=date.toISOString().slice(0,7);return {key,label:"T"+(date.getUTCMonth()+1),count:items.filter(item=>item.active&&item.licenseEnd?.startsWith(key)).length};});
   const maxExpiry=Math.max(1,...months.map(month=>month.count));
-  const submit=async(event:FormEvent)=>{event.preventDefault();setBusy(true);setError("");try{const payload={...form,licenseStart:form.licenseStart||null,licenseEnd:form.licenseEnd||null,monthlyTokenQuota:form.monthlyTokenQuota===""?null:Number(form.monthlyTokenQuota)};if(editing){ await updateSchool(editing,payload); }else { await createSchool(payload); }setShowForm(false);setEditing(null);setForm(blankSchool);await load();}catch(e){setError(apiMessage(e,"Không thể lưu trường học."));}finally{setBusy(false);}};
+  const plans=useResource<ManagedPlan[]>("/admin/plans",showForm);
+  const edited=editing?items.find(item=>item.id===editing):undefined;
+  /** Only a school without a plan is given one here; one that has a plan renews or upgrades it itself. */
+  const choosing=!edited?.planCode;
+  const chosenPlan=plans.data?.find(plan=>plan.code===form.planCode);
+  const submit=async(event:FormEvent)=>{event.preventDefault();setBusy(true);setError("");try{const payload={...form,planCode:choosing?form.planCode||null:null,licenseStart:choosing&&form.planCode?form.licenseStart:null};if(editing){ await updateSchool(editing,payload); }else { await createSchool(payload); }setShowForm(false);setEditing(null);setForm(blankSchool());await load();}catch(e){setError(apiMessage(e,"Không thể lưu trường học."));}finally{setBusy(false);}};
   const failed = failedLoads(resource);
   if (failed.length) return <div className={"admin-content " + styles.page}><LoadFailed title="Trường học" parts={failed} /></div>;
   return <div className={"admin-content "+styles.page}>
     <RefreshButton disabled={resource.refreshing} onClick={()=>void load()}/>
-    <header className={styles.heading}><div><h1>Trường học</h1></div><div className={styles.headingActions}><Button primary onClick={()=>{setEditing(null);setForm(blankSchool);setError("");setShowForm(true);}}><LearningIcon name="plus"/>Thêm trường</Button><PageArt name="schools" /></div></header>
+    <header className={styles.heading}><div><h1>Trường học</h1></div><div className={styles.headingActions}><Button primary onClick={()=>{setEditing(null);setForm(blankSchool());setError("");setShowForm(true);}}><LearningIcon name="plus"/>Thêm trường</Button><PageArt name="schools" /></div></header>
     <Figures label="Thống kê trường học" loading={loading} items={[
       {art: "school", label:"Đang hoạt động",value:known?active:null,unit:known?"/ "+total.toLocaleString("vi-VN"):undefined},
       {art: "wait", label:"Hết hạn trong 30 ngày",value:known?soon:null,attention:soon>0},
@@ -72,11 +87,23 @@ export function SchoolsView() {
         <FormField label="Mã trường" htmlFor="managed-school-code"><TextField.Root maxLength={80} pattern={String.raw`[A-Za-z0-9_\-]+`} title="Chỉ dùng chữ không dấu, số, dấu gạch ngang hoặc gạch dưới" id="managed-school-code" size="3" required value={form.code} disabled={Boolean(editing)} onChange={event => setForm({ ...form, code: event.target.value })} /></FormField>
         <FormField label="Tên trường" htmlFor="managed-school-name"><TextField.Root maxLength={200} id="managed-school-name" size="3" required value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} /></FormField>
         <FormField label="Địa chỉ" wide htmlFor="managed-school-address"><TextField.Root maxLength={300} id="managed-school-address" size="3" value={form.address} onChange={event => setForm({ ...form, address: event.target.value })} /></FormField>
-        <FormField label="Ngày bắt đầu gói" htmlFor="managed-school-start"><DateField radix="3" id="managed-school-start" value={form.licenseStart} required={Boolean(form.licenseEnd)} onChange={value => setForm({ ...form, licenseStart: value })} /></FormField>
-        <FormField label="Ngày hết hạn gói" htmlFor="managed-school-end"><DateField radix="3" id="managed-school-end" min={form.licenseStart} value={form.licenseEnd} required={Boolean(form.licenseStart)} onChange={value => setForm({ ...form, licenseEnd: value })} /></FormField>
-        <FormField label="Token AI mỗi tháng (trống = không giới hạn)" htmlFor="managed-school-quota"><TextField.Root id="managed-school-quota" size="3" type="number" min="0" step="1" value={form.monthlyTokenQuota} onChange={event => setForm({ ...form, monthlyTokenQuota: event.target.value })} /></FormField>
+        {choosing ? <>
+          <FormField label="Gói" htmlFor="managed-school-plan"><Select.Root size="3" value={form.planCode} onValueChange={planCode => setForm({ ...form, planCode })}><Select.Trigger id="managed-school-plan" placeholder={plans.loading ? "Đang tải gói…" : "Chọn gói"} /><Select.Content position="popper">{(plans.data ?? []).filter(plan => plan.active).map(plan => <Select.Item key={plan.code} value={plan.code}>{plan.name}</Select.Item>)}</Select.Content></Select.Root></FormField>
+          <FormField label="Ngày bắt đầu gói" htmlFor="managed-school-start"><DateField radix="3" id="managed-school-start" value={form.licenseStart} required={Boolean(form.planCode)} onChange={value => setForm({ ...form, licenseStart: value })} /></FormField>
+          {chosenPlan && <dl className={styles.planFacts}>
+            <div><dt>Hết hạn</dt><dd>{form.licenseStart ? dayFirst(lastDayOf(form.licenseStart)) : "—"}</dd></div>
+            <div><dt>Giá mỗi năm</dt><dd>{chosenPlan.annualPriceVnd.toLocaleString("vi-VN")} ₫</dd></div>
+            <div><dt>Học sinh</dt><dd>{chosenPlan.studentQuota.toLocaleString("vi-VN")}</dd></div>
+            <div><dt>Token AI mỗi tháng</dt><dd>{chosenPlan.monthlyTokenQuota == null ? "Không giới hạn" : chosenPlan.monthlyTokenQuota.toLocaleString("vi-VN")}</dd></div>
+          </dl>}
+          {chosenPlan && <p className={styles.planNote}>Lưu xong, trang Thanh toán ghi {chosenPlan.annualPriceVnd.toLocaleString("vi-VN")} ₫ do vận hành tạo, tính vào doanh thu.</p>}
+        </> : edited && <dl className={styles.planFacts}>
+          <div><dt>Gói</dt><dd>{planName(edited.planCode!)}</dd></div>
+          <div><dt>Bắt đầu</dt><dd>{edited.licenseStart ? dayFirst(edited.licenseStart) : "—"}</dd></div>
+          <div><dt>Hết hạn</dt><dd>{edited.licenseEnd ? dayFirst(edited.licenseEnd) : "—"}</dd></div>
+        </dl>}
         <Text as="label" size="2" className="admin-checkbox" style={{ alignSelf: "end" }}><Checkbox checked={form.active} onCheckedChange={checked => setForm({ ...form, active: checked === true })} />Đang hoạt động</Text>
-        <div className="admin-form-actions"><ThemeButton type="button" size="3" variant="soft" color="gray" onClick={() => setShowForm(false)}>Hủy</ThemeButton><ThemeButton type="submit" size="3" loading={busy} disabled={busy}>{busy ? "Đang lưu…" : "Lưu trường"}</ThemeButton></div>
+        <div className="admin-form-actions"><ThemeButton type="button" size="3" variant="soft" color="gray" onClick={() => setShowForm(false)}>Hủy</ThemeButton><ThemeButton type="submit" size="3" loading={busy} disabled={busy || (!editing && !form.planCode)}>{busy ? "Đang lưu…" : "Lưu trường"}</ThemeButton></div>
       </form>
     </div></Dialog.Content></Dialog.Root>
 
@@ -86,7 +113,7 @@ export function SchoolsView() {
         {label:"Xem tài khoản",onSelect:()=>navigate(accountsOf(item))},
         {label:"Xem lớp học",onSelect:()=>setClassSchool(item)},
         {label:"Xem gói",onSelect:()=>setSubscriptionId(item.id)},
-        {label:"Sửa thông tin",onSelect:()=>{setEditing(item.id);setForm({code:item.code,name:item.name,address:item.address??"",active:item.active,licenseStart:item.licenseStart??"",licenseEnd:item.licenseEnd??"",monthlyTokenQuota:item.monthlyTokenQuota==null?"":String(item.monthlyTokenQuota)});setError("");setShowForm(true);}}
+        {label:"Sửa thông tin",onSelect:()=>{setEditing(item.id);setForm({code:item.code,name:item.name,address:item.address??"",active:item.active,planCode:"",licenseStart:today});setError("");setShowForm(true);}}
       ]}/></Table.Cell></Table.Row>)}</Table.Body></Table.Root>{visibleItems.length===0&&<p className={styles.empty}>{query?"Không tìm thấy trường phù hợp.":"Chưa có trường học."}</p>}
       <div className={styles.pagination}><span aria-live="polite">{filtered.length===0?"0 trường học":`Hiển thị ${pageStart+1}–${Math.min(pageStart+pageSize,filtered.length)} / ${filtered.length} trường học`}</span><div><Select.Root size="2" value={String(pageSize)} onValueChange={value=>{setPageSize(Number(value));setPage(1);}}><Select.Trigger aria-label="Số trường học trên mỗi trang"/><Select.Content>{SCHOOL_PAGE_SIZES.map(size=><Select.Item key={size} value={String(size)}>{size} / trang</Select.Item>)}</Select.Content></Select.Root><ThemeButton size="2" variant="surface" disabled={currentPage<=1} onClick={()=>setPage(currentPage-1)}>Trước</ThemeButton><span>Trang {currentPage}/{pageCount}</span><ThemeButton size="2" variant="surface" disabled={currentPage>=pageCount} onClick={()=>setPage(currentPage+1)}>Sau</ThemeButton></div></div></>}
     </section><aside className={styles.insights}>

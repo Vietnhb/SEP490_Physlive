@@ -242,6 +242,10 @@ public class SchoolImportService {
         SchoolImport.Preview preview = validate(schoolId, actor, school, request);
         if (!preview.canCommit()) throw bad("Dữ liệu đã thay đổi hoặc còn lỗi. Hãy kiểm tra lại bản xem trước.");
         List<SchoolImport.Credential> credentials = new ArrayList<>();
+        Map<String, SchoolClass> classesByKey = request.kind() == SchoolImport.Kind.CLASSES ? Map.of() : activeClasses(schoolId);
+        Map<String, User> people = people(request.kind(), request.rows());
+        // students are placed together, a class at a time
+        Map<UUID, List<Integer>> placements = new LinkedHashMap<>();
         for (SchoolImport.PreviewRow row : preview.rows()) {
             Map<String, String> data = row.data();
             switch (request.kind()) {
@@ -251,18 +255,21 @@ public class SchoolImportService {
                             data.get(FULL_NAME), data.get("role"), schoolId.toString(), birthDate,
                             null, permissionCodes(data.get(PERMISSIONS)).orElse(null)), hashes.get(data.get(INITIAL_PASSWORD)));
                     if (!data.get(CLASS_CODE).isBlank()) {
-                        SchoolClass target = findClass(schoolId, data.get(CLASS_CODE), data.get(SCHOOL_YEAR));
-                        if (RoleName.STUDENT.matches(data.get("role"))) classService.enrollStudent(schoolId, target.getId(), created.id());
+                        SchoolClass target = findClass(classesByKey, data);
+                        if (RoleName.STUDENT.matches(data.get("role"))) placements.computeIfAbsent(target.getId(), id -> new ArrayList<>()).add(created.id());
                         else classService.assignTeacher(schoolId, target.getId(), created.id());
                     }
                     credentials.add(new SchoolImport.Credential(data.get(FULL_NAME), birthDate,
                             data.get(EMAIL), data.get(INITIAL_PASSWORD), data.get("role"), data.get(CLASS_CODE), data.get(SCHOOL_YEAR)));
                 }
                 case CLASSES -> classService.create(schoolId, new SchoolClassRequest(data.get(CLASS_CODE), Integer.valueOf(data.get(GRADE_LEVEL)), data.get(SCHOOL_YEAR), data.get(SUBJECT)));
-                case ENROLLMENTS -> classService.enrollStudent(schoolId, findClass(schoolId, data.get(CLASS_CODE), data.get(SCHOOL_YEAR)).getId(), users.findFirstByEmailIgnoreCase(data.get(STUDENT_EMAIL)).orElseThrow().getId());
-                case TEACHER_ASSIGNMENTS -> classService.assignTeacher(schoolId, findClass(schoolId, data.get(CLASS_CODE), data.get(SCHOOL_YEAR)).getId(), users.findFirstByEmailIgnoreCase(data.get(TEACHER_EMAIL)).orElseThrow().getId());
+                case ENROLLMENTS -> placements.computeIfAbsent(findClass(classesByKey, data).getId(), id -> new ArrayList<>())
+                        .add(java.util.Optional.ofNullable(people.get(data.get(STUDENT_EMAIL))).orElseThrow().getId());
+                case TEACHER_ASSIGNMENTS -> classService.assignTeacher(schoolId, findClass(classesByKey, data).getId(),
+                        java.util.Optional.ofNullable(people.get(data.get(TEACHER_EMAIL))).orElseThrow().getId());
             }
         }
+        placements.forEach((classId, students) -> classService.enrollStudents(schoolId, classId, students));
         return new SchoolImport.Result(request.kind(), preview.rows().size(), List.copyOf(credentials));
     }
 
@@ -270,6 +277,7 @@ public class SchoolImportService {
         List<SchoolClass> schoolClasses = classes.findBySchoolIdAndIsActiveTrue(schoolId);
         List<User> schoolUsers = request.kind() == SchoolImport.Kind.USERS ? users.findBySchoolId(schoolId) : List.of();
         List<SchoolImport.Row> normalized = request.rows().stream().map(row -> normalize(request.kind(), row)).toList();
+        Existing existing = existing(schoolId, request.kind(), normalized, schoolClasses);
         Counts counts = count(request.kind(), normalized);
         long studentCount = normalized.stream().filter(row -> STUDENT.equals(row.data().get("role"))).count();
         boolean userQuotaExceeded = request.kind() == SchoolImport.Kind.USERS && school.getStudentQuota() != null
@@ -277,7 +285,7 @@ public class SchoolImportService {
         long incomingEnrollments = incomingEnrollments(request.kind(), normalized);
         boolean enrollmentQuotaExceeded = incomingEnrollments > 0 && school.getStudentQuota() != null
                 && enrollments.countActiveStudentsBySchoolId(schoolId) + incomingEnrollments > school.getStudentQuota();
-        Batch batch = new Batch(request.kind(), schoolId, schoolClasses, schoolUsers, counts, userQuotaExceeded, enrollmentQuotaExceeded);
+        Batch batch = new Batch(request.kind(), schoolId, schoolClasses, schoolUsers, existing, counts, userQuotaExceeded, enrollmentQuotaExceeded);
         List<SchoolImport.PreviewRow> result = new ArrayList<>();
         for (SchoolImport.Row row : normalized) result.add(previewRow(batch, row));
         int invalid = (int) result.stream().filter(row -> !row.errors().isEmpty()).count();
@@ -288,8 +296,50 @@ public class SchoolImportService {
     /** How often each email (or email and class), identity, class and taught class occurs in the file. */
     private record Counts(Map<String, Long> emails, Map<String, Long> identities, Map<String, Long> classes, Map<String, Long> teacherClasses) { }
 
+    /**
+     * What is stored already about the people and classes a file names, read once for the whole file: accounts by
+     * address, years a student is placed in, teachers of a class, and the classes (ended ones too) that exist.
+     */
+    private record Existing(Map<String, User> people, Map<Integer, Set<String>> placedYears, Map<UUID, Set<Integer>> teachers, Set<String> classes) { }
+
+    private Existing existing(UUID schoolId, SchoolImport.Kind kind, List<SchoolImport.Row> rows, List<SchoolClass> schoolClasses) {
+        if (kind == SchoolImport.Kind.CLASSES)
+            return new Existing(Map.of(), Map.of(), Map.of(), classes.findBySchoolIdOrderByNameAsc(schoolId).stream()
+                    .map(item -> classKey(item.getName(), item.getSchoolYear())).collect(java.util.stream.Collectors.toSet()));
+        Map<String, User> people = people(kind, rows);
+        Map<Integer, Set<String>> placedYears = new HashMap<>();
+        if (kind == SchoolImport.Kind.ENROLLMENTS && !people.isEmpty())
+            enrollments.findPlacements(people.values().stream().map(User::getId).toList())
+                    .forEach(item -> placedYears.computeIfAbsent(item.getStudentId(), id -> new HashSet<>()).add(item.getSchoolYear()));
+        Map<UUID, Set<Integer>> teachers = new HashMap<>();
+        if (kind != SchoolImport.Kind.ENROLLMENTS && !schoolClasses.isEmpty())
+            assignments.activeTeachers(schoolClasses.stream().map(SchoolClass::getId).toList())
+                    .forEach(item -> teachers.computeIfAbsent(item.getClassId(), id -> new HashSet<>()).add(item.getId()));
+        return new Existing(people, placedYears, teachers, Set.of());
+    }
+
+    /** The accounts the rows name, by lower-case address. */
+    private Map<String, User> people(SchoolImport.Kind kind, List<SchoolImport.Row> rows) {
+        Set<String> emails = emails(kind, rows);
+        Map<String, User> people = new HashMap<>();
+        if (!emails.isEmpty()) users.findByEmails(emails).forEach(person -> people.put(person.getEmail().toLowerCase(Locale.ROOT), person));
+        return people;
+    }
+
+    private static Set<String> emails(SchoolImport.Kind kind, List<SchoolImport.Row> rows) {
+        String column = switch (kind) {
+            case USERS -> EMAIL;
+            case ENROLLMENTS -> STUDENT_EMAIL;
+            case TEACHER_ASSIGNMENTS -> TEACHER_EMAIL;
+            case CLASSES -> null;
+        };
+        if (column == null) return Set.of();
+        return rows.stream().map(row -> row.data().getOrDefault(column, "").trim().toLowerCase(Locale.ROOT)).filter(email -> !email.isEmpty())
+                .collect(java.util.stream.Collectors.toSet());
+    }
+
     /** What every row of one preview is checked against. */
-    private record Batch(SchoolImport.Kind kind, UUID schoolId, List<SchoolClass> schoolClasses, List<User> schoolUsers, Counts counts,
+    private record Batch(SchoolImport.Kind kind, UUID schoolId, List<SchoolClass> schoolClasses, List<User> schoolUsers, Existing existing, Counts counts,
                          boolean userQuotaExceeded, boolean enrollmentQuotaExceeded) { }
 
     private static Counts count(SchoolImport.Kind kind, List<SchoolImport.Row> normalized) {
@@ -335,7 +385,7 @@ public class SchoolImportService {
         LocalDate dob = date(data.get(DATE_OF_BIRTH), errors);
         validEmail(data.get(EMAIL), errors);
         if (batch.counts().emails().get(data.get(EMAIL)) > 1) errors.add("Email trùng trong tệp.");
-        if (users.findFirstByEmailIgnoreCase(data.get(EMAIL)).isPresent()) errors.add("Email đã được sử dụng.");
+        if (batch.existing().people().containsKey(data.get(EMAIL))) errors.add("Email đã được sử dụng.");
         if (!Set.of(STAFF, STUDENT).contains(data.get("role"))) errors.add("Vai trò phải là STAFF hoặc STUDENT.");
         try { PasswordPolicy.requireValid(data.get(INITIAL_PASSWORD)); }
         catch (ApiException ex) { errors.add("Mật khẩu ban đầu cần ít nhất 8 ký tự và tối đa 72 byte UTF-8."); }
@@ -370,7 +420,7 @@ public class SchoolImportService {
         if (!Set.of("10", "11", "12").contains(data.get(GRADE_LEVEL))) errors.add("Khối phải là 10, 11 hoặc 12.");
         if (data.get(SUBJECT).length() > 50) errors.add("Môn học tối đa 50 ký tự.");
         if (batch.counts().classes().get(classKey(data.get(CLASS_CODE), data.get(SCHOOL_YEAR))) > 1) errors.add("Lớp và năm học trùng trong tệp.");
-        if (classes.existsBySchoolIdAndNameIgnoreCaseAndSchoolYear(batch.schoolId(), data.get(CLASS_CODE), data.get(SCHOOL_YEAR))) errors.add("Lớp đã tồn tại trong năm học này.");
+        if (batch.existing().classes().contains(classKey(data.get(CLASS_CODE), data.get(SCHOOL_YEAR)))) errors.add("Lớp đã tồn tại trong năm học này.");
     }
 
     /** A row that places a teacher or a student in an existing class of the school. */
@@ -384,7 +434,7 @@ public class SchoolImportService {
         if (teacherRow) {
             if (batch.counts().teacherClasses().getOrDefault(classKey(data.get(CLASS_CODE), data.get(SCHOOL_YEAR)), 0L) > 1)
                 errors.add("Mỗi lớp chỉ được có một giáo viên; lớp có nhiều dòng phân công trong tệp.");
-            if (target != null && !assignments.findByClassIdAndIsActiveTrue(target.getId()).isEmpty())
+            if (target != null && batch.existing().teachers().containsKey(target.getId()))
                 errors.add("Lớp đã có giáo viên phụ trách. Hãy gỡ phân công hiện tại trước.");
         }
         if (batch.kind() == SchoolImport.Kind.ENROLLMENTS || batch.kind() == SchoolImport.Kind.TEACHER_ASSIGNMENTS)
@@ -396,18 +446,18 @@ public class SchoolImportService {
         boolean student = batch.kind() == SchoolImport.Kind.ENROLLMENTS;
         String email = data.get(student ? STUDENT_EMAIL : TEACHER_EMAIL);
         validEmail(email, errors);
-        User person = users.findFirstByEmailIgnoreCase(email).orElse(null);
+        User person = batch.existing().people().get(email);
         if (person == null || person.getSchool() == null || !batch.schoolId().equals(person.getSchool().getId())
                 || Boolean.FALSE.equals(person.getActive()) || !hasRole(person, student ? RoleName.STUDENT : RoleName.STAFF)) errors.add(student ? "Học sinh không hợp lệ trong trường này." : "Giáo viên không hợp lệ trong trường này.");
-        else if (target != null) checkNotPlaced(person, student, data.get(SCHOOL_YEAR), target, errors);
+        else if (target != null) checkNotPlaced(batch.existing(), person, student, data.get(SCHOOL_YEAR), target, errors);
         String key = student ? email + "|" + data.get(SCHOOL_YEAR) : email + "|" + data.get(CLASS_CODE).toLowerCase(Locale.ROOT) + "|" + data.get(SCHOOL_YEAR);
         if (batch.counts().emails().get(key) > 1) errors.add(student ? "Học sinh có nhiều dòng trong cùng năm học." : "Phân công trùng trong tệp.");
     }
 
-    private void checkNotPlaced(User person, boolean student, String schoolYear, SchoolClass target, List<String> errors) {
+    private void checkNotPlaced(Existing existing, User person, boolean student, String schoolYear, SchoolClass target, List<String> errors) {
         if (!student && !accountAccess.canTeach(person)) errors.add("Tài khoản chưa có quyền giáo viên nên không thể phân công giảng dạy.");
-        if (student && enrollments.findActiveEnrollment(person.getId(), schoolYear).isPresent()) errors.add("Học sinh đã được xếp lớp trong năm học này. Dùng chức năng chuyển lớp nếu cần.");
-        if (!student && assignments.existsBySchoolClassIdAndTeacherIdAndIsActiveTrue(target.getId(), person.getId())) errors.add("Giáo viên đã được phân công cho lớp này.");
+        if (student && existing.placedYears().getOrDefault(person.getId(), Set.of()).contains(schoolYear)) errors.add("Học sinh đã được xếp lớp trong năm học này. Dùng chức năng chuyển lớp nếu cần.");
+        if (!student && existing.teachers().getOrDefault(target.getId(), Set.of()).contains(person.getId())) errors.add("Giáo viên đã được phân công cho lớp này.");
     }
 
     private User requireAccess(UUID schoolId, SchoolImport.Kind kind) {
@@ -462,25 +512,28 @@ public class SchoolImportService {
         return new SchoolImport.Row(row.row(), data);
     }
 
-    private SchoolClass findClass(UUID schoolId, String code, String year) {
-        return classes.findBySchoolIdAndIsActiveTrue(schoolId).stream().filter(item -> Boolean.TRUE.equals(item.getIsActive()) && item.getName().equalsIgnoreCase(code) && item.getSchoolYear().equals(year)).findFirst()
+    private Map<String, SchoolClass> activeClasses(UUID schoolId) {
+        Map<String, SchoolClass> found = new HashMap<>();
+        classes.findBySchoolIdAndIsActiveTrue(schoolId).forEach(item -> found.putIfAbsent(classKey(item.getName(), item.getSchoolYear()), item));
+        return found;
+    }
+
+    private static SchoolClass findClass(Map<String, SchoolClass> classesByKey, Map<String, String> data) {
+        return java.util.Optional.ofNullable(classesByKey.get(classKey(data.get(CLASS_CODE), data.get(SCHOOL_YEAR))))
                 .orElseThrow(() -> bad("Lớp đã thay đổi. Hãy kiểm tra lại dữ liệu."));
     }
     private void lockReferences(UUID schoolId, SchoolImport.Request request) {
         if (request.kind() == SchoolImport.Kind.CLASSES) return;
         Set<String> classKeys = new HashSet<>();
-        Set<String> emails = new HashSet<>();
         for (SchoolImport.Row row : request.rows()) {
             Map<String, String> data = row.data();
             if (!data.getOrDefault(CLASS_CODE, "").isBlank()) classKeys.add(classKey(data.get(CLASS_CODE), data.get(SCHOOL_YEAR)));
-            if (request.kind() == SchoolImport.Kind.ENROLLMENTS) emails.add(data.get(STUDENT_EMAIL));
-            if (request.kind() == SchoolImport.Kind.TEACHER_ASSIGNMENTS) emails.add(data.get(TEACHER_EMAIL));
         }
         if (!classKeys.isEmpty()) classes.findBySchoolIdAndIsActiveTrue(schoolId).stream().filter(item -> classKeys.contains(classKey(item.getName(), item.getSchoolYear())))
                 .sorted(java.util.Comparator.comparing(SchoolClass::getId)).forEach(item -> entityManager.refresh(item, LockModeType.PESSIMISTIC_WRITE));
-        emails.stream().map(users::findFirstByEmailIgnoreCase).flatMap(java.util.Optional::stream)
-                .filter(item -> item.getSchool() != null && schoolId.equals(item.getSchool().getId()))
-                .sorted(java.util.Comparator.comparing(User::getId)).forEach(item -> entityManager.refresh(item, LockModeType.PESSIMISTIC_WRITE));
+        // new accounts have nothing to hold yet
+        Set<String> emails = request.kind() == SchoolImport.Kind.USERS ? Set.of() : emails(request.kind(), request.rows());
+        if (!emails.isEmpty()) users.findByEmailsForUpdate(schoolId, emails);
     }
     private static void requireActiveSchool(School school) { if (!school.isActive()) throw ApiException.forbidden("Trường đã bị tạm khóa."); }
     private static boolean hasRole(User user, RoleName role) { return user != null && user.getRole() != null && role.matches(user.getRole().getName()); }

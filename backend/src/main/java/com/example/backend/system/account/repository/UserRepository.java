@@ -17,6 +17,15 @@ public interface UserRepository extends JpaRepository<User, Integer>, org.spring
     Optional<User> findFirstByEmailIgnoreCase(String email);
     List<User> findBySchoolId(UUID schoolId);
 
+    /** The accounts of these lower-case addresses, read together. */
+    @Query("select u from User u where lower(u.email) in :emails")
+    List<User> findByEmails(@Param("emails") java.util.Collection<String> emails);
+
+    /** The same, held until the transaction ends and taken in one order, so two imports never wait for each other. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where lower(u.email) in :emails and u.school.id = :schoolId order by u.id")
+    List<User> findByEmailsForUpdate(@Param("schoolId") UUID schoolId, @Param("emails") java.util.Collection<String> emails);
+
     @Query("select count(u) from User u where u.school.id = :schoolId and u.role.name = 'STUDENT' and (u.active = true or u.active is null)")
     long countActiveStudents(@Param("schoolId") UUID schoolId);
 

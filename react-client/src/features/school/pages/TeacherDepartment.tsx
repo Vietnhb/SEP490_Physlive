@@ -173,9 +173,9 @@ function Classes({ schoolId }: Readonly<{ schoolId: string }>) {
       <label className="search"><span className="sr">Tìm lớp học</span>{icon("search")}<input className="input" type="search" maxLength={160} placeholder="Tìm theo tên lớp hoặc môn học…" value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} /></label>
       <select className="input" style={{ width: 130 }} aria-label="Lọc theo khối" value={grade} onChange={event => { setGrade(event.target.value); setPage(1); }}><option value="ALL">Tất cả khối</option>{[10, 11, 12].map(value => <option key={value} value={value}>Khối {value}</option>)}</select>
       <select className="input" style={{ width: 150 }} aria-label="Lọc theo năm học" value={year} onChange={event => { setYear(event.target.value); setPage(1); }}><option value="ALL">Tất cả năm học</option>{(resource.data?.years ?? []).map(value => <option key={value} value={value}>{value}</option>)}</select>
-      <select className="input" style={{ width: 160 }} aria-label="Lọc theo trạng thái lớp" value={status} onChange={event => { setStatus(event.target.value); setPage(1); }}><option value="ACTIVE">Đang hoạt động</option><option value="INACTIVE">Đã xóa</option><option value="ALL">Tất cả trạng thái</option></select>
+      <select className="input" style={{ width: 160 }} aria-label="Lọc theo trạng thái lớp" value={status} onChange={event => { setStatus(event.target.value); setPage(1); }}><option value="ACTIVE">Đang hoạt động</option><option value="INACTIVE">Đã kết thúc</option><option value="ALL">Tất cả trạng thái</option></select>
     </div>
-    <p className="muted" style={{ margin: 0, padding: "10px 16px", fontSize: 13, borderBottom: "1px solid var(--border)" }}>{icon("lock")} Bạn phân công giáo viên và xếp học sinh vào lớp. Tạo, sửa, xóa hoặc mở lại lớp do tài khoản trường thực hiện.</p>
+    <p className="muted" style={{ margin: 0, padding: "10px 16px", fontSize: 13, borderBottom: "1px solid var(--border)" }}>{icon("lock")} Bạn phân công giáo viên và xếp học sinh vào lớp. Tạo, sửa, kết thúc hoặc cho lớp lên lớp do tài khoản trường thực hiện.</p>
     {resource.error && resource.data && <p className="badge b-danger" role="alert" style={{ margin: "12px 16px 0" }}>{resource.error}</p>}
     <LoadedContent loading={Boolean(resource.loading)} empty={!items.length} loadingView={<StudioTableSkeleton headers={["Lớp", "Giáo viên", "Học sinh", "Trạng thái", ""]} phoneHide="3 4" label="Đang tải lớp học…" />} emptyView={failedLoads(resource).length ? <LoadFailed parts={[resource]} /> : <p className="muted" style={{ padding: 20, margin: 0 }}>Không tìm thấy lớp phù hợp với bộ lọc.</p>}>{() => <div className="table-scroll"><table className="table" data-phone-hide="3 4">
         <thead><tr><th scope="col">Lớp</th><th scope="col">Giáo viên</th><th scope="col" className="num">Học sinh</th><th scope="col">Trạng thái</th><th scope="col"><span className="sr">Thao tác</span></th></tr></thead>
@@ -184,7 +184,7 @@ function Classes({ schoolId }: Readonly<{ schoolId: string }>) {
             <span className="row-sub"><span>{item.name}</span><small>Khối {item.gradeLevel} · {item.schoolYear} · {item.subject || "—"}</small></span></span></th>
           <td className="muted" style={{ whiteSpace: "normal", minWidth: 160 }}>{item.teacherNames?.filter(Boolean).join(", ") || "Chưa phân công"}</td>
           <td className="num">{item.studentCount}</td>
-          <td><span className={"badge " + (item.active ? "b-success" : "")}>{item.active ? "Hoạt động" : "Đã xóa"}</span></td>
+          <td><span className={"badge " + (item.active ? "b-success" : "")}>{item.active ? "Hoạt động" : "Đã kết thúc"}</span></td>
           <td className="num"><Link className="btn btn-sm" to={`${departmentBase(user)}/classes/${item.id}`}>{item.active ? "Phân công" : "Xem"}</Link></td>
         </tr>)}</tbody>
       </table></div>}</LoadedContent>
