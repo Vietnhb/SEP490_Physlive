@@ -1,14 +1,15 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { LibraryItem } from "../../../shared/types/physlive";
 import { useTopicName } from "../../../shared/hooks/useTopicName";
-import { picture, verification } from "../../library/model/libraryVisuals";
+import { dayTimeText } from "../../../shared/lib/dateText";
+import LibraryCover from "../../library/components/LibraryCover";
 import { StudioIcon } from "./StudioIcon";
 import { matchesSearch } from "../../../shared/lib/searchText";
 
 /**
  * Picks the simulation to assign. Library titles are whole problem statements, so a native <select> (one line per
- * option, as wide as the text) spills across the screen; this list keeps each one to two lines with its topic picture,
- * topic and verification, and can be searched.
+ * option, as wide as the text) spills across the screen; this list keeps each one to two lines with its picture,
+ * topic, and can be searched.
  */
 export default function SimulationPicker({ items, value, onChange, disabled = false }: Readonly<{ items: LibraryItem[]; value: string; onChange: (id: string) => void; disabled?: boolean }>) {
   const topicName = useTopicName();
@@ -42,12 +43,13 @@ export default function SimulationPicker({ items, value, onChange, disabled = fa
     else if (event.key === "Enter") { event.preventDefault(); if (shown[active]) choose(shown[active]); }
     else if (event.key === "Escape") { event.preventDefault(); setOpen(false); box.current?.querySelector<HTMLButtonElement>(".simpick-trigger")?.focus(); }
   };
-  const meta = (item: LibraryItem) => { const check = verification(item); return <span className="simpick-meta">{topicName(item.topic) || "Vật lý"}<span className={"badge " + check.tone} title={check.hint}>{check.label}</span></span>; };
+  const cover = (item: LibraryItem) => <span className="lib-cover studio-keep"><LibraryCover item={item} topic={topicName(item.topic)} /></span>;
+  const meta = (item: LibraryItem) => <span className="simpick-meta">{topicName(item.topic) || "Vật lý"} · {dayTimeText(item.createdAt)}</span>;
 
   return <div className="simpick" ref={box}>
     <button type="button" className="input simpick-trigger" id="assignment-library-item" aria-haspopup="listbox" aria-expanded={open} aria-controls={id} disabled={disabled}
       onClick={() => open ? setOpen(false) : show()} onKeyDown={event => { if (!open && (event.key === "ArrowDown" || event.key === "Enter" || event.key === " ")) { event.preventDefault(); show(); } }}>
-      {selected ? <><img src={picture(selected.topic)} alt="" /><span className="simpick-text"><b>{selected.title}</b>{meta(selected)}</span></>
+      {selected ? <>{cover(selected)}<span className="simpick-text"><b>{selected.title}</b>{meta(selected)}</span></>
         : <span className="simpick-placeholder">Chọn một mô phỏng trong thư viện</span>}
       <StudioIcon name="chevron-down" />
     </button>
@@ -59,11 +61,11 @@ export default function SimulationPicker({ items, value, onChange, disabled = fa
         {shown.length === 0 ? <li className="simpick-empty">Không có mô phỏng khớp “{query}”.</li>
           : shown.map((item, index) => <li key={item.id} id={`${id}-${item.id}`} data-index={index} role="option" /* NOSONAR: option of the searchable listbox above; clicks and arrow keys are handled by the combobox input */ aria-selected={item.id === value}
             className={"simpick-option" + (index === active ? " is-active" : "")} onMouseEnter={() => setActive(index)} onMouseDown={event => event.preventDefault()} onClick={() => choose(item)}>
-            <img src={picture(item.topic)} alt="" /><span className="simpick-text"><b>{item.title}</b>{meta(item)}</span>
+            {cover(item)}<span className="simpick-text"><b>{item.title}</b>{meta(item)}</span>
             {item.id === value && <StudioIcon name="check" />}
           </li>)}
       </ul>
-      <p className="simpick-foot">{shown.length}/{items.length} mô phỏng đã kiểm định trong thư viện</p>
+      <p className="simpick-foot">{shown.length}/{items.length} mô phỏng trong thư viện</p>
     </div>}
   </div>;
 }

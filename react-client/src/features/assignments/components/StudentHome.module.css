@@ -8,26 +8,26 @@
 .quiet { color:var(--muted); font-size:14px; }
 .sectionHead { display:flex; align-items:center; justify-content:space-between; gap:16px; }
 
-.hero { --field:var(--field-general); display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); overflow:hidden; border-radius:24px; background:var(--field); color:white; }
+.hero { --field:var(--field-general); display:grid; grid-template-columns:minmax(0,1fr) minmax(0,384px); overflow:hidden; border-radius:20px; background:var(--field); color:white; }
 .hero[data-field="motion"] { --field:var(--field-motion); }
 .hero[data-field="waves"] { --field:var(--field-waves); }
 .hero[data-field="electric"] { --field:var(--field-electric); }
 .hero[data-field="heat"] { --field:var(--field-heat); }
-.heroText { display:flex; flex-direction:column; justify-content:center; gap:14px; min-width:0; padding:40px; }
-.home .heroText h2 { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; color:white; font-size:clamp(24px,2.6vw,34px); line-height:1.25; font-weight:700; letter-spacing:-.02em; overflow-wrap:anywhere; text-wrap:balance; }
-.heroStatus { display:flex; flex-wrap:wrap; align-items:center; gap:10px; font-size:14px; }
+.heroText { display:flex; flex-direction:column; justify-content:center; gap:8px; min-width:0; padding:20px 28px; }
+.home .heroText h2 { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; color:white; font-size:clamp(20px,1.8vw,25px); line-height:1.25; font-weight:700; letter-spacing:-.02em; overflow-wrap:anywhere; text-wrap:balance; }
+.heroStatus { display:flex; flex-wrap:wrap; align-items:center; gap:10px; font-size:13px; }
 .heroStatus strong { padding:4px 12px; border-radius:999px; background:white; color:var(--field); font-weight:650; }
-.heroMeta { color:rgb(255 255 255 / 86%); font-size:15px; line-height:1.6; }
-.heroActions { display:flex; flex-wrap:wrap; gap:10px; margin-top:8px; }
-.heroButton.heroButton { height:48px; padding-inline:24px; border-radius:14px; background:white; color:var(--field); font-size:16px; box-shadow:none; }
+.heroMeta { color:rgb(255 255 255 / 86%); font-size:14px; line-height:1.6; }
+.heroActions { display:flex; flex-wrap:wrap; gap:10px; margin-top:6px; }
+.heroButton.heroButton { height:40px; padding-inline:18px; border-radius:11px; background:white; color:var(--field); font-size:14.5px; box-shadow:none; }
 .heroButton.heroButton:hover { background:color-mix(in srgb, white 90%, var(--field)); }
-.heroSecond.heroSecond { height:48px; padding-inline:20px; border-radius:14px; background:rgb(255 255 255 / 14%); color:white; font-size:16px; box-shadow:none; }
+.heroSecond.heroSecond { height:40px; padding-inline:16px; border-radius:11px; background:rgb(255 255 255 / 14%); color:white; font-size:14.5px; box-shadow:none; }
 .heroButton:focus-visible, .heroSecond:focus-visible { outline:3px solid white; outline-offset:3px; }
 .heroButton svg { width:18px; height:18px; }
-.heroPoster { position:relative; min-height:317px; }
+.heroPoster { position:relative; min-height:216px; }
 .heroPoster > * { position:absolute; inset:0; }
 /* the same room as the filled page, so nothing below moves when the data arrives */
-.heroWaiting { height:317px; }
+.heroWaiting { height:216px; }
 .heroWaiting > div, .heroWaiting > div > div { height:100%; }
 .waiting { margin-top:16px; }
 
@@ -103,10 +103,10 @@
 @media (max-width:1000px) { .columns { grid-template-columns:minmax(0,1fr); } .following ul { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media (max-width:700px) {
   .home { gap:22px; }
-  .heroWaiting { height:444px; }
+  .heroWaiting { height:400px; }
   .hero { grid-template-columns:minmax(0,1fr); border-radius:20px; }
-  .heroPoster { order:-1; min-height:0; height:170px; }
-  .heroText { gap:12px; padding:22px; }
+  .heroPoster { order:-1; min-height:0; aspect-ratio:16/9; }
+  .heroText { gap:8px; padding:18px; }
   .heroButton.heroButton, .heroSecond.heroSecond { width:100%; }
   .following ul { grid-template-columns:minmax(0,1fr); }
   .nextCard.nextCard { grid-template:auto / 104px minmax(0,1fr); align-items:center; }

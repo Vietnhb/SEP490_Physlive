@@ -5,9 +5,9 @@ import { PageLoading, ShimmerBars } from "../../../shared/ui/Shimmer";
 import Figures from "../../../shared/ui/Figures";
 import { gradeText } from "../../../shared/lib/decimal";
 import StudentProfileDialog from "../components/StudentProfileDialog";
-import EditAssignmentDialog from "../components/EditAssignmentDialog";
+import ExtendDeadlineDialog from "../components/ExtendDeadlineDialog";
 import { useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useResource } from "../../../shared/hooks/operationsData";
 import { queryClient } from "../../../shared/api/queryClient";
 import { byGivenName, initialsOf } from "../../../shared/lib/personName";
@@ -23,6 +23,7 @@ import TeacherGradebook from "../components/TeacherGradebook";
 import TeacherClassTimeline from "../components/TeacherClassTimeline";
 import { ClassReportPanel } from "./TeacherClassReport";
 import { apiMessage } from "../../../shared/lib/apiError";
+import { useConfirm } from "../../../shared/ui/useConfirm";
 import { NoticeToast } from "../../../shared/ui/NoticeToast";
 import type { ExportFormat } from "../../../shared/lib/spreadsheet";
 import ExportMenu from "../../../shared/ui/ExportMenu";
@@ -133,10 +134,10 @@ function ClassList({ classes, loading, error, work, workLoading, progress, onRef
 }
 
 function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, assignmentsError, onRefresh }: Readonly<{ classroom: TeacherClassOption; assignments: Assignment[]; progress: Map<string, Progress>; assignmentsLoading: boolean; assignmentsError?: string; onRefresh: () => void }>) {
-  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const [editingAssignment, setEditingAssignment] = useState<Assignment | null>(null);
+  const [extending, setExtending] = useState<Assignment | null>(null);
   const [togglingOpen, setTogglingOpen] = useState(false);
+  const [confirm, confirmDialog] = useConfirm();
   const tab = ["students", "assignments", "timeline", "grades", "report"].includes(params.get("tab") ?? "") ? params.get("tab")! : "students";
   const ordered = useMemo(() => [...assignments].sort((a, b) => Date.parse(b.assignedAt) - Date.parse(a.assignedAt)), [assignments]);
   const selected = ordered.find(item => item.id === params.get("assignment")) ?? ordered[0];
@@ -185,17 +186,25 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
     submissions.setData(previous => previous.map(item => item.id === result.id ? result : item));
     invalidateGrades();
   };
-  const reopen = async (id: string, reason?: string) => {
+  const reopen = async (id: string, reason?: string, feedback?: string) => {
     if (!selected) return;
-    const result = await reopenAssignmentSubmission(selected.id, id, reason);
+    const result = await reopenAssignmentSubmission(selected.id, id, reason, feedback);
     submissions.setData(previous => previous.map(item => item.id === result.id ? result : item));
     invalidateGrades();
   };
   const toggleOpen = async () => {
     if (!selected || togglingOpen) return;
+    const opening = selected.status !== "ACTIVE";
+    if (!opening) {
+      const waiting = selected.studentIds.length - submittedCount;
+      const confirmed = await confirm({
+        title: "Đóng bài tập này?", confirmLabel: "Đóng bài", danger: true,
+        message: <>Học sinh sẽ không nộp được bài “{selected.title}” nữa{waiting > 0 && <>, <b>còn {waiting} em chưa nộp</b></>}. Bạn cũng không trả bài làm lại được khi bài đang đóng. Bài đã nộp và điểm vẫn giữ nguyên; bạn có thể mở lại sau.</>,
+      });
+      if (!confirmed) return;
+    }
     setTogglingOpen(true); setExportError(""); setExportNotice("");
     try {
-      const opening = selected.status !== "ACTIVE";
       await setAssignmentOpen(selected.id, opening);
       setExportNotice(opening ? "Đã mở lại bài tập để học sinh nộp tiếp." : "Đã đóng bài tập.");
       onRefresh();
@@ -204,9 +213,6 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
     } finally {
       setTogglingOpen(false);
     }
-  };
-  const openDuplicate = (item: Assignment) => {
-    navigate("/assignments/workspace?classId=" + encodeURIComponent(classroom.id) + "&duplicateFrom=" + encodeURIComponent(item.id));
   };
   const tabs: [string, string][] = [["students", "Học sinh"], ["assignments", "Bài tập & chấm bài"], ["timeline", "Dòng thời gian"], ["grades", "Bảng điểm"], ["report", "Báo cáo"]];
   const filters: [SubmissionFilter, string, number][] = selected ? [["all", "Tất cả", selected.studentIds.length], ["submitted", "Đã nộp", submittedCount], ["pending", "Chưa nộp", selected.studentIds.length - submittedCount]] : [];
@@ -233,9 +239,8 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
           <div className="card-h">
             <div><h2 className="h2 clamp-2" title={selected.title}>{selected.title}</h2></div>
             <span className="actions" style={{ gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
-              {selected.canManage !== false && <button type="button" className="btn btn-sm" onClick={() => setEditingAssignment(selected)}>Sửa bài</button>}
-              {selected.canManage !== false && <button type="button" className="btn btn-sm btn-ghost" onClick={() => openDuplicate(selected)}>Tạo bản sao</button>}
-              {selected.canManage !== false && <button type="button" className="btn btn-sm btn-ghost" disabled={togglingOpen} onClick={() => void toggleOpen()}>{selected.status === "ACTIVE" ? "Đóng bài" : "Mở lại"}</button>}
+              {selected.canManage !== false && selected.dueAt && <button type="button" className="btn btn-sm" onClick={() => setExtending(selected)}>Gia hạn nộp</button>}
+              {selected.canManage !== false && <button type="button" className={"btn btn-sm" + (selected.status === "ACTIVE" ? " btn-danger" : "")} disabled={togglingOpen} onClick={() => void toggleOpen()}>{selected.status === "ACTIVE" ? "Đóng bài" : "Mở lại"}</button>}
               <ExportMenu onSelect={format => void exportGrades(format)}><button type="button" className="btn btn-sm" disabled={exporting || selected.canManage === false}>{icon("download")}{exporting ? "Đang xuất…" : "Xuất điểm"}</button></ExportMenu>
             </span>
           </div>
@@ -256,19 +261,10 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
     return <section className="card"><div className="card-b" style={{ display: "flex", flexDirection: "column", gap: 8, alignItems: "flex-start" }}><p className="muted" style={{ margin: 0 }}>Lớp chưa có bài tập được giao.</p><Link className="btn btn-primary" to={"/assignments/workspace?classId=" + encodeURIComponent(classroom.id)}>{icon("plus")}Giao bài cho lớp này</Link></div></section>;
   };
   return <main className="page">
+    {confirmDialog}
     {profileId != null && <StudentProfileDialog classId={classroom.id} userId={profileId} onClose={() => setProfileId(null)} />}
-    {editingAssignment && (
-      <EditAssignmentDialog
-        assignment={{
-          ...editingAssignment,
-          hasStudentActivity: Boolean(editingAssignment.hasStudentActivity || (submissions.data?.length ?? 0) > 0),
-        }}
-        students={classroom.students}
-        onClose={() => setEditingAssignment(null)}
-        onSaved={() => { setExportNotice("Đã cập nhật bài tập."); onRefresh(); }}
-        onDuplicate={openDuplicate}
-      />
-    )}
+    {extending?.dueAt && <ExtendDeadlineDialog assignmentId={extending.id} title={extending.title} current={extending.dueAt}
+      onClose={() => setExtending(null)} onSaved={() => { setExportNotice("Đã gia hạn nộp bài."); onRefresh(); void submissions.refresh(); }} />}
     {tab !== "grades" && tab !== "report" && <PageActions><button type="button" className="btn btn-sm btn-ghost" disabled={submissions.refreshing} onClick={() => { onRefresh(); if (tab === "assignments" && selected) void submissions.refresh(); }}>{icon("refresh")}Làm mới</button></PageActions>}
     <Link className="link" to="/lab/classes">{icon("back")}Lớp học</Link>
     <div className="ph ph-spot" style={{ "--spot": "url(/studio/il-users.svg)" } as React.CSSProperties}>

@@ -1,7 +1,7 @@
 import { saveFile } from "../../../shared/lib/saveFile";
 import type { ExportFormat } from "../../../shared/lib/spreadsheet";
 import axiosClient from "../../../shared/api/client";
-import type { Assignment, AssignmentQuestions, AssignmentSubmission, CreateAssignment, ExplorationTrial, InvestigationTrial, PersonalizationRequest, PersonalTemplate, UpdateAssignment } from "../../../shared/types/physlive";
+import type { Assignment, AssignmentQuestions, AssignmentSubmission, CreateAssignment, ExplorationTrial, PersonalizationRequest, PersonalTemplate } from "../../../shared/types/physlive";
 import { normalizeSimulation, type BackendSimulation } from "../../simulation/api/simulationApi";
 import type { SimulationValidation } from "../../simulation/api/simulationUnderstandingApi";
 import type { SolverTimeline } from "../../simulation/model/svgScene";
@@ -49,8 +49,8 @@ export const assignmentSubmissions = (assignmentId: string) =>
 export const gradeAssignmentSubmission = (assignmentId: string, submissionId: string, score: number, feedback: string, confirm = true, reason?: string) =>
   axiosClient.put<AssignmentSubmission>(`/assignments/${assignmentId}/submissions/${submissionId}/grade`, { score, feedback, confirm, reason }).then(r => r.data);
 
-export const reopenAssignmentSubmission = (assignmentId: string, submissionId: string, reason?: string) =>
-  axiosClient.post<AssignmentSubmission>(`/assignments/${assignmentId}/submissions/${submissionId}/reopen`, { reason }).then(r => r.data);
+export const reopenAssignmentSubmission = (assignmentId: string, submissionId: string, reason?: string, feedback?: string) =>
+  axiosClient.post<AssignmentSubmission>(`/assignments/${assignmentId}/submissions/${submissionId}/reopen`, { reason, feedback }).then(r => r.data);
 
 /** Closing stops students from handing in; reopening accepts work again. */
 export const setAssignmentOpen = (assignmentId: string, open: boolean) =>
@@ -62,14 +62,15 @@ export const submitAssignmentPrediction = (assignmentId: string, predictions: un
     { predictions }
   ).then(r => r.data);
 
-export const completeAssignment = (assignmentId: string, request: { conclusion: string; answerText?: string; estimatedValue?: number; investigationTrials?: InvestigationTrial[]; explorationTrials?: ExplorationTrial[] }) =>
+export const completeAssignment = (assignmentId: string, request: { conclusion: string; answerText?: string; estimatedValue?: number; explorationTrials?: ExplorationTrial[] }) =>
   axiosClient.post<AssignmentSubmission>(`/assignments/${assignmentId}/submit`, request).then(r => r.data);
 
 export const logStudentAction = (assignmentId: string, action: string, payload?: unknown) =>
   axiosClient.post("/student/action-logs", { assignmentId, action, payload }).then(r => r.data);
 
-export const updateAssignment = (assignmentId: string, request: UpdateAssignment) =>
-  axiosClient.put<Assignment>(`/assignments/${assignmentId}`, request).then(r => r.data);
+/** The new deadline must be later than the one there is. */
+export const extendDeadline = (assignmentId: string, dueAt: string) =>
+  axiosClient.put<Assignment>(`/assignments/${assignmentId}/deadline`, { dueAt }).then(r => r.data);
 
 export async function downloadAssignmentGrades(assignmentId: string, title: string, format: ExportFormat = "csv") {
   const response = await axiosClient.get<Blob>("/assignments/" + assignmentId + "/grades.csv", { responseType: "blob", params: { format } });

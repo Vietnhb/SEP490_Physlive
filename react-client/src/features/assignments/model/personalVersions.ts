@@ -163,6 +163,8 @@ export function answerVerdict(answer: number | undefined, expected: number | und
   const floorRule = floored && tolerance.absolute === undefined
     ? ` Đáp án đề này gần 0 nên % tính trên ${viNumber(base, 3)} (= ${viNumber(percent, 3)}% độ lớn điển hình ${viNumber(tolerance.reference, 4)} của đáp án cả lớp).`
     : "";
-  const rule = `Đúng: ${allowedRule}. Gần đúng: lệch không quá ${viNumber(nearLimit, 3)}% — chỉ để giáo viên xem lại, không tự cho điểm.${floorRule}`;
+  // a band no wider than the tolerance can never apply, so it is not explained
+  const nearRule = tolerance.absolute === undefined && nearLimit <= percent ? "" : ` Gần đúng: lệch không quá ${viNumber(nearLimit, 3)}% — chỉ để giáo viên xem lại, không tự cho điểm.`;
+  const rule = `Đúng: ${allowedRule}.${nearRule}${floorRule}`;
   return { allowed, near, relative, label, rule };
 }

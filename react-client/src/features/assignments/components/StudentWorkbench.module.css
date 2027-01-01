@@ -42,26 +42,28 @@
 .note { display:flex; align-items:center; gap:8px; margin:0; color:var(--muted); font-size:14px; }
 .note svg { flex:none; width:16px; height:16px; }
 
-.work { display:grid; grid-template-columns:minmax(0,1fr) 400px; align-items:start; gap:16px; }
+.work { display:grid; grid-template-columns:minmax(0,1fr) 340px; align-items:start; gap:14px; }
 
 /* bench */
-.bench { position:relative; padding:16px 20px 20px; }
-.bench > h2 { min-height:30px; margin-bottom:10px; }
-/* the scene stays in view while the sliders under it are moved: a change nobody sees is no change */
-.scene { position:sticky; top:var(--topbar-h,56px); z-index:3; padding-bottom:6px; background:var(--surface); }
-.scene :global(.sim-player:not(:fullscreen) .sim-stage) { height:clamp(240px,44vh,480px); }
+/* the whole bench stays in view while the sliders and the worksheet beside it are scrolled */
+.bench { position:sticky; top:calc(var(--topbar-h,56px) + 10px); padding:14px 14px 16px; }
+.bench > h2 { min-height:28px; margin-bottom:6px; padding-left:4px; }
+.scene { padding-bottom:6px; background:var(--surface); }
+/* as wide as the bench, and as tall as leaves its controls and readings on the screen */
+.scene :global(.sim-player:not(:fullscreen) .sim-stage) { height:auto; min-height:300px; max-height:calc(100dvh - 290px); aspect-ratio:3/2; }
 .bench :global(.sim-player__toolbar) { position:absolute; top:-40px; right:0; min-height:30px; margin:0; padding:0; border:0; background:none; }
 .bench :global(.sim-transport) { padding:0; border:0; background:none; }
 .bench :global(.sim-rate-note) { flex:1 1 0; }
 .bench :global(.sim-data-details) { display:none; }
-.bench :global(.sim-focus-readouts) { display:grid; grid-template-columns:repeat(auto-fit,minmax(112px,1fr)); gap:0; overflow:hidden; border-block:1px solid var(--line); }
+.bench :global(.sim-focus-readouts) { display:grid; grid-template-columns:repeat(auto-fit,minmax(136px,1fr)); gap:0; overflow:hidden; border-block:1px solid var(--line); }
 .bench :global(.sim-focus-readouts) > div { justify-content:space-between; padding:10px 12px 10px 0; border:0; border-radius:0; background:none; }
 .bench :global(.sim-analysis) { padding:0; border:0; background:none; }
 .under { margin-top:14px; }
 .under:empty { display:none; }
 /* room for the "ban đầu…" line, so the sliders below stay where they are when it appears */
 .bench :global(.sim-focus-readouts dd) { min-height:45px; }
-.sliders { margin-top:18px; }
+.sliders:not(.part) { margin-top:18px; }
+.part.sliders { gap:4px; }
 .sliders > header { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:28px; }
 .sliders h3, .part h3 { margin:0; font-size:15px; line-height:1.5; font-weight:650; color:var(--ink); }
 .sliderGrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:4px 28px; margin-top:6px; }
@@ -73,18 +75,16 @@
 .fixed > div { display:flex; gap:8px; }
 .fixed dt { color:var(--muted); }
 .fixed dd { margin:0; color:var(--ink); font-weight:600; font-variant-numeric:tabular-nums; }
-.hit { display:flex; align-items:center; gap:8px; margin:10px 0 0; color:var(--warning); font-size:14px; font-weight:500; }
+.hit { display:flex; align-items:flex-start; gap:8px; margin:4px 0 8px; color:var(--warning); font-size:14px; font-weight:500; }
 .more { margin-top:14px; padding-top:12px; border-top:1px solid var(--line); }
 .more > summary { cursor:pointer; color:var(--ink-2); font-size:14px; font-weight:600; }
 .more[open] > summary { margin-bottom:10px; }
 
-/* worksheet: one sheet, its parts divided by a rule; it stays in view beside a longer bench */
-.sheet { position:sticky; top:calc(var(--topbar-h,56px) + 16px); }
+/* worksheet: one sheet, its parts divided by a rule */
 .part { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; padding:16px 20px; }
 .part + .part { border-top:1px solid var(--line); }
 .partHead { display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
 .partHead > span { color:var(--muted); font-size:14px; font-variant-numeric:tabular-nums; white-space:nowrap; }
-.partHead > span[data-done] { color:var(--success); font-weight:600; }
 .part p { margin:0; color:var(--ink); font-size:15px; line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere; }
 .part small { color:var(--muted); font-size:13px; line-height:1.55; }
 .ticket { border-radius:18px 18px 0 0; background-color:var(--surface); background-image:linear-gradient(var(--squared) 1px,transparent 1px),linear-gradient(90deg,var(--squared) 1px,transparent 1px); background-size:18px 18px; }
@@ -104,15 +104,15 @@
 .reading strong { font-size:18px; line-height:1.35; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .reading i { padding-bottom:2px; color:var(--subtle); font-style:normal; }
 .pick { display:grid; gap:4px; }
-.runs { width:100%; border-collapse:collapse; font-size:14px; font-variant-numeric:tabular-nums; }
+.runs { width:100%; border-collapse:collapse; font-size:13.5px; font-variant-numeric:tabular-nums; }
 .runs caption { padding-bottom:4px; color:var(--muted); font-size:13px; text-align:left; }
-.runs :is(th,td) { padding:6px 10px 6px 0; border-bottom:1px solid var(--line); text-align:right; }
-.runs th { color:var(--muted); font-size:13px; font-weight:500; }
-.runs :is(th,td):nth-child(1) { width:28px; text-align:left; color:var(--muted); }
+.runs :is(th,td) { padding:6px 8px 6px 0; border-bottom:1px solid var(--line); text-align:right; }
+.runs th { color:var(--muted); font-size:12.5px; font-weight:500; white-space:nowrap; }
+.runs :is(th,td):nth-child(1) { width:20px; text-align:left; color:var(--muted); }
 .runs :is(th,td):nth-child(2) { text-align:left; }
 .runs :is(th,td):last-child { width:26px; padding-right:0; }
-.runs button { display:grid; place-items:center; width:24px; height:24px; margin-left:auto; border:0; border-radius:6px; background:none; color:var(--muted); font-size:17px; line-height:1; cursor:pointer; }
-.runs button:hover { background:var(--danger-soft); color:var(--danger); }
+.runs td button { display:grid; place-items:center; width:24px; min-width:0; height:24px; min-height:0; margin-left:auto; padding:0; border:0; border-radius:6px; background:none; color:var(--muted); font-size:17px; line-height:1; cursor:pointer; }
+.runs td button:hover { background:var(--danger-soft); color:var(--danger); }
 .trend { display:flex; gap:8px; color:var(--ink-2) !important; }
 .trend svg { flex:none; width:17px; height:17px; margin-top:4px; color:var(--accent); }
 .links { display:flex; flex-wrap:wrap; gap:6px 18px; }
@@ -137,10 +137,13 @@
 .tried li { display:grid; grid-template-columns:48px minmax(0,1fr); gap:8px; }
 .tried li > span:first-child { color:var(--muted); }
 
-@media (max-width:1240px) { .work { grid-template-columns:minmax(0,1fr) 360px; } }
+@media (max-width:1240px) { .work { grid-template-columns:minmax(0,1fr) 310px; } }
 @media (max-width:980px) {
   .work { grid-template-columns:minmax(0,1fr); }
-  .sheet { position:static; }
+  .bench { position:relative; top:auto; }
+  /* the scene stays in view while the sliders under it are moved: a change nobody sees is no change */
+  .scene { position:sticky; top:var(--topbar-h,56px); z-index:3; }
+  .scene :global(.sim-player:not(:fullscreen) .sim-stage) { height:clamp(240px,44vh,480px); min-height:0; max-height:none; aspect-ratio:auto; }
   .task { grid-template-columns:minmax(0,1fr); }
   .steps { order:-1; }
 }
@@ -164,3 +167,4 @@
 }
 /* a phone on its side has no room for both */
 @media (max-height:520px) { .scene { position:static; } }
+.returned > span { display: block; margin-top: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }

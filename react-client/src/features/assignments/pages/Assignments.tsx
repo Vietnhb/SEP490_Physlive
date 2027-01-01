@@ -5,22 +5,21 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { createAssignment, newSendingKey } from "../api/assignmentApi";
 import { getSimulation } from "../../simulation/api/simulationApi";
-import type { Assignment, AssignmentActivityType, CreateAssignment, PersonalizationRequest, Simulation, TeacherClassOption } from "../../../shared/types/physlive";
+import type { AssignmentActivityType, CreateAssignment, PersonalizationRequest, Simulation, TeacherClassOption } from "../../../shared/types/physlive";
 import { useSessionStore } from "../../../shared/auth/sessionStore";
 import { useTeacherLibrary } from "../../library/hooks/useTeacherLibrary";
 import TeacherComposerForm, { ComposerLoading } from "../components/TeacherComposerForm";
-import { activityQuestions, copiedPersonalization, settingsFor, settingsOf, type ActivitySettings } from "../components/assignmentComposer";
+import { activityQuestions, settingsFor, type ActivitySettings } from "../components/assignmentComposer";
 import { withoutLastWord } from "../../../shared/lib/textEdges";
 import { clearLocal, readLocal, writeLocal } from "../../../shared/lib/localDraft";
 import { serverNow } from "../../../shared/lib/serverClock";
 import { NoticeToast } from "../../../shared/ui/NoticeToast";
 import { apiMessage } from "../../../shared/lib/apiError";
 import { gradingProblem } from "../model/personalVersions";
-import { questionPrompt } from "../model/teacherAssignmentUtils";
 
 /** What has been filled in and not sent yet; kept in this browser until the work is given. */
 type ComposerDraft = {
-  duplicateOf: string; libraryItemId: string; title: string; autoTitle: string; description: string; prompt: string;
+  libraryItemId: string; title: string; autoTitle: string; description: string; prompt: string;
   activityType: AssignmentActivityType; settings: ActivitySettings; maxScore: string; dueAt: string; allowLateSubmission: boolean;
   classId: string; students: number[]; personalization: PersonalizationRequest | null;
 };
@@ -38,14 +37,12 @@ export default function Assignments() {
   const [searchParams, setSearchParams] = useSearchParams();
   const queryLibraryItemId = searchParams.get("libraryItemId") ?? "";
   const queryClassId = searchParams.get("classId") ?? "";
-  const queryDuplicateFrom = searchParams.get("duplicateFrom") ?? "";
   const draftKey = draftKeyOf(user?.id);
 
-  // unfinished work comes back, unless this page was opened to give another simulation or copy another assignment
+  // unfinished work comes back, unless this page was opened to give another simulation
   const [kept] = useState(() => {
     const draft = readLocal<ComposerDraft>(draftKey);
-    return draft && (!queryDuplicateFrom || draft.duplicateOf === queryDuplicateFrom)
-      && (!queryLibraryItemId || draft.libraryItemId === queryLibraryItemId) ? draft : null;
+    return draft && (!queryLibraryItemId || draft.libraryItemId === queryLibraryItemId) ? draft : null;
   });
   const [resumed, setResumed] = useState(Boolean(kept));
 
@@ -75,14 +72,12 @@ export default function Assignments() {
   /** Settings to use once this simulation is loaded, in place of its first quantities. */
   const waiting = useRef(kept ? { libraryItemId: kept.libraryItemId, settings: kept.settings, personalization: kept.personalization } : null);
   const prefilledClass = useRef(kept?.classId ?? "");
-  const prefilledDuplicate = useRef(kept ? queryDuplicateFrom : "");
   /** One key for each form as it is sent: sent again unchanged after a lost answer, the server gives the work once. */
   const sending = useRef({ body: "", key: "" });
 
   const classesResource = useResource<TeacherClassOption[]>("/assignments/mine/teacher/classes", Boolean(user));
-  const copiedResource = useResource<Assignment[]>("/assignments/mine/teacher", Boolean(user && queryDuplicateFrom));
   const classes = useMemo(() => classesResource.data ?? [], [classesResource.data]);
-  const loading = classesResource.loading || (Boolean(queryDuplicateFrom) && copiedResource.loading);
+  const loading = classesResource.loading;
 
   // a class no longer taught, or a student who has left it, cannot be given work
   const selectedClass = classes.find(item => item.id === chosenClassId);
@@ -142,33 +137,13 @@ export default function Assignments() {
   }, [libraryItemId, simulationId]);
 
   useEffect(() => {
-    if (!queryClassId || queryDuplicateFrom || classesResource.loading || prefilledClass.current === queryClassId) return;
+    if (!queryClassId || classesResource.loading || prefilledClass.current === queryClassId) return;
     prefilledClass.current = queryClassId;
     const classroom = classes.find(item => item.id === queryClassId);
     if (!classroom) { setActionError("Lớp không còn nằm trong danh sách phân công của bạn."); return; }
     setChosenClassId(classroom.id);
     setChosenStudents(classroom.students.map(student => student.id));
-  }, [queryClassId, queryDuplicateFrom, classes, classesResource.loading]);
-
-  const copied = copiedResource.data;
-  useEffect(() => {
-    if (!queryDuplicateFrom || !copied || prefilledDuplicate.current === queryDuplicateFrom) return;
-    prefilledDuplicate.current = queryDuplicateFrom;
-    const source = copied.find(item => item.id === queryDuplicateFrom);
-    if (!source) { setActionError("Không tìm thấy bài cần sao chép."); return; }
-    const questions = typeof source.questions === "object" ? source.questions : null;
-    waiting.current = { libraryItemId: source.libraryItemId, settings: { ...NO_SETTINGS, ...settingsOf(questions) }, personalization: copiedPersonalization(source.personal) };
-    setLibraryItemId(source.libraryItemId);
-    setTitle((source.title.startsWith("[Bản sao] ") ? source.title : `[Bản sao] ${source.title}`).slice(0, 160));
-    setDescription(source.description ?? "");
-    setPrompt(questionPrompt(source.questions) || (typeof source.questions === "string" ? source.questions : ""));
-    setActivityType(questions?.activityType ?? "PREDICT_OBSERVE_EXPLAIN");
-    setMaxScore(String(source.maxScore ?? 10));
-    setAllowLateSubmission(source.allowLateSubmission !== false);
-    setChosenClassId(source.classId ?? "");
-    setChosenStudents([...source.studentIds]);
-    setNotice("Đã nạp nội dung từ bài cũ. Bạn chọn lại hạn nộp rồi giao bài mới.");
-  }, [queryDuplicateFrom, copied]);
+  }, [queryClassId, classes, classesResource.loading]);
 
   /** The task exactly as it is sent, shared by the submit and the per-student answer check. */
   const questions = useMemo(() => activityQuestions(prompt, activityType, settings, simulation), [prompt, activityType, settings, simulation]);
@@ -179,9 +154,9 @@ export default function Assignments() {
   useEffect(() => {
     if (submitting || !settled) return;
     if (!written) { if (resumed) clearLocal(draftKey); return; }
-    writeLocal(draftKey, { duplicateOf: queryDuplicateFrom, libraryItemId, title, autoTitle: autoTitle.current, description, prompt, activityType, settings,
+    writeLocal(draftKey, { libraryItemId, title, autoTitle: autoTitle.current, description, prompt, activityType, settings,
       maxScore, dueAt, allowLateSubmission, classId: chosenClassId, students: chosenStudents, personalization } satisfies ComposerDraft);
-  }, [submitting, settled, written, resumed, draftKey, queryDuplicateFrom, libraryItemId, title, description, prompt, activityType, settings, maxScore, dueAt, allowLateSubmission, chosenClassId, chosenStudents, personalization]);
+  }, [submitting, settled, written, resumed, draftKey, libraryItemId, title, description, prompt, activityType, settings, maxScore, dueAt, allowLateSubmission, chosenClassId, chosenStudents, personalization]);
 
   /** An empty form for the next assignment; opened from a class it stays on that class. */
   const startOver = () => {
@@ -205,7 +180,6 @@ export default function Assignments() {
     setLibraryItemId("");
     const address = new URLSearchParams(searchParams);
     address.delete("libraryItemId");
-    address.delete("duplicateFrom");
     setSearchParams(address, { replace: true });
   };
 
@@ -250,7 +224,7 @@ export default function Assignments() {
     }
   };
 
-  const error = actionError || copiedResource.error || classesResource.error || "";
+  const error = actionError || classesResource.error || "";
   const notLoaded = !actionError && (libraryError && !libraryItems.length ? { data: undefined, error: libraryError, refreshing: libraryLoading, refresh: retryLibrary } : failedLoads(classesResource)[0]);
   if (notLoaded) return <main className="page"><LoadFailed title="Giao bài mới" parts={[notLoaded]} /></main>;
   const openedFrom = classes.find(item => item.id === queryClassId);

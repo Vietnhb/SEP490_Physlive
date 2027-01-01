@@ -45,28 +45,17 @@
 .studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-search {
   height: 36px; border-radius: var(--r-md); border-color: var(--border-strong); background: var(--surface); color: var(--text); font-size: 14px;
 }
-.studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-item { margin-bottom: 2px; }
-.studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-item > button:first-child {
-  min-height: 0; padding: 7px 36px 7px 30px; border: 0; border-radius: var(--r-sm); background: transparent; box-shadow: none; color: var(--text-2); font-size: 13px; text-align: left;
-}
-.studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-item > button:first-child:hover { background: var(--hover); color: var(--text); }
-.studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-item[aria-current="true"] > button:first-child,
-.studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-item.active > button:first-child,
-.studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-item > button:first-child[aria-current="true"],
-.studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-item > button:first-child[aria-pressed="true"] { background: var(--subtle); color: var(--text); box-shadow: none; }
-.studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-item small { font-size: 12px; color: var(--text-3); }
 
 /* ---- stage column (canvas .stage-col: 16px padding, cards with hairline) ---- */
 .studio-root.app .workspace-embed .teacher-workspace-m3 .simulation-stage-input-container,
 .studio-root.app .workspace-embed .teacher-workspace-m3 .simulation-stage-container { padding: 16px; gap: 12px; max-width: none; }
 .studio-root.app .workspace-embed .teacher-workspace-m3 .simulation-card,
-.studio-root.app .workspace-embed .teacher-workspace-m3 .simulation-composer,
-.studio-root.app .workspace-embed .teacher-workspace-m3 .simulation-entry,
 .studio-root.app .workspace-embed .teacher-workspace-m3 .simulation-scene-frame {
   border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); box-shadow: none; color: var(--text);
 }
 .studio-root.app .workspace-embed .teacher-workspace-m3 .simulation-scene-frame { background: var(--stage, var(--surface)); }
-.studio-root.app .workspace-embed .teacher-workspace-m3 .simulation-composer textarea,
+/* over the scene, clear of the row of buttons above it */
+.studio-root.app .workspace-embed .teacher-workspace-m3 .simulation-recomputing { top: 60px; }
 .studio-root.app .workspace-embed .teacher-workspace-m3 .simulation-stage-input-container textarea {
   border: 1px solid var(--border-strong); border-radius: var(--r-md); background: var(--bg); color: var(--text); font: 14px/1.5 var(--font);
 }
@@ -85,14 +74,12 @@
   display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; color: inherit; font-size: 12px; background: transparent; border: 1px solid currentColor; }
 
 /* buttons: canvas .btn / .btn-primary */
-.studio-root.app .workspace-embed .teacher-workspace-m3 .simulation-primary-button,
-.studio-root.app .workspace-embed .teacher-workspace-m3 .simulation-composer__send {
+.studio-root.app .workspace-embed .teacher-workspace-m3 .simulation-primary-button {
   height: 36px; padding: 0 14px; border: 0; border-radius: var(--r-md); background: var(--primary); color: var(--primary-fg); font: 500 14px var(--font); box-shadow: none;
 }
 .studio-root.app .workspace-embed .teacher-workspace-m3 .simulation-primary-button:hover { background: var(--primary-hover); }
 .studio-root.app .workspace-embed .teacher-workspace-m3 .sim-action,
-.studio-root.app .workspace-embed .teacher-workspace-m3 .simulation-actions button:not(.simulation-primary-button),
-.studio-root.app .workspace-embed .teacher-workspace-m3 .simulation-composer__attach {
+.studio-root.app .workspace-embed .teacher-workspace-m3 .simulation-actions button:not(.simulation-primary-button) {
   height: 32px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: var(--r-md); background: var(--surface); color: var(--text); font: 500 13px var(--font); box-shadow: none;
 }
 .studio-root.app .workspace-embed .teacher-workspace-m3 .sim-action:hover { background: var(--hover); }
@@ -111,39 +98,10 @@
 .studio-root.app .workspace-embed .teacher-workspace-m3 .learn-inspector-body section { border-color: var(--border); }
 .studio-root.app .workspace-embed .teacher-workspace-m3 .learn-section-title { font-size: 16px; font-weight: 600; color: var(--text); letter-spacing: -.01em; }
 .studio-root.app .workspace-embed .teacher-workspace-m3 .simulation-muted { color: var(--text-3); }
-.studio-root.app .workspace-embed .teacher-workspace-m3 .simulation-shortcut {
-  border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); box-shadow: none; color: var(--text);
-}
-.studio-root.app .workspace-embed .teacher-workspace-m3 .simulation-shortcut:hover { border-color: var(--border-strong); background: var(--hover); }
 .studio-root.app .workspace-embed .teacher-workspace-m3 input[type="range"] { accent-color: var(--brand); }
 .studio-root.app .workspace-embed .teacher-workspace-m3 .learn-inspector-footer { padding: 16px 20px; border-top: 1px solid var(--border); background: transparent; }
 
 /* ---- library tree, flat like the canvas (.folder row, .lib-item rows indented under it) ---- */
-.studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-tree .learn-library-item {
-  margin: 0 0 1px; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; box-shadow: none;
-}
-.studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-tree .learn-library-item > button:first-child {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; min-height: 0; padding: 7px 34px 7px 30px;
-  border: 0; border-radius: var(--r-sm); background: transparent; box-shadow: none; color: var(--text-2); font: 400 13px/1.4 var(--font); text-align: left;
-}
-.studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-tree .learn-library-item > button:first-child > span {
-  display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-weight: 400; color: inherit;
-}
-.studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-tree .learn-library-item > button:first-child:hover { background: var(--hover); color: var(--text); }
-.studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-tree .learn-library-item > button.active:first-child,
-.studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-tree .learn-library-item > button[aria-current]:first-child { background: var(--subtle); color: var(--text); }
-.studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-tree .library-item-meta { font-size: 12px; color: var(--text-3); }
-.studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-tree .library-share-tag { padding: 0 6px; border-radius: 999px; font-size: 12px; }
-.studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-tree .library-share-tag[data-state="APPROVED"] { background: var(--h-teal-bg); color: var(--brand-text); }
-.studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-tree .library-more { color: var(--text-3); background: transparent; border: 0; }
-.studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-folder-name {
-  display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border: 0; border-radius: var(--r-sm); background: transparent;
-  color: var(--text); font: 500 13px var(--font); cursor: pointer;
-}
-.studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-folder-name:hover { background: var(--hover); }
-.studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-folder-name strong { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-folder-name small { padding: 0; background: none; color: var(--text-3); font-size: 12px; font-weight: 400; }
-.studio-root.app .workspace-embed .teacher-workspace-m3 .learn-library-folder { border: 0; background: transparent; }
 
 /* ---- steps: one-line chips (canvas .step) ---- */
 .studio-root.app .workspace-embed .teacher-workspace-m3 ol.simulation-steps { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; background: none; border: 0; box-shadow: none; }
@@ -211,7 +169,6 @@
 .studio-root.app .workspace-embed .learn-library-rail { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 0; }
 
 /* ---- folder row: "⋯" menu, rename field, delete confirmation ---- */
-.studio-root.app .workspace-embed .learn-library-folder-name .library-folder-actions { margin-left: 2px; display: inline-flex; }
 .studio-root.app .workspace-embed .library-folder-more {
   display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text-2); cursor: pointer;
 }
@@ -242,11 +199,8 @@
 .studio-root.app .workspace-embed .library-folder-error { color: var(--danger); font-size: 12px; font-weight: 400; }
 
 /* ---- readable text (WCAG AA): no faded notes ---- */
-.studio-root.app .workspace-embed .learn-library-items > p { margin: 2px 0 8px; padding: 6px 8px 6px 30px; color: var(--text-2); font-size: 12px; opacity: 1; }
 
 /* ---- contrast fixes found by the WCAG check (AA 4.5:1 for body text) ---- */
-.studio-root.app .workspace-embed .learning-app .simulation-composer__attach { color: var(--brand-text); }
-.studio-root.app .workspace-embed .learning-app .learn-library-folder-name small,
 .studio-root.app .workspace-embed .learning-app .learn-library-tree small { color: var(--text-2); }
 /* Radix badges and placeholders inside the teacher shell take the darkest step of their scale */
 .studio-root.app .rt-Badge.rt-variant-soft, .studio-root.app .rt-Badge.rt-variant-surface { color: var(--accent-12); }
@@ -305,23 +259,16 @@
 .studio-root.app .library-folder-menu .library-folder-error { margin: 0 0 8px; color: var(--danger); font-size: 12px; }
 
 /* ---- folder row: chevron visible, plain count, the same "more" button as the simulation rows ---- */
-.studio-root.app .workspace-embed .learning-app .learn-library-folder-name.learn-library-folder-name::before { color: var(--text-3); }
-.studio-root.app .workspace-embed .learning-app .learn-library-folder-name.learn-library-folder-name > small {
-  min-width: 0; padding: 0; border: 0; border-radius: 0; background: none; color: var(--text-2); font: 400 12px var(--font);
-}
-.studio-root.app .workspace-embed .learning-app .learn-library-tree :is(.library-folder-more, .library-more).library-folder-more,
-.studio-root.app .workspace-embed .learning-app .learn-library-tree .learn-library-item > .library-more {
+.studio-root.app .workspace-embed .learning-app .learn-library-tree .library-folder-more.library-folder-more {
   display: inline-grid; place-items: center; width: 28px; height: 28px; min-width: 28px; min-height: 0; padding: 0; border: 0; border-radius: 6px;
   background: transparent; color: var(--text-2); box-shadow: none; outline: 0; cursor: pointer;
 }
-.studio-root.app .workspace-embed .learning-app .learn-library-tree .library-folder-more svg,
-.studio-root.app .workspace-embed .learning-app .learn-library-tree .learn-library-item > .library-more svg { width: 18px; height: 18px; }
-.studio-root.app .workspace-embed .learning-app .learn-library-tree :is(.library-folder-more, .library-more):hover,
-.studio-root.app .workspace-embed .learning-app .learn-library-tree :is(.library-folder-more, .library-more)[aria-expanded="true"] { background: var(--hover); color: var(--text); }
-.studio-root.app .workspace-embed .learning-app .learn-library-tree :is(.library-folder-more, .library-more):focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.studio-root.app .workspace-embed .learning-app .learn-library-tree .library-folder-more svg { width: 18px; height: 18px; }
+.studio-root.app .workspace-embed .learning-app .learn-library-tree .library-folder-more:hover,
+.studio-root.app .workspace-embed .learning-app .learn-library-tree .library-folder-more[aria-expanded="true"] { background: var(--hover); color: var(--text); }
+.studio-root.app .workspace-embed .learning-app .learn-library-tree .library-folder-more:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
 
 /* composer buttons keep their label on one line, even when the stage column is narrow */
-.studio-root.app .workspace-embed .learning-app :is(.simulation-composer__attach, .simulation-composer__send) { white-space: nowrap; flex: none; }
 
 /* ---- stage column: no card around the cards (the scene, the player bar and the readouts are the cards) ---- */
 .studio-root.app .workspace-embed .learning-app .simulation-scene-frame.simulation-scene-frame {
@@ -374,13 +321,14 @@
 .studio-root .page .simpick-trigger > .icon { flex:none; margin-left:auto; color:var(--text-3); transition:transform var(--t); }
 .studio-root .page .simpick-trigger[aria-expanded="true"] > .icon { transform:rotate(180deg); }
 .studio-root .page .simpick-placeholder { color:var(--text-3); }
-.studio-root .page .simpick img { flex:none; width:44px; height:34px; object-fit:contain; border:1px solid var(--border); border-radius:6px; background:var(--surface); }
+/* the picture of a simulation beside its name, in a list */
+.studio-root .page .lib-cover { display:block; flex:none; width:80px; height:45px; overflow:hidden; border:1px solid var(--border); border-radius:8px; background:var(--subtle); }
 .studio-root .page .simpick-text { display:flex; flex-direction:column; gap:4px; min-width:0; flex:1 1 auto; }
 .studio-root .page .simpick-text b { font-weight:500; font-size:14px; line-height:1.4; color:var(--text); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
 .studio-root .page .simpick-meta { display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:12px; color:var(--text-3); }
 .studio-root .page .simpick-panel { position:absolute; z-index:40; top:calc(100% + 6px); left:0; right:0; display:flex; flex-direction:column; gap:8px; padding:8px; border:1px solid var(--border-strong); border-radius:var(--r-lg); background:var(--surface); box-shadow:var(--shadow-lg, 0 12px 32px rgba(9,9,11,.14)); }
 .studio-root .page .simpick-panel .search { flex:none; min-width:0; }
-.studio-root .page .simpick-list { list-style:none; margin:0; padding:0; max-height:min(360px, 50vh); overflow:auto; overscroll-behavior:contain; }
+.studio-root .page .simpick-list { list-style:none; margin:0; padding:0; max-height:min(360px, 50vh); overflow:auto; }
 .studio-root .page .simpick-option { display:flex; align-items:center; gap:12px; padding:8px 10px; border-radius:var(--r-md); cursor:pointer; }
 .studio-root .page .simpick-option.is-active { background:var(--hover); }
 .studio-root .page .simpick-option[aria-selected="true"] { background:var(--brand-soft); }
@@ -399,12 +347,10 @@
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08);
   transition: background-color var(--t, 160ms), box-shadow var(--t, 160ms);
 }
-/* the teal edge marks it as the one action that starts something */
-.studio-root.app .side .side-create::after { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: #5CC9D1; }
-.studio-root.app .side .side-create:hover { background-color: #0F3D74; box-shadow: inset 0 0 0 1px rgba(92, 201, 209, .45); }
+.studio-root.app .side .side-create:hover { background-color: #0F3D74; box-shadow: inset 0 0 0 1px rgba(143, 193, 255, .45); }
 .studio-root.app .side .side-create:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-.studio-root.app .side .side-create-ic { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 9px; background: rgba(92, 201, 209, .14); }
-.studio-root.app .side .side-create-ic .icon { width: 22px; height: 22px; color: #7FD9DF; stroke-width: 1.7; }
+.studio-root.app .side .side-create-ic { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 9px; background: rgba(143, 193, 255, .16); }
+.studio-root.app .side .side-create-ic .icon { width: 22px; height: 22px; color: #A9CDFF; stroke-width: 1.7; }
 .studio-root.app .side .side-create .side-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .studio-root.app .side .side-create b { display: block; color: #fff; font-size: 15px; font-weight: 600; line-height: 1.25; letter-spacing: -.01em; }
 .studio-root.app .side .side-create small { display: block; color: #A9BED6; font-size: 12px; line-height: 1.3; }
@@ -415,7 +361,7 @@
 .studio-root.app > .side.side-mini { padding-left: 10px; padding-right: 10px; overflow-x: hidden; }
 .studio-root.app .side-mini .side-create { justify-content: center; width: 44px; height: 44px; padding: 0; border-radius: 12px; }
 .studio-root.app .side-mini .side-create-ic { width: auto; height: auto; background: none; box-shadow: none; }
-.studio-root.app .side-mini .side-create > .icon, .studio-root.app .side-mini .side-create::after { display: none; }
+.studio-root.app .side-mini .side-create > .icon { display: none; }
 
 /* the bar scrolls when it is short, so nothing in it squeezes */
 .studio-root.app > .side > * { flex-shrink: 0; }
@@ -428,8 +374,8 @@
 .studio-root.app .side .acct:hover { background: var(--hover); }
 .studio-root.app .side .acct .avatar { width: 32px; height: 32px; }
 
-/* the canvas fades the welcome card into a fixed pale teal; in dark mode fade into the dark brand tint instead of a white band */
-.studio-root.app.dark .page .ph-feature { background: linear-gradient(100deg, var(--surface) 55%, var(--brand-soft)); }
+/* the canvas fades the welcome card into a fixed pale teal */
+.studio-root.app .page .ph-feature { background: linear-gradient(100deg, var(--surface) 55%, var(--brand-soft)); }
 
 /* ---- shared pieces of the ported teacher pages (complaints, community, department) ---- */
 .studio-root .page .clamp-1 { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -462,6 +408,7 @@
 .studio-root .page .rcard:hover { border-color: var(--border-hover, var(--border-strong)); box-shadow: 0 10px 24px -14px rgba(11, 50, 98, .28); }
 .studio-root .page .rcard:focus-visible { outline: none; box-shadow: var(--ring); }
 .studio-root .page .rcard .thumb { overflow: hidden; }
+.studio-root .page .rcard .thumb .simulation-thumb__still { max-width: none; max-height: none; }
 .studio-root .page .rcard .thumb > * { width: 100%; height: 100%; }
 /* below ~1180px the outline would squeeze the results to one column: it moves above them, kept short */
 @media (max-width: 1180px) { .studio-root .page .disc { flex-direction: column; align-items: stretch; } .studio-root .page .toc { position: static; flex-basis: auto; width: 100%; max-height: 240px; } }
@@ -473,7 +420,7 @@ body:has(.studio-root.app) :is(.rt-SelectContent, .rt-PopperContent) { z-index: 
 /* destructive confirm (delete a class, reject or remove shared content): the danger tokens on the canvas button */
 .studio-root .page .btn.btn-danger { background: var(--danger); border-color: var(--danger); color: #fff !important; }
 .studio-root .page .btn.btn-danger:not(:disabled):hover { filter: brightness(1.08); }
-.studio-root.dark .page .btn.btn-danger { color: #1a0a0a !important; }
+.studio-root.dark .page .btn.btn-danger { background: #c62f2f; border-color: #c62f2f; }
 /* the canvas gives cards a fixed pale border; in dark mode it glowed, so cards take the theme border */
 .studio-root.dark :is(.side, .topbar, .page) .card { border-color: var(--border); }
 /* a two-line title with its detail line under it needs a little air in a table row */
@@ -496,16 +443,18 @@ body:has(.studio-root.app) :is(.rt-SelectContent, .rt-PopperContent) { z-index: 
 .studio-root .page .grade-meta dt { font-size: 12px; color: var(--text-3); }
 .studio-root .page .grade-meta dd { margin: 2px 0 0; }
 /* ---- grading dialog ---- */
-.studio-root .page .dialog.grade-dialog { width: min(980px, calc(100% - 32px)); height: min(620px, calc(100dvh - 2 * max(24px, 5dvh))); }
+.studio-root .page .dialog.grade-dialog { width: min(980px, calc(100% - 32px)); height: min(740px, calc(100dvh - 2 * max(24px, 5dvh))); }
 .studio-root .page .grade-dialog .grade-tabs { display: flex; flex-direction: column; min-height: 0; flex: 1; }
 .studio-root .page .grade-dialog .tabs { border-bottom: 1px solid var(--border); }
 .studio-root .page .grade-dialog [role="tabpanel"] { flex: 1; min-height: 0; }
 /* Radix keeps the inactive tab panel in the page with [hidden]; a panel class that sets display must not bring it back */
 .studio-root .page [role="tabpanel"][hidden] { display: none; }
 .studio-root .page .grade-work-panel { overflow: hidden; }
-.studio-root .page .grade-work-panel .grade-grid { flex: 1; height: 100%; min-height: 0; }
+.studio-root .page .grade-work-panel .grade-grid { flex: 1; grid-template-rows: minmax(0, 1fr); height: 100%; min-height: 0; }
 .studio-root .page .grade-work-panel .grade-answer { min-height: 0; padding-right: 8px; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
-.studio-root .page .grade-work-panel .grade-form { align-self: start; }
+/* each side scrolls by itself: the form grows when it asks to confirm a return */
+.studio-root .page .grade-work-panel .grade-form { align-self: start; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.studio-root .page .grade-work-panel .grade-form > * { flex-shrink: 0; }
 .studio-root .page .grade-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(280px, 1fr); gap: 20px; align-items: stretch; }
 .studio-root .page .grade-answer { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .studio-root .page .grade-facts { display: flex; flex-direction: column; gap: 14px; margin: 0; }
@@ -537,18 +486,17 @@ body:has(.studio-root.app) :is(.rt-SelectContent, .rt-PopperContent) { z-index: 
 .studio-root .page .grade-confirm { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--danger-line); border-radius: var(--r-md); background: var(--danger-soft); }
 .studio-root .page .grade-confirm p { margin: 0; font-size: 13px; line-height: 1.5; }
 .studio-root .page .grade-history { display: flex; flex-direction: column; gap: 12px; }
-.studio-root .page .grade-events { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.studio-root .page .grade-events > li { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r-md); }
-.studio-root .page .grade-event-h { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; }
-.studio-root .page .grade-event-h time { margin-left: auto; font-size: 12px; }
-.studio-root .page .grade-event-score { margin: 0; font-size: 15px; font-variant-numeric: tabular-nums; }
-.studio-root .page .grade-event-fb { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.studio-root .page .grade-event-fb p { margin: 2px 0 0; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.studio-root .page .grade-history > p { margin: 0; }
+.studio-root .page .grade-result-h { font-size: 15px; font-weight: 600; }
+.studio-root .page .grade-result-log { padding-top: 14px; border-top: 1px solid var(--border); }
+.studio-root .page .grade-result-score { margin: 0; color: var(--text-3); font-size: 15px; font-variant-numeric: tabular-nums; }
+.studio-root .page .grade-result-score strong { color: var(--text); font-size: 30px; font-weight: 700; line-height: 1.1; }
 @media (max-width: 760px) {
-  .studio-root .page .grade-grid, .studio-root .page .grade-event-fb, .studio-root .page .grade-meta, .studio-root .page .grade-exploration-detail { grid-template-columns: 1fr; }
+  .studio-root .page .grade-grid, .studio-root .page .grade-meta, .studio-root .page .grade-exploration-detail { grid-template-columns: 1fr; }
   .studio-root .page .grade-work-panel { overflow-y: auto; }
   /* as tall as its content: squeezed into the panel, the answer collapsed and the grading form covered it */
-  .studio-root .page .grade-work-panel .grade-grid { flex: none; height: auto; }
+  .studio-root .page .grade-work-panel .grade-grid { flex: none; grid-template-rows: none; height: auto; }
+  .studio-root .page .grade-work-panel .grade-form { max-height: none; overflow: visible; }
   .studio-root .page .grade-work-panel .grade-answer { padding-right: 0; overflow: visible; }
 }
 /* folding the side bar: it narrows smoothly to the icon rail; the toggle sits at the start of the top bar */
@@ -566,7 +514,7 @@ body:has(.studio-root.app) :is(.rt-SelectContent, .rt-PopperContent) { z-index: 
 /* very wide screens: the canvas lets pages run edge to edge; past 1600px the columns drift too far apart to read */
 .studio-root .main .page:not(.page-portal) { max-width: 1600px; }
 /* the assignments of a class scroll inside their card, next to the submissions */
-.studio-root .page .lesson-list { max-height: min(640px, calc(100dvh - 300px)); overflow-y: auto; overscroll-behavior: contain; }
+.studio-root .page .lesson-list { max-height: min(640px, calc(100dvh - 300px)); overflow-y: auto; }
 
 /* student list: avatar + name, the whole cell opens the profile */
 .studio-root .page .student-cell { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; padding: 0; border: 0; background: none; font: inherit; font-weight: 500; color: var(--text); text-align: left; cursor: pointer; }
@@ -639,7 +587,7 @@ body:has(.studio-root.app) :is(.rt-SelectContent, .rt-PopperContent) { z-index: 
 .studio-root .page .personal-pitch { display:flex; align-items:center; gap:14px; }
 .studio-root .page .personal-pitch > span:nth-child(2) { display:flex; flex-direction:column; gap:3px; flex:1; min-width:0; }
 .studio-root .page .personal-pitch small { color:var(--text-2); font-size:13px; line-height:1.45; }
-.studio-root .page .personal-dice { display:grid; place-items:center; width:48px; height:48px; flex:0 0 48px; border-radius:12px; background:#E3F2F3; }
+.studio-root .page .personal-dice { display:grid; place-items:center; width:48px; height:48px; flex:0 0 48px; border-radius:12px; background:var(--brand-soft); }
 .studio-root .page .personal-icon { display:inline-block; flex-shrink:0; vertical-align:-0.2em; }
 .studio-root .page .personal-range > b, .studio-root .page .personal-actions .btn, .studio-root .page .personal-table th { gap:6px; }
 .studio-root .page .personal-range > b { display:flex; align-items:center; }
@@ -662,13 +610,16 @@ body:has(.studio-root.app) :is(.rt-SelectContent, .rt-PopperContent) { z-index: 
 .studio-root .page .personal-table th, .studio-root .page .personal-table td { white-space:nowrap; }
 .studio-root .page .personal-cell { width:92px; padding-top:4px; padding-bottom:4px; font-variant-numeric:tabular-nums; }
 .studio-root .page .personal-cell.is-mystery { border-color:#E8A33D; background:#FFFBF3; }
-.studio-root .page .personal-code { display:inline-block; padding:2px 7px; border-radius:6px; background:#E3F2F3; color:#0B3262; font-weight:700; font-variant-numeric:tabular-nums; }
+.studio-root .page .personal-code { display:inline-block; padding:2px 7px; border-radius:6px; background:var(--brand-soft); color:var(--brand-text); font-weight:700; font-variant-numeric:tabular-nums; }
+.studio-root .page .composer fieldset.personal-grading { border:1px solid var(--border); }
 .studio-root .page .personal-grading { display:flex; flex-wrap:wrap; align-items:center; gap:8px 18px; margin:0; padding:10px 12px; border:1px solid var(--border); border-radius:var(--r-md); background:var(--surface); }
-.studio-root .page .personal-grading legend { padding:0 4px; font-size:13.5px; font-weight:600; color:var(--text); }
+/* a legend sits on the edge of its box unless it floats; floated, it is the first line inside */
+.studio-root .page .personal-grading legend { float:left; flex:1 1 100%; padding:0; font-size:13.5px; font-weight:600; color:var(--text); }
 .studio-root .page .personal-grading label { display:inline-flex; align-items:center; gap:8px; font-size:13px; color:var(--text-2); }
 .studio-root .page .personal-grading label > span { display:inline-flex; align-items:center; gap:6px; }
 .studio-root .page .personal-grading .input { width:84px; }
 .studio-root .page .personal-grading small, .studio-root .page .personal-grading .err { flex:1 1 100%; }
+.studio-root .page .personal-grading .err { display:flex; align-items:center; gap:6px; color:var(--warn); font-size:13px; }
 
 /* On narrow screens the banner pictures are left out, and the text takes the room kept for them. */
 @media (max-width: 900px) {
@@ -709,3 +660,39 @@ body:has(.studio-root.app) :is(.rt-SelectContent, .rt-PopperContent) { z-index: 
 }
 /* number and name of a step side by side: one under the other, the name fell behind the card below */
 :root[data-theme-effective] .studio-root.app .workspace-embed .learning-app.teacher-workspace-m3 ol.simulation-steps > li { flex-direction: row; align-items: center; gap: 6px; }
+
+/* ---- before a description is understood there is nothing to inspect: the entry has the width to itself ---- */
+.studio-root.app .workspace-embed .learning-app.teacher-workspace-m3 .learn-layout[data-inspecting="false"][data-library-pane] { grid-template-columns: 280px minmax(0, 1fr); }
+.studio-root.app .workspace-embed .learning-app.teacher-workspace-m3 .learn-layout[data-inspecting="false"][data-library-pane][data-library-collapsed="true"] { grid-template-columns: 48px minmax(0, 1fr); }
+.studio-root.app .workspace-embed .learning-app.teacher-workspace-m3 .learn-layout[data-inspecting="false"][data-library-pane="false"] { grid-template-columns: minmax(0, 1fr); }
+
+/* ---- library heading and its button ---- */
+.studio-root.app .workspace-embed .learning-app .learn-library-heading span { color: var(--text); font-size: 15px; font-weight: 600; }
+.studio-root.app .workspace-embed .learning-app .learn-library-heading strong { color: var(--text-3); font-size: 12.5px; font-weight: 400; }
+.studio-root.app .workspace-embed .learning-app .learn-library-actions .learn-new-simulation.learn-new-simulation { border: 1px solid var(--primary); background: var(--primary); color: var(--primary-fg); }
+.studio-root.app .workspace-embed .learning-app .learn-library-actions .learn-new-simulation.learn-new-simulation:hover { border-color: var(--primary-hover); background: var(--primary-hover); }
+
+/* ---- every teacher page: ink blue on cool paper ---- */
+.studio-root.app {
+  --bg: #F4F6FB; --subtle: #EDF1F8; --hover: #EFF3FA; --border: #E0E6F0; --border-strong: #CDD6E4; --border-hover: #A9B7CC;
+  --text: #0F1B33; --text-2: #48566E; --text-3: #5F6C84;
+  --primary: #1F4FB5; --primary-hover: #1A4299; --primary-fg: #FFFFFF;
+  --brand: #2F6FD6; --brand-text: #1F57B5; --brand-soft: #E8F0FD; --ring: 0 0 0 3px rgba(47, 111, 214, .22);
+  --h-teal: #0E82B8; --h-teal-ink: #0A5E87; --h-teal-bg: #E2F1FA; --tint-mint: #E0EFFA; --row-hover: #F1F5FC; --row-selected: #E6EEFC; --path: #2F6FD6;
+}
+.studio-root.app.dark {
+  --bg: #0B1120; --surface: #121A2B; --subtle: #1B2539; --hover: #1B2539; --border: #263249; --border-strong: #34425D; --border-hover: #4A5B7C;
+  --text: #EEF2FA; --text-2: #B0BCD2; --text-3: #8E9BB4;
+  --primary: #8FB3FF; --primary-hover: #A9C4FF; --primary-fg: #0A1F4D;
+  --brand: #7AA5FA; --brand-text: #A9C4FF; --brand-soft: #1A2B4D;
+  --h-teal: #56B6E6; --h-teal-ink: #8FD0F2; --h-teal-bg: rgba(86, 182, 230, .15); --tint-mint: rgba(86, 182, 230, .14); --row-hover: #172136; --row-selected: rgba(122, 165, 250, .15); --path: #7AA5FA;
+}
+
+/* ---- a slim top bar, its buttons without boxes ---- */
+.studio-root.app .side + .main > .topbar { height: 48px; padding: 0 16px; }
+.studio-root.app .side + .main > .topbar .btn-icon { width: 32px; height: 32px; border-color: transparent; background: transparent; box-shadow: none; }
+.studio-root.app .side + .main > .topbar .btn-icon:hover, .studio-root.app .side + .main > .topbar .btn-icon[aria-expanded="true"]:not(.side-toggle) { background: var(--hover); }
+.studio-root.app .topbar [data-page-refresh] { height: 32px; }
+
+/* ---- a simulation copied from someone else's: its own colour, for it says where the work comes from, not how a review stands ---- */
+.studio-root .page .badge.b-copy { border-color: transparent; background: var(--h-violet-bg); color: var(--h-violet-ink); }

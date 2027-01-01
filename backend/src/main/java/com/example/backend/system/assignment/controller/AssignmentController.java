@@ -41,10 +41,10 @@ public class AssignmentController {
         return assignmentService.previewPersonalization(request);
     }
 
-    @PutMapping("/{id}")
-    public AssignmentResponse update(@PathVariable UUID id,
-                                     @Valid @RequestBody AssignmentContracts.UpdateAssignmentRequest request) {
-        return assignmentService.update(id, request);
+    @PutMapping("/{id}/deadline")
+    public AssignmentResponse extendDeadline(@PathVariable UUID id,
+                                             @Valid @RequestBody AssignmentContracts.ExtendDeadlineRequest request) {
+        return assignmentService.extendDeadline(id, request.dueAt());
     }
 
     @GetMapping("/mine/teacher")
@@ -121,7 +121,14 @@ public class AssignmentController {
     @PostMapping("/{assignmentId}/submissions/{submissionId}/reopen")
     public AssignmentSubmissionResponse reopen(@PathVariable UUID assignmentId, @PathVariable UUID submissionId,
             @Valid @RequestBody(required = false) AssignmentContracts.ReopenAssignmentRequest request) {
-        return assignmentService.reopen(assignmentId, submissionId, request == null ? null : request.reason());
+        return assignmentService.reopen(assignmentId, submissionId, request == null ? null : request.reason(), request == null ? null : request.feedback());
+    }
+
+    /** A student reads how their own work was graded and handed back; the teacher names the student. */
+    @GetMapping("/{assignmentId}/replies")
+    public java.util.List<AssignmentContracts.TeacherReply> replies(@PathVariable UUID assignmentId,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) Integer studentId) {
+        return assignmentService.replies(assignmentId, studentId);
     }
 
     @GetMapping("/{assignmentId}/submissions/{submissionId}/grade-history")

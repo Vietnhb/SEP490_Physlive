@@ -96,8 +96,18 @@ class LabNotebook {
 
   bool recorded(SimulationScene scene) {
     final now = current(scene);
-    return now != null && trials.any((trial) => jsonEncode(trial.toJson()) == jsonEncode(now.toJson()));
+    if (now == null) return false;
+    // in an investigation a slider that changes nothing in the reading does not make a new run of the same value
+    final key = outcome(scene);
+    if (!exploration) return distinct(scene).any((trial) => _key(trial, scene) == _key(now, scene) && trial.observations[key] == now.observations[key]);
+    return trials.any((trial) => jsonEncode(trial.toJson()) == jsonEncode(now.toJson()));
   }
+
+  /// The runs as the card lists them: an investigation keeps one for each value, the later one, as the hand-in does.
+  List<LabTrial> rows(SimulationScene scene) => exploration ? trials : distinct(scene);
+
+  void removeRow(LabTrial row, SimulationScene scene) =>
+      trials.removeWhere((trial) => identical(trial, row) || !exploration && _key(trial, scene) == _key(row, scene));
 
   /// What the hand-in carries, in the server's shape; empty for the other activities.
   Json payload(SimulationScene? scene) {
@@ -126,27 +136,13 @@ class LabNotebook {
         ],
       };
     }
-    final p = focus(scene), key = outcome(scene);
-    if (p == null || key == null) return {};
-    final field = scene.fields[key];
-    return {
-      'investigationTrials': [
-        for (final trial in list)
-          {
-            'parameterValue': _rounded(trial.settings[p.name]!),
-            'parameterLabel': p.label,
-            if (p.unit.isNotEmpty) 'parameterUnit': p.unit,
-            'outcomeValue': _rounded(trial.observations[key]!),
-            'outcomeLabel': nameOf(key, scene),
-            if ((field?.unit ?? '').isNotEmpty) 'outcomeUnit': field!.unit,
-          },
-      ],
-    };
+    // the runs of an investigation are the student's own scratch work
+    return {};
   }
 
   static String _storageKey(String user, String assignment) => 'physlive.labNotebook.$user.$assignment';
 
-  /// Kept per account: students may share a device, and these runs are handed in with the work.
+  /// Kept per account: students may share a device.
   Future<void> restore(String user) async {
     try {
       final raw = (await SharedPreferences.getInstance()).getString(_storageKey(user, assignment.id));
@@ -164,16 +160,13 @@ class LabNotebook {
   }
 }
 
-/// The student's lab notebook: the goal, the run on screen with a button that records it, and the recorded runs.
+/// The student's lab notebook: the run on screen with a button that records it, and the recorded runs.
 class LabNotebookCard extends StatelessWidget {
   const LabNotebookCard({required this.notebook, required this.scene, required this.onRecord, required this.onRemove, super.key});
   final LabNotebook notebook;
   final SimulationScene scene;
   final void Function(LabTrial trial) onRecord;
   final void Function(LabTrial trial) onRemove;
-
-  /// Suggested, never required: fewer runs do not show a pattern.
-  static const _goal = 3;
 
   String _setup(LabTrial trial) {
     final shown = notebook.exploration ? scene.parameters : [?notebook.focus(scene)];
@@ -193,18 +186,19 @@ class LabNotebookCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final now = notebook.current(scene);
-    final count = notebook.distinct(scene).length;
+    final count = notebook.rows(scene).length;
     final recorded = notebook.recorded(scene);
+    final tried = notebook.exploration ? 'bộ thông số' : 'giá trị';
     final what = notebook.exploration
         ? 'bộ thông số khác nhau'
         : 'giá trị khác nhau của ${inSentence(notebook.focus(scene)?.label ?? 'tham số')}';
     return Section(
       title: 'Sổ thí nghiệm',
       icon: Icons.menu_book_rounded,
-      trailing: Pill('$count/$_goal lần thử', tone: count >= _goal ? Tone.success : Tone.warning),
+      trailing: count == 0 ? null : Pill('$count lần thử'),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(
-            'Gợi ý: thử ít nhất $_goal $what, mỗi lần bấm “Ghi lại lần thử”. Các lần thử được gửi kèm bài nộp.',
+            'Thử vài $what để thấy quy luật, mỗi lần bấm “Ghi lại lần thử”. ${notebook.exploration ? 'Các lần thử được gửi kèm bài nộp.' : 'Sổ này để bạn nháp, không gửi cho giáo viên.'}',
             style: TextStyle(color: p.muted, height: 1.4)),
         const SizedBox(height: 12),
         if (now != null) ...[
@@ -215,10 +209,10 @@ class LabNotebookCard extends StatelessWidget {
           OutlinedButton.icon(
             onPressed: recorded ? null : () => onRecord(now),
             icon: const Icon(Icons.add_task_rounded),
-            label: Text(recorded ? 'Đã ghi lần này' : 'Ghi lại lần thử'),
+            label: Text(recorded ? 'Đã ghi, hãy thử $tried khác' : 'Ghi lại lần thử'),
           ),
         ],
-        for (final (index, trial) in notebook.trials.indexed) ...[
+        for (final (index, trial) in notebook.rows(scene).indexed) ...[
           Divider(height: 18, color: p.line),
           Row(children: [
             SizedBox(width: 26, child: Text('${index + 1}.', style: TextStyle(color: p.muted))),
@@ -252,8 +246,6 @@ class HandedInTrials extends StatelessWidget {
         '${asString(label) ?? ''}: ${formatNumber(asDouble(value), significant: 6)}${(asString(unit) ?? '').isEmpty ? '' : '\u00a0${prettyUnit('$unit')}'}';
     String readings(Object? list) => asJsonList(list).map((x) => reading(x['label'], x['value'], x['unit'])).join(' · ');
     final rows = [
-      for (final t in asJsonList(predictions['investigationTrials']))
-        (reading(t['parameterLabel'], t['parameterValue'], t['parameterUnit']), reading(t['outcomeLabel'], t['outcomeValue'], t['outcomeUnit'])),
       for (final t in asJsonList(predictions['explorationTrials'])) (readings(t['settings']), readings(t['observations'])),
     ];
     if (rows.isEmpty) return const SizedBox.shrink();

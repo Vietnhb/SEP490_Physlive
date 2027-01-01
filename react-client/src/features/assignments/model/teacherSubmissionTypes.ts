@@ -13,5 +13,5 @@ export type SubmissionTableProps = {
   filter: SubmissionFilter;
   query: string;
   onGrade: (submissionId: string, score: number, feedback: string, reason?: string) => Promise<void>;
-  onReopen: (submissionId: string, reason?: string) => Promise<void>;
+  onReopen: (submissionId: string, reason?: string, feedback?: string) => Promise<void>;
 };

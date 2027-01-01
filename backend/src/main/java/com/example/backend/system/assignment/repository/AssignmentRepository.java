@@ -1,6 +1,7 @@
 package com.example.backend.system.assignment.repository;
 
 import com.example.backend.system.assignment.model.entity.Assignment;
+import org.springframework.data.repository.query.Param;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -11,7 +12,9 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface AssignmentRepository extends JpaRepository<Assignment, UUID> {
     List<Assignment> findByTeacherIdOrderByCreatedAtDesc(Integer teacherId);
-    List<Assignment> findByAssignedStudentIdsContaining(Integer studentId);
+    /** Starts from the student's own rows: asking every assignment whether it names the student reads those of all schools. */
+    @Query("select a from Assignment a join a.assignedStudentIds given where given = :studentId order by a.assignedAt desc, a.id")
+    List<Assignment> findByAssignedStudentIdsContaining(@Param("studentId") Integer studentId);
 
     @EntityGraph(attributePaths = {"assignedStudentIds", "libraryItem", "libraryItem.simulation",
             "libraryItem.simulation.specification"})
@@ -24,6 +27,7 @@ public interface AssignmentRepository extends JpaRepository<Assignment, UUID> {
      * teacher's avatar once per recipient: one class of 23 assignments read 10 MB.
      */
     List<Assignment> findBySchoolClassIdOrderByAssignedAtDesc(UUID classId);
+    List<Assignment> findBySchoolClassIdInOrderByAssignedAtDesc(java.util.Collection<UUID> classIds);
 
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from Assignment a where a.schoolClass.id = :classId and a.status = 'ACTIVE' and (a.dueAt is null or a.dueAt > :now)")
@@ -56,4 +60,14 @@ public interface AssignmentRepository extends JpaRepository<Assignment, UUID> {
     @Query("select a from Assignment a left join a.schoolClass c where c.school.id = :schoolId "
             + "or (c is null and a.teacher.school.id = :schoolId)")
     Page<Assignment> findSchoolAssignments(UUID schoolId, Pageable pageable);
+
+    @Query("""
+            select count(s) from AssignmentSubmission s where s.assignment.schoolClass.id = :classId
+            and s.completedAt is not null and s.retryAllowed = false
+            and (s.gradingStatus is null or s.gradingStatus not in ('TEACHER_CONFIRMED', 'MISSED_DEADLINE'))
+            """)
+    long pendingForClosure(@Param("classId") UUID classId);
+
+    @Query("select count(a) from Assignment a where a.schoolClass.id = :classId and a.status = 'ACTIVE'")
+    long openForClosure(@Param("classId") UUID classId);
 }
