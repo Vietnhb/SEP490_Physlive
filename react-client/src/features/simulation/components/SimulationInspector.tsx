@@ -1,10 +1,6 @@
 import { usePlanEnded } from "../../../shared/hooks/useSchoolPlan";
-import { ShimmerRows } from "../../../shared/ui/Shimmer";
 import { useState, type Ref } from "react";
 import Icon from "../../../shared/ui/LearningIcon";
-import { QuickExampleGlyph } from "./QuickExampleGlyph";
-import type { QuickExample } from "../model/quickExamples";
-import { useResource } from "../../../shared/hooks/operationsData";
 import SimulationValidationPanel from "./SimulationValidationPanel";
 import SavedToast from "./SavedToast";
 import { InspectorSkeleton } from "./BuildingProgress";
@@ -12,15 +8,9 @@ import SaveSimulationPanel from "../../library/components/SaveSimulationPanel";
 import { ChosenValues, FormulaReview, SimulationParameterControl } from "./SimulationReview";
 import type { SimulationWorkspaceModel } from "../hooks/useSimulationWorkspace";
 import type { SimulationParameter } from "../api/simulationUnderstandingApi";
-import { dayTimeText } from "../../../shared/lib/dateText";
 
-const savedAt = (iso: string) => dayTimeText(iso);
-
-export default function SimulationInspector({ experiment, explanation, save, library, onSelectExample, readoutsRef }: Readonly<Pick<SimulationWorkspaceModel, "experiment" | "explanation" | "library"> & { save: SimulationWorkspaceModel["save"] & { onDiscard: () => void }; onSelectExample: (description: string) => void; readoutsRef?: Ref<HTMLDivElement> }>) {
+export default function SimulationInspector({ experiment, explanation, save, library, readoutsRef }: Readonly<Pick<SimulationWorkspaceModel, "experiment" | "explanation" | "library"> & { save: SimulationWorkspaceModel["save"] & { onDiscard: () => void }; readoutsRef?: Ref<HTMLDivElement> }>) {
   const { simulation, values, validation, adjustError, updateParameter, resetParameters } = experiment;
-  // the admin keeps these (at most four); while they load the section simply waits
-  const examples = useResource<QuickExample[]>("/quick-examples");
-  const quickExamples = (examples.data ?? []).slice(0, 4);
   const planEnded = usePlanEnded();
   const { intent, revision, setRevision, handleRevision } = explanation;
   const { busy, saveOpen, savedMessage, dismissSaved, renderError, currentSimulationId, canManageLearningContent,
@@ -36,22 +26,6 @@ export default function SimulationInspector({ experiment, explanation, save, lib
   const inspectorTab = hasTabs && !newSimulation ? navigation.tab : "experiment";
   if (navigation.simulation !== simulation) setNavigation({ simulation, tab: inspectorTab });
   const setInspectorTab = (tab: typeof navigation.tab) => setNavigation({ simulation, tab });
-  const recentItems = [...library.items].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .filter((item, index, items) => items.findIndex(value => value.simulationId === item.simulationId) === index).slice(0, 5);
-  const renderLoading = () => {
-    if (library.loading) return <ShimmerRows rows={4} rowHeight={56} label="Đang tải mô phỏng…" />;
-    if (library.error) return <div><p role="alert" className="simulation-muted">{library.error}</p>
-                  <button type="button" className="simulation-reset" onClick={library.onRetry}>Thử lại</button></div>;
-    if (recentItems.length) return <div className="simulation-shortcut-list">
-                  {recentItems.map(item => <button key={item.id} type="button" className="simulation-shortcut"
-                    disabled={busy || Boolean(library.openingId)} aria-current={currentSimulationId === item.simulationId ? "true" : undefined}
-                    onClick={() => void library.onOpen(item)}>
-                    <Icon name="play" /><span><strong>{item.title}</strong>
-                      <small>{library.openingId === item.id ? "Đang mở…" : <>{library.topicName?.(item.topic) || "Mở mô phỏng đã lưu"} · <time dateTime={item.createdAt}>{savedAt(item.createdAt)}</time></>}</small></span>
-                  </button>)}
-                </div>;
-    return <p className="simulation-muted">Chưa có mô phỏng đã lưu. Các bài mới sẽ xuất hiện ở đây sau khi lưu.</p>;
-  };
   const renderSimulation = () => {
     if (simulation) return "Mô phỏng này không có biến số điều chỉnh.";
     if (busy || library.openingId) return <InspectorSkeleton />;
@@ -139,28 +113,11 @@ export default function SimulationInspector({ experiment, explanation, save, lib
 
             {adjustError && <p className="simulation-error" role="alert">{adjustError} Hình và số liệu đang là của lần tính trước.</p>}
             {/* under the sliders: the readings are seen changing while one is dragged, and never push it away */}
-            <div className="learn-readouts" ref={readoutsRef} />
+            <div className="learn-readouts" ref={readoutsRef} style={{ marginTop: 20 }} />
             <div style={{ marginTop: 20 }}><SimulationValidationPanel validation={validation} quantities={simulation.simulationSpec?.model?.quantities} /></div>
             </>}
             {!simulation && (busy || library.openingId) && <InspectorSkeleton />}
             {hasTabs && !simulation && !busy && <p className="simulation-muted">Thanh trượt và kết quả đối chiếu định luật sẽ hiện ở đây sau khi dựng mô phỏng.</p>}
-            {!hasTabs && !busy && !library.openingId && (examples.loading || quickExamples.length > 0) && <section className="simulation-shortcuts" aria-labelledby="simulation-examples-heading">
-              <h3 id="simulation-examples-heading">Ví dụ mô tả nhanh</h3>
-              <p className="simulation-muted">Chọn một ví dụ để điền sẵn mô tả, rồi chỉnh sửa theo ý bạn.</p>
-              <div className="simulation-shortcut-list">
-                {examples.loading && <ShimmerRows rows={4} thumb={{ width: 40, height: 40 }} rowHeight={88} label="Đang tải ví dụ…" />}
-                {quickExamples.map(example => <button key={example.id} type="button"
-                  className="simulation-shortcut" disabled={busy || Boolean(library.openingId)}
-                  onClick={() => onSelectExample(example.text)}>
-                  <span className="simulation-shortcut-glyph"><QuickExampleGlyph example={example} /></span><span><strong>{example.label}</strong><small>{example.text}</small></span>
-                </button>)}
-              </div>
-            </section>}
-            {!hasTabs && !busy && !library.openingId && canManageLearningContent && <section className="simulation-shortcuts" aria-labelledby="simulation-recent-heading">
-              <h3 id="simulation-recent-heading">Mô phỏng gần đây</h3>
-              <p className="simulation-muted">Các mô phỏng bạn đã tạo và lưu gần nhất.</p>
-              {renderLoading()}
-            </section>}
           </div>
         )}
 

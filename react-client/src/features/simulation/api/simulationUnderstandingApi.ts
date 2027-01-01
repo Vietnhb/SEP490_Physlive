@@ -2,6 +2,7 @@ import axiosClient from "../../../shared/api/client";
 import type { JobHeaders } from "../../../shared/api/longJob";
 import type { SolverTimeline, PixiVisualProgram } from "../model/svgScene";
 import type { TeacherPresentation } from "../model/teacherPresentation";
+import type { SolveScene } from "../model/sceneReview";
 import type { LibraryItem } from "../../../shared/types/physlive";
 
 export type SimulationSourceMode = "TEXT" | "LATEX" | "IMAGE";
@@ -97,6 +98,9 @@ export const openGeneratedSimulation = (id: string) =>
 /** A shared simulation as its author built it; rejects for older saves that have no stored scene. */
 export const openSharedGeneratedSimulation = (id: string) =>
   axiosClient.get<GeneratedSimulationResult>(`/simulations/shared/${id}`, { params: { view: "generated" } }).then(r => r.data);
+/** The sliders of a shared simulation: solved on the server from the stored plan, never saved. Signed-in readers only. */
+export const solveSharedSimulation = (id: string): SolveScene => (values, signal) =>
+  axiosClient.post<Awaited<ReturnType<SolveScene>>>(`/simulations/shared/${id}/compute`, values, { signal, timeout: 30_000 }).then(r => r.data);
 export const updateSavedSimulationVisual = (id: string, simulation: GeneratedSimulationResult) =>
   axiosClient.patch<void>(`/simulation/saved/${id}/visual`, withoutRun(simulation));
 export const reportSimulationRenderFailure = (simulation: GeneratedSimulationResult, message: string,

@@ -159,7 +159,7 @@ public class SimulationService {
         return opened;
     }
 
-    /** The run a reviewer sees after moving a slider: solved from the stored plan, never saved. */
+    /** The run a reader or a reviewer of a shared simulation sees after moving a slider: solved from the stored plan, never saved. */
     @Transactional(readOnly = true)
     public ObjectNode recomputeShared(UUID id, Map<String, Double> parameters) {
         return solved(adjust(getSharedGenerated(id), parameters));

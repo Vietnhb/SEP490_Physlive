@@ -2,6 +2,8 @@ import "../styles/simulation.css";
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import pixiBundle from "../../../../node_modules/pixi.js/dist/webworker.min.js?raw"; // NOSONAR: pixi.js does not export its prebuilt worker bundle, which the sandbox must inline as text
+import { isStudentRole } from "../../../shared/auth/roles";
+import { useSessionStore } from "../../../shared/auth/sessionStore";
 import Icon from "../../../shared/ui/LearningIcon";
 import { playRate, changedFields, rangesOf, sampleTimeline, type SolverTimeline, type PixiVisualProgram } from "../model/svgScene";
 import { describeScene, formatNumber, formatReading, prettyUnit, formatTime, sentenceCase, seriesColor, stripTrailingUnit,
@@ -14,6 +16,8 @@ import type { TeacherPresentation } from "../model/teacherPresentation";
 
 const RUNTIME = "const sampleTimeline = (" + sampleTimeline.toString() + ");\n" + PIXI_WORKER;
 const SPEEDS = [0.25, 0.5, 1, 2];
+/** Pixels per CSS pixel the stage is drawn at, also on an ordinary screen; the worker lowers it when frames come late. */
+const SHARP = 2;
 const STILL_AFTER_MS = 400;
 const formatRate = (value: number) => formatNumber(value >= 100 ? value : Math.round(value * 10) / 10, 3);
 
@@ -53,6 +57,9 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
 }>) {
   const theme = useWorkspaceTheme();
   const verification = readVerification(verificationStatus);
+  // the check is the teacher's business; a student is told only when the figures should not be relied on
+  const student = useSessionStore(state => isStudentRole(state.user?.role));
+  const showStatus = !student || verification.tone === "warn";
   const code = program.code ?? "";
   const [failure, setFailure] = useState<{ code: string; message: string; technical?: string } | null>(null);
   const error = failure?.code === code ? failure.message : "";
@@ -173,8 +180,8 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
     if (code.length > limits.maxCode) { const message = "Generated code exceeds its resource budget."; setError(message); callbackRef.current?.(message); return; }
     setReady(false); setError("");
     // a frame out of sight may not know its own size yet
-    const size = cover && iframe.current ? { width: iframe.current.offsetWidth, height: iframe.current.offsetHeight } : undefined;
-    send({ type: "start", code, ...dataRef.current, size, theme, limits, bundle: pixiBundle, runtime: RUNTIME });
+    const size = iframe.current ? { width: iframe.current.offsetWidth, height: iframe.current.offsetHeight } : undefined;
+    send({ type: "start", code, ...dataRef.current, size, density: cover ? undefined : SHARP, theme, limits, bundle: pixiBundle, runtime: RUNTIME });
     send({ type: "speed", speed: speed * rate }); send({ type: "loop", loop }); send({ type: "play", playing: cover ? coverPlaying : playing });
   };
   const togglePlay = () => { const next = !playing; setPlaying(next); send({ type: "play", playing: next }); };
@@ -209,12 +216,12 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
     return null;
   };
   return <div className="sim-player" data-theme={theme === "DARK" ? "dark" : "light"}>
-    <div className="sim-player__toolbar">
-      <span className={"sim-status sim-status--" + verification.tone} title={verification.sentence}>
+    {(showStatus || toolbarActions) && <div className="sim-player__toolbar">
+      {showStatus && <span className={"sim-status sim-status--" + verification.tone} title={verification.sentence}>
         <span className="sim-status__dot" aria-hidden="true" />{verification.badge}
-      </span>
+      </span>}
       {toolbarActions && <div className="sim-player__actions">{toolbarActions}</div>}
-    </div>
+    </div>}
     <div className="sim-stage" data-ready={ready}>
       {!error && <iframe key={code} ref={iframe} className="sim-stage__frame"
         title={program.description || "Mô phỏng vật lý"} sandbox="allow-scripts" referrerPolicy="no-referrer"

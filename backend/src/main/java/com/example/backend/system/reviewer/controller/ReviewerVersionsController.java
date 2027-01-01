@@ -25,9 +25,17 @@ import org.springframework.web.bind.annotation.RestController;
 public class ReviewerVersionsController {
     private final ReviewerVersionService service;
 
+    /** With {@code retired=brief} a retired version comes without its definition, which the next address gives. */
     @GetMapping("/schemas")
-    public List<SchemaContracts.Response> schemas() {
-        return service.schemaResponses();
+    public List<SchemaContracts.Response> schemas(@RequestParam(required = false) String retired) {
+        List<SchemaContracts.Response> all = service.schemaResponses();
+        return "brief".equals(retired) ? all.stream().map(SchemaContracts.Response::briefWhenRetired).toList() : all;
+    }
+
+    @GetMapping("/schema-versions/{id}")
+    public SchemaContracts.Response schema(@PathVariable UUID id) {
+        return service.schemaResponses().stream().filter(item -> item.id().equals(id)).findFirst()
+                .orElseThrow(() -> com.example.backend.exception.ApiException.notFound("Không tìm thấy phiên bản chủ đề."));
     }
 
     @GetMapping("/schemas/summary")

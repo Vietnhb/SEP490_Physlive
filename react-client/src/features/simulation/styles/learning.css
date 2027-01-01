@@ -497,117 +497,6 @@
   scrollbar-gutter: stable;
   scrollbar-width: thin;
 }
-.learn-library-folder + .learn-library-folder {
-  margin-top: 8px;
-}
-.learn-library-folder {
-  min-width: 0;
-}
-.learn-library-folder-name {
-  display: grid;
-  grid-template-columns: 12px 16px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  min-height: 30px;
-  padding: 4px 5px;
-  color: var(--ink-2);
-  cursor: pointer;
-  list-style: none;
-}
-.learn-library-folder-name > .learn-icon {
-  width: 15px;
-  height: 15px;
-  color: var(--muted);
-}
-.learn-library-folder-name::-webkit-details-marker {
-  display: none;
-}
-.learn-library-folder-name::before {
-  content: "›";
-  color: var(--subtle);
-  font-size: 13px;
-  transform: rotate(0deg);
-  transition: transform 0.16s ease;
-}
-.learn-library-folder[open] > .learn-library-folder-name::before {
-  transform: rotate(90deg);
-}
-.learn-library-folder-name strong {
-  overflow: hidden;
-  font-size: 12px;
-  font-weight: 650;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.learn-library-folder-name small {
-  min-width: 20px;
-  padding: 1px 6px;
-  border-radius: 999px;
-  color: var(--muted);
-  background: var(--surface-3);
-  font-size: 12px;
-  text-align: center;
-}
-.learn-library-items {
-  display: grid;
-  min-width: 0;
-  gap: 4px;
-  padding-left: 12px;
-  overflow: hidden;
-}
-.learning-app .learn-library-items button {
-  display: grid;
-  justify-items: stretch;
-  gap: 3px;
-  width: 100%;
-  max-width: 100%;
-  min-width: 0;
-  min-height: 58px;
-  overflow: hidden;
-  padding: 8px 9px;
-  border: 1px solid transparent;
-  background: var(--surface-2);
-  text-align: left;
-}
-.learning-app .learn-library-items button:hover:not(:disabled) {
-  border-color: var(--line-strong);
-  background: var(--surface);
-}
-.learning-app .learn-library-items button.active {
-  border-color: var(--accent);
-  color: var(--accent-strong);
-  background: var(--accent-soft);
-}
-.learn-library-items button > span {
-  display: -webkit-box;
-  width: 100%;
-  min-width: 0;
-  max-height: 26px;
-  overflow: hidden;
-  color: inherit;
-  font-size: 12px;
-  font-weight: 650;
-  line-height: 1.3;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-.learn-library-items button small {
-  display: block;
-  width: 100%;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.learn-library-items > p {
-  padding: 3px 9px 8px;
-  color: var(--subtle);
-  font-size: 12px;
-}
 .learn-library-state,
 .learn-library-empty {
   padding: 16px 10px;
@@ -626,11 +515,6 @@
 }
 .learn-library-empty p {
   margin-top: 4px;
-}
-.learn-library-folder.unsorted {
-  margin-top: 14px;
-  padding-top: 8px;
-  border-top: 1px dashed var(--line-strong);
 }
 .learn-exploration {
   display: flex;
@@ -769,59 +653,11 @@
   scrollbar-width: thin;
   scrollbar-color: var(--line-strong) transparent;
 }
-.learn-readouts:not(:empty) {
-  margin-top: 20px;
-}
-/* one line for each reading, so most of them are in view with the sliders */
-.learn-readouts .sim-focus-readouts {
-  display: block;
-}
-.learn-readouts .sim-focus-readouts > div {
-  flex-direction: row;
-  align-items: baseline;
-  gap: 12px;
-  padding: 5px 0;
-  border: 0;
-  border-bottom: 1px solid var(--sim-border);
-  border-radius: 0;
-  background: none;
-}
-.learn-readouts .sim-focus-readouts dt {
-  flex: 1;
-  width: auto;
-  min-width: 0;
-  font-size: 13px;
-}
-.learn-readouts .sim-focus-readouts dd {
-  margin: 0;
-  text-align: right;
-  font-size: 15px;
-}
 .learn-section-title {
   display: flex;
   justify-content: space-between;
   align-items: center;
 }
-
-.simulation-shortcuts { margin-top: 24px; }
-.simulation-shortcuts h3 { margin: 0 0 8px; font-size: 14px; }
-.simulation-shortcuts > .simulation-muted { margin: 0 0 12px; font-size: 12px; line-height: 1.6; }
-.simulation-shortcut-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-.learning-app .simulation-shortcut {
-  display: flex; align-items: flex-start; gap: 10px; width: 100%;
-  padding: 12px; border: 1px solid var(--learn-line); border-radius: 12px;
-  background: var(--surface-2); color: var(--learn-ink); text-align: left; cursor: pointer; justify-content: flex-start;
-}
-.simulation-shortcut > .learn-icon { flex: 0 0 auto; margin-top: 2px; color: var(--learn-blue); }
-.simulation-shortcut > span { min-width: 0; }
-.simulation-shortcut strong, .simulation-shortcut small {
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
-}
-.simulation-shortcut strong { font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
-.simulation-shortcut small { margin-top: 4px; font-size: 12px; line-height: 1.6; color: var(--muted); }
-.simulation-shortcut:hover:not(:disabled), .simulation-shortcut[aria-current="true"] { border-color: var(--learn-blue); }
-.simulation-shortcut:focus-visible { outline: 2px solid var(--learn-blue); outline-offset: 2px; }
-.simulation-shortcut:disabled { opacity: .6; cursor: wait; }
 
 .learn-inspector-footer {
   display: flex;
@@ -1109,43 +945,9 @@
   background: #18202b;
 }
 :root[data-theme-effective="dark"] .learning-app .learn-library-heading span,
-:root[data-theme-effective="dark"] .learning-app .learn-library-heading strong,
-:root[data-theme-effective="dark"] .learning-app .learn-library-folder-name{
+:root[data-theme-effective="dark"] .learning-app .learn-library-heading strong{
   color: #d9e2ec;
 }
-:root[data-theme-effective="dark"]
-  .learning-app
-  .learn-library-folder-name
-  small {
-  color: #c1ccda;
-  background: #2d3745;
-}
-:root[data-theme-effective="dark"] .learning-app .learn-library-items button {
-  border-color: transparent;
-  color: #d7e0eb;
-  background: #202936;
-}
-:root[data-theme-effective="dark"]
-  .learning-app
-  .learn-library-items
-  button:hover:not(:disabled) {
-  border-color: #4b5b70;
-  background: #263241;
-}
-:root[data-theme-effective="dark"]
-  .learning-app
-  .learn-library-items
-  button.active {
-  border-color: #4b7598;
-  color: #e9f5ff;
-  background: #213c50;
-}
-:root[data-theme-effective="dark"]
-  .learning-app
-  .learn-library-items
-  button
-  small,
-:root[data-theme-effective="dark"] .learning-app .learn-library-items > p,
 :root[data-theme-effective="dark"] .learning-app .learn-library-state,
 :root[data-theme-effective="dark"] .learning-app .learn-library-empty {
   color: #9eacbc;
@@ -1215,27 +1017,6 @@
     width: auto;
   }
 }
-.learn-library-item {
-  min-width: 0;
-  margin-bottom: 8px;
-}
-.learn-library-item > button {
-  width: 100%;
-}
-.learn-library-item > select {
-  width: 100%;
-  margin-top: 4px;
-  padding: 6px 8px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--muted);
-  font: inherit;
-  font-size: 12px;
-}
-.learn-library-item > select:disabled {
-  opacity: 0.6;
-}
 
 /* Account menu in the workspace header (the site nav is hidden on full-page workspaces). */
 .learn-header-action .learn-icon {
@@ -1301,8 +1082,4 @@
 }
 @keyframes throw-ball-in { from { opacity: 0; } }
 /* each quick example carries a drawing of its own situation */
-.simulation-shortcut-glyph { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 10px; background: color-mix(in srgb, var(--learn-blue) 10%, transparent); color: var(--learn-blue); }
-.simulation-shortcut-glyph .physics-glyph { width: 26px; height: 26px; }
-.simulation-shortcut-glyph img.physics-glyph { object-fit: contain; border-radius: 4px; }
 /* a short title must not float to the middle: shortcuts always read from the left edge */
-.learning-app .simulation-shortcut > span:last-child { flex: 1 1 auto; min-width: 0; }

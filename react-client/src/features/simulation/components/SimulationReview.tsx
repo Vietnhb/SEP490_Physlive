@@ -19,10 +19,12 @@ export function RecognitionDisplay({ recognition }: Readonly<{ recognition: Reco
 /** How long the thumb rests before its value is solved, in milliseconds. */
 const REST = 200;
 
-export function SimulationParameterControl({ parameter, value, onChange }: Readonly<{
+export function SimulationParameterControl({ parameter, value, onChange, locked }: Readonly<{
   parameter: SimulationParameter;
   value: number;
   onChange: (value: number) => void;
+  /** A stretch the owner of the value will not take; it is marked on the slider. */
+  locked?: { from: number; to: number };
 }>) {
   const { min, max, step } = parameter;
   const [draft, setDraft] = useState<string | null>(null);
@@ -51,7 +53,8 @@ export function SimulationParameterControl({ parameter, value, onChange }: Reado
   const validBounds = typeof min === "number" && Number.isFinite(min) && typeof max === "number" && Number.isFinite(max) && min <= max;
   const showSlider = validBounds && min < max && value >= min && value <= max;
   const shown = dragging ?? value;
-  const fill = showSlider ? Math.min(100, Math.max(0, ((shown - min) / (max - min)) * 100)) : 0;
+  const at = (point: number) => showSlider ? Math.min(100, Math.max(0, ((point - min) / (max - min)) * 100)) : 0;
+  const fill = at(shown);
   return <div className="simulation-control">
     <div className="simulation-control__head">
       <label htmlFor={`sim-param-${parameter.name}`}>{label}</label>
@@ -63,11 +66,12 @@ export function SimulationParameterControl({ parameter, value, onChange }: Reado
       </span>
     </div>
     {showSlider && <>
-      <input className="simulation-control__range" type="range" aria-label={`Điều chỉnh ${rawLabel}`} min={min} max={max} step={step ?? "any"} value={shown}
+      <div className="simulation-control__track"><input className="simulation-control__range" type="range" aria-label={`Điều chỉnh ${rawLabel}`} min={min} max={max} step={step ?? "any"} value={shown}
         style={{ "--fill": `${fill}%` } as CSSProperties}
         onChange={(event) => setDragging(Number(event.target.value))}
         onPointerUp={release} onPointerCancel={release} onKeyUp={release} onBlur={release} />
-      <div className="simulation-control__scale" aria-hidden="true"><span>{formatBound(min)}</span><span>{formatBound(max)}</span></div>
+      {locked && <span className="simulation-control__locked" aria-hidden="true" style={{ "--from": at(locked.from) / 100, "--to": at(locked.to) / 100 } as CSSProperties} />}</div>
+      <div className="simulation-control__scale" aria-hidden="true"><span>{formatBound(min)}</span>{locked && <span className="simulation-control__locked-note">khóa {formatBound(locked.from)}–{formatBound(locked.to)}</span>}<span>{formatBound(max)}</span></div>
     </>}
   </div>;
 }

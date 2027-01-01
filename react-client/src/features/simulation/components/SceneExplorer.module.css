@@ -1,0 +1,39 @@
+.explorer { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; min-width: 0; }
+.top { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; min-width: 0; }
+.scene { position: relative; min-width: 0; }
+.scene :global(.sim-stage) { flex-shrink: 0; height: clamp(280px, 52vh, 520px); }
+.busy { position: absolute; top: 12px; left: 12px; z-index: 2; padding: 4px 10px; border-radius: 999px; background: rgb(15 27 51 / 82%); color: #fff; font-size: 12.5px; pointer-events: none; }
+/* as tall as the scene beside it, its own list scrolling: the picture stays in view while a slider moves */
+.side { position: relative; min-width: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.sideScroll { position: absolute; inset: 0; display: grid; align-content: start; gap: 18px; padding: 16px; overflow-y: auto; scrollbar-width: thin; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; margin-bottom: 6px; }
+.head h3 { margin: 0; color: var(--ink); font-size: 15px; font-weight: 650; line-height: 1.4; }
+.sliders { display: grid; gap: 2px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.sliders:disabled { opacity: .55; }
+.note { margin: 0 0 10px; color: var(--ink-2); font-size: 13px; line-height: 1.5; }
+.error { margin: 8px 0 0; color: var(--danger); font-size: 13px; line-height: 1.5; }
+.about { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding-top: 20px; border-top: 1px solid var(--line); }
+.text { margin: 0 0 16px; color: var(--ink); font-size: 14.5px; line-height: 1.65; white-space: pre-line; overflow-wrap: anywhere; }
+.fold { border: 1px solid var(--line); border-radius: 12px; }
+.fold > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-radius: 12px; list-style: none; cursor: pointer; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::after { content: ""; flex: none; width: 7px; height: 7px; margin: 0 4px 4px 0; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); transition: transform .16s ease; }
+.fold[open] > summary::after { margin-bottom: -4px; transform: rotate(-135deg); }
+.fold > summary:hover { background: var(--surface-2); }
+.fold > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.fold > summary > h3 { margin: 0; color: var(--ink); font-size: 15px; font-weight: 650; line-height: 1.4; }
+.fold > .formulas { padding: 4px 16px 16px; }
+/* the heading above replaces the one the formulas bring */
+.formulas { min-width: 0; overflow-x: auto; }
+.formulas > div { margin: 0; padding: 0; border: 0; background: none; }
+.formulas > div > h3 { display: none; }
+@media (max-width: 900px) {
+  .top { grid-template-columns: minmax(0, 1fr); }
+  /* the picture stays on screen above the sliders being moved */
+  .scene { position: sticky; top: -16px; z-index: 3; padding-bottom: 8px; background: var(--color-panel-solid, var(--surface)); }
+  .scene :global(.sim-stage) { height: clamp(180px, 27vh, 340px); }
+  .sideScroll { position: static; padding: 14px; overflow: visible; }
+}
+/* one line, whatever page it is on: a taller button would push the sliders away from under the pointer */
+.head :global(.rt-Button) { flex: none; height: 28px; min-height: 0; margin: 0; padding: 0 8px; gap: 6px; font-size: 13px; white-space: nowrap; }
+.head :global(.rt-Button) svg { flex: none; width: 15px; height: 15px; }

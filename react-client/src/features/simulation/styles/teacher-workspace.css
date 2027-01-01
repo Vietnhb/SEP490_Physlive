@@ -28,18 +28,6 @@
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-step-label strong { font-size: 12px; line-height: 18px; font-weight: 500; }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-step-label small { font-size: 12px; line-height: 16px; font-weight: 400; }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-card { padding: 28px; border: 1px solid var(--tw-outline); border-radius: 24px; background: var(--tw-surface); box-shadow: none; }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-entry { background: var(--tw-container); border-color: transparent; }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-entry h2 { margin: 0; font-size: clamp(21px, 2vw, 28px); line-height: 1.3; letter-spacing: -.4px; font-weight: 500; color: var(--tw-ink); }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-entry-description { margin: 10px 0 24px; font-size: 13px; line-height: 22px; color: var(--tw-muted); }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-input-label { display: block; margin-bottom: 10px; font-size: 12px; font-weight: 500; color: var(--tw-muted); }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-composer { overflow: hidden; border: 1px solid var(--tw-outline); border-radius: 16px; background: var(--tw-surface); box-shadow: none; }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-composer:focus-within { outline: 2px solid var(--tw-primary); outline-offset: 2px; border-color: var(--tw-primary); box-shadow: none; }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-composer textarea, :root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-composer textarea:focus { min-height: 168px; padding: 16px; background: var(--tw-surface); color: var(--tw-ink); border: 0; border-radius: 0; box-shadow: none; outline: 0; font-size: 14px; line-height: 24px; }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-composer textarea::placeholder { color: var(--tw-muted); opacity: .8; }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-composer__bar { gap: 12px; padding: 12px; border-top: 1px solid var(--tw-outline); background: var(--tw-surface); }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-composer__attach { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; margin: 0; padding: 10px 14px; border-radius: 999px; color: var(--tw-primary); font-size: 13px; font-weight: 500; cursor: pointer; }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-composer__attach:hover { background: var(--tw-container); }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-composer__attach:focus-within { outline: 2px solid var(--tw-primary); outline-offset: 2px; }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 :is(.simulation-primary-button, .simulation-restart-button, .simulation-reset, .learn-new-simulation, .learn-save-button), :root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-actions > button {
  min-height: 40px; padding: 10px 20px; gap: 8px; border-radius: 999px; border: 0; box-shadow: none; font-size: 13px; font-weight: 500; line-height: 20px; transition: background-color 160ms ease, box-shadow 160ms ease;
 }
@@ -47,8 +35,9 @@
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 :is(.simulation-restart-button, .simulation-reset), :root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-actions > button:not(.simulation-primary-button) { background: var(--tw-high); color: var(--tw-ink); }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 :is(.simulation-primary-button, .learn-new-simulation, .learn-save-button):hover:not(:disabled) { background: color-mix(in srgb, var(--tw-primary), var(--tw-on-primary) 8%); color: var(--tw-on-primary); box-shadow: 0 1px 3px #0002; transform: none; }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 button:disabled { cursor: not-allowed; }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-card button.simulation-composer__send:disabled { background: var(--tw-high); color: var(--tw-muted); opacity: .7; }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 :is(button, a, summary, input, select, [tabindex]):focus-visible { outline: 3px solid var(--tw-primary); outline-offset: 3px; }
+/* a field inside a framed box: the box shows the focus, a second frame inside it would be cut off by the unit or the icon */
+:root[data-theme-effective] .learning-app.teacher-workspace-m3 :is(.simulation-control__value, .learn-library-search) input:focus-visible { outline: none; box-shadow: none; }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 .learn-library-pane-header { flex: 0 0 auto; display: grid; gap: 12px; padding: 16px; border-color: var(--tw-outline); background: var(--tw-surface); }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 .learn-library-heading span { font-size: 15px; line-height: 24px; font-weight: 600; letter-spacing: -.1px; text-transform: none; color: var(--tw-ink); }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 .learn-library-heading strong { margin-top: 4px; font-size: 12px; line-height: 18px; font-weight: 400; color: var(--tw-muted); }
@@ -59,18 +48,6 @@
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 .learn-library-search input { height: 40px; border: 0; border-radius: 999px; background: transparent; font-size: 12px; color: var(--tw-ink); }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 .learn-library-search .learn-icon { color: var(--tw-muted); }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 .learn-library-tree { padding: 10px 8px 16px; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--tw-outline) transparent; }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .learn-library-folder-name { min-height: 40px; border-radius: 12px; padding: 8px; font-size: 12px; color: var(--tw-muted); }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .learn-library-folder-name:hover { background: var(--tw-container); }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .learn-library-folder-name strong { font-weight: 500; }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .learn-library-folder-name small { background: var(--tw-high); color: var(--tw-muted); }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .learn-library-items { padding-left: 8px; padding-right: 0; }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .learn-library-item { margin-bottom: 8px; }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .learn-library-item > button:not(.library-more) { padding: 12px 34px 12px 12px; min-height: 76px; border: 1px solid transparent; border-radius: 14px; background: var(--tw-container); color: var(--tw-ink); gap: 6px; }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .learn-library-item > button:not(.library-more):hover:not(:disabled) { background: color-mix(in srgb, var(--tw-container), var(--tw-primary) 8%); border-color: transparent; }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .learn-library-item > button.active { background: var(--tw-primary-container); border-color: var(--tw-primary); color: var(--tw-on-primary-container); }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .learn-library-items button > span { max-height: 36px; font-size: 12px; line-height: 18px; font-weight: 500; }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .learn-library-items button small { color: var(--tw-muted); font-size: 12px; line-height: 16px; }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .learn-library-items .library-more { min-width: 28px; width: 28px; height: 32px; min-height: 32px; border-radius: 999px; padding: 4px; }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 .learn-folder-popover { background: var(--tw-surface); border-color: var(--tw-outline); border-radius: 16px; }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 .learn-inspector-nav { padding: 12px; background: var(--tw-surface); border-color: var(--tw-outline); }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 .learn-inspector-nav .learn-tabs { border-radius: 999px; padding: 4px; gap: 2px; background: var(--tw-container); }
@@ -81,17 +58,6 @@
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 .learn-inspector-footer { flex: 0 0 auto; padding: 10px 16px; background: var(--tw-surface); border-color: var(--tw-outline); color: var(--tw-muted); font-size: 12px; line-height: 18px; }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 .learn-inspector-footer span { min-width: 0; white-space: normal; }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 .learn-inspector-footer .learn-icon { flex-shrink: 0; }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-shortcuts { margin-top: 24px; }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-shortcuts:first-child { margin-top: 0; }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-shortcuts h3 { font-size: 15px; line-height: 24px; font-weight: 600; color: var(--tw-ink); }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-shortcuts > .simulation-muted { font-size: 12px; line-height: 20px; color: var(--tw-muted); }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-shortcut-list { gap: 12px; }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-shortcut { padding: 14px; gap: 12px; min-height: 88px; border: 1px solid transparent; border-radius: 16px; background: var(--tw-container); color: var(--tw-ink); }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-shortcut:hover:not(:disabled) { background: color-mix(in srgb, var(--tw-container), var(--tw-primary) 8%); border-color: transparent; transform: none; }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-shortcut[aria-current="true"] { background: var(--tw-primary-container); border-color: var(--tw-primary); }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-shortcut > .learn-icon { width: 20px; height: 20px; color: var(--tw-primary); }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-shortcut strong { color: var(--tw-ink); font-size: 13px; line-height: 20px; font-weight: 500; }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-shortcut small { margin-top: 4px; color: var(--tw-muted); font-size: 12px; line-height: 18px; }
 @media (min-width: 1251px) and (max-width: 1599px) {
  :root[data-theme-effective] .learning-app.teacher-workspace-m3 .learn-layout[data-library-pane="true"] { grid-template-columns: 240px minmax(0, 1fr) 320px; }
  :root[data-theme-effective] .learning-app.teacher-workspace-m3 .learn-layout[data-library-pane="true"][data-library-collapsed="true"] { grid-template-columns: 48px minmax(0, 1fr) 320px; }
@@ -116,24 +82,12 @@
  :root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-step-label strong { font-size: 12px; line-height: 18px; }
  :root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-step-label small { display: none; }
  :root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-card { padding: 20px 16px; border-radius: 20px; }
- :root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-entry h2 { font-size: 24px; }
- :root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-composer textarea, :root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-composer textarea:focus { min-height: 144px; }
  :root[data-theme-effective] .learning-app.teacher-workspace-m3 .learn-inspector-body { padding: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { :root[data-theme-effective] .learning-app.teacher-workspace-m3 button { transition: none; } }
 
 /* ---- new simulation, before anything is described: the canvas frame of a built simulation, empty ----
    a prompt card on top (steps, description, actions) and the stage below filling the rest, centred in the column */
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-stage-input-container.is-entry { max-width: 1120px; height: 100%; gap: 16px; padding: 20px 24px 24px; scrollbar-gutter: stable both-edges; }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .is-entry .simulation-steps { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; order: 0; }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .is-entry .simulation-steps li { min-height: 0; padding: 4px 12px 4px 6px; gap: 6px; border-radius: 999px; font-size: 12px; }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .is-entry .simulation-steps small { display: none; }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .is-entry .simulation-steps .simulation-step-number { width: 20px; height: 20px; font-size: 12px; }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .is-entry .simulation-entry { flex: none; padding: 16px; border: 1px solid var(--tw-outline); border-radius: 16px; background: var(--tw-surface); }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .is-entry .simulation-entry h2 { font-size: 16px; font-weight: 600; letter-spacing: 0; }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .is-entry .simulation-entry-description { margin: 2px 0 12px; }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .is-entry .simulation-input-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .is-entry .simulation-composer textarea { min-height: 96px; }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-stage-empty {
   flex: 1 1 auto; min-height: 280px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
   padding: 32px 24px; border: 1px solid var(--tw-outline); border-radius: 16px; text-align: center; color: var(--tw-muted);
@@ -147,7 +101,8 @@
 @media (max-height: 640px) { :root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-stage-empty .throw-illustration { display: none; } }
 
 /* ---- while the server works: the canvas "đang dựng" card on the empty stage, and the inspector's shape ---- */
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-stage-empty.is-building { gap: 0; }
+/* never lower than its card: under a long confirm step it was squeezed and the card spilled over what is above */
+:root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-stage-empty.is-building { flex-shrink: 0; gap: 0; }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 .building-card { display: flex; flex-direction: column; gap: 14px; width: min(440px, 100%); padding: 18px 20px; border: 1px solid var(--tw-outline); border-radius: 16px; background: var(--tw-surface); box-shadow: 0 18px 40px -24px rgba(11, 50, 98, .35); text-align: left; animation: building-in .2s ease-out; }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 .building-card__head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 .building-card__head b { color: var(--tw-ink); font-size: 14px; font-weight: 600; }
@@ -176,8 +131,6 @@
   :root[data-theme-effective] .learning-app.teacher-workspace-m3 .building-card { animation: none; }
   :root[data-theme-effective] .learning-app.teacher-workspace-m3 .building-card__spinner { animation-duration: 2.4s; }
 }
-/* on the confirm steps the cards sit above; the building stage keeps a sensible height below them */
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-stage-input-container:not(.is-entry) .simulation-stage-empty.is-building { flex: none; min-height: 320px; }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 .inspector-skeleton { display: flex; flex-direction: column; gap: 14px; }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 .inspector-skeleton__row { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 .inspector-skeleton__row .sk-track { grid-column: 1 / -1; width: 100%; height: 6px; }

@@ -17,10 +17,8 @@ class TeacherComposerScreen extends StatefulWidget {
   const TeacherComposerScreen({
     super.key,
     this.initialClass,
-    this.duplicateFrom,
   });
   final TeacherClass? initialClass;
-  final Assignment? duplicateFrom;
 
   @override
   State<TeacherComposerScreen> createState() => _TeacherComposerScreenState();
@@ -167,24 +165,6 @@ class _TeacherComposerScreenState extends State<TeacherComposerScreen> {
   }
 
   @override
-  void initState() {
-    super.initState();
-    final src = widget.duplicateFrom;
-    if (src != null) {
-      final copyTitle = src.title.startsWith('[Bản sao] ')
-          ? src.title
-          : '[Bản sao] ${src.title}';
-      _title.text = copyTitle.length > 160
-          ? copyTitle.substring(0, 160)
-          : copyTitle;
-      _prompt.text = src.prompt;
-      _note.text = src.description ?? '';
-      _maxScore.text = plainNumber(src.maxScore);
-      _allowLate = src.allowLateSubmission;
-    }
-  }
-
-  @override
   void dispose() {
     _title.dispose();
     _prompt.dispose();
@@ -222,38 +202,20 @@ class _TeacherComposerScreenState extends State<TeacherComposerScreen> {
     if (_selectedSim != null) _selectedSim = sims.where((s) => s.id == _selectedSim!.id).firstOrNull ?? _selectedSim;
     if (_selectedClass != null) _selectedClass = classes.where((c) => c.id == _selectedClass!.id).firstOrNull ?? _selectedClass;
 
-    final src = widget.duplicateFrom;
     if (!_prefilled) {
       _prefilled = true;
       if (_selectedSim == null && sims.isNotEmpty) {
-        _selectedSim = src?.libraryItemId == null
-            ? sims.first
-            : sims.firstWhere(
-                (s) => s.id == src!.libraryItemId,
-                orElse: () => sims.first,
-              );
+        _selectedSim = sims.first;
         if (_title.text.isEmpty) _title.text = _selectedSim!.title;
       }
       if (_selectedClass == null && classes.isNotEmpty) {
-        final targetClassId = widget.initialClass?.id ?? src?.classId;
+        final targetClassId = widget.initialClass?.id;
         _selectedClass = targetClassId == null
             ? classes.first
             : classes.firstWhere(
                 (c) => c.id == targetClassId,
                 orElse: () => classes.first,
               );
-      }
-      if (src != null && _selectedClass != null && src.studentIds.isNotEmpty) {
-        final classStudentIds = _selectedClass!.students
-            .map((s) => asInt(s['id']))
-            .whereType<int>()
-            .toSet();
-        if (src.studentIds.length < classStudentIds.length) {
-          _allStudents = false;
-          _selectedStudentIds
-            ..clear()
-            ..addAll(src.studentIds.where(classStudentIds.contains));
-        }
       }
     }
     if (_selectedSim != null) WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_loadScene(_selectedSim)));

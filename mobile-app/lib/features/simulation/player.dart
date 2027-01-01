@@ -6,6 +6,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import 'package:physlive_mobile/core/format.dart';
 import 'package:physlive_mobile/core/models.dart';
+import 'package:physlive_mobile/core/session.dart';
 import 'package:physlive_mobile/ui/theme.dart';
 import 'package:physlive_mobile/ui/widgets.dart';
 import 'package:physlive_mobile/features/simulation/scene.dart';
@@ -217,28 +218,33 @@ class _SimulationPlayerState extends State<SimulationPlayer> with WidgetsBinding
   Widget build(BuildContext context) {
     final p = context.palette;
     final (badge, tone) = _scene.verificationBadge;
+    // the check is the teacher's business; a student is told only when the figures should not be relied on
+    final showStatus = !(SessionScope.of(context).user?.isStudent ?? false) || tone == VerificationTone.warn;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Row(children: [
+      // the line keeps its place while a run can be computed, so the scene does not jump
+      if (showStatus || widget.recompute != null) SizedBox(height: showStatus ? null : 16, child: Row(children: [
         Expanded(
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Pill(badge,
-                tone: switch (tone) {
-                  VerificationTone.ok => Tone.success,
-                  VerificationTone.info => Tone.accent,
-                  VerificationTone.warn => Tone.warning,
-                  VerificationTone.pending => Tone.neutral,
-                },
-                icon: tone == VerificationTone.ok ? Icons.verified_outlined : Icons.info_outline),
-          ),
+          child: showStatus
+              ? Align(
+                  alignment: Alignment.centerLeft,
+                  child: Pill(badge,
+                      tone: switch (tone) {
+                        VerificationTone.ok => Tone.success,
+                        VerificationTone.info => Tone.accent,
+                        VerificationTone.warn => Tone.warning,
+                        VerificationTone.pending => Tone.neutral,
+                      },
+                      icon: tone == VerificationTone.ok ? Icons.verified_outlined : Icons.info_outline),
+                )
+              : const SizedBox.shrink(),
         ),
         if (_computing) ...[
           const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
           const SizedBox(width: 8),
           Text('Đang tính lại…', style: TextStyle(color: p.muted, fontSize: 12)),
         ],
-      ]),
-      const SizedBox(height: 10),
+      ])),
+      if (showStatus || widget.recompute != null) const SizedBox(height: 10),
       _stage(p),
       const SizedBox(height: 8),
       _transport(p),

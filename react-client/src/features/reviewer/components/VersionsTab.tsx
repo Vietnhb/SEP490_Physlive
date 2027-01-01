@@ -8,6 +8,8 @@ import { Badge, Button, Card, Heading, Text } from "@radix-ui/themes";
 import api from "../../../shared/api/client";
 import { apiKey, queryClient } from "../../../shared/api/queryClient";
 import { ShimmerRows } from "../../../shared/ui/Shimmer";
+import { CardLoadingSkeleton } from "../../../shared/ui/LoadingSkeleton";
+import { ErrorNotice } from "../../../shared/ui/ManagementUI";
 import { LoadState } from "../../../shared/ui/OperationsKit";
 import RowActions from "../../../shared/ui/RowActions";
 import { useAction, useResource } from "../../../shared/hooks/operationsData";
@@ -33,6 +35,18 @@ const gradeOf = (version: Version) => {
   const grade = rawGradeOf(version);
   return grade ? `Lớp ${grade}` : "";
 };
+
+/** The list gives a retired version without its definition (only its grade): the whole of it is read when it is opened. */
+const isBrief = (version: Version) => version.lifecycleStatus === "RETIRED"
+  && Object.keys(asRecord(version.definition)).every(key => key === "grade");
+
+function WholeVersion({ version, children }: Readonly<{ version: Version; children: (whole: Version) => ReactNode }>) {
+  const brief = isBrief(version);
+  const whole = useResource<Version>(`/reviewer/schema-versions/${version.id}`, brief);
+  if (!brief) return children(version);
+  if (whole.error) return <ErrorNotice error={whole.error} onRetry={() => void whole.refresh()} />;
+  return whole.data ? children(whole.data) : <CardLoadingSkeleton cards={2} height={220} label="Đang mở phiên bản…" />;
+}
 
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
@@ -69,7 +83,7 @@ function LifecyclePill({ status }: Readonly<{ status: string }>) {
 
 export function VersionsTab() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const resource = useResource<Version[]>("/reviewer/schemas");
+  const resource = useResource<Version[]>("/reviewer/schemas?retired=brief");
   const gapsResource = useResource<{ OPEN?: number }>("/reviewer/law-gaps/counts");
   const action = useAction();
   const [viewMode, setViewMode] = useState<"topics" | "history">(() => searchParams.get("mode") === "history" ? "history" : "topics");
@@ -307,9 +321,9 @@ export function VersionsTab() {
   };
 
   if (editor) {
-    return (
+    const open = (initial?: Version) => (
       <VersionEditorModal
-        initial={editor.version}
+        initial={initial}
         clone={editor.clone}
         sharedCatalogue={sharedCatalogue}
         existingSchemas={all}
@@ -317,6 +331,7 @@ export function VersionsTab() {
         onSaved={handleEditorSaved}
       />
     );
+    return editor.version ? <WholeVersion key={editor.version.id} version={editor.version}>{open}</WholeVersion> : open();
   }
 
   if (activeSelected) {
@@ -325,8 +340,8 @@ export function VersionsTab() {
       .sort((a, b) => Date.parse(b.createdAt ?? "") - Date.parse(a.createdAt ?? ""));
     return (
       <>
-        <VersionDetail
-          version={activeSelected}
+        <WholeVersion key={activeSelected.id} version={activeSelected}>{whole => <VersionDetail
+          version={whole}
           familyVersions={selectedFamily}
           sharedCatalogue={sharedCatalogue}
           onSelectVersion={ver => setSelected(ver)}
@@ -334,7 +349,7 @@ export function VersionsTab() {
           onEdit={() => { setEditor({ version: activeSelected, clone: activeSelected.lifecycleStatus !== "DRAFT" }); clearSelection(); }}
           onApprove={activeSelected.lifecycleStatus === "DRAFT" ? () => setDecision({ version: activeSelected, status: "APPROVED" }) : undefined}
           onDelete={activeSelected.lifecycleStatus === "DRAFT" ? () => setDecision({ version: activeSelected, status: "DELETE" }) : undefined}
-        />
+        />}</WholeVersion>
         {decision && <DecisionDialog decision={decision} previousApproved={currentApprovedFor(decision.version)} busy={action.busy} feedback={action.feedback} onClose={() => setDecision(null)} onConfirm={() => void changeLifecycle()} />}
       </>
     );

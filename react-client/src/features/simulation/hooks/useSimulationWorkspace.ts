@@ -286,7 +286,7 @@ export function useSimulationWorkspace(libraryState: LibraryWorkspaceState) {
     finally { setBusy(false); setOpeningId(null); }
   };
 
-  /** Waits for the AI's work named `id` and puts its result on the page, unless the page was left meanwhile. */
+  /** Waits for the AI's work named `id` and puts its result on the page, unless the page was left meanwhile; whether it is there. */
   const settle = async <T,>(id: string, wait: (left: AbortSignal) => Promise<T>, show: (result: T) => void | Promise<void>) => {
     const left = leaving.current.signal;
     setBusy(true);
@@ -294,13 +294,15 @@ export function useSimulationWorkspace(libraryState: LibraryWorkspaceState) {
     let result: T | undefined;
     try {
       result = await wait(left);
-      if (left.aborted) return;
+      if (left.aborted) return false;
       await show(result);
+      return true;
     } catch (cause) {
-      if (left.aborted) return;
+      if (left.aborted) return false;
       setError(getError(cause));
       // a result that could not be shown or stored is still the server's to give again after a reload
       if (result === undefined) letGo(id);
+      return false;
     } finally {
       if (!left.aborted) { setBusy(false); setWorkingSince(undefined); }
     }
@@ -401,14 +403,14 @@ export function useSimulationWorkspace(libraryState: LibraryWorkspaceState) {
   };
 
   const generate = async (renderDiagnostics?: { code: string; message: string }) => {
-    if (intent?.stage !== "EXPLAIN" || busy) return;
+    if (intent?.stage !== "EXPLAIN" || busy) return false;
     const savedId = renderDiagnostics && currentSimulationId ? currentSimulationId : undefined;
     if (!renderDiagnostics) {
       setSaveOpen(false);
       setSavedMessage("");
       setCurrentSimulationId("");
     }
-    await work(confirmSimulationExplanation(intent, renderDiagnostics), result => showSimulation(result, Boolean(renderDiagnostics), savedId),
+    return work(confirmSimulationExplanation(intent, renderDiagnostics), result => showSimulation(result, Boolean(renderDiagnostics), savedId),
       intent.description ?? text, savedId);
   };
 
@@ -438,8 +440,9 @@ export function useSimulationWorkspace(libraryState: LibraryWorkspaceState) {
   };
   useEffect(() => { resume.current = takeUp; });
 
-  /* A drawing that fails when it runs goes back to its author with the error, twice at most for one plan; the
-     physics is untouched, and after that the error stays on screen with the manual redesign. */
+  /* A new drawing that fails when it runs goes back to its author with the error, twice at most for one plan; the
+     physics is untouched, and after that the error stays on screen with the manual redesign. One from the library
+     has run before: opening it never calls the AI by itself. */
   const autoRepairs = useRef({ plan: "", count: 0 });
   const reportRenderError = (message: string) => {
     setRenderError(message);
@@ -448,7 +451,7 @@ export function useSimulationWorkspace(libraryState: LibraryWorkspaceState) {
     const plan = simulation.planSignature ?? "";
     if (autoRepairs.current.plan !== plan) autoRepairs.current = { plan, count: 0 };
     const code = visualSource(simulation);
-    if (!message || !code || busy || autoRepairs.current.count >= 2) return;
+    if (!message || !code || busy || currentSimulationId || autoRepairs.current.count >= 2) return;
     autoRepairs.current.count += 1;
     void generate({ code, message: "The program failed when the page ran it: " + message + ". Fix exactly this and return the whole corrected program." });
   };

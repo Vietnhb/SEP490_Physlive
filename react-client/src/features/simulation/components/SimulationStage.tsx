@@ -1,7 +1,6 @@
 import { usePlanEnded } from "../../../shared/hooks/useSchoolPlan";
-import { ThrowIllustration } from "./PhysicsGlyph";
-import BuildingProgress, { type BuildPhase } from "./BuildingProgress";
-import { useState } from "react";
+import BuildingProgress, { RedrawNote, type BuildPhase } from "./BuildingProgress";
+import { useState, type ReactNode } from "react";
 import Icon from "../../../shared/ui/LearningIcon";
 import SimulationComplaintDialog from "../../support/components/SimulationComplaintDialog";
 import SvgPixiScene from "./SvgPixiScene";
@@ -18,13 +17,15 @@ function stepClass(step: number, currentStep: number) {
   return currentStep > step ? "done" : "";
 }
 
-export default function SimulationStage({ input, preview, complaint, readoutsTarget }: Readonly<Pick<SimulationWorkspaceModel, "input" | "preview"> & { complaint?: ComplaintContext; readoutsTarget?: HTMLElement | null }>) {
+export default function SimulationStage({ input, preview, complaint, readoutsTarget, entry }: Readonly<Pick<SimulationWorkspaceModel, "input" | "preview"> & { /** Shown until a description has been read. */ entry: ReactNode; complaint?: ComplaintContext; readoutsTarget?: HTMLElement | null }>) {
   const [complaintOpen, setComplaintOpen] = useState(false);
   const [visualFeedback, setVisualFeedback] = useState("");
+  /** The words sent with the redraw now running; they come back to the box only if it fails. */
+  const [askedFor, setAskedFor] = useState("");
   const {
-    text, setText, sourceFile, previewUrl, busy, error, workingSince, acceptImage, removeImage,
+    busy, error, workingSince,
     recognition, correction, setCorrection, editingRecognition, setEditingRecognition, recognitionLowConfidence,
-    intent, revision, setRevision, normalize, handleRecognition, handleRevision, generate, reset, opening,
+    intent, revision, setRevision, handleRecognition, handleRevision, generate, reset,
   } = input;
   const planEnded = usePlanEnded();
   const { simulation, liveTimeline, presentation, runValues, sandboxKey, validation, renderError, setRenderError, restartPreview, recomputing } = preview;
@@ -32,13 +33,8 @@ export default function SimulationStage({ input, preview, complaint, readoutsTar
   if (intent?.stage === "EXPLAIN") currentStep = 3;
   else if (recognition || intent?.stage === "CLARIFY") currentStep = 2;
   else currentStep = 1;
-  // the step the server is working on while busy: reading the description, working out the physics, or building
-  let phase: BuildPhase;
-  if (opening) phase = "open";
-  else if (intent?.stage === "EXPLAIN") phase = "build";
-  else if (recognition || intent) phase = "analyse";
-  else phase = "read";
-  const waiting = busy || opening;
+  // the step the server is working on while busy; reading the description is shown by the entry itself
+  const phase: BuildPhase = intent?.stage === "EXPLAIN" ? "build" : "analyse";
   // "Báo lỗi" and "Dựng lại" live in the authored player's toolbar.
   const stageActions = <>
     <SimulationExport preview={preview} />
@@ -51,6 +47,15 @@ export default function SimulationStage({ input, preview, complaint, readoutsTar
         else void event.currentTarget.closest<HTMLElement>(".sim-player")?.requestFullscreen();
       }}><Icon name="fullscreen" /></button>
   </>;
+  const redrawingSince = busy ? workingSince : undefined;
+  const redraw = async (shown: NonNullable<typeof simulation>, problem?: string) => {
+    const wish = visualFeedback.trim();
+    setAskedFor(wish);
+    setVisualFeedback("");
+    const drawn = await generate({ code: visualSource(shown), message: [problem, wish].filter(Boolean).join("\n") });
+    if (!drawn) setVisualFeedback(current => current || wish);
+    setAskedFor("");
+  };
   // Each step and each simulation is an element of its own (key): reused, it would keep how far the last one was scrolled.
   const renderPlayer = (shown: NonNullable<typeof simulation>) => (
     <div key={shown.planSignature} className="simulation-stage-container">
@@ -74,6 +79,7 @@ export default function SimulationStage({ input, preview, complaint, readoutsTar
           readoutsTarget={readoutsTarget}
         />
         {recomputing && <div className="simulation-recomputing" aria-live="polite" aria-atomic="true"><span className="simulation-recomputing__spinner" aria-hidden="true" />Đang tính lại với thông số mới…</div>}
+        {redrawingSince !== undefined && !recomputing && <div className="simulation-recomputing" role="status"><RedrawNote since={redrawingSince}>AI đang vẽ lại hình</RedrawNote></div>}
         </div>
       ) : (
         <><div className="sim-player__actions">{stageActions}</div><p className="simulation-muted">Chưa có dữ liệu chuyển động để hiển thị. Hãy thử dựng lại mô phỏng.</p></>
@@ -82,7 +88,7 @@ export default function SimulationStage({ input, preview, complaint, readoutsTar
         <p>{busy ? "AI đang tự vẽ lại hình minh họa. Bạn vẫn xem được số liệu và đồ thị bên dưới."
           : "Hình minh họa chưa hiển thị được. Số liệu vật lý vẫn đúng; bạn có thể nhờ AI vẽ lại hình."}</p>
         <button type="button" className="simulation-restart-button" disabled={busy}
-          onClick={() => void generate({ code: visualSource(shown), message: renderError + "\n" + visualFeedback })}>
+          onClick={() => void redraw(shown, renderError)}>
           {busy ? "AI đang vẽ lại…" : "Vẽ lại hình minh họa"}
         </button>
       </div>}
@@ -91,22 +97,27 @@ export default function SimulationStage({ input, preview, complaint, readoutsTar
       </p>
       {!renderError && <details className="simulation-visual-edit">
         <summary>Chưa ưng hình minh họa? Nhờ AI vẽ lại</summary>
-        <label htmlFor="simulation-visual-feedback">Bạn muốn hình thay đổi thế nào?</label>
-        <textarea id="simulation-visual-feedback" value={visualFeedback} disabled={busy} rows={2} maxLength={3000}
-          placeholder="Ví dụ: vẽ rõ ròng rọc hơn, nhãn đang che vật, đổi sang bối cảnh phòng thí nghiệm…"
-          onChange={event => setVisualFeedback(event.target.value)} />
-        <button type="button" className="simulation-restart-button" disabled={busy || planEnded || !visualFeedback.trim()} onClick={() => void generate({
-          code: visualSource(shown),
-          message: visualFeedback,
-        })}>{busy ? "AI đang vẽ lại…" : "Vẽ lại hình minh họa"}</button>
-        <small className="simulation-muted">Chỉ hình vẽ thay đổi; số liệu vật lý giữ nguyên.</small>
+        {redrawingSince === undefined ? <form className="simulation-visual-edit__form" onSubmit={event => { event.preventDefault(); void redraw(shown); }}>
+          <label htmlFor="simulation-visual-feedback">Bạn muốn hình thay đổi thế nào?</label>
+          <textarea id="simulation-visual-feedback" value={visualFeedback} disabled={busy} rows={3} maxLength={3000}
+            placeholder="Ví dụ: vẽ rõ ròng rọc hơn, nhãn đang che vật, đổi sang bối cảnh phòng thí nghiệm…"
+            onChange={event => setVisualFeedback(event.target.value)} />
+          <div className="simulation-visual-edit__send">
+            <button type="submit" className="simulation-restart-button" disabled={busy || planEnded || !visualFeedback.trim()}>Vẽ lại hình minh họa</button>
+            <small className="simulation-muted">Chỉ hình vẽ thay đổi; số liệu vật lý giữ nguyên.</small>
+          </div>
+        </form> : <div className="simulation-visual-edit__form">
+          <p className="simulation-visual-edit__running"><RedrawNote since={redrawingSince}>AI đang vẽ lại, thường mất khoảng 1 phút</RedrawNote></p>
+          {askedFor && <p className="simulation-visual-edit__asked">Yêu cầu: “{askedFor}”</p>}
+          <small className="simulation-muted">Mô phỏng hiện tại vẫn dùng được; hình mới sẽ tự thay vào.</small>
+        </div>}
       </details>}
       {error && <p className="simulation-error" role="alert">{error}</p>}
     </div>
   );
 
-  const renderComposer = () => (
-    <div key={intent?.stage ?? (recognition ? "recognition" : "description")} className={"simulation-stage-input-container" + (recognition || intent ? "" : " is-entry")}>
+  const renderReview = () => (
+    <div key={intent?.stage ?? "recognition"} className="simulation-stage-input-container">
       <ol className="simulation-steps" aria-label="Tiến trình dựng mô phỏng">
         {[
           { title: "Mô tả tình huống", detail: "Văn bản hoặc ảnh đề bài" },
@@ -120,67 +131,6 @@ export default function SimulationStage({ input, preview, complaint, readoutsTar
       {error && (
         <div className="simulation-error" role="alert">
           {error}
-        </div>
-      )}
-
-      {!recognition && !intent && (
-        <section className="simulation-card simulation-entry" aria-labelledby="simulation-entry-title">
-          <h2 id="simulation-entry-title">Tạo mô phỏng vật lý</h2>
-          <p className="simulation-entry-description" id="simulation-input-help">Mô tả một tình huống hoặc thêm ảnh đề bài để bắt đầu khám phá.</p>
-
-          <form onSubmit={normalize}>
-            <label className="simulation-input-label" id="simulation-input-label" htmlFor="simulation-input">Mô tả tình huống</label>
-            {/* one place for every kind of description: text, pasted LaTeX, or a photo with an optional note */}
-            <div className="simulation-composer">
-              {previewUrl && (
-                <figure className="simulation-composer__image">
-                  <img src={previewUrl} alt="Ảnh đề bài đã thêm" />
-                  <button type="button" aria-label="Bỏ ảnh" title="Bỏ ảnh" onClick={removeImage}><Icon name="close" /></button>
-                </figure>
-              )}
-              <textarea maxLength={20000}
-                id="simulation-input"
-                value={text}
-                onChange={(event) => setText(event.target.value)}
-                rows={sourceFile ? 2 : 4}
-                aria-labelledby="simulation-input-label"
-                aria-describedby="simulation-input-help"
-                placeholder={sourceFile ? "Ghi chú thêm (không bắt buộc)" : "Nhập hoặc dán đề bài…"}
-              />
-              <div className="simulation-composer__bar">
-                <label className="simulation-composer__attach">
-                  <Icon name="camera" />
-                  {sourceFile ? "Đổi ảnh" : "Thêm ảnh"}
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    onChange={(event) => {
-                      const file = event.target.files?.[0];
-                      if (file) acceptImage(file);
-                      event.target.value = "";
-                    }}
-                  />
-                </label>
-                <button
-                  type="submit"
-                  className="simulation-primary-button simulation-composer__send"
-                  disabled={busy || planEnded || (!sourceFile && !text.trim())}
-                >
-                  {busy ? "Đang đọc…" : "Tiếp tục"}
-                </button>
-              </div>
-            </div>
-          </form>
-        </section>
-      )}
-
-      {/* the stage the simulation will take, waiting: the same frame as a built one, so nothing jumps when it arrives */}
-      {!recognition && !intent && waiting && <BuildingProgress key={phase} phase={phase} since={workingSince} />}
-      {!recognition && !intent && !waiting && (
-        <div className="simulation-stage-empty" aria-hidden="true">
-          <ThrowIllustration />
-          <b>Mô phỏng sẽ hiện ở đây</b>
-          <span>Mô tả tình huống ở trên hoặc chọn một ví dụ. PhysLive đọc đề, hỏi lại nếu thiếu dữ kiện, rồi dựng mô phỏng và đối chiếu với định luật.</span>
         </div>
       )}
 
@@ -304,7 +254,7 @@ export default function SimulationStage({ input, preview, complaint, readoutsTar
                   Làm lại từ đầu
                 </button>
               </div>
-              <form className="simulation-revision-form" onSubmit={handleRevision}>
+              {!busy && <form className="simulation-revision-form" onSubmit={handleRevision}>
                 <label htmlFor="simulation-change">Muốn chỉnh gì trước khi dựng? (không bắt buộc)</label>
                 <textarea maxLength={20000}
                   id="simulation-change"
@@ -312,26 +262,25 @@ export default function SimulationStage({ input, preview, complaint, readoutsTar
                   value={revision}
                   onChange={(event) => setRevision(event.target.value)}
                 />
-                <button type="submit" disabled={busy || planEnded || !revision.trim()}>Cập nhật</button>
-              </form>
+                <button type="submit" disabled={planEnded || !revision.trim()}>Cập nhật</button>
+              </form>}
             </>
           )}
         </section>
       )}
-      {busy && (recognition || intent) && <BuildingProgress key={phase} phase={phase} since={workingSince} />}
+      {busy && <BuildingProgress key={phase} phase={phase} since={workingSince} />}
     </div>
   );
+
+  const renderStage = () => {
+    if (simulation) return renderPlayer(simulation);
+    return recognition || intent ? renderReview() : entry;
+  };
 
   return (
     <section className="learn-exploration" aria-label="Quan sát và khám phá">
       <section className="learn-stage" aria-label="Mô phỏng tương tác">
-        {simulation ? (
-          /* Layout giữa khi có mô phỏng: Canvas card + Header + Restart */
-          renderPlayer(simulation)
-        ) : (
-          /* Layout giữa khi chưa có mô phỏng: mô tả, xác nhận, giải thích */
-          renderComposer()
-        )}
+        {renderStage()}
       </section>
     </section>
   );

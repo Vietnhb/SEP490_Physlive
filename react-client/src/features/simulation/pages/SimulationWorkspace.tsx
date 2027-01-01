@@ -9,6 +9,7 @@ import { useConfirm } from "../../../shared/ui/useConfirm";
 import Icon from "../../../shared/ui/LearningIcon";
 import TeacherLibraryPane from "../../library/components/TeacherLibraryPane";
 import { useTeacherLibrary } from "../../library/hooks/useTeacherLibrary";
+import SimulationEntry from "../components/SimulationEntry";
 import SimulationStage from "../components/SimulationStage";
 import SimulationInspector from "../components/SimulationInspector";
 import { useSimulationWorkspace } from "../hooks/useSimulationWorkspace";
@@ -61,6 +62,12 @@ export default function SimulationWorkspace({ embedded = false }: Readonly<{ emb
     if (embedded) showStage();
     await library.onOpen(item);
   };
+  const fillExample = (description: string) => {
+    input.reset(); input.setSourceMode("TEXT"); input.setText(description);
+    requestAnimationFrame(() => document.getElementById("simulation-input")?.focus());
+  };
+  // sliders, explanation and details: nothing to put in them before a description is understood
+  const inspecting = Boolean(experiment.simulation || explanation.intent || input.opening);
   return (
     <div className="learning-app simulation-workspace-app teacher-workspace-m3" onPaste={events.onPaste} /* NOSONAR: paste and drop target for images; the upload button is the keyboard way */ onDrop={events.onDrop}
       onDragOver={event => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}>
@@ -73,26 +80,23 @@ export default function SimulationWorkspace({ embedded = false }: Readonly<{ emb
       <main className="learn-workspace" id="learning-workspace">
         <FallbackHeading title="Mô phỏng" />
         <div className="learn-top-area" aria-hidden="true" />
-        <nav className="learn-mobile-nav" aria-label="Chuyển vùng học tập">
+        {inspecting && <nav className="learn-mobile-nav" aria-label="Chuyển vùng học tập">
           <button type="button" aria-pressed={mobilePanel === "observe"} onClick={() => setMobilePanel("observe")}>
             <Icon name="play" /> Quan sát
           </button>
           <button type="button" aria-pressed={mobilePanel === "inspect"} onClick={() => setMobilePanel("inspect")}>
             <Icon name="sliders" /> Thông số & Chi tiết
           </button>
-        </nav>
-        <div className="learn-layout" data-mobile-panel={mobilePanel} data-library-pane={canManageLearningContent}
+        </nav>}
+        <div className="learn-layout" data-mobile-panel={inspecting ? mobilePanel : "observe"} data-inspecting={inspecting} data-library-pane={canManageLearningContent}
           data-library-collapsed={libraryCollapsed}>
           {canManageLearningContent && <TeacherLibraryPane {...library} {...(embedded ? { collapsed: libraryCollapsed, onToggleCollapsed: () => setLibraryCollapsed(value => !value),
           } : {})} onOpen={openItem} onNewSimulation={() => { void startNew(); if (embedded) showStage(); }} />}
           <SimulationStage input={input} preview={preview} readoutsTarget={readoutsTarget}
+            entry={<SimulationEntry input={input} library={canManageLearningContent ? library : undefined} onOpen={openItem} onSelectExample={fillExample} />}
             complaint={canManageLearningContent ? { simulationId: save.currentSimulationId || undefined, description: experiment.simulation?.description, parameters: experiment.values } : undefined} />
-          <SimulationInspector experiment={experiment} explanation={explanation} save={{ ...save, onDiscard: () => void startNew() }} library={library}
-            readoutsRef={setReadoutsTarget} onSelectExample={description => {
-              input.reset(); input.setSourceMode("TEXT"); input.setText(description);
-              setMobilePanel("observe");
-              requestAnimationFrame(() => document.getElementById("simulation-input")?.focus());
-            }} />
+          {inspecting && <SimulationInspector experiment={experiment} explanation={explanation} save={{ ...save, onDiscard: () => void startNew() }} library={library}
+            readoutsRef={setReadoutsTarget} />}
         </div>
       </main>
     </div>

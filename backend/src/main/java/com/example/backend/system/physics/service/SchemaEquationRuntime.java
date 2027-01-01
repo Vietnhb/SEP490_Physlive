@@ -139,6 +139,30 @@ public class SchemaEquationRuntime {
         return compound == null ? null : compound.dimension();
     }
 
+    /** Whether the two sides of a law measure the same thing when its variables have these units; the rate of a variable is it per second. */
+    boolean balanced(JsonNode sides, Map<String, String> unitOf) {
+        Map<String, Map<String, Double>> known = new LinkedHashMap<>();
+        unitOf.forEach((name, unit) -> { if (unit != null && dimensionOf(unit) != null) known.put(name, dimensionOf(unit)); });
+        known.put("t", Map.of("T", 1.0));
+        try {
+            Map<String, Double> left = dimension(plain(sides.get(0)), known, 0, new int[]{0});
+            Map<String, Double> right = dimension(plain(sides.get(1)), known, 0, new int[]{0});
+            return left != null && left.equals(right);
+        } catch (ApiException unlike) { return false; }
+    }
+
+    /** A law's expression in the operators of an equation: a rate is its quantity per second, a sum has the unit of its terms. */
+    private static JsonNode plain(JsonNode ast) {
+        if (!ast.isArray()) return ast;
+        String op = ast.get(0).asText();
+        if (op.equals("sum")) return plain(ast.get(1));
+        var copy = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.arrayNode();
+        if (op.equals("ddt")) return copy.add("div").add(plain(ast.get(1))).add("t");
+        copy.add(op);
+        for (int i = 1; i < ast.size(); i++) copy.add(plain(ast.get(i)));
+        return copy;
+    }
+
     /** A product or quotient of listed units, spelled in the base units it is computed in. */
     private record CompoundUnit(String spelling, double factor, Map<String, Double> dimension) { }
 
