@@ -100,6 +100,9 @@ String formatDateTime(DateTime? value) {
   return '${_two(value.day)}/${_two(value.month)}$year · ${_two(value.hour)}:${_two(value.minute)}';
 }
 
+/// 17/11/2026.
+String formatDate(DateTime? value) => value == null ? '—' : '${_two(value.day)}/${_two(value.month)}/${value.year}';
+
 /// 14:30.
 String formatClock(DateTime value) => '${_two(value.hour)}:${_two(value.minute)}';
 

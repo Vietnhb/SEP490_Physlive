@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:physlive_mobile/core/live_updates.dart';
 import 'package:flutter/material.dart';
+import 'package:physlive_mobile/core/format.dart';
 
 import 'package:physlive_mobile/core/session.dart';
 import 'package:physlive_mobile/features/account/account_screens.dart';
@@ -365,11 +366,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     if (tabs.length < 2) return const Scaffold();
     final index = _tab.clamp(0, tabs.length - 1);
     final user = SessionScope.of(context).user;
-    final planEnded = user != null && user.isSchool && user.billingRequired;
+    final startsOn = user?.planStartsOn;
+    final planEnded = user != null && (startsOn != null || (user.isSchool && user.billingRequired));
     return Scaffold(
       body: Column(
         children: [
-          if (planEnded) const _PlanEnded(),
+          if (planEnded) _PlanEnded(startsOn: startsOn),
           Expanded(
             child: MediaQuery.removePadding(
               context: context,
@@ -406,7 +408,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
 /// Above every tab of the school's account for as long as it has no plan in force.
 class _PlanEnded extends StatelessWidget {
-  const _PlanEnded();
+  const _PlanEnded({this.startsOn});
+
+  /// Set while the plan is still to begin; without it the plan has ended.
+  final DateTime? startsOn;
 
   @override
   Widget build(BuildContext context) {
@@ -421,16 +426,19 @@ class _PlanEnded extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  'Gói của trường đã hết hiệu lực nên hiện chỉ xem được.',
+                  startsOn == null
+                      ? 'Gói của trường đã hết hiệu lực nên hiện chỉ xem được.'
+                      : 'Gói của trường bắt đầu từ ngày ${formatDate(startsOn)}. Trước ngày đó chỉ xem được.',
                   style: TextStyle(color: p.ink, fontSize: 13, height: 1.4),
                 ),
               ),
-              TextButton(
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(builder: (_) => const SchoolBillingScreen()),
+              if (startsOn == null)
+                TextButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(builder: (_) => const SchoolBillingScreen()),
+                  ),
+                  child: const Text('Gia hạn'),
                 ),
-                child: const Text('Gia hạn'),
-              ),
             ],
           ),
         ),

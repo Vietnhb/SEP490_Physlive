@@ -1,7 +1,6 @@
 import { sessionScope } from "../shared/api/queryClient";
 import { useEffect } from "react";
 import AppRoutes from "./AppRoutes";
-import DocumentTitle from "../shared/layout/DocumentTitle";
 import AppShell from "./AppShell";
 import { useSessionBootstrap } from "./useSessionBootstrap";
 import { useSessionStore } from "../shared/auth/sessionStore";
@@ -23,7 +22,6 @@ export default function App() {
   }, [hasUser, realtimeRevision, setUser]);
   return (
     <AppShell key={sessionScope()}>
-      <DocumentTitle />
       <AppRoutes authReady={authReady} />
       {serverAway && <p className="server-away" role="status">Chưa kết nối được máy chủ. Trang sẽ tự mở lại khi có kết nối.</p>}
     </AppShell>

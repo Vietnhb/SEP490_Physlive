@@ -7,6 +7,8 @@ import { getToken } from "../../shared/lib/token";
 /** Changes are gathered for a moment: a class handing in together is one reading, and not all pages ask at the same instant. */
 const GATHER_MS = 400;
 const SPREAD_MS = 1_200;
+/** The server speaks at least every 15 seconds; quiet for longer than this, the line is dead even if nobody said so. */
+const SILENCE_MS = 40_000;
 
 type ChangeEvent = { revision: number; path: string; clientId: string | null };
 
@@ -23,8 +25,6 @@ const isInboxQuery = (query: { queryKey: readonly unknown[] }) => {
   const path = String(query.queryKey[2]).split("?")[0];
   return query.queryKey[0] === "api" && (path.startsWith("/support/inbox") || path === "/appeals/my" || path === "/admin/appeals");
 };
-
-
 
 export function useRealtimeRevision(enabled: boolean) {
   const [revision, setRevision] = useState(0);
@@ -75,13 +75,14 @@ export function useRealtimeRevision(enabled: boolean) {
       else if (event === "revision") lastServerRevision.current = Number(data);
     };
 
-    const readStream = async (body: ReadableStream<Uint8Array>) => {
+    const readStream = async (body: ReadableStream<Uint8Array>, heard: () => void) => {
       const reader = body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
       while (!controller.signal.aborted) {
         const { done, value } = await reader.read();
         if (done) break;
+        heard();
         buffer += decoder.decode(value, { stream: true }).replaceAll("\r", "");
         let boundary = buffer.indexOf("\n\n");
         while (boundary >= 0) {
@@ -95,20 +96,31 @@ export function useRealtimeRevision(enabled: boolean) {
 
     const consume = async () => {
       while (!controller.signal.aborted) {
+        // a server restart, a sleeping laptop or a changed network can leave the line open with nothing on it
+        const line = new AbortController();
+        let lastHeard = Date.now();
+        const heard = () => { lastHeard = Date.now(); };
+        const hangUp = () => line.abort();
+        const watch = globalThis.setInterval(() => { if (Date.now() - lastHeard > SILENCE_MS) hangUp(); }, 5_000);
+        controller.signal.addEventListener("abort", hangUp);
         try {
           const token = getToken();
           if (!token) return;
+          heard();
           const response = await fetch(`${API_URL}/realtime/events`, {
             headers: { ...API_HEADERS, Accept: "text/event-stream", Authorization: `Bearer ${token}` },
             cache: "no-store",
-            signal: controller.signal,
+            signal: line.signal,
           });
           if (!response.ok || !response.body) throw new Error(`Realtime stream returned ${response.status}`);
           retryMs = 1_000;
-          await readStream(response.body);
+          await readStream(response.body, heard);
         } catch (error) {
           if (controller.signal.aborted) return;
           console.warn("Realtime connection interrupted; reconnecting.", error);
+        } finally {
+          globalThis.clearInterval(watch);
+          controller.signal.removeEventListener("abort", hangUp);
         }
         await new Promise(resolve => globalThis.setTimeout(resolve, retryMs));
         retryMs = Math.min(retryMs * 2, 15_000);

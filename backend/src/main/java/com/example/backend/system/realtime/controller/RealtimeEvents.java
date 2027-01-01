@@ -19,7 +19,8 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 @Component
 public class RealtimeEvents {
     private static final long STREAM_TIMEOUT_MS = 30L * 60L * 1000L;
-    private final AtomicLong revision = new AtomicLong();
+    /** Counted from the clock: after a restart a page never meets the number it already had and takes nothing for missed. */
+    private final AtomicLong revision = new AtomicLong(System.currentTimeMillis());
     private final AtomicLong supportRevision = new AtomicLong();
     private final Map<SseEmitter, RealtimeViewer> emitters = new ConcurrentHashMap<>();
     /** One sender keeps the events in order, and the request that caused a change never waits for the readers. */
