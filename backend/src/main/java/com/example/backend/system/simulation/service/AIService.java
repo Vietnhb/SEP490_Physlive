@@ -746,12 +746,13 @@ public class AIService {
                     .conflict("Kế hoạch mô phỏng đã thay đổi. Vui lòng gửi lại mô tả đã sửa để phân tích trước");
     }
 
-    public ObjectNode understandImage(byte[] imageBytes, String mediaType, String text) {
+    public ObjectNode understandImage(byte[] imageBytes, String text) {
         if (imageBytes == null || imageBytes.length == 0 || imageBytes.length > upload.maxImageBytes()) {
             throw ApiException.badRequest("Ảnh trống hoặc vượt quá giới hạn dung lượng");
         }
-        if (mediaType == null || !upload.allowedImageTypes().contains(mediaType.toLowerCase(java.util.Locale.ROOT))) {
-            throw ApiException.unsupportedMedia("Định dạng ảnh không được hỗ trợ");
+        String mediaType = com.example.backend.common.upload.ImageType.of(imageBytes);
+        if (mediaType == null || !upload.allowedImageTypes().contains(mediaType)) {
+            throw ApiException.unsupportedMedia("Tệp này không phải ảnh được hỗ trợ. Hãy chọn ảnh PNG, JPG, WebP hoặc GIF.");
         }
         if (text != null && text.length() > jev.maximumQueryCharacters()) {
             throw ApiException.badRequest("Nội dung mô tả kèm ảnh quá dài");
