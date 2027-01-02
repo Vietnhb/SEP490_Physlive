@@ -56,25 +56,6 @@ public class LibraryModerationService {
     }
 
     @Transactional(readOnly = true)
-    public LibraryModeration.Page page(LibraryModerationStatus status, Pageable pageable) {
-        return queryAssignedPage(status, null, null, false, pageable);
-    }
-
-    @Transactional(readOnly = true)
-    public LibraryModeration.Page page(LibraryModerationStatus status, String topic, String query, Pageable pageable) {
-        return queryAssignedPage(status, topic, query, false, pageable);
-    }
-
-    @Transactional(readOnly = true)
-    public LibraryModeration.Page page(LibraryModerationStatus status, String topic, String query, boolean assignedToMe, Pageable pageable) {
-        return queryAssignedPage(status, topic, query, assignedToMe, pageable);
-    }
-
-    private LibraryModeration.Page queryAssignedPage(LibraryModerationStatus status, String topic, String query, boolean assignedToMe, Pageable pageable) {
-        return queryPage(status, topic, query, assignedToMe, false, null, pageable);
-    }
-
-    @Transactional(readOnly = true)
     public LibraryModeration.Page page(LibraryModerationStatus status, String topic, String query,
                                        boolean assignedToMe, boolean unassignedOnly, Integer slaHours, Pageable pageable) {
         return queryPage(status, topic, query, assignedToMe, unassignedOnly, slaHours, pageable);
@@ -125,11 +106,6 @@ public class LibraryModerationService {
         if (expectedStatus != null && item.getModerationStatus() != expectedStatus)
             throw ApiException.conflict("Trạng thái mô phỏng đã được người kiểm duyệt khác cập nhật. Hãy làm mới danh sách.");
         return decide(actor, item, status, comment);
-    }
-
-    @Transactional
-    public LibraryItemResponse claim(UUID id, boolean release) {
-        return applyClaim(id, release);
     }
 
     @Transactional

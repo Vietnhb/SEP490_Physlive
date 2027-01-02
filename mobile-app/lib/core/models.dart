@@ -192,7 +192,6 @@ class PersonalVersion {
       };
   Json? get _challenge => json['challenge'] is Map ? asJson(json['challenge']) : null;
   bool get hasMystery => _challenge != null && asDouble(_challenge!['value']) != null;
-  String get mysteryName => asString(_challenge?['name']) ?? '';
   String get mysteryLabel => asString(_challenge?['label']) ?? 'giá trị bí ẩn';
   String get mysteryUnit => prettyUnit(asString(_challenge?['unit']) ?? '');
   double? get mysteryValue => asDouble(_challenge?['value']);

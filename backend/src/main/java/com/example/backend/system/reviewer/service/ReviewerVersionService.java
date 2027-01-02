@@ -43,11 +43,6 @@ public class ReviewerVersionService {
     public record DryRunResult(boolean valid, List<String> errors, int openGapsTotal, int coveredCount, List<DryRunGapMatch> gaps) { }
 
     @Transactional(readOnly = true)
-    public List<SchemaVersion> schemas() {
-        return schemaService.list(false);
-    }
-
-    @Transactional(readOnly = true)
     public List<SchemaContracts.Response> schemaResponses() {
         return schemaService.listResponsesWithActors(false);
     }

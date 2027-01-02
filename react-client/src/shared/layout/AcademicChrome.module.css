@@ -11,7 +11,6 @@
   --admin-border: var(--gray-5); --admin-border-strong: var(--gray-7); --admin-accent: var(--accent-9); --admin-accent-soft: var(--accent-3); --admin-surface-muted: var(--gray-2);
   font-family: inherit; font-size: 14px;
 }
-.chrome :global(.admin-shell .admin-nav-item:hover:not(.active)) { background: var(--gray-3); }
 
 .chrome :global(.admin-shell .admin-content) { padding: 32px; }
 
@@ -19,8 +18,7 @@
 .chrome :global(.admin-shell .admin-panel-heading) { display: flex; padding: 0; min-height: 34px; margin-bottom: 20px; align-items: center; }
 .chrome :global(.admin-shell .admin-panel-heading h2) { margin: 0; font-size: 17px; font-weight: 600; }
 .chrome :global(.admin-shell .admin-panel-description) { font-size: 13px; line-height: 1.5; }
-.chrome :global(.admin-shell .admin-primary-button:not(.rt-reset)) { background: var(--accent-9); border: 1px solid var(--accent-9); color: var(--surface); font-weight: 500; border-radius: 9px; padding: 9px 14px; min-height: 36px; }
-.chrome :global(.admin-shell .admin-secondary-button:not(.rt-reset)){ border-radius: 9px; min-height: 36px; background: var(--surface); font-size: 13px; border: 1px solid var(--gray-6); }
+
 .chrome :global(.admin-shell .admin-table th) { background: var(--gray-2); text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 500; color: var(--gray-11); padding: 14px 20px; }
 .chrome :global(.admin-shell .admin-table td) { font-size: 14px; padding: 17px 20px; font-weight: 400; border-bottom: 1px solid var(--gray-4); }
 .chrome :global(.admin-shell .admin-table td strong) { font-weight: 600; }
@@ -39,7 +37,7 @@
 @media (max-width: 600px) {
   .chrome :global(.admin-shell .admin-content) { padding: 24px 16px; }
   .chrome :global(.admin-shell .admin-form-grid) { grid-template-columns: minmax(0,1fr); }
-  .chrome :global(.admin-shell .admin-topbar-user > span:nth-child(2)) { max-width: 130px; }
+
   
 }
 /* Radix cards already draw a hairline border; keep a single outline. */

@@ -459,15 +459,9 @@ button.segItem[aria-selected="true"]:hover {
   color: #34446F;
 }
 
-.tagLawDone {
-  background: #EAF6EE;
-  color: #15803D;
-}
-
 :global(.dark) .tagMe { background: rgba(63, 179, 188, 0.16); color: var(--accent-11); /* NOSONAR: dark theme only; on the dark surface this tint gives at least 5.3:1 */ }
 :global(.dark) .tagOther { background: rgba(224, 122, 162, 0.16); color: #EFA3C1; /* NOSONAR: dark theme only; on the dark surface this tint gives at least 5.3:1 */ }
 :global(.dark) .tagLaw { background: rgba(142, 157, 204, 0.16); color: #B3BEE0; /* NOSONAR: dark theme only; on the dark surface this tint gives at least 5.3:1 */ }
-:global(.dark) .tagLawDone { background: rgba(74, 222, 128, 0.14); color: #86EFAC; /* NOSONAR: dark theme only; on the dark surface this tint gives at least 5.3:1 */ }
 
 .statusPill {
   display: inline-flex;

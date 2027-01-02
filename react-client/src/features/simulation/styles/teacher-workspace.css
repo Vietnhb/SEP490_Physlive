@@ -28,12 +28,12 @@
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-step-label strong { font-size: 12px; line-height: 18px; font-weight: 500; }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-step-label small { font-size: 12px; line-height: 16px; font-weight: 400; }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-card { padding: 28px; border: 1px solid var(--tw-outline); border-radius: 24px; background: var(--tw-surface); box-shadow: none; }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 :is(.simulation-primary-button, .simulation-restart-button, .simulation-reset, .learn-new-simulation, .learn-save-button), :root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-actions > button {
+:root[data-theme-effective] .learning-app.teacher-workspace-m3 :is(.simulation-primary-button, .simulation-restart-button, .simulation-reset, .learn-new-simulation), :root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-actions > button {
  min-height: 40px; padding: 10px 20px; gap: 8px; border-radius: 999px; border: 0; box-shadow: none; font-size: 13px; font-weight: 500; line-height: 20px; transition: background-color 160ms ease, box-shadow 160ms ease;
 }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 :is(.simulation-primary-button, .learn-new-simulation, .learn-save-button) { background: var(--tw-primary); color: var(--tw-on-primary); }
+:root[data-theme-effective] .learning-app.teacher-workspace-m3 :is(.simulation-primary-button, .learn-new-simulation) { background: var(--tw-primary); color: var(--tw-on-primary); }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 :is(.simulation-restart-button, .simulation-reset), :root[data-theme-effective] .learning-app.teacher-workspace-m3 .simulation-actions > button:not(.simulation-primary-button) { background: var(--tw-high); color: var(--tw-ink); }
-:root[data-theme-effective] .learning-app.teacher-workspace-m3 :is(.simulation-primary-button, .learn-new-simulation, .learn-save-button):hover:not(:disabled) { background: color-mix(in srgb, var(--tw-primary), var(--tw-on-primary) 8%); color: var(--tw-on-primary); box-shadow: 0 1px 3px #0002; transform: none; }
+:root[data-theme-effective] .learning-app.teacher-workspace-m3 :is(.simulation-primary-button, .learn-new-simulation):hover:not(:disabled) { background: color-mix(in srgb, var(--tw-primary), var(--tw-on-primary) 8%); color: var(--tw-on-primary); box-shadow: 0 1px 3px #0002; transform: none; }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 button:disabled { cursor: not-allowed; }
 :root[data-theme-effective] .learning-app.teacher-workspace-m3 :is(button, a, summary, input, select, [tabindex]):focus-visible { outline: 3px solid var(--tw-primary); outline-offset: 3px; }
 /* a field inside a framed box: the box shows the focus, a second frame inside it would be cut off by the unit or the icon */

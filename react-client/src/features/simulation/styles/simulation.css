@@ -556,7 +556,7 @@
 .simulation-save-panel .simulation-lesson-option small { color: var(--sp-muted); font-size: 12px; line-height: 18px; }
 .simulation-save-panel .save-note { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; color: var(--sp-muted); font-size: 13px; line-height: 20px; }
 .simulation-save-panel .save-note svg { width: 18px; height: 18px; margin-top: 1px; }
-.simulation-save-panel .save-note-warn { color: var(--warning); }
+
 .simulation-save-panel .save-note-error { color: var(--danger); }
 .simulation-save-panel .save-note button { display: block; margin-top: 4px; padding: 0; border: 0; background: none; color: var(--sp-ink); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 /* leave or keep: the same pair above the inspector and under the save form, level with each other and as wide as the panel */
