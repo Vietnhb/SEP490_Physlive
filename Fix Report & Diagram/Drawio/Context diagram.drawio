@@ -272,7 +272,7 @@
             <mxPoint x="650" y="270" as="targetPoint"/>
           </mxGeometry>
         </mxCell>
-        <mxCell id="61-7-vQb7Xs6_cR45SSk-44" connectable="0" parent="61-7-vQb7Xs6_cR45SSk-43" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=11;fontFamily=Arial;fontStyle=0;labelBackgroundColor=#FFFFFF;" value="Appeal &amp; Scope Oversight" vertex="1">
+        <mxCell id="61-7-vQb7Xs6_cR45SSk-44" connectable="0" parent="61-7-vQb7Xs6_cR45SSk-43" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=11;fontFamily=Arial;fontStyle=0;labelBackgroundColor=#FFFFFF;" value="Starter Examples" vertex="1">
           <mxGeometry relative="1" x="0.1563" as="geometry">
             <mxPoint x="18" as="offset"/>
           </mxGeometry>
@@ -297,7 +297,7 @@
             <mxPoint x="700" y="193.96000000000004" as="targetPoint"/>
           </mxGeometry>
         </mxCell>
-        <mxCell id="61-7-vQb7Xs6_cR45SSk-48" connectable="0" parent="61-7-vQb7Xs6_cR45SSk-47" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=11;fontFamily=Arial;fontStyle=0;labelBackgroundColor=#FFFFFF;" value="School, Account &amp; Curriculum Ops" vertex="1">
+        <mxCell id="61-7-vQb7Xs6_cR45SSk-48" connectable="0" parent="61-7-vQb7Xs6_cR45SSk-47" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];fontSize=11;fontFamily=Arial;fontStyle=0;labelBackgroundColor=#FFFFFF;" value="School, Plan &amp; Account Ops" vertex="1">
           <mxGeometry relative="1" x="0.0871" as="geometry">
             <mxPoint x="9" as="offset"/>
           </mxGeometry>

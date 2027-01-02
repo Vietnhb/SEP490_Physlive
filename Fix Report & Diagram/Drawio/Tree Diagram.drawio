@@ -89,7 +89,7 @@
         <mxCell id="e_b5_l5_1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#475569;strokeWidth=1.8;endArrow=classic;endFill=1;" edge="1" parent="1" source="b5" target="l5_1">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
-        <mxCell id="l5_2" value="VNPAY Online Billing, 30-Day Renewal&#10;Alerts, Grace Mode &amp; Monthly Reset" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=Arial;fontSize=12;fontStyle=0;fillColor=#FFFFFF;strokeColor=#64748B;strokeWidth=1.5;fontColor=#1E293B;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+        <mxCell id="l5_2" value="VNPAY Online Billing, 30-Day Renewal&#10;Alerts, Expiry Rules &amp; Monthly Reset" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=Arial;fontSize=12;fontStyle=0;fillColor=#FFFFFF;strokeColor=#64748B;strokeWidth=1.5;fontColor=#1E293B;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
           <mxGeometry x="20" y="441.0" width="300" height="92" as="geometry"/>
         </mxCell>
         <mxCell id="e_b5_l5_2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#475569;strokeWidth=1.8;endArrow=classic;endFill=1;" edge="1" parent="1" source="b5" target="l5_2">
@@ -104,7 +104,7 @@
         <mxCell id="b5" value="5. School Licensing&#10;and Governance" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Arial;fontSize=13;fontStyle=1;fillColor=#E8EEF5;strokeColor=#1F497D;strokeWidth=2;fontColor=#0F294A;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
           <mxGeometry x="370" y="450.0" width="210" height="74" as="geometry"/>
         </mxCell>
-        <mxCell id="l6_1" value="Student &amp; Teacher Mobile: POE Tasks,&#10;Offline 2D Stage, Grading &amp; Reopen" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=Arial;fontSize=12;fontStyle=0;fillColor=#FFFFFF;strokeColor=#64748B;strokeWidth=1.5;fontColor=#1E293B;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+        <mxCell id="l6_1" value="Student &amp; Teacher Mobile: POE Tasks,&#10;2D Stage, Assigning, Grading &amp; Reopen" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fontFamily=Arial;fontSize=12;fontStyle=0;fillColor=#FFFFFF;strokeColor=#64748B;strokeWidth=1.5;fontColor=#1E293B;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
           <mxGeometry x="20" y="695.0" width="300" height="92" as="geometry"/>
         </mxCell>
         <mxCell id="e_b6_l6_1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;strokeColor=#475569;strokeWidth=1.8;endArrow=classic;endFill=1;" edge="1" parent="1" source="b6" target="l6_1">

@@ -108,7 +108,7 @@
             <mxGeometry height="52" width="186" x="854" y="910" as="geometry" />
           </mxCell>
         </UserObject>
-        <UserObject label="Manage Curriculum" plantUmlId="uc_20" plantUmlBaseStyle="ellipse;html=1;fillColor=#F1F1F1;strokeColor=#181818;whiteSpace=wrap;fontColor=#000000;fontSize=14;" plantUmlBaseValue="Manage Curriculum" id="na-nWare5sRvW0y07iFL-21">
+        <UserObject label="View Curriculum" plantUmlId="uc_20" plantUmlBaseStyle="ellipse;html=1;fillColor=#F1F1F1;strokeColor=#181818;whiteSpace=wrap;fontColor=#000000;fontSize=14;" plantUmlBaseValue="Manage Curriculum" id="na-nWare5sRvW0y07iFL-21">
           <mxCell parent="na-nWare5sRvW0y07iFL-1" style="ellipse;html=1;fillColor=#F1F1F1;strokeColor=#181818;whiteSpace=wrap;fontColor=#000000;fontSize=14;" vertex="1">
             <mxGeometry height="38" width="164" x="866.5" y="1010" as="geometry" />
           </mxCell>
@@ -262,12 +262,6 @@
             <mxPoint x="900" y="400" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="na-nWare5sRvW0y07iFL-51" edge="1" parent="na-nWare5sRvW0y07iFL-1" source="na-nWare5sRvW0y07iFL-49" style="endArrow=none;html=1;rounded=0;defaultLabelBackgroundColor=page;labelPadding=0 4;exitX=1;exitY=0.5;exitDx=0;exitDy=0;" target="na-nWare5sRvW0y07iFL-4" value="">
-          <mxGeometry height="50" relative="1" width="50" as="geometry">
-            <mxPoint x="1100" y="420" as="sourcePoint" />
-            <mxPoint x="1228" y="429" as="targetPoint" />
-          </mxGeometry>
-        </mxCell>
         <UserObject label="&lt;code dir=&quot;ltr&quot;&gt;View Usage &amp;amp; Emails&lt;/code&gt;" plantUmlId="uc_33" plantUmlBaseStyle="ellipse;html=1;fillColor=#F1F1F1;strokeColor=#181818;whiteSpace=wrap;fontColor=#000000;fontSize=14;" plantUmlBaseValue="Allocate AI Token&lt;br&gt;Quota" id="na-nWare5sRvW0y07iFL-52">
           <mxCell parent="na-nWare5sRvW0y07iFL-1" style="ellipse;html=1;fillColor=#F1F1F1;strokeColor=#181818;whiteSpace=wrap;fontColor=#000000;fontSize=14;" vertex="1">
             <mxGeometry height="52" width="180" x="566" y="790" as="geometry" />
@@ -341,11 +335,11 @@
         </UserObject>
         <UserObject label="Submit Prediction" plantUmlId="uc_3" plantUmlBaseStyle="ellipse;html=1;fillColor=#F1F1F1;strokeColor=#181818;whiteSpace=wrap;fontColor=#000000;fontSize=14;" plantUmlBaseValue="Submit Prediction" id="na-nWare5sRvW0y07iFL-65">
           <mxCell parent="1" style="ellipse;html=1;fillColor=#F1F1F1;strokeColor=#181818;whiteSpace=wrap;fontColor=#000000;fontSize=14;" vertex="1">
-            <mxGeometry height="36" width="154" x="512" y="215" as="geometry" />
+            <mxGeometry height="36" width="154" x="548" y="215" as="geometry" />
           </mxCell>
         </UserObject>
-        <UserObject label="«include»" plantUmlId="rel_51" plantUmlBaseStyle="endArrow=open;dashed=1;dashPattern=5 5;strokeColor=#181818;fontColor=#000000;fontSize=13;edgeStyle=none;rounded=0;html=1;labelPosition=right;align=left;curved=0;endSize=6;sourcePerimeterSpacing=0;targetPerimeterSpacing=0;" plantUmlBaseValue="«include»" id="na-nWare5sRvW0y07iFL-66">
-          <mxCell edge="1" parent="1" source="na-nWare5sRvW0y07iFL-62" style="endArrow=open;dashed=1;dashPattern=5 5;strokeColor=#181818;fontColor=#000000;fontSize=13;edgeStyle=none;rounded=0;html=1;labelPosition=right;align=left;curved=0;endSize=6;sourcePerimeterSpacing=0;targetPerimeterSpacing=0;" target="na-nWare5sRvW0y07iFL-65">
+        <UserObject label="«extend»" plantUmlId="rel_51" plantUmlBaseStyle="endArrow=open;dashed=1;dashPattern=5 5;strokeColor=#181818;fontColor=#000000;fontSize=13;edgeStyle=none;rounded=0;html=1;labelPosition=right;align=left;curved=0;endSize=6;sourcePerimeterSpacing=0;targetPerimeterSpacing=0;" plantUmlBaseValue="«include»" id="na-nWare5sRvW0y07iFL-66">
+          <mxCell edge="1" parent="1" source="na-nWare5sRvW0y07iFL-65" style="endArrow=open;dashed=1;dashPattern=5 5;strokeColor=#181818;fontColor=#000000;fontSize=13;edgeStyle=none;rounded=0;html=1;labelPosition=right;align=left;curved=0;endSize=6;sourcePerimeterSpacing=0;targetPerimeterSpacing=0;" target="na-nWare5sRvW0y07iFL-62" value="«extend»">
             <mxGeometry relative="1" x="-0.8522" y="3" as="geometry">
               <mxPoint as="offset" />
             </mxGeometry>
@@ -654,7 +648,7 @@
             <mxPoint x="770" y="950" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-      </root>
+      <mxCell id="uc_starter_examples" value="Manage Starter Examples" style="ellipse;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=12;fillColor=#FFFFFF;strokeColor=#000000;strokeWidth=1.2;" vertex="1" parent="1"><mxGeometry x="844.5" y="186" width="176" height="52" as="geometry" /></mxCell><mxCell id="edge_admin_starter" value="" style="endArrow=none;html=1;strokeColor=#000000;strokeWidth=1.2;" edge="1" parent="1" source="uc_starter_examples" target="na-nWare5sRvW0y07iFL-4"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="1062" y="212" /><mxPoint x="1062" y="290" /></Array></mxGeometry></mxCell></root>
     </mxGraphModel>
   </diagram>
 </mxfile>
