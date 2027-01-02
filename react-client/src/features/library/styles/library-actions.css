@@ -1,10 +1,5 @@
-.learning-app .learn-library-item { position: relative; min-width: 0; margin-bottom: 4px; }
-.learning-app .learn-library-item > button:first-child { padding-right: 42px; border-radius: 10px; }
-.learning-app .learn-library-items .learn-library-item > .library-more { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 32px; height: 32px; min-height: 32px; padding: 4px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); }
-.learning-app .learn-library-items .learn-library-item > .library-more:hover,
-.learning-app .learn-library-items .learn-library-item > .library-more[aria-expanded="true"] { background: var(--line-strong); color: var(--ink-2); }
 .library-action-popover button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: 0; border-radius: 8px; background: transparent; color: inherit; text-align: left; font: inherit; cursor: pointer; }
-.library-action-popover button:focus-visible, .library-more:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.library-action-popover button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .library-action-popover button:disabled { opacity: .5; cursor: wait; }
 .library-action-popover button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .library-menu-divider { height: 1px; margin: 4px 2px; background: var(--surface-3); }
@@ -24,16 +19,8 @@
 :root[data-theme-effective="dark"] .library-action-popover { background: #202733; border-color: #465466; color: #e7edf5; }
 :root[data-theme-effective="dark"] .library-action-popover button:hover:not(:disabled) { background: #303c4d; }
 :root[data-theme-effective="dark"] .library-menu-divider { background: #394453; }
-:root[data-theme-effective="dark"] .learning-app .learn-library-items .learn-library-item > .library-more { background: transparent; color: #b8c5d7; }
-:root[data-theme-effective="dark"] .learning-app .learn-library-items .learn-library-item > .library-more:hover,
-:root[data-theme-effective="dark"] .learning-app .learn-library-items .learn-library-item > .library-more[aria-expanded="true"] { background: #38475c; }
 
 /* Drag a library row onto a folder to move it. */
-.learning-app .learn-library-item[draggable="true"] { cursor: grab; }
-.learning-app .learn-library-item[draggable="true"]:active { cursor: grabbing; }
-.learning-app .learn-library-folder[data-drop="over"] { border-radius: 12px; background: var(--accent-soft); outline: 2px dashed var(--accent); outline-offset: 2px; }
-.learning-app .learn-library-folder[data-drop="saving"] { opacity: .7; }
-.learning-app .learn-library-items .library-drop-error { color: var(--danger); }
 
 /* Share menu: three audiences, each with who approves it. */
 .library-action-popover button.library-share-option { align-items: flex-start; }
@@ -44,18 +31,7 @@
 .library-share-option small { color: var(--muted); font-size: 12px; line-height: 1.4; white-space: normal; }
 .library-share-option em { flex: 0 0 auto; margin-left: auto; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-style: normal; font-weight: 600; }
 .library-action-popover button.library-share-option[aria-current="true"]:disabled { opacity: 1; cursor: default; }
-/* Library row: the topic, then a small badge saying who sees the item (none for a private one). */
-.learn-library-items button small.library-item-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 12px; }
-.library-item-meta > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.library-share-tag {
-  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border-radius: 999px;
-  color: var(--accent); background: var(--accent-soft); font-size: 12px; font-weight: 600; line-height: 17px;
-}
-.library-share-tag::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
-.library-share-tag[data-state="FEATURED"] { color: #854d0e; background: color-mix(in srgb, #eab308 18%, transparent); } /* NOSONAR: 6.1:1 on the light surface; the dark theme gets its own colour below */
-.dark .library-share-tag[data-state="FEATURED"] { color: #facc15; }
-.library-share-tag[data-state="PENDING"] { color: var(--warning, #b25e09); background: color-mix(in srgb, var(--warning, #b25e09) 14%, transparent); }
-.library-share-tag[data-state="REJECTED"] { color: var(--danger, #e5484d); background: color-mix(in srgb, var(--danger, #e5484d) 12%, transparent); }
+/* Library row: the topic, then a small badge saying who sees the item (none for a private one). */ /* NOSONAR: 6.1:1 on the light surface; the dark theme gets its own colour below */
 
 /* "Thông tin" view of a library item */
 .library-info { display: grid; gap: 8px; margin: 4px 0 6px; padding: 0 10px; }

@@ -73,10 +73,10 @@ export default function DepartmentClassPage() {
     <Link className="btn btn-sm btn-ghost" to={`${departmentBase(user)}?tab=classes`} style={{ alignSelf: "flex-start", marginLeft: -8 }}>{icon("back")}Tổ bộ môn</Link>
     <LoadedValue loading={Boolean(detail.loading)} value={classroom} loadingView={<ClassLoading />} emptyView={<section className="card"><div className="card-b" role="alert" style={{ display: "flex", gap: 12, alignItems: "center" }}>{detail.error || "Không tìm thấy lớp."}<button type="button" className="btn btn-sm" onClick={() => void detail.refresh()}>Thử lại</button></div></section>}>{room => <>
         <div className="ph ph-spot" style={{ "--spot": "url(/studio/il-classes.svg)" } as React.CSSProperties}><div>
-          <span style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 8 }}><span className="badge b-brand plain">Phân công lớp</span><span className={"badge " + (editable ? "b-success" : "")}>{editable ? "Hoạt động" : "Đã xóa"}</span></span>
+          <span style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 8 }}><span className="badge b-brand plain">Phân công lớp</span><span className={"badge " + (editable ? "b-success" : "")}>{editable ? "Hoạt động" : "Đã kết thúc"}</span></span>
           <h1 className="h1">{room.name}</h1>
           <p className="sub">Khối {room.gradeLevel} · {room.schoolYear} · {room.subject || "Vật lý"}</p></div></div>
-        {!editable && <p className="badge b-warn" aria-live="polite" aria-atomic="true" style={{ alignSelf: "flex-start" }}>Lớp đã bị xóa. Tài khoản trường cần mở lại lớp trước khi phân công.</p>}
+        {!editable && <p className="badge b-warn" aria-live="polite" aria-atomic="true" style={{ alignSelf: "flex-start" }}>Lớp đã kết thúc, chỉ xem được lịch sử.</p>}
         <NoticeToast message={notice} onDismiss={() => setNotice("")} />
         {(users.error || classes.error) && <p className="badge b-danger" role="alert" style={{ alignSelf: "flex-start" }}>{users.error || classes.error}</p>}
 

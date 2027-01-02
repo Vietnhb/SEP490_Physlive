@@ -14,7 +14,7 @@ public final class SchoolReportContracts {
     public record ClassRow(UUID id, String name, Integer gradeLevel, String schoolYear,
                            long teachers, long students) { }
     public record MonthlyTokenRow(LocalDate month, long tokens) { }
-    public record TokenRow(String userEmail, String operation, long tokens, LocalDate usageMonth, java.time.Instant recordedAt) { }
+    public record TokenRow(String userName, String userEmail, String operation, long tokens, LocalDate usageMonth, java.time.Instant recordedAt) { }
     public record TokenPage(java.util.List<TokenRow> items, long totalElements, int totalPages, int page, int size) { }
     public record TokenOptions(java.util.List<String> operations, java.util.List<LocalDate> months) { }
 }

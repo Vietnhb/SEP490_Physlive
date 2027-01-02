@@ -364,6 +364,11 @@ th:where(:not(.rt-TableCell)) {
   background: var(--warning-soft);
   color: var(--ink-2);
 }
+/* the notice stands above the page: a side bar as tall as the window would end below it, its account box cut off */
+@media (min-width: 900px) {
+  .license-notice ~ * .app-sidebar { height: calc(100dvh - 40px); min-height: 0; }
+  .license-notice ~ .studio-root.app > .side.side, .license-notice ~ * .studio-root.app > .side.side { height: calc(100dvh - 40px); }
+}
 .license-notice p {
   margin: 0;
   font-size: 13px;

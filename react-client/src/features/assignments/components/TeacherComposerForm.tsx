@@ -125,7 +125,7 @@ export default function TeacherComposerForm(props: Readonly<TeacherAssignmentFor
         <fieldset className="card-b form" disabled={submitting} hidden={step !== 0}>
           <div className="field"><label htmlFor="assignment-library-item" className="field-label">Mô phỏng</label>
             <SimulationPicker items={saved} value={libraryItemId} onChange={onLibraryChange} disabled={submitting} />
-            <span className="hint">Mô phỏng mang nhãn “Cần kiểm tra lại” vẫn giao được; bài đo lấy giá trị của mô phỏng làm đáp án tham khảo, giáo viên chấm mọi bài.</span>
+            <span className="hint">Bài đo lấy giá trị của mô phỏng làm đáp án tham khảo, giáo viên chấm mọi bài.</span>
             {simulationOptionsLoading && <ShimmerLines lines={1} label="Đang đọc các đại lượng và tham số của mô phỏng…" />}
             {simulationOptionsError && <span className="err" role="alert"><StudioIcon name="alert" />Không mở được mô phỏng này để giao. Hãy chọn mô phỏng khác, hoặc mở lại nó ở trang Mô phỏng để kiểm tra.</span>}
           </div>

@@ -1,0 +1,27 @@
+/* shown in the student, teacher and school areas, each with its own names for the same colours */
+.frame { --rule: var(--line, var(--border, #d9e0ec)); --soft: var(--muted, var(--text-3, #64748b)); --strong: var(--ink, var(--text, #0f172a)); container-type: inline-size; min-width: 0; }
+.line { margin: 0; padding: 0; list-style: none; }
+.line > li { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 0 0 20px 24px; }
+.line > li:last-child { padding-bottom: 0; }
+.line > li::before { content: ""; position: absolute; left: 1px; top: 6px; z-index: 1; width: 10px; height: 10px; border-radius: 50%; background: #1f4fd1; }
+.line > li.returned::before { background: #d97706; }
+.line > li:not(:last-child)::after { content: ""; position: absolute; left: 5px; top: 20px; bottom: -2px; width: 2px; border-radius: 1px; background: var(--rule); }
+.line .when { display: flex; flex-wrap: wrap; gap: 0 8px; order: 2; margin: 0; color: var(--soft); font-size: 13px; line-height: 1.5; }
+.what { display: contents; }
+.line .title { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; order: 1; margin: 0; color: var(--strong); font-size: 15px; line-height: 1.5; }
+.title b { font-weight: 600; }
+.title strong { font-weight: 700; font-variant-numeric: tabular-nums; }
+.what dl { display: grid; gap: 4px; order: 3; margin: 6px 0 0; padding: 0; }
+.what dl > div { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 10px; }
+.what dt { color: var(--soft); font-size: 13px; font-weight: 400; line-height: 1.6; }
+.what dd { margin: 0; color: var(--strong); font-size: 14px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* with room to spare the time stands in a column of its own, left of the line */
+@container (min-width: 560px) {
+  .line > li { grid-template-columns: 136px minmax(0, 1fr); gap: 0 40px; padding: 0 0 24px; }
+  .line > li::before { left: 150px; }
+  .line > li:not(:last-child)::after { left: 154px; }
+  .line .when { display: grid; gap: 0; order: 0; align-content: start; }
+  .line .when time { color: var(--strong); line-height: 23px; }
+  .what { display: block; min-width: 0; }
+  .line .title { justify-content: flex-start; }
+}

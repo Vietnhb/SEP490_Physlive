@@ -8,7 +8,7 @@ import type { SchoolAssignmentLessons } from "../api/schoolApi";
 import s from "./SchoolAssignmentsPanel.module.css";
 import { dayText } from "../../../shared/lib/dateText";
 
-/** One class's assignments, or one teacher's. */
+/** One class's assignments, one teacher's, or what one teacher gave one class. */
 export type LessonScope = { title: string; classId?: string; teacherId?: number };
 
 const HEADERS = ["Bài tập", "Ngày giao", "Hạn nộp", "Lượt nộp", "Nộp trễ", "Chờ chấm", "Điểm TB"];
@@ -17,7 +17,7 @@ const day = (value: string | null) => value ? dayText(value) : "—";
 
 export default function SchoolAssignmentLessonsDialog({ schoolId, period, periodQuery, scope, onClose }: Readonly<{ schoolId: string; period: string; periodQuery: string; scope: LessonScope; onClose: () => void }>) {
   const [page, setPage] = useState(0);
-  const who = scope.classId ? "classId=" + scope.classId : "teacherId=" + scope.teacherId;
+  const who = [scope.classId && "classId=" + scope.classId, scope.teacherId && "teacherId=" + scope.teacherId].filter(Boolean).join("&");
   const lessons = useResource<SchoolAssignmentLessons>(`/schools/${schoolId}/reports/assignments/lessons${periodQuery}&${who}&page=${page}`);
   const pages = lessons.data?.totalPages ?? 1;
   const table = () => {
@@ -26,7 +26,7 @@ export default function SchoolAssignmentLessonsDialog({ schoolId, period, period
     return <div className={s.scroll}><table className={`${s.table} ${s.lessons}`}>
       <thead><tr>{HEADERS.map(header => <th key={header} scope="col">{header}</th>)}</tr></thead>
       <tbody>{lessons.data.items.map(({ className, row }) => <tr key={row.id}>
-        <th scope="row">{row.title}<small>{scope.classId ? row.assignedBy : "Lớp " + className} <Badge color={row.status === "ACTIVE" ? "green" : "gray"}>{row.status === "ACTIVE" ? "Đang mở" : "Đã đóng"}</Badge></small></th>
+        <th scope="row">{row.title}<small>{!scope.teacherId && row.assignedBy}{!scope.classId && "Lớp " + className} <Badge color={row.status === "ACTIVE" ? "green" : "gray"}>{row.status === "ACTIVE" ? "Đang mở" : "Đã đóng"}</Badge></small></th>
         <td>{day(row.assignedAt)}</td><td>{day(row.dueAt)}</td><td>{number(row.submitted)} / {number(row.recipients)}</td>
         <td>{number(row.late)}</td><td>{number(row.awaitingGrade)}</td><td>{row.average10 == null ? "—" : number(row.average10)}</td>
       </tr>)}</tbody>

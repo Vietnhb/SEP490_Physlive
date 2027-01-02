@@ -30,6 +30,12 @@ class User {
   List<String> get permissions => (json['permissions'] is List) ? (json['permissions'] as List).map((e) => '$e').toList() : const [];
   bool get mustChangePassword => asBool(json['mustChangePassword']);
   bool get billingRequired => asBool(json['billingRequired']);
+
+  /// The day the school's plan begins, while it is still to come: until then the school only looks.
+  DateTime? get planStartsOn {
+    final day = asDate(json['planStartsOn']);
+    return day != null && day.isAfter(DateTime.now()) ? day : null;
+  }
   bool get suspended => json['active'] == false || json['accountStatus'] == 'SUSPENDED_READ_ONLY';
 
   /// The support screen serves a suspended account, to appeal, and a school, to ask about its plan and payments.
@@ -115,7 +121,6 @@ class Assignment {
   bool get closed => status == 'CLOSED';
   bool get canManage => json['canManage'] != false;
   bool get allowLateSubmission => json['allowLateSubmission'] != false;
-  bool get hasStudentActivity => asBool(json['hasStudentActivity']);
   DateTime? get assignedAt => asDate(json['assignedAt']);
   DateTime? get dueAt => asDate(json['dueAt']);
   DateTime? get completedAt => asDate(json['completedAt']);
@@ -218,6 +223,7 @@ class Submission {
   final Json json;
 
   String get id => asString(json['id']) ?? '';
+  int? get studentId => asInt(json['studentId']);
   String get studentName => asString(json['studentName']) ?? 'Học sinh';
   DateTime? get submittedAt => asDate(json['submittedAt']);
   DateTime? get completedAt => asDate(json['completedAt']);
@@ -268,8 +274,11 @@ class AnswerVerdict {
     final floorRule = floored && byPercent
         ? ' Đáp án đề này gần 0 nên % tính trên ${_n(base)} (= ${_n(tolerance)}% độ lớn điển hình ${_n(reference)} của đáp án cả lớp).'
         : '';
-    return AnswerVerdict._(allowed, near, relative,
-        'Đúng: $allowedRule. Gần đúng: lệch không quá ${_n(nearLimit)}% — chỉ để giáo viên xem lại, không tự cho điểm.$floorRule');
+    // a band no wider than the tolerance can never apply, so it is not explained
+    final nearRule = byPercent && nearLimit <= tolerance
+        ? ''
+        : ' Gần đúng: lệch không quá ${_n(nearLimit)}% — chỉ để giáo viên xem lại, không tự cho điểm.';
+    return AnswerVerdict._(allowed, near, relative, 'Đúng: $allowedRule.$nearRule$floorRule');
   }
 
   static String _n(double value) => formatNumber(value);
@@ -394,6 +403,9 @@ class Payment {
   String? get managerEmail => asString(json['managerEmail']);
   String get planCode => asString(json['planCode']) ?? '';
   String? get purpose => asString(json['purpose']);
+
+  /// Recorded when an operator gave the school its plan, not paid through VNPAY.
+  bool get byOperator => asBool(json['byOperator']);
   int get amount => asInt(json['amountVnd']) ?? 0;
   String get status => (asString(json['status']) ?? 'PENDING').toUpperCase();
   DateTime? get createdAt => asDate(json['createdAt']);

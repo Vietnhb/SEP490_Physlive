@@ -3,6 +3,7 @@
 export const PIXI_WORKER = String.raw`
 (() => {
 let app, surface, lifecycle, data, playing = true, loop = false, speed = 1, t = 0, last = performance.now(), nextAsset = 0;
+let sharper = false, paceFrames = 0, paceMs = 0;
 let frames = 0, lastSent = -1, dirty = true, disposed = false, mountScene = null, sceneApi = null, dropPictures = null;
 const assets = new Map(), textureIds = new WeakMap(), pictures = new Set();
 const QUIET_KEYS = new Set(['toJSON', 'then', 'asymmetricMatch', 'nodeType', '$$typeof']);
@@ -70,6 +71,17 @@ function frame(dt = 0) {
     width: app.screen.width, height: app.screen.height, theme: data.theme, verificationStatus: data.verificationStatus});
 }
 function render(dt = 0) { lifecycle.update(frame(dt)); app.render(); }
+// Drawing finer than the screen is worth it only while the motion stays smooth: a slow machine gets fewer pixels.
+function keepPace(ms) {
+  if (ms > 250) return; // the page was asleep, not slow
+  paceFrames++; paceMs += ms;
+  if (paceFrames < 45) return;
+  if (paceMs / paceFrames > 40) {
+    sharper = false;
+    app.renderer.resize(app.screen.width, app.screen.height, Math.max(1.5, data.screenDpr || 1)); dirty = true; // below that, edges would show steps
+  }
+  paceFrames = paceMs = 0;
+}
 function fail(error) { disposed = true; send('error', {message: String(error && error.message || error)}); close(); }
 function textureFrom(bitmap, resolution) {
   if (resolution > 1 && PIXI.ImageSource) return new PIXI.Texture({source: new PIXI.ImageSource({resource: bitmap, resolution})});
@@ -85,7 +97,7 @@ function checkVisible() {
 }
 async function start(message) {
   setData(message);
-  app = new PIXI.Application(); surface = message.canvas;
+  app = new PIXI.Application(); surface = message.canvas; sharper = (message.dpr || 1) > Math.max(1.5, message.screenDpr || 1);
   await app.init({canvas: message.canvas, width: message.width, height: message.height, resolution: message.dpr || 1,
     // at twice the CSS pixels edges are already smooth; multisampling there only costs phones frame time
     backgroundAlpha: 0, antialias: (message.dpr || 1) < 2, preference: 'webgl', autoStart: false});
@@ -123,7 +135,7 @@ async function start(message) {
   const renderFrame = () => {
     if (disposed) return;
     try {
-      const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000) * speed; last = now;
+      const now = performance.now(), before = last, dt = Math.min(0.1, (now - last) / 1000) * speed; last = now;
       // between two mounts there is no scene: the old one is gone, and time waits for the new one
       if (!lifecycle || !playing && !dirty && frames >= 2) return;
       dirty = false;
@@ -135,6 +147,7 @@ async function start(message) {
         }
       }
       render(dt); frames++;
+      if (sharper && playing) keepPace(now - before);
       if (frames === 2) send('ready', {t});
       if (t !== lastSent && (frames % 6 === 0 || !playing)) {lastSent = t; send('tick', {t});}
       else if (frames % 30 === 0) send('tick', {t});
@@ -213,7 +226,7 @@ async function handle(message) {
 export const PIXI_BRIDGE = String.raw`
 const canvas = document.querySelector('canvas');
 const SVG_NS = 'http://www.w3.org/2000/svg';
-let worker, lastHeartbeat = Date.now(), stopped = false, limits, texturePixels = 0;
+let worker, lastHeartbeat = Date.now(), stopped = false, limits, density = 1, texturePixels = 0;
 const assetPixels = new Map();
 const send = (type, extra = {}) => parent.postMessage({channel: 'pixi-runtime', type, ...extra}, '*');
 function stop(message) { stopped = true; worker?.terminate(); send('error', {message}); }
@@ -274,14 +287,16 @@ async function svgBitmap(source, screen, fitWidth, fitHeight) {
       throw Error('SVG texture exceeds the resource budget.');
     // Rasterise above the display density so sprites stay crisp when scaled.
     // Sprites: at least ~640 px on the long side so small viewBoxes stay sharp when enlarged.
-    // Viewport art (backdrop): exactly the display density.
+    // Viewport art (backdrop): exactly the density the stage is drawn at.
     const longest = Math.max(width, height), cap = limits.maxTextureSide / longest;
-    const resolution = screen ? Math.max(0.5, Math.min(devicePixelRatio || 1, 2, cap))
-      : Math.max(1, Math.min(Math.max(devicePixelRatio * 1.5, 2, 640 / longest), cap));
+    const wanted = screen ? Math.max(0.5, Math.min(density, cap))
+      : Math.max(1, Math.min(Math.max(density * 1.5, 2, 640 / longest), cap));
+    // A picture takes at most a quarter of the memory still free: a scene with many pictures gets softer, it does not fail.
+    const resolution = Math.min(wanted, Math.sqrt(Math.max(0, limits.maxTexturePixels - texturePixels) / 4 / (width * height)));
+    if (!(resolution > 0.2)) throw Error('SVG texture memory budget exceeded.');
     const surface = document.createElement('canvas');
     surface.width = Math.ceil(width * resolution); surface.height = Math.ceil(height * resolution);
     texturePixels += surface.width * surface.height;
-    if (texturePixels > limits.maxTexturePixels) throw Error('SVG texture memory budget exceeded.');
     surface.getContext('2d').drawImage(image, 0, 0, surface.width, surface.height);
     return {bitmap: await createImageBitmap(surface), resolution: surface.width / width, pixels: surface.width * surface.height};
   } finally { URL.revokeObjectURL(url); }
@@ -291,6 +306,8 @@ addEventListener('message', ({source, data}) => {
   if (data.type === 'start') {
     if (worker) return;
     limits = data.limits;
+    // the host may ask for more than an ordinary screen shows: drawn finer and scaled down, text and edges stay sharp
+    density = Math.min(2, Math.max(devicePixelRatio || 1, data.density || 1));
     const url = URL.createObjectURL(new Blob([data.bundle, '\n', data.runtime], {type: 'text/javascript'}));
     worker = new Worker(url); URL.revokeObjectURL(url);
     worker.onmessage = async ({data: result}) => {
@@ -311,7 +328,7 @@ addEventListener('message', ({source, data}) => {
     worker.onerror = event => stop(event.message || 'PixiJS worker failed.');
     lastHeartbeat = Date.now();
     const offscreen = canvas.transferControlToOffscreen();
-    worker.postMessage({...data, canvas: offscreen, width: data.size?.width || innerWidth, height: data.size?.height || innerHeight, dpr: Math.min(2, devicePixelRatio || 1),
+    worker.postMessage({...data, canvas: offscreen, width: data.size?.width || innerWidth, height: data.size?.height || innerHeight, dpr: density, screenDpr: Math.min(2, devicePixelRatio || 1),
       bundle: undefined, runtime: undefined}, [offscreen]);
   } else worker?.postMessage(data);
 });

@@ -26,8 +26,10 @@ public class UserResponse {
     private String suspensionReason;
     private Instant suspendedUntil;
     private String suspensionScope;
+    /** When the plan of the person's school begins, only while that day is still to come. */
+    private LocalDate planStartsOn;
 
-    public static UserResponse from(User user, boolean billingRequired) {
+    public static UserResponse from(User user, boolean billingRequired, LocalDate planStartsOn) {
         String status = user.getAccountStatus();
         if (status == null) status = Boolean.TRUE.equals(user.getActive()) ? "ACTIVE" : "SUSPENDED_READ_ONLY";
         return new UserResponse(user.getId(), user.getEmail(), user.getFullName(),
@@ -36,6 +38,6 @@ public class UserResponse {
                 user.getSchool() == null ? null : user.getSchool().getId(), billingRequired,
                 user.isMustChangePassword(), user.getSchool() == null ? null : user.getSchool().getName(),
                 Boolean.TRUE.equals(user.getActive()), user.permissionCodes(),
-                status, user.getSuspensionReason(), user.getSuspendedUntil(), user.getSuspensionScope());
+                status, user.getSuspensionReason(), user.getSuspendedUntil(), user.getSuspensionScope(), planStartsOn);
     }
 }

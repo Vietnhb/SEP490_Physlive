@@ -209,18 +209,12 @@ export default function SupportInbox({ schoolOnly = false }: Readonly<{ schoolOn
   const dayMs = 86_400_000;
   const last30 = overviewEntries.filter(item => nowMs - Date.parse(item.createdAt) <= 30 * dayMs);
 
-  const pendingEntries = overviewEntries.filter(item => item.status === "OPEN" || item.status === "PENDING");
-  const pendingManager = pendingEntries.filter(item => ownerOf(item).group === "MANAGER").length;
-  const inProgressEntries = overviewEntries.filter(item => item.status === "READ");
-
-  const completedEntries = overviewEntries.filter(item => isDoneStatus(item.status));
-  const completedThisWeek = completedEntries.filter(item => nowMs - Date.parse(item.completedAt || item.createdAt) <= 7 * dayMs);
-  const completedPrevWeek = completedEntries.filter(item => {
-    const age = nowMs - Date.parse(item.completedAt || item.createdAt);
-    return age > 7 * dayMs && age <= 14 * dayMs;
-  });
-  const weekDelta = completedThisWeek.length - completedPrevWeek.length;
-
+  // the figures are the operator's own work; what schools and reviewers handle is only counted under "Ai xử lý"
+  const ownEntries = overviewEntries.filter(item => ownerOf(item).group === "MANAGER");
+  const pendingCount = ownEntries.filter(item => item.status === "OPEN" || item.status === "PENDING").length;
+  const inProgressCount = ownEntries.filter(item => item.status === "READ").length;
+  const completedEntries = ownEntries.filter(item => isDoneStatus(item.status));
+  const completedLately = completedEntries.filter(item => nowMs - Date.parse(item.completedAt || item.createdAt) <= 7 * dayMs).length;
 
   const responseHours = completedEntries
     .map(item => {
@@ -384,10 +378,6 @@ export default function SupportInbox({ schoolOnly = false }: Readonly<{ schoolOn
   if (failed.length) return <main className={"admin-content " + ms.page}><LoadFailed title={schoolOnly ? "Yêu cầu mở khóa" : "Yêu cầu hỗ trợ"} parts={failed} /></main>;
   if (schoolOnly) return renderSchoolInbox();
 
-  const pickWeekDelta = () => {
-    if (weekDelta >= 0) return "+";
-    return "";
-  };
   const renderHandlerFlow = () => (
     <section className={ms.card}>
       <div className={ms.panelHead}>
@@ -427,9 +417,9 @@ export default function SupportInbox({ schoolOnly = false }: Readonly<{ schoolOn
 
   const renderStats = () => (
     <Figures label="Chỉ số yêu cầu hỗ trợ" loading={overviewResource.loading} items={[
-      { art: "wait", label: "Chờ xử lý", value: overviewKnown ? pendingEntries.length : null, note: pendingEntries.length ? `${pendingManager.toLocaleString("vi-VN")} do vận hành phụ trách` : undefined, attention: pendingManager > 0 },
-      { art: "work", label: "Đang xử lý", value: overviewKnown ? inProgressEntries.length : null },
-      { art: "done", label: "Hoàn tất tuần này", value: overviewKnown ? completedThisWeek.length : null, note: weekDelta ? `${pickWeekDelta()}${weekDelta.toLocaleString("vi-VN")} so với tuần trước` : undefined },
+      { art: "wait", label: "Chờ xử lý", value: overviewKnown ? pendingCount : null, attention: pendingCount > 0 },
+      { art: "work", label: "Đang xử lý", value: overviewKnown ? inProgressCount : null },
+      { art: "done", label: "Hoàn tất 7 ngày qua", value: overviewKnown ? completedLately : null },
       { art: "time", label: "Phản hồi trung bình", value: overviewKnown ? formatAvgResponse(avgHours) : null },
     ]} />
   );

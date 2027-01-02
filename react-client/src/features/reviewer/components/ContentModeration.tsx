@@ -599,8 +599,8 @@ function ModerationDetail({
 
   const decide = async (decision: Decision, comment?: string) => {
     const messages: Record<Decision, string> = {
-      APPROVED: "Đã phê duyệt mô phỏng.",
-      FEATURED: "Đã phê duyệt và đánh dấu nổi bật.",
+      APPROVED: status === "FEATURED" ? "Đã bỏ nổi bật. Mô phỏng vẫn ở kho cộng đồng." : "Đã phê duyệt mô phỏng.",
+      FEATURED: status === "APPROVED" ? "Đã đánh dấu nổi bật." : "Đã phê duyệt và đánh dấu nổi bật.",
       REJECTED: "Đã từ chối và gửi lý do cho giáo viên.",
       REMOVED: "Đã gỡ mô phỏng khỏi kho cộng đồng.",
     };
@@ -633,7 +633,11 @@ function ModerationDetail({
             {[topic || "Chưa gắn chủ đề", item.sharedByName || "Không rõ người gửi", item.schoolName].filter(Boolean).join(" · ")}
           </p>
         </div>
-        <StatusPill status={status} />
+        <div className={s.detailState}>
+          <StatusPill status={status} />
+          {status === "APPROVED" && <button type="button" className={s.surfaceBtn} disabled={action.busy} onClick={() => void decide("FEATURED")}><ReviewerIcon name="star" size={15} />Đánh dấu nổi bật</button>}
+          {status === "FEATURED" && <button type="button" className={s.surfaceBtn} disabled={action.busy} onClick={() => void decide("APPROVED")}><ReviewerIcon name="close" size={15} />Bỏ nổi bật</button>}
+        </div>
       </div>
 
       {status === "PENDING" && (
@@ -701,29 +705,11 @@ function ModerationDetail({
             </>
           )}
 
-          {status === "APPROVED" && (
-            <>
-              <button type="button" className={s.surfaceBtn} disabled={action.busy} onClick={() => setAsking("REMOVED")}>
-                <ReviewerIcon name="trash" size={15} />
-                Gỡ khỏi cộng đồng
-              </button>
-              <button type="button" className={s.primaryBtn} disabled={action.busy} onClick={() => void decide("FEATURED")}>
-                <ReviewerIcon name="star" size={15} />
-                Đánh dấu nổi bật
-              </button>
-            </>
-          )}
-
-          {status === "FEATURED" && (
-            <>
-              <button type="button" className={s.surfaceBtn} disabled={action.busy} onClick={() => setAsking("REMOVED")}>
-                <ReviewerIcon name="trash" size={15} />
-                Gỡ khỏi cộng đồng
-              </button>
-              <button type="button" className={s.surfaceBtn} disabled={action.busy} onClick={() => void decide("APPROVED")}>
-                Bỏ nổi bật
-              </button>
-            </>
+          {(status === "APPROVED" || status === "FEATURED") && (
+            <button type="button" className={s.surfaceBtn} disabled={action.busy} onClick={() => setAsking("REMOVED")}>
+              <ReviewerIcon name="trash" size={15} />
+              Gỡ khỏi cộng đồng
+            </button>
           )}
 
           {(status === "REJECTED" || status === "REMOVED") && (

@@ -1,0 +1,51 @@
+/* the stage has a fixed height: what is taller scrolls here */
+.scroll { height: 100%; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.page { width: 100%; max-width: 980px; min-height: 100%; margin: 0 auto; padding: 36px 32px 48px; display: flex; flex-direction: column; gap: 36px; }
+.page .title.title { margin: 0 0 16px; color: var(--ink); font-size: 24px; font-weight: 650; line-height: 1.35; letter-spacing: -.02em; }
+.page .heading.heading { margin: 0 0 12px; color: var(--ink); font-size: 16px; font-weight: 600; line-height: 1.5; }
+
+.composer { display: flex; flex-direction: column; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--tw-surface); box-shadow: 0 1px 2px rgb(9 9 11 / 4%), 0 10px 28px -14px rgb(11 50 98 / 16%); transition: border-color .16s ease, box-shadow .16s ease; }
+.composer:focus-within { border-color: var(--accent); box-shadow: var(--focus-ring); }
+.page .composer textarea[rows] { width: 100%; min-height: 72px; max-height: 46vh; padding: 18px 20px 8px; border: 0; border-radius: 16px 16px 0 0; outline: 0; box-shadow: none; background: transparent; color: var(--ink); font-family: inherit; font-size: 16px; line-height: 1.65; resize: vertical; }
+.composer textarea::placeholder { color: var(--muted); opacity: 1; }
+.photo { position: relative; width: fit-content; margin: 16px 20px 0; }
+.photo img { display: block; max-width: 100%; max-height: 220px; border: 1px solid var(--line); border-radius: 10px; }
+.photo.photo button { position: absolute; top: 8px; right: 8px; width: 32px; min-height: 32px; padding: 0; border: 0; border-radius: 50%; background: rgb(9 9 11 / 68%); color: #fff; }
+.bar { display: flex; align-items: center; gap: 12px; padding: 10px 12px 12px; }
+.bar .attach { position: relative; display: inline-flex; flex: none; align-items: center; gap: 8px; height: 40px; margin: 0; padding: 0 14px; border-radius: 10px; color: var(--ink-2); font-size: 14px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.bar .attach:hover { background: var(--tw-high); color: var(--ink); }
+.bar .attach:focus-within { box-shadow: var(--focus-ring); }
+.bar .attach svg { width: 18px; height: 18px; }
+.bar .attach input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.hint { min-width: 0; color: var(--muted); font-size: 13px; }
+.bar .send.send { flex: none; height: 40px; margin-left: auto; padding: 0 22px; border: 0; border-radius: 10px; background: var(--tw-primary); color: var(--tw-on-primary); font-size: 14px; font-weight: 600; }
+.bar .send.send:disabled { background: var(--tw-high); color: var(--muted); opacity: 1; }
+
+.examples { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.examples .example.example { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; justify-content: stretch; gap: 14px; height: auto; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--tw-surface); color: var(--ink); text-align: left; transition: border-color .16s ease; }
+.examples .example.example:hover, .recents .recent.recent:hover .cover { border-color: var(--accent); }
+.glyph { --field: var(--field-general); display: grid; place-items: center; width: 44px; height: 44px; overflow: hidden; border-radius: 12px; background: var(--field); color: #fff; }
+.glyph[data-field="motion"] { --field: var(--field-motion); }
+.glyph[data-field="waves"] { --field: var(--field-waves); }
+.glyph[data-field="electric"] { --field: var(--field-electric); }
+.glyph[data-field="heat"] { --field: var(--field-heat); }
+.glyph svg, .glyph img { width: 28px; height: 28px; }
+.words { display: grid; gap: 2px; min-width: 0; }
+.words strong { font-size: 14.5px; font-weight: 600; line-height: 1.45; }
+.words small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--ink-2); font-size: 13px; font-weight: 400; line-height: 1.5; }
+
+.recents { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.recents .recent.recent { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; height: auto; padding: 0; border: 0; border-radius: 12px; background: transparent; color: var(--ink); text-align: left; }
+.recents .recent:disabled { opacity: .6; }
+.cover { display: block; aspect-ratio: 16 / 9; margin-bottom: 10px; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--tw-surface); transition: border-color .16s ease; }
+.recent strong { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 14px; font-weight: 550; line-height: 1.45; overflow-wrap: anywhere; }
+.recent small { margin-top: 3px; color: var(--muted); font-size: 12.5px; font-weight: 400; line-height: 1.5; }
+.waiting { aspect-ratio: 16 / 9; border-radius: 12px; background: var(--tw-high); }
+
+@media (max-width: 1180px) { .recents { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 680px) {
+  .page { padding: 20px 16px 28px; gap: 28px; }
+  .page .title.title { font-size: 20px; }
+  .examples { grid-template-columns: minmax(0, 1fr); }
+  .hint { display: none; }
+}

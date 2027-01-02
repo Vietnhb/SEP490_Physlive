@@ -17,7 +17,7 @@ const SHARE_OPTIONS: { side: ShareSide; label: string; help: string }[] = [
   { side: "community", label: "Kho cộng đồng", help: "Người kiểm duyệt của PhysLive duyệt trước khi hiển thị." },
 ];
 
-export default function LibraryItemActions({ item, folders, className = "library-more" }: Readonly<{ item: LibraryItem; folders: LibraryFolder[]; /** The look of the three-dot button where it is put. */ className?: string }>) {
+export default function LibraryItemActions({ item, folders, className }: Readonly<{ item: LibraryItem; folders: LibraryFolder[]; /** The look of the three-dot button where it is put. */ className: string }>) {
   const topicName = useTopicName();
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDialogElement>(null);

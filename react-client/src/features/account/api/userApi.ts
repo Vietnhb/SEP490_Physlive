@@ -30,6 +30,7 @@ export type LicenseStatus = {
     daysUntilExpiry: number;
     canPerformWriteOperations: boolean;
     licenseEnd: string | null;
+    startsOn?: string | null;
 };
 
 const usersPath = (schoolId?: string) => schoolId ? `/schools/${schoolId}/users` : "/admin/users";

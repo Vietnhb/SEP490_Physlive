@@ -25,6 +25,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -103,14 +104,13 @@ public class NotificationService {
     }
 
     private boolean mark(User user, List<Draft> drafts) {
-        int changed = 0;
-        for (Draft draft : drafts) {
-            changed += jdbc.update("""
-                    INSERT INTO notification_reads(user_id,notification_key) VALUES(:me,:key)
-                    ON CONFLICT(user_id,notification_key) DO NOTHING
-                    """, Map.of(ME, user.getId(), "key", draft.key()));
-        }
-        return changed > 0;
+        if (drafts.isEmpty()) return false;
+        int[] changed = jdbc.batchUpdate("""
+                INSERT INTO notification_reads(user_id,notification_key) VALUES(:me,:key)
+                ON CONFLICT(user_id,notification_key) DO NOTHING
+                """, drafts.stream().map(draft -> new MapSqlParameterSource(ME, user.getId()).addValue("key", draft.key()))
+                .toArray(MapSqlParameterSource[]::new));
+        return java.util.Arrays.stream(changed).anyMatch(rows -> rows != 0);
     }
 
     /** The second part of a key, which names what the notice is about. */

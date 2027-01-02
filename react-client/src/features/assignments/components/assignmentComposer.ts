@@ -1,6 +1,6 @@
 import type { FormEvent } from "react";
-import type { Assignment, AssignmentActivityType, AssignmentQuestions, LibraryItem, PersonalizationRequest, Simulation, StudentOption, TeacherClassOption } from "../../../shared/types/physlive";
-import { sceneParameters, teacherTemplate } from "../model/personalVersions";
+import type { AssignmentActivityType, AssignmentQuestions, LibraryItem, PersonalizationRequest, Simulation, StudentOption, TeacherClassOption } from "../../../shared/types/physlive";
+import { sceneParameters } from "../model/personalVersions";
 import { endQuantity, measurableSeries, simulationEnd } from "../model/measurableSeries";
 export { measurableSeries, simulationEnd } from "../model/measurableSeries";
 
@@ -50,15 +50,6 @@ export type TeacherAssignmentFormProps = {
   questions: AssignmentQuestions;
 };
 
-/** The settings stored with an assignment's task. */
-export function settingsOf(questions: AssignmentQuestions | null): Partial<ActivitySettings> {
-  const { measurement, investigation } = questions ?? {};
-  return {
-    ...(measurement && { targetSeriesSource: measurement.seriesSource, sampleTime: String(measurement.sampleTime), measurementTolerance: String(measurement.tolerance) }),
-    ...(investigation && { investigationParameter: investigation.parameterKey, investigationOutcome: investigation.outcomeSource ?? "" }),
-  };
-}
-
 /**
  * Settings that fit a simulation: the wanted ones where it has them. Otherwise the first quantity half way through the
  * motion, because at its last instant many answers are zero, and the first slider.
@@ -87,19 +78,6 @@ export function activityQuestions(prompt: string, activityType: AssignmentActivi
     activityType,
     measurement: activityType === "MEASUREMENT" ? { seriesSource: settings.targetSeriesSource, seriesLabel: measured?.label ?? settings.targetSeriesSource, unit: measured?.unit ?? "", sampleTime: Number(settings.sampleTime), tolerance: Number(settings.measurementTolerance) } : undefined,
     investigation: activityType === "PARAMETER_INVESTIGATION" ? { parameterKey: settings.investigationParameter, parameterLabel: varied?.label ?? settings.investigationParameter, outcomeSource: settings.investigationOutcome || undefined, outcomeLabel: watched?.label } : undefined,
-  };
-}
-
-/** The per-student versions of an assignment, ready to be given again with a copy of it. */
-export function copiedPersonalization(personal: Assignment["personal"]): PersonalizationRequest | null {
-  const template = teacherTemplate(personal);
-  if (!template) return null;
-  const range = ({ min, max, step }: { min: number; max: number; step: number }) => ({ min, max, step });
-  return {
-    varied: template.varied.map(item => ({ name: item.name, ...range(item) })),
-    challenge: template.challenge && range(template.challenge),
-    grading: { tolerancePercent: template.grading?.tolerancePercent, nearPercent: template.grading?.nearPercent },
-    students: Object.fromEntries(Object.entries(template.students).map(([id, entry]) => [id, { values: entry.values, challenge: entry.challenge }])),
   };
 }
 

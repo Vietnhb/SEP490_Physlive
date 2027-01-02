@@ -51,3 +51,14 @@ export function shareBadges(item: LibraryItem): ShareBadge[] {
     return [{ state: "APPROVED", label: SHORT[side], title: `Đã chia sẻ với ${where}` }];
   });
 }
+
+/**
+ * Where a copy came from, or null for the teacher's own work. The school shows its shares to its own teachers only, so
+ * a copy of another school's work can only have come through the community.
+ */
+export function originBadge(item: LibraryItem) {
+  if (!item.clonedFromId && !item.originAuthorName) return null;
+  const colleague = Boolean(item.originSchoolName) && item.originSchoolName === item.schoolName;
+  const author = [item.originAuthorName, item.originSchoolName].filter(Boolean).join(" · ");
+  return { label: colleague ? "Bản sao · trong trường" : "Bản sao · cộng đồng", title: author ? `Lưu từ mô phỏng của ${author}` : "Lưu từ mô phỏng được chia sẻ" };
+}

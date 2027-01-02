@@ -32,7 +32,7 @@ export function affectedBy(read: string, write?: string) {
   if (/\/schools\/[^/]+\/classes(?:\/|$)/.test(write))
     return /(?:^(?:\/api)?\/schools\/)|(?:\/(assignments|student)(?:\/|$))/.test(read);
   if (/\/schools(?:\/|$)/.test(write))
-    return /schools|\/user\/me|\/school\/billing|\/admin\/(overview-counts|analytics)|\/assignments|\/student/.test(read);
+    return /schools|\/user\/me|\/school\/billing|\/admin\/(overview-counts|analytics|payment)|\/assignments|\/student/.test(read);
   if (/\/(support|complaints)(\/|$)/.test(write)) return /support|appeal|complaint|notification/.test(read);
   if (/\/plans(?:\/|$)/.test(write)) return /plans|billing|license|schools/.test(read);
   if (/payments|billing/.test(write)) return /payments|billing|analytics|license|schools/.test(read);

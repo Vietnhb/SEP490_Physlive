@@ -178,6 +178,9 @@
   --scrim: rgb(0 0 0 / 60%);
 }
 
+/* A dialog opened outside a Radix theme becomes a root theme itself: at the foot of the page, over a solid background. */
+.radix-themes.rt-BaseDialogOverlay { position: fixed; background: transparent; }
+
 /* Radix Themes reads its own scale; point it at the same accent and type. */
 .radix-themes {
   --default-font-family: var(--font-sans);

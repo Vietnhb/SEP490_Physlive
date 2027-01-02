@@ -31,6 +31,7 @@ public class AdminOperationsService {
     private final LicensePlanRepository planRepository;
     private final com.example.backend.system.account.repository.UserRepository users;
     private final com.example.backend.system.school.service.AiQuotaService aiQuota;
+    private final com.example.backend.system.school.service.SchoolPaymentService payments;
 
     public record OverviewCounts(java.util.Map<String, Long> accounts, long schools, long activeSchools, ValidationMetrics validation) { }
 
@@ -97,6 +98,7 @@ public class AdminOperationsService {
             throw ApiException.conflict("Mã trường đã tồn tại");
         }
         requireFreeSchoolName(request.name(), null);
+        if (request.planCode() == null || request.planCode().isBlank()) throw ApiException.badRequest("Vui lòng chọn gói cho trường.");
         School school = new School();
         school.setCode(code);
         return saveSchool(school, request);
@@ -104,7 +106,7 @@ public class AdminOperationsService {
 
     @Transactional
     public SchoolContracts.Response updateSchool(UUID id, SchoolContracts.Save request) {
-        School school = schoolRepository.findById(id)
+        School school = schoolRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> ApiException.notFound("Không tìm thấy trường"));
         if (!school.getCode().equals(normalizeCode(request.code()))) {
             throw ApiException.conflict("Không thể thay đổi mã trường");
@@ -178,17 +180,16 @@ public class AdminOperationsService {
     }
 
     private SchoolContracts.Response saveSchool(School school, SchoolContracts.Save request) {
-        if ((request.licenseStart() == null) != (request.licenseEnd() == null)
-                || (request.licenseStart() != null && request.licenseEnd().isBefore(request.licenseStart()))) {
-            throw ApiException.badRequest("Vui lòng nhập khoảng thời gian hiệu lực hợp lệ");
-        }
-        school.setLicenseStart(request.licenseStart());
-        school.setLicenseEnd(request.licenseEnd());
-        school.setMonthlyTokenQuota(request.monthlyTokenQuota());
+        String plan = request.planCode() == null || request.planCode().isBlank() ? null : request.planCode().trim();
+        if (plan != null && school.getPlanCode() != null && !school.getPlanCode().equals(plan))
+            throw ApiException.conflict("Trường đã có gói. Trường tự gia hạn hoặc nâng gói ở trang Gói và thanh toán.");
         school.setName(InputRules.name(request.name()));
         school.setAddress(request.address());
         school.setActive(request.active());
-        return SchoolContracts.Response.from(schoolRepository.save(school));
+        School saved = schoolRepository.save(school);
+        // a school keeps the plan it has; only one without a plan is given one here
+        if (plan != null && saved.getPlanCode() == null) payments.assignPlan(saved, plan, request.licenseStart());
+        return SchoolContracts.Response.from(saved);
     }
 
     private String normalizeCode(String code) {

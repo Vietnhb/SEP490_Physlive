@@ -8,6 +8,7 @@ import 'package:physlive_mobile/core/session.dart';
 import 'package:physlive_mobile/ui/theme.dart';
 import 'package:physlive_mobile/ui/widgets.dart';
 import 'package:physlive_mobile/features/student/lab_notebook.dart';
+import 'package:physlive_mobile/features/student/teacher_replies.dart';
 import 'package:physlive_mobile/features/student/work_draft.dart';
 import 'package:physlive_mobile/features/simulation/formulas.dart';
 import 'package:physlive_mobile/features/simulation/player.dart';
@@ -169,7 +170,10 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
   }
 
   void _removeTrial(LabTrial trial) {
-    setState(() => _notebook.trials.remove(trial));
+    setState(() {
+      final scene = _scene;
+      scene == null ? _notebook.trials.remove(trial) : _notebook.removeRow(trial, scene);
+    });
     unawaited(_notebook.save(_account));
   }
 
@@ -308,6 +312,12 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
             ),
             const SizedBox(height: 12),
           ],
+          TeacherReplies(
+            key: ValueKey('${a.gradingStatus}|${a.completedAt}|${a.score}'),
+            assignmentId: a.id,
+            maxScore: a.maxScore,
+            title: 'Lịch sử chấm và nhận xét',
+          ),
           Section(
             title: 'Yêu cầu',
             icon: Icons.menu_book_rounded,

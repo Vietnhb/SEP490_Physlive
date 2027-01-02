@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:physlive_mobile/features/school/class_promotion_screen.dart';
 
 import 'package:physlive_mobile/core/input_rules.dart';
 import 'package:physlive_mobile/core/api.dart';
@@ -40,30 +41,51 @@ class _SchoolClassesScreenState extends State<SchoolClassesScreen> {
     return items;
   }
 
-  Future<void> _toggleArchive(Json c) async {
+  Future<void> _archive(Json c) async {
+    final schoolId = SessionScope.read(context).user?.schoolId;
+    if (schoolId == null || c['active'] == false) return;
+    final name = asString(c['name']) ?? 'lớp';
+    try {
+      final path = '/schools/$schoolId/classes/${c['id']}';
+      final check = asJson(await SessionScope.api(context).get('$path/closing-check'));
+      if (!mounted) return;
+      if ((asInt(check['pending']) ?? 0) > 0) {
+        showMessage(context, 'Còn ${check['pending']} bài nộp chưa xác nhận điểm. Giáo viên cần chấm xong trước khi kết thúc lớp.', error: true);
+        return;
+      }
+      final ok = await confirm(
+        context,
+        title: 'Kết thúc lớp $name?',
+        message: 'Phân công giáo viên và xếp lớp học sinh sẽ kết thúc, ${check['openWork']} bài tập đang mở được đóng lại. Danh sách, bài tập và bảng điểm vẫn được lưu để tra cứu, nhưng lớp không mở lại được.',
+        action: 'Kết thúc lớp',
+      );
+      if (!ok || !mounted) return;
+      await SessionScope.api(context).delete(path);
+      if (!mounted) return;
+      showMessage(context, 'Đã kết thúc lớp $name.');
+      setState(() => _reload++);
+    } catch (error) {
+      if (mounted) showMessage(context, errorText(error), error: true);
+    }
+  }
+
+  Future<void> _promote(Json c) async {
     final schoolId = SessionScope.read(context).user?.schoolId;
     if (schoolId == null) return;
-    final active = c['active'] != false;
-    final name = asString(c['name']) ?? 'lớp';
-    final ok = await confirm(
-      context,
-      title: active ? 'Kết thúc lớp $name?' : 'Mở lại lớp $name?',
-      message: active
-          ? 'Phân công giáo viên và xếp lớp học sinh sẽ kết thúc, các bài đang mở được đóng lại. Danh sách, bài tập và bảng điểm vẫn được lưu; bạn có thể mở lại lớp.'
-          : 'Lớp sẽ hoạt động trở lại. Bạn cần phân công giáo viên và xếp học sinh lại.',
-      action: active ? 'Kết thúc lớp' : 'Mở lại lớp',
-    );
-    if (!ok || !mounted) return;
+    if (c['nextClassId'] != null) {
+      return _openDetail({'id': c['nextClassId'], 'name': c['nextClassName']});
+    }
+    final path = '/schools/$schoolId/classes/${c['id']}/promotion';
     try {
-      final id = asString(c['id']);
-      if (active) {
-        await SessionScope.api(context).delete('/schools/$schoolId/classes/$id');
-      } else {
-        await SessionScope.api(context).post('/schools/$schoolId/classes/$id/restore');
-      }
+      final preview = asJson(await SessionScope.api(context).get(path));
       if (!mounted) return;
-      showMessage(context, active ? 'Đã kết thúc lớp $name.' : 'Đã mở lại lớp $name.');
-      setState(() => _reload++);
+      final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(
+        builder: (_) => ClassPromotionScreen(source: c, preview: preview, path: path),
+      ));
+      if (mounted && changed == true) {
+        showMessage(context, 'Đã lên lớp thành công.');
+        setState(() => _reload++);
+      }
     } catch (error) {
       if (mounted) showMessage(context, errorText(error), error: true);
     }
@@ -195,7 +217,8 @@ class _SchoolClassesScreenState extends State<SchoolClassesScreen> {
                     item: c,
                     onView: () => _openDetail(c),
                     onEdit: () => _openForm(c),
-                    onToggleArchive: () => _toggleArchive(c),
+                    onArchive: () => _archive(c),
+                    onPromote: () => _promote(c),
                   ),
                   const SizedBox(height: 10),
                 ],
@@ -257,12 +280,14 @@ class _SchoolClassCard extends StatelessWidget {
     required this.item,
     required this.onView,
     required this.onEdit,
-    required this.onToggleArchive,
+    required this.onArchive,
+    required this.onPromote,
   });
   final Json item;
   final VoidCallback onView;
   final VoidCallback onEdit;
-  final VoidCallback onToggleArchive;
+  final VoidCallback onArchive;
+  final VoidCallback onPromote;
 
   @override
   Widget build(BuildContext context) {
@@ -326,26 +351,33 @@ class _SchoolClassCard extends StatelessWidget {
                   child: OutlinedButton.icon(
                     onPressed: onView,
                     icon: const Icon(Icons.menu_book_rounded, size: 16),
-                    label: const Text('Xem lớp'),
+                    label: Text(active ? 'Xem lớp' : 'Xem lịch sử'),
                   ),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: FilledButton.tonalIcon(
-                    onPressed: onEdit,
-                    icon: const Icon(Icons.tune_rounded, size: 16),
-                    label: const Text('Chỉnh sửa'),
+                if (active) ...[
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton.tonalIcon(
+                      onPressed: onEdit,
+                      icon: const Icon(Icons.tune_rounded, size: 16),
+                      label: const Text('Chỉnh sửa'),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 4),
-                IconButton(
-                  tooltip: active ? 'Kết thúc lớp' : 'Mở lại lớp',
-                  onPressed: onToggleArchive,
-                  icon: Icon(
-                    active ? Icons.archive_outlined : Icons.unarchive_outlined,
-                    color: active ? p.muted : p.accent,
+                ],
+                if (active) ...[
+                  const SizedBox(width: 4),
+                  IconButton(
+                    tooltip: 'Kết thúc lớp',
+                    onPressed: onArchive,
+                    icon: Icon(Icons.archive_outlined, color: p.muted),
                   ),
-                ),
+                ],
+                if (item['nextClassId'] != null || (asInt(item['gradeLevel']) ?? 12) < 12)
+                  IconButton(
+                    tooltip: item['nextClassId'] != null ? 'Xem lớp kế tiếp' : 'Lên lớp',
+                    onPressed: onPromote,
+                    icon: Icon(item['nextClassId'] != null ? Icons.north_east : Icons.arrow_upward, color: p.accent),
+                  ),
               ],
             ),
           ],

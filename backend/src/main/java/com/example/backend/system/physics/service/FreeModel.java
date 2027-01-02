@@ -229,6 +229,11 @@ public final class FreeModel {
         final Set<String> chancy;
         final Map<Double, Set<String>> impacts;
         final ExactRates rates;
+        /** The quantities over space, and the fixed values their formulas may name. */
+        Map<String, JsonNode> fields = Map.of();
+        Map<String, Double> fixed = Map.of();
+        /** The sliders, whose names an axis of a graph may stand for. */
+        JsonNode parameters = com.fasterxml.jackson.databind.node.MissingNode.getInstance();
 
         Run(JsonNode model, ObjectNode computed, List<LawChecks.Symbol> symbols, double[] time, Map<String, boolean[]> active, Marks marks) {
             this.model = model;
@@ -538,8 +543,21 @@ public final class FreeModel {
         if (!solver.fields.isEmpty()) spaces(computed.path(SOLVER_TIMELINE), solver.fields, solver.fixed);
         Set<String> chancy = chancy(model);
         Map<Double, Set<String>> impacts = impactsOf(computed, model);
-        return new Run(model, computed, symbols, time, active, new Marks(solver.stops.keySet(), chancy, impacts, rates));
+        Run run = new Run(model, computed, symbols, time, active, new Marks(solver.stops.keySet(), chancy, impacts, rates));
+        run.fields = solver.fields;
+        run.fixed = solver.fixed;
+        run.parameters = spec.path(PARAMETERS);
+        return run;
     }
+
+    /** Laws speak of an absolute temperature in kelvin; one its author wrote in degrees Celsius is the same temperature. */
+    private static LawChecks.Symbol inKelvin(LawChecks.Symbol symbol) {
+        if (!"degC".equals(symbol.unit()) || !ABSOLUTE.contains(symbol.get("role"))) return symbol;
+        double[] kelvin = java.util.Arrays.stream(symbol.values()).map(value -> value + 273.15).toArray();
+        return new LawChecks.Symbol(symbol.id(), symbol.label(), "K", symbol.attributes(), kelvin, symbol.given());
+    }
+
+    private static final Set<String> ABSOLUTE = Set.of("temperature", "source_temperature");
 
     /** The run's results, and the sliders and fixed values that carry a role, as quantities the laws can be checked on. */
     private List<LawChecks.Symbol> symbolsOf(JsonNode spec, JsonNode overrides, Map<String, String> objects, JsonNode frames, double[] time) {
@@ -553,6 +571,7 @@ public final class FreeModel {
         }
         for (JsonNode parameter : spec.path(PARAMETERS)) if (parameter.hasNonNull("role")) addSlider(symbols, parameter, overrides, objects, time.length);
         for (JsonNode constant : model.path(CONSTANTS)) if (constant.hasNonNull("role")) addConstant(symbols, constant, objects, time.length);
+        symbols.replaceAll(FreeModel::inKelvin);
         return symbols;
     }
 
@@ -1010,18 +1029,13 @@ public final class FreeModel {
         }
         Set<String> checked = new LinkedHashSet<>();
         int failed = recordChecks(validation, checks, checked);
-        // another name, a sum, an instant or a value the run itself confirms is checked by the laws the run passed
-        List<DerivedQuantities.Found> derived = DerivedQuantities.confirm(model, run.symbols, inputs, checked, time, breaks, equations::canonical);
-        if (!derived.isEmpty()) {
-            ArrayNode confirmed = validation.putArray("derivedQuantities");
-            for (DerivedQuantities.Found found : derived) {
-                checked.add(found.id());
-                confirmed.addObject().put("id", found.id()).put("how", found.how());
-            }
-        }
-        ArrayNode unchecked = validation.putArray("uncheckedQuantities");
         // a place that never changes is where the author put a thing (a pulley, a wall): no law has a say in it
         for (LawChecks.Symbol symbol : run.symbols) if ("position".equals(symbol.get("role")) && stays(symbol.values())) checked.add(symbol.id());
+        // another name, a sum, an instant or a value the run itself confirms is checked by the laws the run passed
+        confirmDerived(run, catalogue, inputs, checked, breaks, validation);
+        confirmWaves(run, checked, validation);
+        confirmCurves(run, checked, validation);
+        ArrayNode unchecked = validation.putArray("uncheckedQuantities");
         // what the sliders leave out of this run (the sixth node of a string set to four loops) has nothing to be checked here
         Set<String> leftOut = leftOut(run, inputs.keySet());
         for (LawChecks.Symbol symbol : run.symbols) if (leftOut.contains(symbol.get("of"))) checked.add(symbol.id());
@@ -1039,6 +1053,123 @@ public final class FreeModel {
         thin(computed.path(SOLVER_TIMELINE), model.path(QUANTITIES).size());
         relabel(computed.path(SOLVER_TIMELINE), model, run.stopping, run.rates);
         return computed;
+    }
+
+    /** What the run itself confirms and what a law recognises without being told its role, each in turn as one may rest on the other. */
+    private void confirmDerived(Run run, JsonNode catalogue, Map<String, String> inputs, Set<String> checked, double[] breaks, ObjectNode validation) {
+        Map<String, String> known = withConstants(inputs, catalogue);
+        UnnamedLaws laws = null;
+        boolean grown = true;
+        while (grown) {
+            for (DerivedQuantities.Found found : DerivedQuantities.confirm(run.model, run.symbols, known, checked, run.time, breaks, equations::canonical)) {
+                checked.add(found.id());
+                validation.withArray("derivedQuantities").addObject().put("id", found.id()).put("how", found.how());
+            }
+            grown = false;
+            for (JsonNode quantity : run.model.path(QUANTITIES)) {
+                String id = quantity.path("id").asText();
+                if (checked.contains(id) || quantity.has(ALONG) || quantity.has(BOOKKEEPING) || quantity.has(UNSAMPLED)) continue;
+                if (laws == null) laws = new UnnamedLaws(json, equations, catalogue, run.symbols, run.time, breaks, run.active,
+                        () -> new LawChecks(json).impacts(run.impacts).crowd(first -> crowdOf(first, run)).absence(of -> absenceOf(of, run)));
+                String how = laws.how(id, quantity, checked);
+                if (how == null) continue;
+                checked.add(id);
+                validation.withArray("derivedQuantities").addObject().put("id", id).put("how", how);
+                grown = true;
+            }
+        }
+    }
+
+    /** The universal constants of the catalogue (the speed of light) stand beside what the teacher sets. */
+    private Map<String, String> withConstants(Map<String, String> inputs, JsonNode catalogue) {
+        Map<String, String> all = new LinkedHashMap<>(inputs);
+        catalogue.path(CONSTANTS).fields().forEachRemaining(constant -> {
+            String unit = equations.canonical(constant.getValue().path("unit").asText());
+            if (unit != null) all.putIfAbsent(constant.getKey(), unit);
+        });
+        return all;
+    }
+
+    /** A quantity over a line (the shape of a string) that is a wave of the checked wavelength, frequency and amplitude. */
+    private void confirmWaves(Run run, Set<String> checked, ObjectNode validation) {
+        JsonNode frames = run.computed.path(SOLVER_TIMELINE).path(FRAMES);
+        for (JsonNode field : run.fields.values()) {
+            String id = field.path("id").asText();
+            if (field.path(ALONG).size() != 1 || checked.contains(id)) continue;
+            JsonNode axis = field.path(ALONG).get(0);
+            double from = axis.path("from").isNumber() ? axis.path("from").asDouble() : run.fixed.getOrDefault(axis.path("from").asText(), Double.NaN);
+            double to = axis.path("to").isNumber() ? axis.path("to").asDouble() : run.fixed.getOrDefault(axis.path("to").asText(), Double.NaN);
+            String how = new WaveShapes(run.symbols, checked, run.time, equations::canonical).confirm(field.path("unit").asText(), axis.path("unit").asText(), from, to,
+                    (place, frame) -> fieldValue(field.path(VALUE), Map.of(axis.path("name").asText(), place), frames.get(frame), run.fields, run.fixed));
+            if (how == null) continue;
+            checked.add(id);
+            validation.withArray("derivedQuantities").addObject().put("id", id).put("how", how);
+        }
+    }
+
+    /**
+     * A graph drawn along an axis (the power lost over the voltage chosen) is right where it is what a checked quantity
+     * would be, were the quantity of the axis that much: both are worked out afresh from the model's own formulas.
+     */
+    private void confirmCurves(Run run, Set<String> checked, ObjectNode validation) {
+        JsonNode frames = run.computed.path(SOLVER_TIMELINE).path(FRAMES);
+        Map<String, JsonNode> written = new LinkedHashMap<>();
+        for (JsonNode quantity : run.model.path(QUANTITIES)) if (quantity.has(VALUE) && !quantity.has(ALONG)) written.put(quantity.path("id").asText(), quantity);
+        for (JsonNode field : run.fields.values()) {
+            String id = field.path("id").asText();
+            if (field.path(ALONG).size() != 1 || checked.contains(id)) continue;
+            JsonNode axis = field.path(ALONG).get(0);
+            double from = axis.path("from").isNumber() ? axis.path("from").asDouble() : run.fixed.getOrDefault(axis.path("from").asText(), Double.NaN);
+            double to = axis.path("to").isNumber() ? axis.path("to").asDouble() : run.fixed.getOrDefault(axis.path("to").asText(), Double.NaN);
+            if (!(to > from)) continue;
+            String unit = equations.canonical(field.path("unit").asText());
+            String axisUnit = equations.canonical(axis.path("unit").asText());
+            for (LawChecks.Symbol known : run.symbols) {
+                if (unit == null || !unit.equals(known.unit()) || !checked.contains(known.id()) || !written.containsKey(known.id())) continue;
+                String over = overWhat(run, field, axis, new double[]{from, to}, known.id(), axisUnit, written, frames);
+                if (over == null) continue;
+                checked.add(id);
+                validation.withArray("derivedQuantities").addObject().put("id", id).put("how", "là đồ thị của " + known.label() + " theo " + over + ", cùng công thức đã đối chiếu");
+                break;
+            }
+        }
+    }
+
+    /** The slider or quantity a curve's axis stands for, so that the curve is the known quantity over it; null when none does. */
+    private String overWhat(Run run, JsonNode field, JsonNode axis, double[] ends, String known, String axisUnit, Map<String, JsonNode> written, JsonNode frames) {
+        Map<String, String> names = new LinkedHashMap<>();
+        for (JsonNode parameter : run.parameters) if (java.util.Objects.equals(axisUnit, equations.canonical(parameter.path("unit").asText()))) names.put(parameter.path("name").asText(), parameter.path(LABEL).asText());
+        for (JsonNode quantity : run.model.path(QUANTITIES)) if (!quantity.has(ALONG) && java.util.Objects.equals(axisUnit, equations.canonical(quantity.path("unit").asText()))) names.put(quantity.path("id").asText(), quantity.path(LABEL).asText());
+        for (Map.Entry<String, String> name : names.entrySet()) {
+            if (name.getKey().equals(known)) continue;
+            double[] curve = new double[3 * CURVE_POINTS];
+            double[] afresh = new double[curve.length];
+            for (int i = 0; i < curve.length; i++) {
+                double place = ends[0] + (ends[1] - ends[0]) * (i % CURVE_POINTS + 0.5) / CURVE_POINTS;
+                JsonNode frame = frames.get(i / CURVE_POINTS * (frames.size() - 1) / 2);
+                try {
+                    curve[i] = fieldValue(field.path(VALUE), Map.of(axis.path("name").asText(), place), frame, run.fields, run.fixed);
+                    afresh[i] = supposing(known, name.getKey(), place, written, frame, run, 0);
+                } catch (ApiException undefined) { afresh[i] = Double.NaN; }
+            }
+            double size = 0;
+            double least = Double.POSITIVE_INFINITY;
+            double most = Double.NEGATIVE_INFINITY;
+            for (double value : curve) { size = Math.max(size, Math.abs(value)); least = Math.min(least, value); most = Math.max(most, value); }
+            boolean same = most - least > 0.01 * size;
+            for (int i = 0; same && i < curve.length; i++) same = Math.abs(curve[i] - afresh[i]) <= 1e-6 * size;
+            if (same) return name.getValue();
+        }
+        return null;
+    }
+
+    private static final int CURVE_POINTS = 25;
+
+    /** What a quantity's formula gives where another has a value it did not have in the run. */
+    private double supposing(String id, String other, double value, Map<String, JsonNode> written, JsonNode frame, Run run, int depth) {
+        if (id.equals(other)) return value;
+        if (depth > 30 || !written.containsKey(id)) return lookUp(id, Map.of(), frame, run.fields, run.fixed);
+        return equations.value(written.get(id).path(VALUE), name -> supposing(name, other, value, written, frame, run, depth + 1));
     }
 
     /** When an object that comes or goes is not there; null for one that is always there. */
@@ -1110,7 +1241,9 @@ public final class FreeModel {
         for (JsonNode check : checks) {
             // a law that could not tell which quantity it is about has looked at none
             if (check.path(STATUS).asText().equals("AMBIGUOUS")) { validation.withArray("ambiguousLaws").add(check); continue; }
-            check.path(QUANTITIES).forEach(id -> checked.add(id.asText()));
+            // a bound on one quantity alone (a push is never a pull) rules values out; it does not say that this value is right
+            boolean bound = !"equal".equals(check.path("relationKind").asText()) && check.path(QUANTITIES).size() == 1;
+            if (!bound) check.path(QUANTITIES).forEach(id -> checked.add(id.asText()));
             if (check.path(STATUS).asText().equals("FAILED")) { failed++; ((ArrayNode) validation.path("flags")).add(check.path("message").asText()); }
         }
         return failed;

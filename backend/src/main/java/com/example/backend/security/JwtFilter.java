@@ -32,6 +32,8 @@ public class JwtFilter extends OncePerRequestFilter {
     private static final String MANAGING_NEEDS_PLAN_MESSAGE =
             "Gói của trường đã hết hiệu lực nên hiện chỉ xem được. Vui lòng gia hạn gói để thêm hoặc sửa.";
 
+    private static final java.time.format.DateTimeFormatter DAY = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
+
     private final JwtUtil jwtUtil;
     private final UserRepository userRepository;
     private final com.example.backend.system.school.service.LicenseCheckService licenseCheckService;
@@ -115,9 +117,16 @@ public class JwtFilter extends OncePerRequestFilter {
         }
         boolean write = !List.of("GET", "HEAD", "OPTIONS").contains(method);
         if (!write || passwordLifecyclePath) return true;
+        if (RoleName.from(role).filter(RoleName::isSchoolRole).isPresent() && changesSchoolWork(path)) {
+            java.time.LocalDate start = licenseCheckService.startsOn(user);
+            if (start != null) {
+                writeForbidden(response, "Gói của trường bắt đầu từ ngày " + DAY.format(start) + ". Trước ngày đó chỉ xem được, chưa thêm hoặc sửa được.");
+                return false;
+            }
+        }
         // only a request the plan decides about has to look at the plan
         String refusal = null;
-        if (RoleName.SCHOOL.matches(role) && managesSchool(path)) refusal = MANAGING_NEEDS_PLAN_MESSAGE;
+        if (RoleName.SCHOOL.matches(role) && changesSchoolWork(path)) refusal = MANAGING_NEEDS_PLAN_MESSAGE;
         else if (RoleName.STAFF.matches(role) && AI_ROUTES.contains(path)) refusal = AI_NEEDS_PLAN_MESSAGE;
         if (refusal == null || licenseCheckService.isLicenseActive(user)) return true;
         writeForbidden(response, refusal);
@@ -125,10 +134,11 @@ public class JwtFilter extends OncePerRequestFilter {
     }
 
     /**
-     * What the school's own account may not do without a plan in force: any change but its own settings, renewing the
-     * plan and asking for support. Teaching goes on without a plan; only making simulations with AI waits for one.
+     * What waits for the plan: any change but one's own settings, renewing the plan and asking for support. Before the
+     * plan begins this holds for everyone of the school. After it has ended it holds for the school's own account;
+     * teaching goes on, and only making simulations with AI waits.
      */
-    private static boolean managesSchool(String path) {
+    private static boolean changesSchoolWork(String path) {
         return path.startsWith("/api/") && !path.startsWith("/api/auth/") && !path.startsWith("/api/user/me/")
                 && !path.startsWith("/api/notifications/read") && !path.startsWith("/api/support/")
                 && !path.startsWith("/api/school/billing/") && !path.endsWith("/compute");

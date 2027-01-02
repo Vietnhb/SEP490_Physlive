@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps 
 import { adjustAssignedSimulation, assignedSimulation, studentAssignments, submitAssignmentPrediction, completeAssignment, logStudentAction } from "../api/assignmentApi";
 import { createSimulationAdjustment } from "../../simulation/model/simulationAdjustment";
 import { controlValue, indexAtTime, isWithinControlBounds, type LearningControl } from "../../simulation/model/learningModel";
-import type { Assignment, AssignmentActivityType, ExplorationTrial, InvestigationTrial, Simulation } from "../../../shared/types/physlive";
+import type { Assignment, AssignmentActivityType, ExplorationTrial, Simulation } from "../../../shared/types/physlive";
 import { useSessionStore } from "../../../shared/auth/sessionStore";
 import { apiMessage } from "../../../shared/lib/apiError";
 import { clearLocal, readLocal, writeLocal } from "../../../shared/lib/localDraft";
@@ -95,7 +95,6 @@ export function useAssignmentPractice(userId: number | undefined) {
     {},
   );
   const [parameterError, setParameterError] = useState("");
-  const [investigationTrials, setInvestigationTrials] = useState<InvestigationTrial[]>([]);
   const [explorationTrials, setExplorationTrials] = useState<ExplorationTrial[]>([]);
   const [parameterAdjustment] = useState(createSimulationAdjustment);
   const baseSimulationRef = useRef<Simulation | null>(null);
@@ -121,7 +120,6 @@ export function useAssignmentPractice(userId: number | undefined) {
     setParameterInitialValues({});
     setParameterDraft({});
     setParameterError("");
-    setInvestigationTrials([]);
     setExplorationTrials([]);
   }, [parameterAdjustment]);
 
@@ -212,7 +210,6 @@ export function useAssignmentPractice(userId: number | undefined) {
     setReasoningInput(draft?.reasoning ?? last?.reasoning ?? "");
     setEstimatedValue(draft?.estimate ?? (last?.estimatedValue == null ? "" : String(last.estimatedValue)));
     setConclusionInput(draft?.conclusion ?? item.predictions?.conclusion ?? "");
-    setInvestigationTrials(item.retryAllowed ? [] : (item.predictions?.investigationTrials ?? []));
     setExplorationTrials(item.retryAllowed ? [] : (item.predictions?.explorationTrials ?? []));
     setPredictionError("");
     setSubmissionError("");
@@ -414,7 +411,6 @@ export function useAssignmentPractice(userId: number | undefined) {
         conclusion: conclusionInput.trim(),
         answerText: activityType === "PREDICT_OBSERVE_EXPLAIN" ? selectedAssignment.predictions?.answerText : undefined,
         estimatedValue: numeric ? Number(estimatedValue) : undefined,
-        investigationTrials: activityType === "PARAMETER_INVESTIGATION" ? investigationTrials : undefined,
         explorationTrials: activityType === "FREE_EXPLORATION" ? explorationTrials : undefined,
       });
       if (!isCurrentSession()) return;
@@ -428,7 +424,6 @@ export function useAssignmentPractice(userId: number | undefined) {
           conclusion: conclusionInput.trim(),
           ...(activityType === "PREDICT_OBSERVE_EXPLAIN" ? {} : { answerText: undefined }),
           ...(numeric ? { estimatedValue: Number(estimatedValue) } : {}),
-          ...(activityType === "PARAMETER_INVESTIGATION" ? { investigationTrials } : {}),
           ...(activityType === "FREE_EXPLORATION" ? { explorationTrials } : {}),
         },
         score: submission.score,
@@ -466,10 +461,7 @@ export function useAssignmentPractice(userId: number | undefined) {
   }, [selectedAssignment]);
 
   /** The notebook holds the runs; this keeps what will be handed in and counted. */
-  const handleTrialsChange = useCallback((investigation: InvestigationTrial[], exploration: ExplorationTrial[]) => {
-    setInvestigationTrials(investigation);
-    setExplorationTrials(exploration);
-  }, []);
+  const handleTrialsChange = useCallback((exploration: ExplorationTrial[]) => { setExplorationTrials(exploration); }, []);
   const handleTrialRecorded = (parameters: Record<string, number>) => {
     if (selectedAssignment && canRecordStudentActivity(selectedAssignment))
       void logStudentAction(selectedAssignment.id, "PARAMETER_TRIAL_COMPLETED", { parameters }).catch(() => undefined);
@@ -512,7 +504,7 @@ export function useAssignmentPractice(userId: number | undefined) {
       const questions = typeof selectedAssignment.questions === "object" ? selectedAssignment.questions : null;
       return activityTypeOf(selectedAssignment) !== "PARAMETER_INVESTIGATION" || !questions?.investigation?.parameterKey || control.key === questions.investigation.parameterKey;
     }),
-    parameterInitialValues, parameterDraft, parameterError, investigationTrials, explorationTrials, teacherPrompt,
+    parameterInitialValues, parameterDraft, parameterError, explorationTrials, teacherPrompt,
     onBack: closeAssignment,
     onSubmitPrediction: handleSubmitPrediction,
     onSubmitAssignment: handleCompleteAssignment,

@@ -285,6 +285,39 @@ public class SchoolPaymentService {
         payment.setStatus("PAID"); payment.setPaidAt(Instant.now()); payment.setProviderTransactionNo(transactionNo);
     }
 
+    /**
+     * Gives a school without a plan its first one, on PhysLive's own word: a year from {@code from}, with the quotas and
+     * the price of the plan. The sale is recorded as paid, outside VNPAY, under the operator who made it.
+     */
+    @Transactional
+    public void assignPlan(School school, String planCode, LocalDate from) {
+        LicensePlan plan = availablePlan(planCode);
+        LocalDate today = LocalDate.now(vnpay.zoneId());
+        LocalDate start = from == null ? today : from;
+        LocalDate end = start.plusYears(1).minusDays(1);
+        if (end.isBefore(today)) throw ApiException.badRequest("Gói bắt đầu từ ngày này đã hết hạn. Vui lòng chọn ngày bắt đầu muộn hơn.");
+        if (start.isAfter(today.plusYears(1))) throw ApiException.badRequest("Ngày bắt đầu gói không được quá một năm kể từ hôm nay.");
+        if (plan.getStudentQuota() != null && users.countActiveStudents(school.getId()) > plan.getStudentQuota())
+            throw ApiException.conflict("Số học sinh đang hoạt động vượt hạn mức của gói này. Vui lòng chọn gói lớn hơn.");
+        school.setPlanCode(plan.getCode()); school.setAnnualPriceVnd(plan.getAnnualPriceVnd());
+        school.setStudentQuota(plan.getStudentQuota()); school.setMonthlyTokenQuota(plan.getMonthlyTokenQuota());
+        school.setLicenseStart(start); school.setLicenseEnd(end); school.setNextPlanCode(null);
+
+        SchoolPayment payment = new SchoolPayment();
+        payment.setSchool(school); payment.setManager(currentUser.requireCurrentUser());
+        payment.setPlanCode(plan.getCode()); payment.setAmountVnd(plan.getAnnualPriceVnd()); payment.setAnnualPriceVnd(plan.getAnnualPriceVnd());
+        payment.setStudentQuota(plan.getStudentQuota()); payment.setMonthlyTokenQuota(plan.getMonthlyTokenQuota());
+        payment.setLicenseStart(start); payment.setLicenseEnd(end);
+        payment.setStatus("PAID"); payment.setPaidAt(Instant.now());
+        payments.save(payment);
+    }
+
+    /** A school's own payments are made by its manager; one made by anyone else is PhysLive's record of a sale. */
+    private static boolean byOperator(SchoolPayment payment) {
+        User by = payment.getManager();
+        return by != null && by.getRole() != null && RoleName.MANAGER.matches(by.getRole().getName());
+    }
+
     private boolean matchesCurrentEntitlement(School school, SchoolPayment payment) {
         LocalDate today = LocalDate.now(vnpay.zoneId());
         if ("UPGRADE".equals(payment.getPurpose())) {
@@ -541,7 +574,7 @@ public class SchoolPaymentService {
                 .map(payment -> new AdminPaymentRow(payment.getId(),
                     payment.getSchool() == null ? payment.getRegistrationSchoolName() : payment.getSchool().getName(),
                     payment.getManager() == null ? payment.getRegistrationEmail() : payment.getManager().getEmail(),
-                    payment.getPlanCode(), payment.getPreviousPlanCode(), payment.getPurpose(), payment.getAmountVnd(), payment.getStatus(), payment.getCreatedAt(), payment.getPaidAt())).toList();
+                    payment.getPlanCode(), payment.getPreviousPlanCode(), payment.getPurpose(), payment.getAmountVnd(), payment.getStatus(), payment.getCreatedAt(), payment.getPaidAt(), byOperator(payment))).toList();
     }
 
     private String statusOf(UUID id) {
@@ -606,7 +639,7 @@ public class SchoolPaymentService {
         return new Billing(school.getPlanCode(), null, school.getLicenseStart(), school.getLicenseEnd(),
             school.getStudentQuota(), studentsUsed, school.getMonthlyTokenQuota(), used,
             payments.findBySchoolIdOrderByCreatedAtDesc(school.getId()).stream().map(p -> new PaymentRow(p.getId(), p.getPlanCode(), p.getPreviousPlanCode(), p.getPurpose(), p.getAmountVnd(),
-                PENDING.equals(p.getStatus()) && p.getCreatedAt().plusSeconds(900).isBefore(Instant.now()) ? "EXPIRED" : p.getStatus(), p.getCreatedAt(), p.getPaidAt())).toList(), choices);
+                PENDING.equals(p.getStatus()) && p.getCreatedAt().plusSeconds(900).isBefore(Instant.now()) ? "EXPIRED" : p.getStatus(), p.getCreatedAt(), p.getPaidAt(), byOperator(p))).toList(), choices);
     }
 
     private LicensePlan availablePlan(String code) {
@@ -626,7 +659,9 @@ public class SchoolPaymentService {
             throw ApiException.conflict("Số học sinh đang hoạt động vượt quota gói này. Vui lòng giảm số tài khoản trước khi đổi gói.");
         if (school.getLicenseEnd() == null || school.getLicenseEnd().isBefore(today))
             return new Quote(plan.getCode(), RENEWAL, plan.getAnnualPriceVnd(), today, today.plusYears(1).minusDays(1));
-        if (school.getLicenseStart() == null || school.getLicenseStart().isAfter(today) || school.getAnnualPriceVnd() == null || school.getPlanCode() == null)
+        if (school.getLicenseStart() != null && school.getLicenseStart().isAfter(today))
+            throw ApiException.conflict("Gói của trường bắt đầu từ ngày " + DateTimeFormatter.ofPattern("dd/MM/yyyy").format(school.getLicenseStart()) + ". Từ ngày đó trường mới gia hạn hoặc nâng gói được.");
+        if (school.getLicenseStart() == null || school.getAnnualPriceVnd() == null || school.getPlanCode() == null)
             throw ApiException.conflict("Gói hiện tại cần admin xác nhận thông tin trước khi đổi gói.");
         if (school.getPlanCode().equals(plan.getCode()))
             return new Quote(plan.getCode(), RENEWAL, plan.getAnnualPriceVnd(), school.getLicenseStart(), school.getLicenseEnd().plusYears(1));

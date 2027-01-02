@@ -33,6 +33,15 @@ public final class SchemaContracts {
                     schema.getLifecycleStatus(), schema.getRecordVersion(), schema.getCreatedAt(), schema.getUpdatedAt(),
                     createdByName, approvedByName, approvedAt);
         }
+
+        /** A list shows only the grade of a version no longer in use; its definition is most of a megabyte list. */
+        public Response briefWhenRetired() {
+            if (lifecycleStatus != LifecycleStatus.RETIRED) return this;
+            var kept = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
+            if (definition != null && definition.has("grade")) kept.set("grade", definition.get("grade"));
+            return new Response(id, schemaId, name, topic, version, kept, definitionChecksum, lifecycleStatus, recordVersion,
+                    createdAt, updatedAt, createdByName, approvedByName, approvedAt);
+        }
     }
     public record TopicName(String topic, String name, LifecycleStatus lifecycleStatus) {}
     public record QuantityLabel(String key, String label) {}

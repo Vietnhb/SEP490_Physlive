@@ -54,20 +54,15 @@ class AssignmentDeadlineTest {
         assertTrue(AssignmentDeadlinePolicy.expired(assignment, assignment.getDueAt()));
         assignment.setDueAt(null); assertFalse(AssignmentDeadlinePolicy.expired(assignment, Instant.now()));
     }
-    @Test void parameterInvestigationStoresStructuredTrialsWithoutDuplicatingConclusion() {
+    @Test void parameterInvestigationKeepsTheConclusionButNoTrials() {
         assignment.setAllowLateSubmission(true);
         assignment.setQuestions(JsonNodeFactory.instance.objectNode().put("activityType", "PARAMETER_INVESTIGATION"));
-        var trials = JsonNodeFactory.instance.arrayNode().add(JsonNodeFactory.instance.objectNode()
-                .put("parameterValue", 10).put("parameterLabel", "Vận tốc đầu")
-                .put("outcomeValue", 11.9).put("outcomeLabel", "Quãng đường phanh"))
-                .add(JsonNodeFactory.instance.objectNode()
-                .put("parameterValue", 20).put("parameterLabel", "Vận tốc đầu")
-                .put("outcomeValue", 47.62).put("outcomeLabel", "Quãng đường phanh"));
 
-        var result = service.complete(assignment.getId(), new CompleteAssignmentRequest("Quãng đường tăng theo bình phương vận tốc", null, null, trials));
+        var result = service.complete(assignment.getId(), new CompleteAssignmentRequest("Quãng đường tăng theo bình phương vận tốc", null, null,
+                JsonNodeFactory.instance.arrayNode()));
 
-        assertEquals(2, result.predictions().path("investigationTrials").size());
-        assertEquals(11.9, result.predictions().path("investigationTrials").get(0).path("outcomeValue").asDouble());
+        assertEquals("Quãng đường tăng theo bình phương vận tốc", result.predictions().path("conclusion").asText());
+        assertFalse(result.predictions().has("explorationTrials"));
         assertFalse(result.predictions().has("answerText"));
     }
     @Test void freeExplorationStoresTheRecordedConfigurations() {
@@ -84,7 +79,7 @@ class AssignmentDeadlineTest {
         var trials = JsonNodeFactory.instance.arrayNode().add(trial);
 
         var result = service.complete(assignment.getId(),
-                new CompleteAssignmentRequest("Vận tốc lớn hơn làm quãng đường tăng", null, null, null, trials));
+                new CompleteAssignmentRequest("Vận tốc lớn hơn làm quãng đường tăng", null, null, trials));
 
         assertEquals(1, result.predictions().path("explorationTrials").size());
         assertEquals(10, result.predictions().path("explorationTrials").get(0).path("settings").get(0).path("value").asInt());

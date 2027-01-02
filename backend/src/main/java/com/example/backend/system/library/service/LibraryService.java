@@ -113,13 +113,23 @@ public class LibraryService {
     @Transactional(readOnly = true)
     public List<LibraryItemResponse> community(String topic) {
         User user = currentUserService.currentUserOrNull();
-        if (user == null) return libraryRepository.findCommunityItems(Visibility.PUBLIC, PUBLISHED_STATUSES, normalizedTopic(topic))
-                .stream().filter(item -> isPublishedFor(null, item)).map(this::toResponse).toList();
-        return libraryRepository.findSearchVisibleItems(user.getId(), user.getInstitutionId(),
+        if (user == null) return withReactions(libraryRepository.findCommunityItems(Visibility.PUBLIC, PUBLISHED_STATUSES, normalizedTopic(topic))
+                .stream().filter(item -> isPublishedFor(null, item)).map(this::toResponse).toList());
+        return withReactions(libraryRepository.findSearchVisibleItems(user.getId(), user.getInstitutionId(),
                         PUBLISHED_STATUSES, normalizedTopic(topic))
                 .stream()
                 .filter(item -> isPublishedFor(user, item))
-                .map(this::toResponse).toList();
+                .map(this::toResponse).toList());
+    }
+
+    private List<LibraryItemResponse> withReactions(List<LibraryItemResponse> items) {
+        if (items.isEmpty()) return items;
+        var counted = libraryRepository.reactionsOf(items.stream().map(LibraryItemResponse::id).toList()).stream()
+                .collect(java.util.stream.Collectors.toMap(LibraryItemRepository.Reactions::getItemId, value -> value));
+        return items.stream().map(item -> {
+            var found = counted.get(item.id());
+            return found == null ? item.withReactions(0, 0) : item.withReactions(found.getLikes(), found.getComments());
+        }).toList();
     }
 
     static boolean sharedWithSchool(User user, LibraryItem item) {
@@ -278,7 +288,7 @@ public class LibraryService {
                 item.getOwner() == null || item.getOwner().getSchool() == null ? null : item.getOwner().getSchool().getId(),
                 item.getOwner() == null || item.getOwner().getSchool() == null ? null : item.getOwner().getSchool().getName(),
                 null, null, item.getClonedFromId(), item.getOriginAuthorName(), item.getOriginSchoolName(),
-                item.isSchoolShared(), item.getSchoolModerationStatus(), item.getSchoolModerationComment());
+                item.isSchoolShared(), item.getSchoolModerationStatus(), item.getSchoolModerationComment(), null, null);
     }
 
     /** Whether the item is out for this viewer: approved for the community, or approved for the viewer's school. */

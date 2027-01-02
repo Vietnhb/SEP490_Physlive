@@ -54,23 +54,8 @@ public final class AssignmentContracts {
         }
     }
 
-    public record UpdateAssignmentRequest(
-            UUID libraryItemId,
-            @Size(max = 160) String title,
-            @Size(max = 2000) String description,
-            JsonNode questions,
-            Set<Integer> studentIds,
-            Instant dueAt,
-            JsonNode gradingCriteria,
-            @DecimalMin("0.001") @Digits(integer = 5, fraction = 3) BigDecimal maxScore,
-            Boolean allowLateSubmission,
-            /** New per-student versions; null keeps the current ones (extended to students added later). */
-            JsonNode personalization) {
-        public UpdateAssignmentRequest(UUID libraryItemId, String title, String description, JsonNode questions, Set<Integer> studentIds,
-                                       Instant dueAt, JsonNode gradingCriteria, BigDecimal maxScore, Boolean allowLateSubmission) {
-            this(libraryItemId, title, description, questions, studentIds, dueAt, gradingCriteria, maxScore, allowLateSubmission, null);
-        }
-    }
+    /** The one change to work already given: more time. */
+    public record ExtendDeadlineRequest(@NotNull Instant dueAt) { }
 
     /** The versions the composer asks to check before the assignment is sent (nothing is stored). */
     public record PersonalPreviewRequest(@NotNull UUID libraryItemId, @NotNull JsonNode questions,
@@ -80,13 +65,9 @@ public final class AssignmentContracts {
             @NotBlank @Size(max = 4000) String conclusion,
             @Size(max = 4000) String answerText,
             Double estimatedValue,
-            JsonNode investigationTrials,
             JsonNode explorationTrials) {
         public CompleteAssignmentRequest(String conclusion) {
-            this(conclusion, null, null, null, null);
-        }
-        public CompleteAssignmentRequest(String conclusion, String answerText, Double estimatedValue, JsonNode investigationTrials) {
-            this(conclusion, answerText, estimatedValue, investigationTrials, null);
+            this(conclusion, null, null, null);
         }
     }
 
@@ -100,7 +81,10 @@ public final class AssignmentContracts {
             @Size(max = 2000) String reason) {
     }
 
-    public record ReopenAssignmentRequest(@Size(max = 2000) String reason) { }
+    public record ReopenAssignmentRequest(@Size(max = 2000) String reason, @Size(max = 4000) String feedback) { }
+
+    /** One time the work was graded, or handed back ({@code returned}) for a {@code reason}, as its student may read it. */
+    public record TeacherReply(UUID id, Instant createdAt, boolean returned, BigDecimal score, String feedback, String reason) { }
 
     public record GradeChangeResponse(UUID id, Instant createdAt, Integer actorId, String actorName, String eventType,
             BigDecimal previousScore, BigDecimal newScore, String previousFeedback, String newFeedback,

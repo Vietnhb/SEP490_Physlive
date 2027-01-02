@@ -57,6 +57,21 @@ public interface LibraryItemRepository extends JpaRepository<LibraryItem, UUID> 
             @Param("monthStart") java.time.Instant monthStart, @Param("w4") java.time.Instant w4,
             @Param("w3") java.time.Instant w3, @Param("w2") java.time.Instant w2, @Param("monthAgo") java.time.Instant monthAgo);
 
+    interface Reactions {
+        UUID getItemId();
+        long getLikes();
+        long getComments();
+    }
+
+    /** The likes and comments of several items at once, for a list of them. */
+    @Query(value = """
+        select i.id as "itemId",
+            (select count(*) from library_likes l where l.item_id = i.id) as "likes",
+            (select count(*) from library_comments c where c.item_id = i.id) as "comments"
+        from library_items i where i.id in (:ids)
+        """, nativeQuery = true)
+    List<Reactions> reactionsOf(@Param("ids") java.util.Collection<UUID> ids);
+
     @Query(value = "select count(*) from library_likes where item_id = :itemId", nativeQuery = true)
     long countLikes(@Param("itemId") UUID itemId);
 

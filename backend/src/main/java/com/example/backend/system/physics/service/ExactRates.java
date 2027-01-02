@@ -94,11 +94,16 @@ final class ExactRates {
     private void clearValues(Map<String, double[]> sizes) {
         for (Map.Entry<String, JsonNode> quantity : quantities.entrySet()) {
             if (!quantity.getValue().hasNonNull(VALUE) || !reported(quantity.getKey())) continue;
-            double[] size;
-            try { size = sized(quantity.getValue().get(VALUE), sizes).rate; }
+            Moving made;
+            try { made = sized(quantity.getValue().get(VALUE), sizes); }
             catch (Unknown noted) { continue; }
-            sizes.put(quantity.getKey(), size);
+            double[] size = made.rate;
             double[] value = shown(quantity.getKey());
+            // at the instant a switch closes, the sample shows one side of it and the condition may tell the other:
+            // the size of what was not shown (a gigaohm that stood for the open switch) says nothing about what is
+            for (int i = 0; i < size.length; i++)
+                if (Math.abs(made.value[i] - value[i]) > 1e-9 * size[i]) size[i] = Math.abs(value[i]);
+            sizes.put(quantity.getKey(), size);
             for (int i = 0; i < size.length; i++)
                 if (value[i] != 0 && Math.abs(value[i]) <= CANCELLED * size[i]) clear(quantity.getKey(), value, i);
         }

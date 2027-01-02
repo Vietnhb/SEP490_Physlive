@@ -11,6 +11,8 @@ export type User = {
   institutionId?: string | null; schoolId?: string | null; schoolName?: string | null;
   dateOfBirth?: string | null; lastLogin?: string | null; avatarUrl?: string | null;
   billingRequired?: boolean; mustChangePassword?: boolean;
+  /** The day the school's plan begins, only while it is still to come. */
+  planStartsOn?: string | null;
   /** Permission codes granted through user_permissions (STAFF: TEACH, DEPARTMENT_HEAD_PHYSICS; REVIEWER: CONTENT_EDIT, CONTENT_REVIEW). */
   permissions?: PermissionCode[];
 };

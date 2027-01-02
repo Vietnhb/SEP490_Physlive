@@ -82,121 +82,8 @@
 }
 
 /* One box for every kind of description: an attached photo, the text (LaTeX included) and the attach bar. */
-.simulation-composer {
-  border: 1px solid var(--line-strong);
-  border-radius: 12px;
-  background: var(--surface);
-}
-
-.simulation-composer:focus-within {
-  border-color: var(--accent);
-  outline: 2px solid var(--accent-line);
-}
-
-.simulation-card .simulation-composer textarea,
-.simulation-card .simulation-composer textarea:focus {
-  border: 0;
-  border-radius: 12px 12px 0 0;
-  outline: 0;
-  background: transparent;
-}
-
-.simulation-composer__image {
-  position: relative;
-  width: max-content;
-  max-width: calc(100% - 24px);
-  margin: 12px 12px 0;
-}
-
-.simulation-composer__image img {
-  display: block;
-  max-width: 100%;
-  max-height: 180px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  object-fit: contain;
-}
-
-.simulation-composer__image button {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  color: #fff;
-  background: rgb(15 23 42 / 70%);
-  cursor: pointer;
-}
-
-.simulation-composer__image button .learn-icon {
-  width: 14px;
-  height: 14px;
-}
-
-.simulation-composer__bar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 10px;
-  border-top: 1px solid var(--line);
-}
-
-.simulation-card label.simulation-composer__attach {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  padding: 6px 10px;
-  border-radius: 8px;
-  color: var(--accent-strong);
-  font-size: 13px;
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.simulation-composer__attach:hover {
-  background: var(--accent-soft);
-}
-
-.simulation-composer__attach .learn-icon {
-  width: 16px;
-  height: 16px;
-}
-
-.simulation-composer__attach input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-}
 
 /* the learning shell makes every button transparent; the main action of the box stays a filled button */
-.learning-app .simulation-card button.simulation-composer__send,
-.simulation-card button.simulation-composer__send {
-  min-height: 36px;
-  margin-left: auto;
-  padding: 7px 16px;
-  border: 1px solid var(--accent);
-  border-radius: 9px;
-  color: #fff;
-  background: var(--accent);
-  font-size: 13px;
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.learning-app .simulation-card button.simulation-composer__send:disabled,
-.simulation-card button.simulation-composer__send:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
 
 .simulation-actions {
   display: flex;
@@ -410,6 +297,26 @@
 }
 .simulation-control__range:focus-visible::-webkit-slider-thumb {
   box-shadow: var(--focus-ring);
+}
+.simulation-control__track {
+  position: relative;
+  display: flex;
+}
+/* the thumb is 16px wide, so its middle travels 8px short of each end */
+.simulation-control__locked {
+  position: absolute;
+  top: 5px;
+  left: calc(8px + (100% - 16px) * var(--from));
+  width: calc((100% - 16px) * (var(--to) - var(--from)));
+  min-width: 6px;
+  height: 10px;
+  border-radius: 3px;
+  background: repeating-linear-gradient(135deg, var(--warning) 0 2px, color-mix(in srgb, var(--warning) 28%, var(--surface)) 2px 5px);
+  pointer-events: none;
+}
+.simulation-control__locked-note {
+  color: var(--warning);
+  font-weight: 600;
 }
 .simulation-control__scale {
   display: flex;
@@ -831,12 +738,17 @@
 .sim-data-details > summary { cursor: pointer; color: var(--sim-muted); font-size: 13px; padding: 6px 2px; }
 .sim-data-details[open] > summary { margin-bottom: 6px; }
 
-.simulation-visual-edit { display: grid; gap: 8px; padding: 10px 12px; border: 1px dashed var(--line-strong); border-radius: 10px; }
+.simulation-visual-edit { flex: none; padding: 12px 14px; border: 1px dashed var(--line-strong); border-radius: 10px; }
 .simulation-visual-edit > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--accent); }
-.simulation-visual-edit[open] > summary { margin-bottom: 4px; }
-.simulation-visual-edit label { font-size: 12px; color: var(--ink-2); }
-.simulation-visual-edit textarea { width: 100%; }
-.simulation-visual-edit .simulation-restart-button { justify-self: start; }
+/* a box of its own: an open <details> does not pass its layout on to what is inside */
+.simulation-visual-edit__form { display: grid; gap: 8px; margin-top: 12px; }
+.simulation-visual-edit__form > * { margin: 0; }
+.simulation-visual-edit__send { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 4px; }
+.simulation-visual-edit__running { display: flex; align-items: center; gap: 10px; color: var(--ink); font-size: 14px; font-weight: 600; }
+.simulation-visual-edit__running time, .simulation-recomputing time { color: var(--ink-3, var(--muted)); font-variant-numeric: tabular-nums; }
+.simulation-visual-edit__asked { color: var(--ink-2); font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.simulation-visual-edit label { font-size: 13px; color: var(--ink-2); }
+.simulation-stage-container .simulation-visual-edit textarea { box-sizing: border-box; width: 100%; height: auto; min-height: 84px; padding: 10px 12px; line-height: 1.5; resize: vertical; }
 
 /* Export menu on the player toolbar (unstyled Radix primitive: the workspace has no Radix Theme) */
 .sim-export-menu { z-index: 60; min-width: 260px; padding: 6px; border: 1px solid var(--line); border-radius: 10px;
@@ -863,3 +775,29 @@
 .simulation-facts p { margin: 0; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
 .simulation-facts ul { display: grid; gap: 6px; margin: 0; padding: 0; font-size: 14px; list-style: none; }
 .simulation-facts li strong { font-weight: 600; }
+
+/* one line for each reading, so most of them are in view with the sliders */
+.learn-readouts .sim-focus-readouts {
+  display: block;
+}
+.learn-readouts .sim-focus-readouts > div {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 12px;
+  padding: 5px 0;
+  border: 0;
+  border-bottom: 1px solid var(--sim-border);
+  border-radius: 0;
+  background: none;
+}
+.learn-readouts .sim-focus-readouts dt {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  font-size: 13px;
+}
+.learn-readouts .sim-focus-readouts dd {
+  margin: 0;
+  text-align: right;
+  font-size: 15px;
+}

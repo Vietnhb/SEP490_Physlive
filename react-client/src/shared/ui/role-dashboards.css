@@ -40,20 +40,21 @@
 [data-dashboard-role="manager"] [data-role-secondary] [data-panel] > strong { font-size:34px; }
 /* Administrator: identity governance, restrained blue, account health before platform analytics. */
 /* School: a campus operations console; roster, licence and quota belong together. */
-[data-dashboard-role="school"] { --role-accent:#087b70; --m3-primary:#087b70; --chart-1:#16887b; --chart-2:#599dac; --chart-3:#aebc67; --chart-4:#436f83; }
-[data-dashboard-role="school"] [data-kpi] { display:grid; grid-template-columns:1fr auto; min-height:102px; border-top:3px solid #16887b!important; }
-[data-dashboard-role="school"] [data-kpi] h2 { grid-column:1/-1; }
-[data-dashboard-role="school"] [data-kpi] h2 svg { width:18px; height:18px; color:#16887b!important; }
-[data-dashboard-role="school"] [data-kpi] p { grid-column:1/-1; }
+[data-dashboard-role="school"] { --role-accent:#2458b8; --m3-primary:#2458b8; --chart-1:#2f6bd0; --chart-2:#599dac; --chart-3:#aebc67; --chart-4:#436f83; }
+[data-dashboard-role="school"] [data-kpi] { display:grid; grid-template-columns:minmax(0,1fr) auto; align-content:center; column-gap:12px; min-height:112px; }
 [data-dashboard-role="school"] [data-school-campus] { grid-template-columns:minmax(0,1.9fr) minmax(270px,1fr); gap:16px; align-items:start; }
 [data-dashboard-role="school"] [data-school-roster], [data-dashboard-role="school"] [data-school-campus] > aside { gap:16px; }
-[data-dashboard-role="school"] [data-school-campus] > aside > section:first-child { border:0; border-radius:12px; padding:20px; background:#115c55; color:#fff; }
+[data-dashboard-role="school"] [data-school-campus] > aside > section:first-child { border:0; border-radius:12px; padding:20px; background:#1f4391; color:#fff; }
 [data-dashboard-role="school"] [data-school-campus] > aside > section:first-child h2,[data-dashboard-role="school"] [data-school-campus] > aside > section:first-child p,[data-dashboard-role="school"] [data-school-campus] > aside > section:first-child dt,[data-dashboard-role="school"] [data-school-campus] > aside > section:first-child dd { color:inherit; }
-[data-dashboard-role="school"] [data-school-campus] > aside > section:first-child a { background:#fff; color:#115c55; }
+[data-dashboard-role="school"] [data-school-campus] > aside > section:first-child a { background:#fff; color:#1f4391; }
 [data-dashboard-role="school"] .report-chart-distribution { gap:12px; min-height:128px; }
 [data-dashboard-role="school"] .report-chart-donut { width:104px; height:104px; }[data-dashboard-role="school"] .report-chart-donut > span { width:76px; height:76px; }[data-dashboard-role="school"] .report-chart-donut strong { font-size:22px; }
 [data-dashboard-role="school"] .report-chart-distribution ul { min-width:110px; }
 [data-dashboard-role="school"] [data-school-roster] > section:last-child a { padding:12px; border-radius:8px; }
+[data-dashboard-role="school"] [data-kpi] > :is(h2,strong,p) { grid-column:1; }
+[data-dashboard-role="school"] [data-kpi] > svg { grid-area:1 / 2 / span 3; align-self:center; width:60px; height:60px; margin:0; }
+@media(max-width:1100px) { [data-dashboard-role="school"] [data-kpi] > svg { width:40px; height:40px; }[data-dashboard-role="school"] [data-kpi] strong { font-size:22px; } }
+@media(max-width:680px) { [data-dashboard-role="school"] [data-kpi] { align-content:start; }[data-dashboard-role="school"] [data-kpi] > :is(strong,p) { grid-column:1/-1; }[data-dashboard-role="school"] [data-kpi] > svg { grid-area:1 / 2; align-self:start; width:36px; height:36px; } }
 /* Teacher: classroom cards and assignment follow-up, not an executive reporting wall. */
 [data-dashboard-role="teacher"] { --role-accent:#087f8c; --chart-1:#198e97; --chart-2:#5885b7; --chart-3:#d5a24b; --chart-4:#9984b4; }
 [data-dashboard-role="teacher"] [data-kpis] { border:1px solid var(--role-line); border-radius:10px; background:var(--role-surface); gap:0; overflow:hidden; }
@@ -79,6 +80,7 @@
 [data-reviewer-queue] > aside .report-chart-distribution { flex-direction:column; gap:16px; }[data-reviewer-queue] > aside .report-chart-distribution ul { width:100%; }
 /* Dark mode retains each role's accent and avoids bright white surfaces. */
 .dark [data-dashboard-role] { --role-surface:#1b2430; --role-bg:#222d3c; --role-ink:#e5ebf4; --role-muted:#a8b6c9; --role-line:#344153; }
+.dark [data-dashboard-role="school"] { --role-accent:#9dbcff; --m3-primary:#9dbcff; --chart-1:#6f9bf0; }
 .dark [data-dashboard-role="manager"] { --primary:#a79eff; --blue-ink:#b9b1ff; }
 .dark [data-dashboard-role="teacher"] [data-teacher-tools] > div:first-child { background:#24413f; color:#b4e6de; }
 @media(max-width:1100px) { [data-dashboard-role="manager"] [data-role-main],[data-dashboard-role="school"] [data-school-campus],[data-reviewer-queue] { grid-template-columns:minmax(0,1fr); }[data-dashboard-role="school"] [data-school-campus] > aside { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }[data-reviewer-queue] > aside { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; } }

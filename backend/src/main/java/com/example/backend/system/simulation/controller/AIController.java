@@ -43,8 +43,7 @@ public class AIController {
         byte[] picture;
         try { picture = file.getBytes(); }
         catch (IOException ex) { throw ApiException.badRequest("Không thể đọc ảnh đã tải lên"); }
-        String type = file.getContentType();
-        return jobs.run(job, "SIMULATION_RECOGNISE", Map.of("description", text == null ? "" : text), () -> ai.understandImage(picture, type, text));
+        return jobs.run(job, "SIMULATION_RECOGNISE", Map.of("description", text == null ? "" : text), () -> ai.understandImage(picture, text));
     }
 
     @PostMapping(path = "/generate", consumes = MediaType.APPLICATION_JSON_VALUE)

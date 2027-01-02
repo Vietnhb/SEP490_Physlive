@@ -14,7 +14,7 @@
 .currentSummary dd { margin: 0; font-size: 14px; line-height: 1.5; font-weight: 500; overflow-wrap: anywhere; }
 .planOptions + .planGuide { margin-top: 12px; }
 .planGuide { font-size: 12px; line-height: 1.6; color: var(--admin-muted); margin: 0 0 16px; }
-.notice { border: 1px solid var(--orange-6); border-radius: 8px; background: var(--orange-2); padding: 10px 12px; color: var(--orange-11); font-size: 12px; }
+.notice { border: 1px solid var(--orange-6); border-radius: 8px; background: var(--orange-2); padding: 10px 12px; color: var(--orange-11); font-size: 13px; }
 .planOptions { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px; }
 .planOption { display: flex; align-items: flex-start; gap: 12px; padding: 16px 14px; border: 1px solid var(--admin-border); border-radius: 10px; background: var(--admin-surface); cursor: pointer; min-width: 0; transition: border-color .15s ease, background .15s ease; }
 .planOption:hover:not(.disabledPlan) { background: var(--teal-2); border-color: var(--teal-7); }

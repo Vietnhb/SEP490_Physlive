@@ -1,0 +1,3 @@
+.reactions { display: inline-flex; flex: none; align-items: center; gap: 12px; color: var(--ink-2, var(--text-2)); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; line-height: 20px; }
+.reactions > span { display: inline-flex; align-items: center; gap: 5px; }
+.reactions svg { display: block; width: 15px; height: 15px; }

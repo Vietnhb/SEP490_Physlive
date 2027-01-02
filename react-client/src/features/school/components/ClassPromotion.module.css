@@ -1,0 +1,35 @@
+.steps {
+  display: flex;
+  list-style: none;
+  padding: 0;
+  margin: 0 0 20px;
+  font-size: var(--font-size-2);
+  color: var(--gray-11);
+}
+.steps li { flex: 1; padding: 8px 4px; border-bottom: 2px solid var(--gray-5); }
+.steps [aria-current] { border-color: var(--accent-9); color: var(--accent-11); font-weight: 600; }
+.fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; font-size: var(--font-size-2); }
+.full { grid-column: 1 / -1; }
+.fields label, .fields > div { display: grid; gap: 6px; min-width: 0; }
+.fields button { width: 100%; min-width: 0; }
+.list {
+  overflow: auto;
+  max-height: min(38vh, 350px);
+  border: 1px solid var(--gray-5);
+  border-radius: var(--radius-3);
+  font-size: var(--font-size-2);
+  overflow-wrap: anywhere;
+}
+/* one height whoever is listed: the dialog must not move under the pointer as people are added */
+.people { height: min(38vh, 300px); }
+.list p { margin: 8px 12px; }
+.row, .list details { padding: 10px 12px; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.row + .row, .list details + details { border-top: 1px solid var(--gray-4); }
+.row > div { min-width: 0; }
+.row small { display: block; color: var(--gray-11); }
+.list summary { cursor: pointer; font-weight: 500; }
+@media (max-width: 480px) {
+  .fields { grid-template-columns: 1fr; }
+  .steps { font-size: var(--font-size-1); }
+}

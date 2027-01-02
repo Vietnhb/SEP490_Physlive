@@ -21,6 +21,14 @@ import static com.example.backend.system.physics.model.SpecKeys.VALUE;
  *   <li>what a checked quantity is written from: its very value ({@code T1 = T}), or its rate of change (the heat passed each
  *       second, {@code dQ/dt = q}); and what a checked quantity adds up to over the run ({@code dq/dt = I});</li>
  *   <li>a sum or difference of checked quantities and settings of its own unit (the mass of two bodies, {@code m1 + m2});</li>
+ *   <li>the ratio of two checked quantities of one unit (the share of the kinetic energy lost, {@code W/W0});</li>
+ *   <li>the size, with or without a sign, of what is checked axis by axis (the grip along a curved road, from its
+ *       horizontal and vertical parts);</li>
+ *   <li>a distance by the theorem of Pythagoras from checked lengths and positions ({@code sqrt((x2-x1)^2 + (y2-y1)^2)});</li>
+ *   <li>what mathematics alone makes of checked quantities: the angle of a vector from its parts, a part of it from its
+ *       size and angle (an oscillation from its amplitude and phase), the angle between two directions, shares of a
+ *       whole, areas and volumes, the highest value so far, a state that is on or off, a clock, a count, the time an
+ *       even speed takes ({@link Workings});</li>
  *   <li>the direction (sign) of a checked quantity, written without a unit (the direction of an alternating current,
  *       {@code sign(i)}): it holds no physics of its own, so it is right whenever the quantity is;</li>
  *   <li>how much a checked quantity has changed since the start (the kinetic energy a collision has turned into other
@@ -51,6 +59,7 @@ final class DerivedQuantities {
     private final Set<String> trusted = new LinkedHashSet<>();
     /** Checked by a law or confirmed here: what a run may be read from. */
     private final Set<String> confirmed = new LinkedHashSet<>();
+    private final Workings workings;
 
     private DerivedQuantities(JsonNode model, List<LawChecks.Symbol> symbols, Map<String, String> inputs, Set<String> checked,
                               double[] time, double[] breaks, UnaryOperator<String> canonical) {
@@ -72,6 +81,7 @@ final class DerivedQuantities {
         trusted.addAll(inputs.keySet());
         trusted.add("t");
         confirmed.addAll(checked);
+        workings = new Workings(trusted, confirmed, unitOf, labelOf, computed, model.path(QUANTITIES), time, breaks, canonical);
     }
 
     /** The quantities the run confirms, each with how, in the order found (one may rest on another found before it). */
@@ -89,6 +99,7 @@ final class DerivedQuantities {
                 String id = quantity.path("id").asText();
                 if (confirmed.contains(id) || quantity.has("bookkeeping") || quantity.has("unsampled")) continue;
                 String how = quantity.has(VALUE) ? how(id, quantity.path(VALUE)) : still(id, quantity);
+                if (how == null) how = workings.how(id, quantity);
                 if (how == null) how = built(id, quantity);
                 if (how == null) continue;
                 trusted.add(id);
@@ -108,11 +119,71 @@ final class DerivedQuantities {
         if (noUnit.equals(unit) && value.isArray() && value.size() == 2 && "sign".equals(value.get(0).asText())
                 && value.get(1).isTextual() && trusted.contains(value.get(1).asText()))
             return "là chiều (dấu) của " + labelOf.getOrDefault(value.get(1).asText(), value.get(1).asText()) + " (" + value.get(1).asText() + ") đã đối chiếu";
+        if (value.isArray() && pythagoras(value, unit)) return "là khoảng cách tính theo định lí Pythagoras từ các độ dài, toạ độ đã đối chiếu";
+        if (noUnit.equals(unit) && value.isArray() && value.size() == 3 && "div".equals(value.get(0).asText())) {
+            String ratio = ratio(value.get(1), value.get(2));
+            if (ratio != null) return ratio;
+        }
         LawChecks.Symbol own = computed.get(id);
         if (own == null || own.values().length < 2) return null;
+        String size = size(own);
+        if (size != null) return size;
         if (!steady(own.values())) return changed(own);
         double level = own.values()[0];
         return unit.equals(timeUnit) ? instant(level) : reached(own, level);
+    }
+
+    /** The root of a sum or difference of squares of checked lengths, its sign turned or held above zero at most. */
+    private boolean pythagoras(JsonNode ast, String unit) {
+        if (!ast.isArray() || ast.size() != 2) return false;
+        String op = ast.get(0).asText();
+        if (op.equals("neg")) return pythagoras(ast.get(1), unit);
+        return op.equals("sqrt") && squares(ast.get(1), unit);
+    }
+
+    private boolean squares(JsonNode ast, String unit) {
+        if (!ast.isArray() || ast.size() != 3) return false;
+        JsonNode one = ast.get(1);
+        JsonNode other = ast.get(2);
+        return switch (ast.get(0).asText()) {
+            case "add", "sub" -> squares(one, unit) && squares(other, unit);
+            case "max" -> other.isNumber() && other.asDouble() == 0 && squares(one, unit);
+            case "pow" -> other.isNumber() && other.asDouble() == 2 && additive(one, unit);
+            default -> false;
+        };
+    }
+
+    /** One checked quantity over another of its unit; two settings alone say nothing about the run. */
+    private String ratio(JsonNode part, JsonNode whole) {
+        if (!part.isTextual() || !whole.isTextual()) return null;
+        String one = part.asText();
+        String other = whole.asText();
+        if (!trusted.contains(one) || !trusted.contains(other) || !confirmed.contains(one) && !confirmed.contains(other)) return null;
+        if (!java.util.Objects.equals(unitOf.get(one), unitOf.get(other))) return null;
+        return "là tỉ số của " + labelOf.getOrDefault(one, one) + " (" + one + ") và " + labelOf.getOrDefault(other, other) + " (" + other + ") đã đối chiếu";
+    }
+
+    /** The size of a vector whose parts along two or three axes are all checked, for the same object, kind and cause. */
+    private String size(LawChecks.Symbol own) {
+        if (own.get("of") == null || own.get("axis") != null) return null;
+        Map<String, Map<String, LawChecks.Symbol>> vectors = new LinkedHashMap<>();
+        for (LawChecks.Symbol part : computed.values()) {
+            if (part == own || part.get("axis") == null || !own.get("of").equals(part.get("of")) || !unitOf.get(own.id()).equals(unitOf.get(part.id()))) continue;
+            vectors.computeIfAbsent(part.get("role") + "|" + part.get("kind") + "|" + part.get("by"), ignored -> new LinkedHashMap<>()).put(part.get("axis"), part);
+        }
+        for (Map<String, LawChecks.Symbol> parts : vectors.values()) {
+            // a vector along one axis is that part itself; one unchecked part leaves the size unchecked
+            if (parts.size() < 2 || !parts.values().stream().allMatch(part -> confirmed.contains(part.id()))) continue;
+            double near = TOLERANCE * largest(own.values());
+            boolean fits = near > 0;
+            for (int i = 0; fits && i < own.values().length; i++) {
+                double sum = 0;
+                for (LawChecks.Symbol part : parts.values()) sum += part.values()[i] * part.values()[i];
+                fits = Math.abs(Math.abs(own.values()[i]) - Math.sqrt(sum)) <= near;
+            }
+            if (fits) return "là độ lớn gộp từ các thành phần đã đối chiếu: " + String.join(", ", parts.values().stream().map(LawChecks.Symbol::id).toList());
+        }
+        return null;
     }
 
     /**

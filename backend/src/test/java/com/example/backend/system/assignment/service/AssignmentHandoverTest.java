@@ -64,7 +64,7 @@ class AssignmentHandoverTest {
         when(current.requireCurrentUser()).thenReturn(replacement);
         ClassTeacherAssignment link = new ClassTeacherAssignment(); link.setSchoolClass(classroom);
         when(teachers.findActiveByTeacherId(2)).thenReturn(List.of(link));
-        when(assignments.findBySchoolClassIdOrderByAssignedAtDesc(classroom.getId())).thenReturn(List.of(assignment));
+        when(assignments.findBySchoolClassIdInOrderByAssignedAtDesc(List.of(classroom.getId()))).thenReturn(List.of(assignment));
         var result = service.forTeacher().getFirst();
         assertTrue(result.canManage()); assertEquals(1, result.assignedById());
     }

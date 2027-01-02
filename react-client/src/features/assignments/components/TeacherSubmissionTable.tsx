@@ -1,4 +1,4 @@
-import { TrialChart } from "./TrialChart";
+import { TeacherReplies } from "./TeacherReplies";
 import StudentProfileDialog from "./StudentProfileDialog";
 import { useMemo, useRef, useState, type FormEvent } from "react";
 import { Dialog, Tabs } from "radix-ui";
@@ -126,10 +126,13 @@ function CanvasRow({ studentId, studentName, submission, dueAt, hasProfile, canM
   </tr>;
 }
 
-const trialUnit = (unit?: string) => unit ? ` (${prettyUnit(unit)})` : "";
+function handInText(submission: AssignmentSubmission) {
+  if (submission.completedAt) return "Nộp lúc " + formatDateTime(submission.completedAt);
+  return submission.gradingStatus === "RETURNED" ? "Bên dưới là bài nộp lần trước" : "Học sinh chưa nộp bài";
+}
 
 /** Everything the student handed in, as the grading dialog shows it. */
-function SubmittedWork({ submission, details, reference, criteria, measurement, parameterInvestigation, freeExploration, investigation, measurementTolerance }: Readonly<{ submission: AssignmentSubmission; details: ReturnType<typeof predictionDetails>; reference: string; criteria: MeasurementCriteria; measurement: boolean; parameterInvestigation: boolean; freeExploration: boolean; investigation: Investigation; measurementTolerance?: number }>) {
+function SubmittedWork({ submission, maxScore, details, reference, criteria, measurement, parameterInvestigation, freeExploration, investigation, measurementTolerance }: Readonly<{ submission: AssignmentSubmission; maxScore: number; details: ReturnType<typeof predictionDetails>; reference: string; criteria: MeasurementCriteria; measurement: boolean; parameterInvestigation: boolean; freeExploration: boolean; investigation: Investigation; measurementTolerance?: number }>) {
   const own = versionVerdict(submission, measurementTolerance);
   const measured = details.estimatedValue;
   const expected = criteria?.expectedValue;
@@ -140,7 +143,7 @@ function SubmittedWork({ submission, details, reference, criteria, measurement, 
   const unit = criteria?.unit ? " " + prettyUnit(criteria.unit) : "";
   return <section className="grade-answer" aria-label="Nội dung bài làm đầy đủ">
     <span style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}><span className={"badge " + canvasTone(submission)}>{gradingLabel(submission)}</span>
-      <small className="muted">{submission.completedAt ? "Nộp lúc " + formatDateTime(submission.completedAt) : "Học sinh chưa nộp bài"}</small></span>
+      <small className="muted">{handInText(submission)}</small></span>
     <dl className="grade-facts">
       {!measurement && !parameterInvestigation && !freeExploration && <div><dt>Dự đoán / câu trả lời ban đầu</dt><dd>{details.answer || "—"}</dd></div>}
       {own && <div><dt>Đề riêng {own.code}</dt><dd>{[...own.version.varied.map(range => `${capitalised(range.label)} = ${viNumber(own.version.values[range.name], 6)} ${prettyUnit(range.unit)}`.trim()),
@@ -152,10 +155,6 @@ function SubmittedWork({ submission, details, reference, criteria, measurement, 
       {!measurement && !parameterInvestigation && !freeExploration && <div><dt>Lập luận</dt><dd className={details.reasoning ? "" : "muted"}>{details.reasoning || "Chưa có lập luận."}</dd></div>}
       {parameterInvestigation && <div><dt>Tham số khảo sát</dt><dd>{investigation?.parameterLabel || "Tham số mô phỏng"}</dd></div>}
       {parameterInvestigation && <div><dt>Đại lượng quan sát</dt><dd>{investigation?.outcomeLabel ? taskName(investigation.outcomeLabel) : "Kết quả mô phỏng"}</dd></div>}
-      {parameterInvestigation && details.investigationTrials.length > 0 && <div><dt>Kết quả các lần thử</dt><dd><div className="table-scroll"><table className="table"><thead><tr><th scope="col">Lần</th><th scope="col">{investigation?.parameterLabel || "Tham số"}</th><th scope="col">{investigation?.outcomeLabel ? taskName(investigation.outcomeLabel) : "Kết quả"}</th></tr></thead><tbody>{details.investigationTrials.map((trial, index) => <tr key={`${trial.parameterValue}-${index}`}><td>{index + 1}</td><td>{viNumber(trial.parameterValue, 6)} {prettyUnit(trial.parameterUnit ?? "")}</td><td>{viNumber(trial.outcomeValue, 6)} {prettyUnit(trial.outcomeUnit ?? "")}</td></tr>)}</tbody></table></div>
-        <TrialChart points={details.investigationTrials.map(trial => ({ x: trial.parameterValue, y: trial.outcomeValue }))}
-          x={[investigation?.parameterLabel || "Tham số", trialUnit(details.investigationTrials[0].parameterUnit)].join("")} y={[investigation?.outcomeLabel ? taskName(investigation.outcomeLabel) : "Kết quả", trialUnit(details.investigationTrials[0].outcomeUnit)].join("")} /></dd></div>}
-      {parameterInvestigation && details.investigationTrials.length === 0 && <div><dt>Kết quả các lần thử</dt><dd className="muted">Học sinh không ghi lần thử nào.</dd></div>}
       {freeExploration && details.explorationTrials.length > 0 && <div><dt>Nhật ký khám phá</dt><dd className="grade-exploration-trials">
         {details.explorationTrials.map((trial, index) => <details key={trial.settings.map(item => `${item.key}=${item.value}`).join("|")} className="grade-exploration-trial">
           <summary>
@@ -178,27 +177,41 @@ function SubmittedWork({ submission, details, reference, criteria, measurement, 
       </dd></div>}
       {freeExploration && details.explorationTrials.length === 0 && <div><dt>Nhật ký khám phá</dt><dd className="muted">Học sinh không ghi lần thử nào.</dd></div>}
       <div><dt>Kết luận</dt><dd className={details.conclusion ? "" : "muted"}>{details.conclusion || "Chưa có kết luận."}</dd></div>
+      {submission.completedAt && submission.gradingStatus === "PENDING" && <TeacherReplies assignmentId={submission.assignmentId} studentId={submission.studentId} round={submission.completedAt} maxScore={maxScore}
+        wrap={list => <div><dt>Nhận xét các lần trước</dt><dd>{list}</dd></div>} />}
     </dl>
   </section>;
 }
 
+/** The question opens at the end of the form, which may be below what its panel shows. */
+const bringIntoView = (box: HTMLElement | null) => { box?.scrollIntoView({ block: "nearest" }); };
+
 /** The grading form's buttons: save the grade, or hand the work back after a confirmation. */
-function GradeActions({ confirming, busy, studentName, before, canReturn, onAsk, onCancel, onConfirm }: Readonly<{
+function GradeActions({ confirming, busy, studentName, unsavedScore, before, canReturn, onAsk, onCancel, onConfirm }: Readonly<{
   confirming: boolean; busy: boolean; studentName: string;
+  /** A score is typed in that returning the work will drop. */
+  unsavedScore: boolean;
   /** The strict deadline the work has to be handed in again before. */
   before?: string; canReturn: boolean; onAsk: () => void; onCancel: () => void; onConfirm: () => void;
 }>) {
-  if (confirming) return <fieldset className="grade-confirm" data-ui="group" aria-label="Xác nhận trả bài"><p>Trả bài cho {studentName} làm lại? Điểm và nhận xét trước đó được lưu trong lịch sử; học sinh sẽ cần nộp lại{before ? <> <b>trước {formatDateTime(before)}</b>, quá hạn là 0 điểm vì bài không nhận nộp trễ</> : null}.</p>
+  if (confirming) return <fieldset ref={bringIntoView} className="grade-confirm" data-ui="group" aria-label="Xác nhận trả bài"><p>Trả bài cho {studentName} làm lại? Học sinh sẽ thấy nhận xét và lý do bạn ghi ở trên. {unsavedScore ? "Bài trả lại không có điểm nên điểm đang nhập sẽ không được lưu. " : ""}Học sinh cần nộp lại{before ? <> <b>trước {formatDateTime(before)}</b>, quá hạn là 0 điểm vì bài không nhận nộp trễ</> : null}.</p>
     <span className="actions" style={{ gap: 8, justifyContent: "flex-end" }}><button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={onCancel}>Hủy</button><button type="button" className="btn btn-sm btn-danger" disabled={busy} onClick={onConfirm}>Xác nhận trả bài</button></span></fieldset>;
   return <div className="actions" style={{ gap: 8, justifyContent: "space-between" }}>{canReturn ? <button type="button" className="btn btn-ghost" disabled={busy} onClick={onAsk}>Trả bài làm lại</button> : <span />}
     <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? "Đang lưu…" : "Xác nhận điểm"}</button></div>;
 }
 
-/** The grade and comment, read-only, when this teacher cannot grade the submission. */
+/** What came of the work, read-only: waiting to be redone, or graded by someone else. */
 function GradeResult({ submission, maxScore }: Readonly<{ submission: AssignmentSubmission; maxScore: number }>) {
-  return <section className="grade-form" aria-label="Kết quả chấm"><b style={{ fontWeight: 600 }}>Kết quả chấm</b>
-    <p style={{ margin: 0 }}>{resultText(submission, maxScore)}</p>
-    {submission.gradedByName && <small className="muted">Người chấm: {submission.gradedByName}</small>}<p className="prose" style={{ margin: 0 }}>{submission.feedback || "Chưa có nhận xét."}</p></section>;
+  if (submission.gradingStatus === "RETURNED") return <section className="grade-form" aria-label="Bài đã trả">
+    <div><b className="grade-result-h">Đã trả bài làm lại</b><small className="muted" style={{ display: "block" }}>Đang chờ học sinh nộp lại. Nộp xong mới chấm điểm được.</small></div>
+    <TeacherReplies assignmentId={submission.assignmentId} studentId={submission.studentId} round={submission.gradingStatus} maxScore={maxScore} wrap={list => <div className="grade-result-log">{list}</div>} />
+  </section>;
+  const graded = submission.score != null && Boolean(submission.completedAt);
+  return <section className="grade-form" aria-label="Kết quả chấm">
+    <div><b className="grade-result-h">Kết quả chấm</b>{submission.gradedByName && <small className="muted" style={{ display: "block" }}>Người chấm: {submission.gradedByName}</small>}</div>
+    {graded ? <p className="grade-result-score"><strong>{gradeText(submission.score)}</strong>/{gradeText(maxScore)}{submission.gradingStatus === "AI_GRADED" && <small className="muted"> Điểm tạm</small>}</p> : <p style={{ margin: 0 }}>{resultText(submission, maxScore)}</p>}
+    {submission.feedback && <div><small className="muted">Nhận xét</small><p className="prose" style={{ margin: "2px 0 0" }}>{submission.feedback}</p></div>}
+  </section>;
 }
 
 /** Status badge tone of the design canvas. */
@@ -290,8 +303,8 @@ export function TeacherSubmissionTable({ record, students, filter, query, onGrad
     if (selected.gradingStatus === "TEACHER_CONFIRMED" && !reason.trim()) { setActionError("Vui lòng nhập lý do trả lại bài đã xác nhận điểm."); return; }
     setBusy(true); setActionError("");
     try {
-      await onReopen(selected.id, reason.trim() || undefined);
-      setGradingId(""); setConfirmReturn(false); setNotice(`Đã trả bài cho ${selectedName} làm lại. Điểm trước đó được giữ trong lịch sử.`);
+      await onReopen(selected.id, reason.trim() || undefined, feedback.trim() || undefined);
+      setGradingId(""); setConfirmReturn(false); setNotice(`Đã trả bài cho ${selectedName} làm lại. Học sinh thấy nhận xét và lý do bạn ghi.`);
     } catch (error) { setActionError(apiMessage(error, "Chưa thể trả bài cho học sinh làm lại.")); }
     finally { setBusy(false); }
   };
@@ -329,7 +342,7 @@ export function TeacherSubmissionTable({ record, students, filter, query, onGrad
             <Tabs.List className="tabs" aria-label="Nội dung bài nộp" style={{ padding: "0 20px" }}><Tabs.Trigger value="work">Bài làm & chấm điểm</Tabs.Trigger><Tabs.Trigger value="history">Lịch sử điểm</Tabs.Trigger></Tabs.List>
             <Tabs.Content value="work" className="card-b dialog-scroll grade-work-panel">
               {selected && <div className="grade-grid">
-                <SubmittedWork submission={selected} details={selectedDetails} reference={reference} criteria={criteria} measurement={measurement} parameterInvestigation={parameterInvestigation} freeExploration={freeExploration} investigation={investigation} measurementTolerance={measurementTolerance} />
+                <SubmittedWork submission={selected} maxScore={maxScore} details={selectedDetails} reference={reference} criteria={criteria} measurement={measurement} parameterInvestigation={parameterInvestigation} freeExploration={freeExploration} investigation={investigation} measurementTolerance={measurementTolerance} />
                 {canManage && selected.completedAt ? <form className="grade-form" onSubmit={event => void submitGrade(event)}>
                   <div><b style={{ fontWeight: 600 }}>Chấm điểm</b><small className="muted" style={{ display: "block" }}>Thang điểm tối đa: {gradeText(maxScore)}</small></div>
                   <label className="field"><span>Điểm</span><DecimalInput className="input" min={0} max={maxScore} required disabled={busy} value={score} onValueChange={setScore} placeholder="Ví dụ 8,5" /></label>
@@ -337,7 +350,7 @@ export function TeacherSubmissionTable({ record, students, filter, query, onGrad
                   <label className="field"><span>{selected.gradingStatus === "TEACHER_CONFIRMED" ? "Lý do thay đổi điểm / trả bài (bắt buộc)" : "Lý do / ghi chú (không bắt buộc)"}</span>
                     <textarea className="input" rows={2} maxLength={2000} disabled={busy} required={selected.gradingStatus === "TEACHER_CONFIRMED"} value={reason} onChange={event => setReason(event.target.value)} placeholder="Nêu lý do để lưu trong lịch sử…" /></label>
                   {actionError && <p className="badge b-danger" role="alert" style={{ margin: 0, whiteSpace: "normal" }}>{actionError}</p>}
-                  <GradeActions confirming={confirmReturn} busy={busy} studentName={selectedName} before={record.assignment.allowLateSubmission === false ? record.assignment.dueAt : undefined} canReturn={record.assignment.status === "ACTIVE"}
+                  <GradeActions confirming={confirmReturn} busy={busy} studentName={selectedName} unsavedScore={score.trim() !== "" && Number(score) !== selected.score} before={record.assignment.allowLateSubmission === false ? record.assignment.dueAt : undefined} canReturn={record.assignment.status === "ACTIVE"}
                     onAsk={() => setConfirmReturn(true)} onCancel={() => setConfirmReturn(false)} onConfirm={() => void reopen()} />
                 </form> : <GradeResult submission={selected} maxScore={maxScore} />}
               </div>}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ThrowIllustration } from "./PhysicsGlyph";
 
 export type BuildPhase = "read" | "analyse" | "build" | "open";
@@ -59,6 +59,16 @@ export default function BuildingProgress({ phase, since }: Readonly<{ phase: Bui
       {phase !== "open" && <p className="building-card__note">Tải lại hay rời trang, hệ thống vẫn làm tiếp.</p>}
     </div>
   </div>;
+}
+
+/** A line that says the drawing on stage is being done again, and for how long: the scene itself stays usable. */
+export function RedrawNote({ since, children }: Readonly<{ since: number; children: ReactNode }>) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = globalThis.setInterval(() => setNow(Date.now()), 1000);
+    return () => globalThis.clearInterval(timer);
+  }, []);
+  return <><span className="simulation-recomputing__spinner" aria-hidden="true" /><span>{children}</span><time aria-hidden="true">{clock(Math.max(0, Math.floor((now - since) / 1000)))}</time></>;
 }
 
 /** The inspector while nothing is built yet but work is running: the shape of the readings to come, not an empty column. */

@@ -11,7 +11,7 @@
     <path d="M205 216 L211 224 L217 216"/>
   </g>
   <circle cx="160" cy="34" r="4.5" fill="#0B3262"/>
-  <circle cx="211" cy="183" r="20" fill="#23919A" stroke="#0B3262" stroke-width="2.5"/>
+  <circle cx="211" cy="183" r="20" fill="#2F6FD6" stroke="#0B3262" stroke-width="2.5"/>
   <circle cx="203" cy="175" r="5" fill="#FFFFFF" fill-opacity="0.55"/>
   <text x="176" y="96" font-family="JetBrains Mono, monospace" font-size="15" fill="#0B3262">θ</text>
   <text x="168" y="130" font-family="JetBrains Mono, monospace" font-size="13" fill="#0B3262">l</text>

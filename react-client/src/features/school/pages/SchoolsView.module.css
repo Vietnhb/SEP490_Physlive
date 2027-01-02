@@ -44,3 +44,7 @@
 @media(max-width:1150px) { .layout { grid-template-columns:minmax(0,1fr); }.insights { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(max-width:700px) {.headingActions { gap:8px; }.heading h1 { font-size:23px; }.insights { grid-template-columns:minmax(0,1fr); }.table :global(.rt-TableRootTable) { min-width:620px; }.pagination { align-items:flex-start; } }
 .page.page > .layout { margin-top:20px; }
+.planFacts { grid-column:1/-1; display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:10px 14px; margin:0; padding:12px 14px; border-radius:10px; background:var(--gray-2); }
+.planFacts dt { color:var(--gray-11); font-size:12.5px; }
+.planFacts dd { margin:2px 0 0; color:var(--gray-12); font-size:14px; font-weight:600; font-variant-numeric:tabular-nums; }
+.planNote { grid-column:1/-1; margin:0; color:var(--gray-11); font-size:13px; line-height:1.5; }

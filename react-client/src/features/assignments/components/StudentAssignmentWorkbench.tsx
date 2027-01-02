@@ -1,16 +1,17 @@
 import { ShimmerBlock } from "../../../shared/ui/Shimmer";
 import { missedDeadline } from "../model/assignmentDeadline";
+import { useMediaQuery } from "../../../shared/hooks/useMediaQuery";
 import { useAssignmentClock } from "../../../shared/hooks/useAssignmentClock";
 import { Badge, Button, Callout, Heading, IconButton, Text, TextArea } from "@radix-ui/themes";
 import s from "./StudentWorkbench.module.css";
 import PhysicsScene from "../../simulation/components/BackendSimulationView";
 import LearningIcon from "../../../shared/ui/LearningIcon";
-import type { Assignment, AssignmentActivityType, ExplorationTrial, InvestigationTrial, Simulation } from "../../../shared/types/physlive";
+import type { Assignment, AssignmentActivityType, ExplorationTrial, Simulation } from "../../../shared/types/physlive";
 import SavedScene from "../../simulation/components/SavedScene";
 import { FormulaReview, SimulationParameterControl } from "../../simulation/components/SimulationReview";
 import { useStudentSceneLab } from "../hooks/useStudentSceneLab";
+import { TeacherReplies } from "./TeacherReplies";
 import { StudentLabNotebook } from "./StudentLabNotebook";
-import { TrialChart } from "./TrialChart";
 import { labFields } from "../model/labTrials";
 import { hasSavedScene } from "../../simulation/api/simulationUnderstandingApi";
 import { interpolateAtTime, learningSeries, numberLabel, type LearningControl } from "../../simulation/model/learningModel";
@@ -58,7 +59,6 @@ type AssignmentWorkbenchProps = {
   parameterInitialValues: Record<string, number>;
   parameterDraft: Record<string, string>;
   parameterError: string;
-  investigationTrials: InvestigationTrial[];
   explorationTrials: ExplorationTrial[];
   teacherPrompt: string;
   onBack: () => void;
@@ -74,13 +74,11 @@ type AssignmentWorkbenchProps = {
   onSeekTime: (time: number) => void;
   onTimeChange: (time: number) => void;
   onPlaybackEnd: () => void;
-  onTrialsChange: (investigation: InvestigationTrial[], exploration: ExplorationTrial[]) => void;
+  onTrialsChange: (exploration: ExplorationTrial[]) => void;
   onTrialRecorded: (settings: Record<string, number>) => void;
   onParameterChange: (key: string, value: string) => void;
   onParameterReset: () => void;
 };
-
-const axis = (name: string, unit?: string) => unit ? `${name} (${prettyUnit(unit)})` : name;
 
 /** Where the student is: 0 predicting, 1 observing, 2 writing the conclusion, 3 handed in. */
 function progressStep(submitted: boolean, predicted: boolean, conclusion: string) {
@@ -98,11 +96,32 @@ function stepClass(index: number, active: number) {
 function AssignmentResult({ assignment }: Readonly<{ assignment: Assignment }>) {
   const graded = assignment.score != null && !assignment.retryAllowed;
   const confirmed = assignment.gradingStatus === "TEACHER_CONFIRMED";
-  if (!graded && !assignment.feedback) return null;
+  // work waiting to be redone shows the comment in the notice at the top
+  if (assignment.retryAllowed || (!graded && !assignment.feedback)) return null;
   return <section className={s.part} aria-label="Kết quả bài tập">
     {graded && <div className={s.score}><strong>{gradeText(assignment.score)}<small>/{gradeText(assignment.maxScore ?? 10)}</small></strong><Badge color={confirmed ? "green" : "amber"} size="2">{confirmed ? "Đã xác nhận" : "Tạm tính · Chờ xác nhận"}</Badge></div>}
     {assignment.feedback && <div><small>Nhận xét của giáo viên</small><p>{assignment.feedback}</p></div>}
   </section>;
+}
+
+const tidy = (value: number) => Number(value.toFixed(10));
+
+/** A slider value kept out of the locked range around the mystery value: the nearest step the server takes, on the side it was moved to. */
+function outsideLock(value: number, parameter: { min?: number; max?: number; step?: number }, mystery: { value: number; window: number }) {
+  const open = (point: number) => Math.abs(point - mystery.value) >= mystery.window; // the server's own rule
+  if (open(value)) return value;
+  const { min = -Infinity, max = Infinity } = parameter;
+  const step = parameter.step && parameter.step > 0 ? parameter.step : mystery.window / 10;
+  const base = Number.isFinite(min) ? min : 0;
+  const start = Math.round((value - base) / step);
+  const search = (direction: 1 | -1) => {
+    for (let index = start; ; index += direction) {
+      const point = tidy(base + index * step);
+      if (point < min || point > max) return null;
+      if (open(point)) return point;
+    }
+  };
+  return (value < mystery.value ? search(-1) ?? search(1) : search(1) ?? search(-1)) ?? value;
 }
 
 export function AssignmentWorkbench({
@@ -133,7 +152,6 @@ export function AssignmentWorkbench({
   parameterInitialValues,
   parameterDraft,
   parameterError,
-  investigationTrials,
   explorationTrials,
   teacherPrompt,
   onBack,
@@ -162,6 +180,7 @@ export function AssignmentWorkbench({
   const lab = useStudentSceneLab(assignment.id, savedScene, measuring, version?.values);
   const [mysteryHit, setMysteryHit] = useState(false);
   // the readings and the data tables of the player go under its controls and under the sliders
+  const oneColumn = useMediaQuery("(max-width: 980px)"); // the width at which .work folds
   const [readingsSlot, setReadingsSlot] = useState<HTMLElement | null>(null);
   const [dataSlot, setDataSlot] = useState<HTMLElement | null>(null);
   const questions = typeof assignment.questions === "object" ? assignment.questions : null;
@@ -241,24 +260,25 @@ export function AssignmentWorkbench({
   type SceneParameter = NonNullable<typeof savedScene>["parameters"][number];
   // the mystery value stays a mystery: the run near it is never solved, the student has to work it out
   const updateParameter = (parameter: SceneParameter, value: number) => {
-    if (mystery && parameter.name === mystery.name && Math.abs(value - mystery.value) < mystery.window) { setMysteryHit(true); return; }
-    setMysteryHit(false);
-    lab.update(parameter, value);
+    const allowed = mystery && parameter.name === mystery.name ? outsideLock(value, parameter, mystery) : value;
+    setMysteryHit(allowed !== value);
+    lab.update(parameter, allowed);
   };
   const isOwn = (parameter: SceneParameter) => Boolean(version && parameter.name in version.values);
-  /** The sliders under the scene, the parameter under study first; what the student cannot change is only listed. */
+  /** The sliders, the parameter under study first; what the student cannot change is only listed. They stand on the worksheet beside the scene, or under the scene where there is one column. */
   const renderSliders = (parameters: readonly SceneParameter[]) => {
     const fixed = parameters.filter(parameter => measuring || isOwn(parameter));
     const free = parameters.filter(parameter => !fixed.includes(parameter))
       .sort((a, b) => Number(b.name === investigation?.parameterKey) - Number(a.name === investigation?.parameterKey));
-    return <section className={s.sliders} aria-label="Thông số mô phỏng">
+    return <section className={oneColumn ? s.sliders : `${s.part} ${s.sliders}`} aria-label="Thông số mô phỏng">
       <header><h3>Thông số{lab.recomputing && <small aria-live="polite"> · đang tính lại…</small>}</h3>{lab.changed && <Button type="button" size="1" variant="soft" onClick={lab.reset}><LearningIcon name="reset" />Về thông số của đề</Button>}</header>
       {free.length > 0 && <div className={s.sliderGrid}>{free.map(parameter => <div key={parameter.name} className={parameter.name === investigation?.parameterKey ? s.focus : undefined}>
-        <SimulationParameterControl parameter={parameter} value={lab.values[parameter.name] ?? parameter.value} onChange={value => updateParameter(parameter, value)} /></div>)}</div>}
+        <SimulationParameterControl parameter={parameter} value={lab.values[parameter.name] ?? parameter.value} onChange={value => updateParameter(parameter, value)}
+          locked={mystery && parameter.name === mystery.name ? { from: tidy(mystery.value - mystery.window), to: tidy(mystery.value + mystery.window) } : undefined} />
+        {mysteryHit && mystery && parameter.name === mystery.name && <p className={s.hit} role="alert"><PersonalIcon name="mystery" size={18} /><span>{viNumber(mystery.value, 6)} {prettyUnit(mystery.unit)} là giá trị bí ẩn nên vùng quanh nó bị khóa. Thử các giá trị ngoài vùng khóa rồi suy ra đáp số.</span></p>}</div>)}</div>}
       {measuring && <p className={s.why}>Bài đo giữ nguyên thông số của đề để kết quả của bạn so được với đáp án.</p>}
       {fixed.length > 0 && <dl className={s.fixed} title={version ? "Cố định theo đề riêng của bạn" : undefined}>{fixed.map(parameter => <div key={parameter.name}>
         <dt>{sentenceCase(parameter.label || parameter.name)}</dt><dd>{viNumber(lab.values[parameter.name] ?? parameter.value, 6)} {prettyUnit(parameter.unit ?? "")}</dd></div>)}</dl>}
-      {mysteryHit && mystery && <p className={s.hit} role="alert"><PersonalIcon name="mystery" size={18} />Từ {viNumber(mystery.value - mystery.window)} đến {viNumber(mystery.value + mystery.window)} {prettyUnit(mystery.unit)} bị khóa. Hãy thử giá trị khác rồi suy ra.</p>}
       {lab.error && <p className={s.problem} role="alert">{lab.error} Hình và số liệu đang là của lần tính trước.</p>}
     </section>;
   };
@@ -271,7 +291,7 @@ export function AssignmentWorkbench({
     {renderSimulation()}
     {savedScene && <>
       <div className={s.under} ref={setReadingsSlot} />
-      {savedScene.parameters.length > 0 && !missed && renderSliders(savedScene.parameters)}
+      {savedScene.parameters.length > 0 && !missed && oneColumn && renderSliders(savedScene.parameters)}
       <details className={s.more}><summary>Bảng số liệu và đồ thị</summary><div ref={setDataSlot} /></details>
       {(savedScene.explanation || (savedScene.formulas?.length ?? 0) > 0) && !missed && <details className={`${s.more} student-formulas`}><summary>Công thức và giải thích</summary>
         {savedScene.explanation && <Text as="p" size="2" className="simulation-explanation">{savedScene.explanation}</Text>}
@@ -300,11 +320,6 @@ export function AssignmentWorkbench({
   };
 
   const renderTrials = () => {
-    if (activityType === "PARAMETER_INVESTIGATION" && investigationTrials.length > 0) return <section className={s.part} aria-label="Kết quả các lần khảo sát"><h3>Các lần thử</h3>
-      <table className={s.runs}><thead><tr><th scope="col">#</th><th scope="col">{investigation?.parameterLabel || "Tham số"}</th><th scope="col">{investigation?.outcomeLabel ? taskName(investigation.outcomeLabel) : "Kết quả quan sát"}</th><th aria-hidden="true" /></tr></thead>
-        <tbody>{investigationTrials.map((trial, index) => <tr key={`${trial.parameterValue}-${index}`}><td>{index + 1}</td><td>{viNumber(trial.parameterValue, 6)} {prettyUnit(trial.parameterUnit ?? "")}</td><td>{viNumber(trial.outcomeValue, 6)} {prettyUnit(trial.outcomeUnit ?? "")}</td><td /></tr>)}</tbody></table>
-      <TrialChart points={investigationTrials.map(trial => ({ x: trial.parameterValue, y: trial.outcomeValue }))}
-        x={axis(investigation?.parameterLabel || "Tham số", investigationTrials[0].parameterUnit)} y={axis(investigation?.outcomeLabel ? taskName(investigation.outcomeLabel) : "Kết quả quan sát", investigationTrials[0].outcomeUnit)} /></section>;
     if (activityType === "FREE_EXPLORATION" && explorationTrials.length > 0) return <section className={s.part} aria-label="Các cấu hình đã khám phá"><h3>Các lần thử</h3>
       <ol className={s.tried}>{explorationTrials.map((trial, index) => <li key={trial.settings.map(item => `${item.key}=${item.value}`).join("|")}>
         <span>Lần {index + 1}</span><span>{trial.settings.map(item => `${item.label}: ${viNumber(item.value, 6)}${item.unit ? ` ${prettyUnit(item.unit)}` : ""}`).join(" · ")}</span></li>)}</ol></section>;
@@ -312,12 +327,16 @@ export function AssignmentWorkbench({
   };
 
   const keepsNotebook = savedScene && !assignmentSubmitted && savedScene.parameters.length > 0 && (activityType === "PARAMETER_INVESTIGATION" || activityType === "FREE_EXPLORATION");
+  const renderReplies = (box: string) => <TeacherReplies assignmentId={assignment.id} maxScore={assignment.maxScore ?? 10}
+    round={[assignment.gradingStatus, assignment.completedAt, assignment.score].join("|")}
+    wrap={list => <section className={box} aria-label="Lịch sử chấm và nhận xét"><h3>Lịch sử chấm và nhận xét</h3>{list}</section>} />;
   const renderExperiment = () => <div className={s.work}>
     {renderBench()}
-    <section className={`${s.card} ${s.sheet}`} aria-label="Phiếu làm bài">
+    <section className={s.card} aria-label="Phiếu làm bài">
       <AssignmentResult assignment={assignment} />
       {version && <PersonalTicket version={version} />}
       {renderTask()}
+      {savedScene && savedScene.parameters.length > 0 && !oneColumn && renderSliders(savedScene.parameters)}
       {keepsNotebook && <StudentLabNotebook assignmentId={assignment.id} parameters={savedScene.parameters} values={lab.values}
         timeline={lab.run?.timeline ?? savedScene.simulationSpec.solverTimeline}
         fieldMeta={fields}
@@ -326,11 +345,12 @@ export function AssignmentWorkbench({
         onInsert={text => onConclusionChange(conclusionInput.trim() ? conclusionInput.trimEnd() + "\n\n" + text : text)} />}
       {assignmentSubmitted && renderTrials()}
       {assignmentSubmitted ? renderHandedIn() : renderAnswer()}
+      {renderReplies(s.part)}
     </section>
   </div>;
 
   const renderPrediction = () => <>
-    {assignment.feedback && <div className={s.card}><AssignmentResult assignment={assignment} /></div>}
+    {assignment.feedback && !assignment.retryAllowed && <div className={s.card}><AssignmentResult assignment={assignment} /></div>}
     <form className={`${s.card} ${s.predict}`} onSubmit={onSubmitPrediction}>
       <h2>Dự đoán của bạn</h2>
       <div className={s.predictFields}>
@@ -345,6 +365,7 @@ export function AssignmentWorkbench({
         <Button type="submit" size="3" loading={isSubmittingPrediction} disabled={closed || isSubmittingPrediction || !predictionInput.trim()}>{isSubmittingPrediction ? "Đang gửi…" : "Gửi dự đoán và mở mô phỏng"}</Button>
       </div>
     </form>
+    {renderReplies(`${s.card} ${s.part}`)}
   </>;
 
   const renderStage = () => {
@@ -372,7 +393,7 @@ export function AssignmentWorkbench({
       </div>
     </header>
     {closed && <Callout.Root color="gray" size="1" className={s.alert} role="status"><Callout.Icon><LearningIcon name="shield" /></Callout.Icon><Callout.Text>Giáo viên đã đóng bài này nên hiện chưa nộp được. Phần bạn viết vẫn được giữ trên máy này để làm tiếp khi bài mở lại.</Callout.Text></Callout.Root>}
-    {assignment.retryAllowed && <Callout.Root color="amber" size="1" className={s.alert}><Callout.Icon><LearningIcon name="message" /></Callout.Icon><Callout.Text>Bài được trả lại để làm lại.{assignment.returnReason ? <> Lý do của giáo viên: <strong>{assignment.returnReason}</strong></> : " Xem nhận xét và gửi lại bài làm."}</Callout.Text></Callout.Root>}
+    {assignment.retryAllowed && <Callout.Root color="amber" size="1" className={s.alert}><Callout.Icon><LearningIcon name="message" /></Callout.Icon><Callout.Text className={s.returned}>Bài được trả lại để làm lại.{assignment.feedback && <span>Nhận xét của giáo viên: <strong>{assignment.feedback}</strong></span>}{assignment.returnReason && <span>Lý do: <strong>{assignment.returnReason}</strong></span>}</Callout.Text></Callout.Root>}
     {renderStage()}
   </section>;
 }

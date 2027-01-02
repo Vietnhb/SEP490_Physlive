@@ -1,4 +1,4 @@
-import type { ExplorationTrial, InvestigationTrial } from "../../../shared/types/physlive";
+import type { ExplorationTrial } from "../../../shared/types/physlive";
 import type { SimulationParameter } from "../../simulation/api/simulationUnderstandingApi";
 import { namedFields, prettyUnit, quantityName, sentenceCase, taskName, type FieldNames, type SceneObservable } from "../../simulation/model/sceneModel";
 
@@ -36,13 +36,11 @@ export const settingsKey = (settings: Record<string, number>) =>
 const lastOfEach = (trials: readonly LabTrial[], key: (trial: LabTrial) => string | number) =>
   [...new Map(trials.map(trial => [key(trial), trial])).values()].slice(-MAX_TRIALS);
 
-/** The runs of an investigation as they are handed in: one per value of the parameter under study. */
-export function investigationTrials(trials: readonly LabTrial[], parameter: SimulationParameter, outcome: string, meta: LabFieldMeta): InvestigationTrial[] {
-  return lastOfEach(trials.filter(trial => (trial.field ?? outcome) === outcome && Number.isFinite(trial.end)), trial => rounded(trial.value)).map(trial => ({
-    parameterValue: rounded(trial.value), parameterLabel: sentenceCase(parameter.label || parameter.name), parameterUnit: prettyUnit(parameter.unit ?? "") || undefined,
-    outcomeValue: rounded(trial.end), outcomeLabel: fieldName(meta, outcome), outcomeUnit: meta[outcome]?.unit || undefined,
-  }));
-}
+/** Whether two runs of an investigation tried the same value; the notebook keeps the later one. */
+export const sameValue = (a: Pick<LabTrial, "value">, b: Pick<LabTrial, "value">) => rounded(a.value) === rounded(b.value);
+
+/** The runs of an investigation as the notebook lists them: one per value of the parameter under study. */
+export const oneOfEachValue = (trials: readonly LabTrial[]) => lastOfEach(trials, trial => rounded(trial.value));
 
 /** The runs of a free exploration as they are handed in: one per different set of slider values. */
 export function explorationTrials(trials: readonly LabTrial[], parameters: readonly SimulationParameter[], meta: LabFieldMeta): ExplorationTrial[] {
