@@ -104,7 +104,7 @@ export default function TeacherDepartment() {
       <section className="card"><div className="card-h"><h2 className="h2">Duyệt nội dung nội bộ</h2><span className="muted" style={{ fontSize: 12 }}>{pending.loading ? "…" : (pending.data?.length ?? "–") + " mô phỏng"}</span></div>
         <div className="card-b form" style={{ gap: 14 }}><LoadedValue loading={Boolean(pending.loading)} value={pending.data} isEmpty={list => !list.length} loadingView={<ShimmerRows rows={1} thumb={{ width: 30, height: 30 }} rowHeight={92} />} emptyView={pending.error ? <span className="muted">Chưa tải được danh sách.</span> : <span className="muted">Không có mô phỏng nào chờ duyệt.</span>}>{(waiting) => <>
           <ul className="mini-list">{waiting.slice(0, 3).map(item => <li key={item.id}><span className="tile" style={{ width: 30, height: 30, fontSize: 12 }}>{initials(item.sharedByName)}</span>
-            <span className="row-t"><b className="clamp-1" title={item.title}>{item.title}</b><small>{item.sharedByName || "Giáo viên"} · gửi {timeAgo(item.createdAt)}</small></span><span className="badge b-warn">Chờ duyệt</span></li>)}</ul>
+            <span className="row-t"><b className="clamp-1" title={item.title}>{item.title}</b><small>{item.sharedByName || "Giáo viên"} · lưu {timeAgo(item.createdAt)}</small></span><span className="badge b-warn">Chờ duyệt</span></li>)}</ul>
           {tab !== "library" && <button type="button" className="btn btn-sm" style={{ alignSelf: "flex-start" }} onClick={() => go("library")}>Mở danh sách duyệt</button>}</>}</LoadedValue></div></section>
     </aside></div>
   </main>;

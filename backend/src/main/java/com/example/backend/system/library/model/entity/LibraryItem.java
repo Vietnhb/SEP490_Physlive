@@ -62,6 +62,10 @@ public class LibraryItem extends AuditedEntity {
     @Column(name = "moderation_status", nullable = false, length = 16)
     private LibraryModerationStatus moderationStatus = LibraryModerationStatus.APPROVED;
 
+    /** When it was last sent to the community review; empty for items sent before this was recorded. */
+    @Column(name = "submitted_at")
+    private java.time.Instant submittedAt;
+
     @Column(name = "moderation_comment", columnDefinition = "text")
     private String moderationComment;
 
@@ -108,4 +112,9 @@ public class LibraryItem extends AuditedEntity {
 
     @Column(name = "origin_school_name")
     private String originSchoolName;
+
+    /** What the review queue counts the waiting time from. */
+    public java.time.Instant waitingSince() {
+        return submittedAt == null ? getCreatedAt() : submittedAt;
+    }
 }

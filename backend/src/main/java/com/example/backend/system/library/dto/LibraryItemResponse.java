@@ -33,7 +33,9 @@ public record LibraryItemResponse(
         String schoolModerationComment,
         /** How many likes and comments it has; filled in only where the community is listed. */
         Long likes,
-        Long comments) {
+        Long comments,
+        /** When it was sent to the community review. */
+        Instant submittedAt) {
     public LibraryItemResponse(
             UUID id, UUID simulationId, UUID folderId, UUID lessonId, UUID specificationId,
             String title, String topic, String validationStatus, Visibility visibility,
@@ -41,7 +43,7 @@ public record LibraryItemResponse(
             Integer sharedById, String sharedByName, UUID schoolId, String schoolName) {
         this(id, simulationId, folderId, lessonId, specificationId, title, topic, validationStatus,
                 visibility, createdAt, moderationStatus, moderationComment, sharedById, sharedByName,
-                schoolId, schoolName, null, null, null, null, null, false, null, null, null, null);
+                schoolId, schoolName, null, null, null, null, null, false, null, null, null, null, createdAt);
     }
 
     public static LibraryItemResponse from(LibraryItem item) {
@@ -56,13 +58,13 @@ public record LibraryItemResponse(
                 school == null ? null : school.getId(), school == null ? null : school.getName(),
                 assignee == null ? null : assignee.getId(), assignee == null ? null : assignee.getFullName(),
                 item.getClonedFromId(), item.getOriginAuthorName(), item.getOriginSchoolName(),
-                item.isSchoolShared(), item.getSchoolModerationStatus(), item.getSchoolModerationComment(), null, null);
+                item.isSchoolShared(), item.getSchoolModerationStatus(), item.getSchoolModerationComment(), null, null, item.waitingSince());
     }
 
     public LibraryItemResponse withReactions(long likes, long comments) {
         return new LibraryItemResponse(id, simulationId, folderId, lessonId, specificationId, title, topic, validationStatus,
                 visibility, createdAt, moderationStatus, moderationComment, sharedById, sharedByName, schoolId, schoolName,
                 assignedToId, assignedToName, clonedFromId, originAuthorName, originSchoolName, schoolShared,
-                schoolModerationStatus, schoolModerationComment, likes, comments);
+                schoolModerationStatus, schoolModerationComment, likes, comments, submittedAt);
     }
 }

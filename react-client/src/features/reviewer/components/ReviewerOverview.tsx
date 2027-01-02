@@ -206,7 +206,7 @@ export function ReviewerOverview({
 
   // Oldest first: who has waited longest is seen to first
   const waiting: Waiting[] = [
-    ...(pendingResource.data?.items ?? []).map(item => ({ id: item.id, kind: "Mô phỏng chờ duyệt", title: item.title, by: item.sharedByName, createdAt: item.createdAt, to: "/reviewer/moderation" })),
+    ...(pendingResource.data?.items ?? []).map(item => ({ id: item.id, kind: "Mô phỏng chờ duyệt", title: item.title, by: item.sharedByName, createdAt: item.submittedAt ?? item.createdAt, to: "/reviewer/moderation" })),
     ...(complaintsResource.data?.items ?? []).map(item => ({ id: item.id, kind: "Khiếu nại", title: item.subject, by: item.senderName, createdAt: item.createdAt, to: "/reviewer/complaints" })),
   ].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).slice(0, SHOWN_WAITING);
   const changes = (changesResource.data ?? []).slice(0, SHOWN_CHANGES);

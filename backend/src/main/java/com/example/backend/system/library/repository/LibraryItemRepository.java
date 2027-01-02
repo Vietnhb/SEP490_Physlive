@@ -185,7 +185,7 @@ public interface LibraryItemRepository extends JpaRepository<LibraryItem, UUID> 
     record ModerationSearch(java.util.Set<Visibility> visibilities, LibraryModerationStatus status, int assignedToId, boolean unassignedOnly,
                             boolean useSla, java.time.Instant slaBefore, String topic, String pattern) { }
 
-    @Query("select i from LibraryItem i where i.visibility in :visibilities and i.moderationStatus = :status and i.active = true order by i.createdAt asc")
+    @Query("select i from LibraryItem i where i.visibility in :visibilities and i.moderationStatus = :status and i.active = true order by coalesce(i.submittedAt, i.createdAt) asc")
     List<LibraryItem> findByVisibilityInAndModerationStatusOrderByCreatedAtAsc(@Param("visibilities") java.util.Set<Visibility> visibilities, @Param("status") LibraryModerationStatus status);
     @EntityGraph(attributePaths = {"specification", "owner", "owner.school", "assignedTo"})
     @Query("""
@@ -198,14 +198,14 @@ public interface LibraryItemRepository extends JpaRepository<LibraryItem, UUID> 
               and i.active = true
               and (:#{#search.assignedToId()} < 0 or assignee.id = :#{#search.assignedToId()})
               and (:#{#search.unassignedOnly()} = false or assignee is null)
-              and (:#{#search.useSla()} = false or i.createdAt < :#{#search.slaBefore()})
+              and (:#{#search.useSla()} = false or coalesce(i.submittedAt, i.createdAt) < :#{#search.slaBefore()})
               and (:#{#search.topic()} = '' or lower(coalesce(i.specification.topic, '')) = lower(:#{#search.topic()}))
               and (:#{#search.pattern()} = ''
                    or cast(function('vn_fold', coalesce(i.title, '')) as string) like :#{#search.pattern()} escape '!'
                    or cast(function('vn_fold', coalesce(i.specification.topic, '')) as string) like :#{#search.pattern()} escape '!'
                    or cast(function('vn_fold', coalesce(owner.fullName, '')) as string) like :#{#search.pattern()} escape '!'
                    or cast(function('vn_fold', coalesce(school.name, '')) as string) like :#{#search.pattern()} escape '!')
-            order by i.createdAt asc
+            order by coalesce(i.submittedAt, i.createdAt) asc
             """)
     Page<LibraryItem> findModerationPage(@Param("search") ModerationSearch search, Pageable pageable);
 }

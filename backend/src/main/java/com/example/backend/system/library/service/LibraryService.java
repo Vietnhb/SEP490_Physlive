@@ -210,6 +210,7 @@ public class LibraryService {
         if (next != item.getVisibility() || community && resubmitted(item.getModerationStatus())) {
             item.setVisibility(next);
             item.setModerationStatus(community ? LibraryModerationStatus.PENDING : LibraryModerationStatus.APPROVED);
+            item.setSubmittedAt(community ? java.time.Instant.now() : null);
             item.setModerationComment(null);
             item.setModeratedAt(null);
             item.setModeratedBy(null);
@@ -238,6 +239,7 @@ public class LibraryService {
     private static void reviewAgain(LibraryItem item) {
         if (item.getVisibility() == Visibility.PUBLIC && PUBLISHED_STATUSES.contains(item.getModerationStatus())) {
             item.setModerationStatus(LibraryModerationStatus.PENDING);
+            item.setSubmittedAt(java.time.Instant.now());
             item.setModerationComment(null);
             item.setModeratedAt(null);
             item.setModeratedBy(null);
@@ -288,7 +290,7 @@ public class LibraryService {
                 item.getOwner() == null || item.getOwner().getSchool() == null ? null : item.getOwner().getSchool().getId(),
                 item.getOwner() == null || item.getOwner().getSchool() == null ? null : item.getOwner().getSchool().getName(),
                 null, null, item.getClonedFromId(), item.getOriginAuthorName(), item.getOriginSchoolName(),
-                item.isSchoolShared(), item.getSchoolModerationStatus(), item.getSchoolModerationComment(), null, null);
+                item.isSchoolShared(), item.getSchoolModerationStatus(), item.getSchoolModerationComment(), null, null, item.waitingSince());
     }
 
     /** Whether the item is out for this viewer: approved for the community, or approved for the viewer's school. */

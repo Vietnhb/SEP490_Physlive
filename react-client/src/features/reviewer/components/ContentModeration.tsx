@@ -331,12 +331,12 @@ export function ContentModeration() {
                         {item.sharedByName || "Không rõ người gửi"}
                         {item.schoolName ? ` · ${item.schoolName}` : ""}
                       </span>
-                      {item.createdAt && (
-                        <span className={s.itemMeta}>Gửi {timeAgo(item.createdAt)}</span>
+                      {(item.submittedAt ?? item.createdAt) && (
+                        <span className={s.itemMeta}>Gửi {timeAgo(item.submittedAt ?? item.createdAt)}</span>
                       )}
                       <span className={s.itemTags}>
                         {filter === "PENDING" && <ClaimTag claimedByMe={claimedByMe} claimedByOther={claimedByOther} name={item.assignedToName} />}
-                        <SlaBadge createdAt={item.createdAt} active={filter === "PENDING"} />
+                        <SlaBadge createdAt={item.submittedAt ?? item.createdAt} active={filter === "PENDING"} />
                       </span>
                     </span>
                   </button>
