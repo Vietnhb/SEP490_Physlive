@@ -1,15 +1,18 @@
 # PhysLive Android
 
-A native Flutter app for students and teachers. Accounts that run a school or the platform (school, manager, reviewer, admin) are told to use the web.
+A native Flutter app for every role of PhysLive. Guests can open the community library before signing in.
 
-| Student | Teacher |
+| Role | In the app |
 | --- | --- |
-| Assignments to do and handed in, deadlines, scores and comments | Assignments given, open/closed, hand-in and grading counts |
-| Predict → observe the simulation → write the conclusion and hand in (all activity types) | A student's work, score and comment, confirming AI scores, sending work back |
-| The school's and the community's simulation library | Own, school and community library; changing a simulation's parameters (the backend recomputes) |
-| Account, password change, sign-out | Same |
+| Student | Assignments, prediction before the simulation, lab notebook, handing in, scores and comments, school and community library |
+| Teacher | Classes, giving assignments, grading, sending work back, gradebook, class reports, library, reporting a wrong simulation |
+| Department head | The same as a teacher, with class assignment and the school's review queue |
+| School | Accounts, classes, promotion, reports, plan, unlock requests |
+| Reviewer | Community submissions, physics topics, law gaps, teachers' reports |
+| Manager | Schools, accounts, plans, payments, usage, email log, support |
+| Admin | Platform statistics, user directory, manager accounts |
 
-Not in the app (use the web): creating simulations with AI, giving assignments, managing classes, reports, billing.
+Only on the Web: creating simulations, importing lists, paying, and editing laws.
 
 ## The simulation stage
 

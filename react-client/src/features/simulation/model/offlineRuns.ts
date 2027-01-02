@@ -47,7 +47,7 @@ export const offlineKey = (levels: OfflinePlan["levels"], values: Values) => Obj
 
 /** The values a page moves to when one slider is set: that slider's nearest stop, the others where they may stay. */
 export function offlineMove({ start, levels, together }: OfflinePlan, now: Values, name: string, wanted: number): Values {
-  const value = levels[name].reduce((best, stop) => Math.abs(stop - wanted) < Math.abs(best - wanted) ? stop : best);
+  const value = levels[name].reduce((best, stop) => Math.abs(stop - wanted) < Math.abs(best - wanted) ? stop : best, levels[name][0]);
   return { ...(together ? now : start), [name]: value };
 }
 
