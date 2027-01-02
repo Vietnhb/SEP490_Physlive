@@ -44,7 +44,7 @@ function Report({ classId, permitted }: Readonly<{ classId: string; permitted: b
   const data = report.data, summary = data?.summary;
   const submit = (event: React.FormEvent) => { event.preventDefault(); setNotice(""); if (draft.from && draft.to && draft.from > draft.to) { setError("Từ ngày phải trước hoặc bằng đến ngày."); return; } setError(""); setPage(0); setFilters({ ...draft, query: draft.query.trim() }); };
   const clear = () => { setDraft(defaults); setFilters(defaults); setPage(0); setError(""); setNotice(""); };
-  const exportCsv = async (format: ExportFormat) => { if (exportLock.current) { return; } exportLock.current = true; setExporting(true); setError(""); setNotice(""); try { await downloadClassReport(classId, filters, format); setNotice("Đã xuất " + format.toUpperCase() + " toàn bộ bài tập theo bộ lọc đang áp dụng."); } catch (cause) { setError(apiMessage(cause, "Không thể xuất báo cáo. Vui lòng thử lại.")); } finally { exportLock.current = false; setExporting(false); } };
+  const exportCsv = async (format: ExportFormat) => { if (exportLock.current) { return; } exportLock.current = true; setExporting(true); setError(""); setNotice(""); try { await downloadClassReport(classId, data?.className ?? "", filters, format); setNotice("Đã xuất " + format.toUpperCase() + " toàn bộ bài tập theo bộ lọc đang áp dụng."); } catch (cause) { setError(apiMessage(cause, "Không thể xuất báo cáo. Vui lòng thử lại.")); } finally { exportLock.current = false; setExporting(false); } };
   const busy = report.loading || Boolean(report.error);
   const kpis: Figure[] = [
     { art: "paper", label: "Bài tập", value: busy ? null : summary?.assignments },
@@ -81,7 +81,8 @@ function Report({ classId, permitted }: Readonly<{ classId: string; permitted: b
         {field("Từ ngày giao", <DateField className="input" min="1900-01-01" max="9998-12-31" value={draft.from} onChange={value => setDraft({ ...draft, from: value })} />)}
         {field("Đến ngày giao", <DateField className="input" min="1900-01-01" max="9998-12-31" value={draft.to} onChange={value => setDraft({ ...draft, to: value })} />)}
         {field("Trạng thái", <select className="input" value={draft.status} onChange={event => setDraft({ ...draft, status: event.target.value })}><option value="ALL">Tất cả</option><option value="ACTIVE">Đang mở</option><option value="CLOSED">Đã đóng</option></select>)}
-        <span className="actions" style={{ gap: 8 }}><button type="submit" className="btn btn-primary">Áp dụng</button><button type="button" className="btn btn-ghost" onClick={clear}>Xóa bộ lọc</button></span>
+        <span className="actions" style={{ gap: 8 }}><button type="submit" className="btn btn-primary">Áp dụng</button><button type="button" className="btn btn-ghost" onClick={clear}>Xóa bộ lọc</button>
+          <ExportMenu onSelect={format => void exportCsv(format)}><button type="button" className="btn" disabled={exporting || report.loading || Boolean(report.error) || !data?.totalElements}>{icon("download")}{exporting ? "Đang xuất…" : "Xuất báo cáo"}</button></ExportMenu></span>
       </div>
     </form>
     {permitted ? <>
@@ -94,7 +95,7 @@ function Report({ classId, permitted }: Readonly<{ classId: string; permitted: b
           <div className="card-b" style={{ display: "flex", alignItems: "center", gap: 28, flexWrap: "wrap" }}>
             <svg viewBox="0 0 120 120" width="150" height="150" role="img" /* NOSONAR: inline chart drawn from data, an <img> cannot hold it */ aria-label={`${summary.submitted} trên ${summary.recipients} lượt giao đã nộp, ${summary.notSubmitted} chưa nộp`}>
               <circle cx="60" cy="60" r="46" fill="none" stroke="var(--subtle)" strokeWidth="14" />
-              <circle cx="60" cy="60" r="46" fill="none" stroke="var(--brand)" strokeWidth="14" strokeLinecap="round" strokeDasharray={`${(share * 289).toFixed(1)} 289`} transform="rotate(-90 60 60)" />
+              {share > 0 && <circle cx="60" cy="60" r="46" fill="none" stroke="var(--brand)" strokeWidth="14" strokeLinecap="round" strokeDasharray={`${(share * 289).toFixed(1)} 289`} transform="rotate(-90 60 60)" />}
               <text x="60" y="58" textAnchor="middle" style={{ font: "600 22px var(--font)", fill: "var(--text)" }}>{Math.round(share * 100)}%</text>
               <text x="60" y="76" textAnchor="middle" style={{ font: "400 10px var(--font)", fill: "var(--text-3)" }}>đã nộp</text>
             </svg>
@@ -113,8 +114,7 @@ function Report({ classId, permitted }: Readonly<{ classId: string; permitted: b
         </section>
       </div>}
       <section className="card" aria-label="Danh sách kết quả bài tập">
-        <div className="card-h"><div><h2 className="h2">Kết quả bài tập{data?.className ? " · " + data.className : ""}</h2>{data && <p className="muted" style={{ fontSize: 12, marginTop: 2 }}>Năm học {data.schoolYear} · Cập nhật {dayTimeText(data.asOf)}</p>}</div>
-          <span className="actions" style={{ gap: 8 }}><ExportMenu onSelect={format => void exportCsv(format)}><button type="button" className="btn btn-sm" disabled={exporting || report.loading || Boolean(report.error) || !data?.totalElements}>{icon("download")}{exporting ? "Đang xuất…" : "Xuất báo cáo"}</button></ExportMenu></span></div>
+        <div className="card-h"><div><h2 className="h2">Kết quả bài tập{data?.className ? " · " + data.className : ""}</h2>{data && <p className="muted" style={{ fontSize: 12, marginTop: 2 }}>Năm học {data.schoolYear} · Cập nhật {dayTimeText(data.asOf)}</p>}</div></div>
         <div className="toolbar" style={{ justifyContent: "space-between" }}><span className="muted" style={{ fontSize: 13 }}>{data?.totalElements ?? 0} bài tập phù hợp bộ lọc</span>
           <span className="muted" style={{ fontSize: 12, display: "inline-flex", gap: 6, alignItems: "center" }} title="Gồm học sinh đã rời lớp. Chưa nộp gồm bài trả làm lại và quá hạn không nộp. Điểm TB quy về thang 10, không tính điểm tạm tính.">{icon("alert")}Cách tính số liệu: gồm học sinh đã rời lớp · chưa nộp gồm trả làm lại và quá hạn · không tính điểm tạm</span></div>
         {renderError()}

@@ -7,6 +7,10 @@ import PageActions from "../../../shared/layout/PageActions";
 import { useDebouncedValue } from "../../../shared/hooks/useDebouncedValue";
 import type { ClassGradebookPage, GradeAssignment, GradeCell, GradeStudent } from "../../school/api/classGradesApi";
 import GradeHistory from "./GradeHistory";
+import ExportMenu from "../../../shared/ui/ExportMenu";
+import type { ExportFormat } from "../../../shared/lib/spreadsheet";
+import { apiMessage } from "../../../shared/lib/apiError";
+import { downloadClassGradebook } from "../api/assignmentApi";
 import StudioTableSkeleton from "./StudioTableSkeleton";
 import { useStudioPortal } from "./useStudioPortal";
 import { dayText, dayTimeText } from "../../../shared/lib/dateText";
@@ -27,7 +31,7 @@ function GradeCellButton({ student, assignment, onOpen }: Readonly<{ student: Gr
 }
 
 /** The class gradebook of the teacher area: students down, assignments across, each result opens its detail. */
-export default function TeacherGradebook({ classId, onReviewSubmission }: Readonly<{ classId: string; onReviewSubmission?: (assignmentId: string, studentId: number) => void }>) {
+export default function TeacherGradebook({ classId, className, onReviewSubmission }: Readonly<{ classId: string; className: string; onReviewSubmission?: (assignmentId: string, studentId: number) => void }>) {
   const [query, setQuery] = useState("");
   const [title, setTitle] = useState("");
   const [membership, setMembership] = useState("CURRENT");
@@ -64,6 +68,14 @@ export default function TeacherGradebook({ classId, onReviewSubmission }: Readon
   const book = resource.data;
   const assignments = book?.assignments ?? [], students = book?.students ?? [];
   const busy = resource.loading || resource.refreshing;
+  const [exporting, setExporting] = useState(false), [exportError, setExportError] = useState("");
+  const exportBook = async (format: ExportFormat) => {
+    if (exporting) return;
+    setExporting(true); setExportError("");
+    try { await downloadClassGradebook(classId, className, format); }
+    catch (cause) { setExportError(apiMessage(cause, "Không thể xuất bảng điểm. Vui lòng thử lại.")); }
+    finally { setExporting(false); }
+  };
   const resetPages = () => { setPage(0); setAssignmentPage(0); setSelected(null); };
   const filtered = Boolean(query || title || membership !== "CURRENT" || assignmentId !== "ALL" || from || to);
   const clear = () => { setQuery(""); setTitle(""); setMembership("CURRENT"); setAssignmentId("ALL"); setFrom(""); setTo(""); resetPages(); };
@@ -112,8 +124,10 @@ export default function TeacherGradebook({ classId, onReviewSubmission }: Readon
         <DateField className="input" aria-label="Ngày giao đến" value={to} min={from || undefined} onChange={value => { setTo(value); setAssignmentId("ALL"); resetPages(); }} /></span>
       <fieldset className="seg" data-ui="group" aria-label="Chọn nhanh tháng"><button type="button" aria-pressed={false} onClick={() => month(0)}>Tháng này</button><button type="button" aria-pressed={false} onClick={() => month(-1)}>Tháng trước</button></fieldset>
       {filtered && <button type="button" className="btn btn-sm btn-ghost" onClick={clear}>{icon("x")}Xóa bộ lọc</button>}
+      <ExportMenu onSelect={format => void exportBook(format)}><button type="button" className="btn gb-export" title="Toàn bộ học sinh và bài tập của lớp" disabled={exporting || !book}>{icon("download")}{exporting ? "Đang xuất…" : "Xuất bảng điểm"}</button></ExportMenu>
     </fieldset>
     {invalidDates && <p className="badge b-danger" role="alert" style={{ margin: "12px 16px 0", alignSelf: "flex-start" }}>Từ ngày phải trước hoặc bằng đến ngày.</p>}
+    {exportError && <p className="badge b-danger" role="alert" style={{ margin: "12px 16px 0", alignSelf: "flex-start" }}>{exportError}</p>}
     {resource.error && <p className="badge b-danger" role="alert" style={{ margin: "12px 16px 0", alignSelf: "flex-start" }}>{resource.error}</p>}
     {assignmentId !== "ALL" && <p className="muted" style={{ margin: "12px 16px 0", fontSize: 13 }}>Chỉ hiện học sinh được giao bài đã chọn, theo bộ lọc thành viên lớp.</p>}
     {!invalidDates && (pickBook())}

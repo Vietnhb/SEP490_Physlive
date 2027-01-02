@@ -31,6 +31,11 @@ public class TeacherClassController {
     @GetMapping("/{classId}/grades")
     public ClassGradebook grades(@PathVariable UUID classId) { return grades.forTeacher(classId); }
 
+    @GetMapping("/{classId}/grades.csv")
+    public org.springframework.http.ResponseEntity<byte[]> exportGrades(@PathVariable UUID classId, @RequestParam(defaultValue = "csv") String format) {
+        return com.example.backend.common.export.TabularFile.download(grades.gradebookCsv(classId), "bang-diem-lop-" + classId, format);
+    }
+
     @GetMapping("/{classId}/timeline")
     public StudentActionLogService.TimelinePage timeline(
             @PathVariable UUID classId,

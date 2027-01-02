@@ -101,7 +101,7 @@ public class SecurityConfig {
                 // Match assignment actions before the broader shared reads.
                 .requestMatchers(GET, "/api/assignments/mine/teacher/classes/*/students/*/profile").hasRole(STAFF)
                 .requestMatchers(GET, "/api/assignments/mine/teacher/classes/*/report", "/api/assignments/mine/teacher/classes/*/report/csv").hasRole(STAFF)
-                .requestMatchers(GET, "/api/assignments/mine/teacher/classes/*/grades", "/api/assignments/mine/teacher/classes/*/grades/page").hasRole(STAFF)
+                .requestMatchers(GET, "/api/assignments/mine/teacher/classes/*/grades", "/api/assignments/mine/teacher/classes/*/grades/page", "/api/assignments/mine/teacher/classes/*/grades.csv").hasRole(STAFF)
                 .requestMatchers(GET, "/api/assignments/*/grades.csv").hasRole(STAFF)
                 .requestMatchers(GET, "/api/assignments/*/submissions/*/grade-history").hasAnyRole(SCHOOL, STAFF)
                 .requestMatchers("/api/assignments/mine/teacher", "/api/assignments/mine/teacher/classes", "/api/assignments/mine/teacher/progress",

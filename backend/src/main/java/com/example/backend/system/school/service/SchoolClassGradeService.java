@@ -114,9 +114,46 @@ public class SchoolClassGradeService {
             List<String> row = Arrays.asList(book.className(), book.schoolYear(), student.fullName(), student.email(), student.current() ? "Đang học" : "Đã rời lớp",
                     lesson.title(), lesson.assignedBy(), stateLabel(result.state()), plain(result.score()),
                     plain(result.maxScore()), result.gradedBy(), result.feedback(), result.gradedAt() == null ? "" : GRADED_AT.format(result.gradedAt()));
-            csv.append(row.stream().map(SchoolClassGradeService::csvCell).collect(Collectors.joining(","))).append("\r\n");
+            csv.append(csvRow(row));
         }
         return csv.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    /** The teacher's gradebook as it is read on the page: a row for each student, a column for each assignment, then the average. */
+    public byte[] gradebookCsv(UUID classId) {
+        ClassGradebook book = forTeacher(classId);
+        List<String> header = new ArrayList<>(List.of("Học sinh", "Email", "Thành viên"));
+        book.assignments().forEach(item -> header.add(item.title() + " (tối đa " + item.maxScore().stripTrailingZeros().toPlainString() + ")"));
+        header.add("Điểm TB /10");
+        StringBuilder csv = new StringBuilder("\uFEFF").append(csvRow(header));
+        for (var student : book.students()) {
+            List<String> row = new ArrayList<>(List.of(student.fullName(), student.email(), student.current() ? "Đang học" : "Đã rời lớp"));
+            student.cells().forEach(cell -> row.add(gradebookCell(cell)));
+            row.add(plain(average10(student.cells())));
+            csv.append(csvRow(row));
+        }
+        return csv.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static boolean official(ClassGradebook.Cell cell) {
+        return cell.score() != null && ("TEACHER_CONFIRMED".equals(cell.state()) || "MISSED_DEADLINE".equals(cell.state()));
+    }
+
+    /** A score that counts, or where the work stands. */
+    private static String gradebookCell(ClassGradebook.Cell cell) {
+        if (official(cell)) return plain(cell.score().stripTrailingZeros());
+        return "NOT_ASSIGNED".equals(cell.state()) ? "" : stateLabel(cell.state());
+    }
+
+    private static java.math.BigDecimal average10(List<ClassGradebook.Cell> cells) {
+        var scored = cells.stream().filter(cell -> official(cell) && cell.maxScore().signum() > 0).toList();
+        return scored.isEmpty() ? null : scored.stream().map(cell -> cell.score().multiply(java.math.BigDecimal.TEN).divide(cell.maxScore(), 6, java.math.RoundingMode.HALF_UP))
+                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add)
+                .divide(java.math.BigDecimal.valueOf(scored.size()), 2, java.math.RoundingMode.HALF_UP);
+    }
+
+    private static String csvRow(List<String> values) {
+        return values.stream().map(SchoolClassGradeService::csvCell).collect(Collectors.joining(",")) + "\r\n";
     }
 
     private static String plain(java.math.BigDecimal value) {

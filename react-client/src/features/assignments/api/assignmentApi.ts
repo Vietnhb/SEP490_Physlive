@@ -73,6 +73,12 @@ export const logStudentAction = (assignmentId: string, action: string, payload?:
 export const extendDeadline = (assignmentId: string, dueAt: string) =>
   axiosClient.put<Assignment>(`/assignments/${assignmentId}/deadline`, { dueAt }).then(r => r.data);
 
+/** The whole class: a row for each student, a column for each assignment. */
+export async function downloadClassGradebook(classId: string, className: string, format: ExportFormat) {
+  const response = await axiosClient.get<Blob>("/assignments/mine/teacher/classes/" + encodeURIComponent(classId) + "/grades.csv", { responseType: "blob", params: { format } });
+  saveFile("bang-diem-" + (className.replaceAll(/[^\p{L}\p{N}._-]/gu, "-") || classId) + "." + format, response.data);
+}
+
 export async function downloadAssignmentGrades(assignmentId: string, title: string, format: ExportFormat = "csv") {
   const response = await axiosClient.get<Blob>("/assignments/" + assignmentId + "/grades.csv", { responseType: "blob", params: { format } });
   const name = title.replaceAll(/[^\p{L}\p{N}._-]/gu, "-").slice(0, 80) || assignmentId;

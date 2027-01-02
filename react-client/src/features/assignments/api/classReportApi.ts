@@ -12,7 +12,7 @@ export function classReportUrl(classId:string, filters:ClassReportFilters, page=
   if (!csv) { params.set("page",String(page)); params.set("size",String(size)); }
   return "/assignments/mine/teacher/classes/" + encodeURIComponent(classId) + "/report" + (csv ? "/csv" : "") + "?" + params;
 }
-export async function downloadClassReport(classId:string, filters:ClassReportFilters, format:ExportFormat="csv") {
+export async function downloadClassReport(classId:string, className:string, filters:ClassReportFilters, format:ExportFormat="csv") {
   const response = await api.get<Blob>(classReportUrl(classId,filters,0,10,true),{responseType:"blob",params:{format}});
-  saveFile("ket-qua-lop-"+classId+"."+format,response.data);
+  saveFile("bao-cao-lop-"+(className.replaceAll(/[^\p{L}\p{N}._-]/gu,"-")||classId)+"."+format,response.data);
 }

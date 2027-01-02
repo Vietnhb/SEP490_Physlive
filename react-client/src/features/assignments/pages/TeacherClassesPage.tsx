@@ -300,7 +300,7 @@ function ClassWorkspace({ classroom, assignments, progress, assignmentsLoading, 
 
     {tab === "timeline" && <TeacherClassTimeline classroom={classroom} assignments={ordered} />}
 
-    {tab === "grades" && <section className="card" aria-label="Bảng điểm"><TeacherGradebook classId={classroom.id} onReviewSubmission={(assignmentId, studentId) => { setSubmissionQuery(students.get(studentId)?.fullName ?? ""); setFilter("all"); navigateTab("assignments", assignmentId); }} /></section>}
+    {tab === "grades" && <section className="card" aria-label="Bảng điểm"><TeacherGradebook classId={classroom.id} className={classroom.name} onReviewSubmission={(assignmentId, studentId) => { setSubmissionQuery(students.get(studentId)?.fullName ?? ""); setFilter("all"); navigateTab("assignments", assignmentId); }} /></section>}
     {tab === "report" && <ClassReportPanel classId={classroom.id} />}
   </main>;
 }
