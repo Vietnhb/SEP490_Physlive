@@ -158,7 +158,7 @@ class _ProgressCard extends StatelessWidget {
               Text('Đã nộp $done/$total bài', style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: 4),
               Text(
-                overdue > 0 ? '$overdue bài đã quá hạn, làm sớm nhé' : (total == done ? 'Bạn đã hoàn thành hết bài' : 'Đang đúng tiến độ'),
+                total == 0 ? 'Giáo viên chưa giao bài nào' : overdue > 0 ? '$overdue bài đã quá hạn, làm sớm nhé' : (total == done ? 'Bạn đã hoàn thành hết bài' : 'Đang đúng tiến độ'),
                 style: TextStyle(color: overdue > 0 ? p.danger : p.muted, fontSize: 13),
               ),
             ]),

@@ -181,7 +181,7 @@ class _ManagerPlansScreenState extends State<ManagerPlansScreen> {
         builder: (context, plans, reload) => RefreshIndicator(
           onRefresh: reload,
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
             children: [
               Text(
                 'Gói dịch vụ',
@@ -1564,6 +1564,7 @@ class _ManagerCurriculumScreenState extends State<ManagerCurriculumScreen> {
                   'Tra cứu chủ đề, chương và bài học.',
                   style: TextStyle(color: p.muted, fontSize: 13),
                 ),
+                const SizedBox(height: 12),
                 OutlinedButton.icon(
                   onPressed: () => Navigator.push(
                     context,
@@ -1852,7 +1853,7 @@ class _ManagerValidationScreenState extends State<ManagerValidationScreen> {
                   StatTile(
                     label: 'Lượt chạy',
                     value: groupDigits(total),
-                    detail: 'Tổng lượt kiểm định đã ghi nhận',
+                    detail: 'Tổng lượt đã ghi nhận',
                     icon: Icons.verified_outlined,
                     tint: p.teal,
                   ),
@@ -1879,7 +1880,7 @@ class _ManagerValidationScreenState extends State<ManagerValidationScreen> {
                     label: 'Chủ đề lỗi tuần này',
                     value: '$failedTopicsWeek',
                     detail: failedTopicsWeek == 0
-                        ? 'Không có lỗi trong 7 ngày qua'
+                        ? 'Không có lỗi trong 7 ngày'
                         : 'Trong 7 ngày gần nhất',
                     icon: Icons.report_gmailerrorred_rounded,
                     tint: failedTopicsWeek > 0 ? p.amber : p.blue,

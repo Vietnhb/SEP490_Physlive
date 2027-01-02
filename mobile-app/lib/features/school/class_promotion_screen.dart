@@ -122,6 +122,7 @@ class _ClassPromotionState extends State<ClassPromotionScreen> {
               style: Theme.of(context).textTheme.titleLarge,
             ),
             Text('Khối ${data['gradeLevel']} · ${data['schoolYear']}'),
+            const SizedBox(height: 16),
             if (blocked)
               const Text(
                 'Còn bài nộp chưa xác nhận điểm. Hãy chấm xong trước khi lên lớp.',
@@ -143,6 +144,7 @@ class _ClassPromotionState extends State<ClassPromotionScreen> {
                 ],
                 onChanged: (v) => setState(() => target = v ?? ''),
               ),
+              const SizedBox(height: 14),
               if (target.isEmpty) ...[
                 TextFormField(
                   initialValue: name,
@@ -155,12 +157,14 @@ class _ClassPromotionState extends State<ClassPromotionScreen> {
                   ),
                   onChanged: (v) => setState(() => name = v),
                 ),
+                const SizedBox(height: 8),
                 TextFormField(
                   initialValue: subject,
                   maxLength: 50,
                   decoration: const InputDecoration(labelText: 'Môn học'),
                   onChanged: (v) => subject = v,
                 ),
+                const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
                   initialValue: teacher,
                   isExpanded: true,

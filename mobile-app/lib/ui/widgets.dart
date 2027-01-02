@@ -555,7 +555,8 @@ class Avatar extends StatelessWidget {
     final words = all
         .where((w) => RegExp(r'^\p{L}', unicode: true).hasMatch(w))
         .toList();
-    if (words.isEmpty) return all.isEmpty ? '?' : all.last.characters.first;
+    // a grade stands as it is: "10", not "1"
+    if (words.isEmpty) return all.isEmpty ? '?' : all.last.characters.take(2).toString();
     return (words.length == 1
             ? words.first.characters.first
             : words[words.length - 2].characters.first +
@@ -1249,21 +1250,27 @@ Future<bool> confirm(
 
 void showMessage(BuildContext context, String message, {bool error = false}) {
   final p = context.palette;
+  final content = Row(
+    children: [
+      Icon(
+        error ? Icons.error_outline_rounded : Icons.check_circle_rounded,
+        color: Colors.white,
+        size: 20,
+      ),
+      const SizedBox(width: 10),
+      Expanded(child: Text(message)),
+    ],
+  );
+  final route = ModalRoute.of(context);
+  if (route is PopupRoute && route.isCurrent) {
+    _showOverSheet(context, content, error ? p.danger : p.brand);
+    return;
+  }
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
-        content: Row(
-          children: [
-            Icon(
-              error ? Icons.error_outline_rounded : Icons.check_circle_rounded,
-              color: Colors.white,
-              size: 20,
-            ),
-            const SizedBox(width: 10),
-            Expanded(child: Text(message)),
-          ],
-        ),
+        content: content,
         backgroundColor: error
             ? p.danger
             : (Theme.of(context).brightness == Brightness.light
@@ -1271,6 +1278,40 @@ void showMessage(BuildContext context, String message, {bool error = false}) {
                   : null),
       ),
     );
+}
+
+OverlayEntry? _overSheet;
+
+/// A snack bar belongs to the page, so an open sheet or dialog covers it; there the message goes on top of everything.
+void _showOverSheet(BuildContext context, Widget content, Color color) {
+  _overSheet?.remove();
+  late final OverlayEntry entry;
+  entry = OverlayEntry(
+    builder: (context) => Positioned(
+      left: 16,
+      right: 16,
+      top: MediaQuery.paddingOf(context).top + 12,
+      child: Semantics(
+        liveRegion: true,
+        child: Material(
+          color: color,
+          elevation: 6,
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: DefaultTextStyle.merge(style: const TextStyle(color: Colors.white), child: content),
+          ),
+        ),
+      ),
+    ),
+  );
+  _overSheet = entry;
+  Overlay.of(context, rootOverlay: true).insert(entry);
+  Timer(const Duration(seconds: 4), () {
+    if (_overSheet != entry) return;
+    entry.remove();
+    _overSheet = null;
+  });
 }
 
 String errorText(Object error) =>

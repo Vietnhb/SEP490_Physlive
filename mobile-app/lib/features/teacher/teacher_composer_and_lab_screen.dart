@@ -360,7 +360,7 @@ class _TeacherComposerScreenState extends State<TeacherComposerScreen> {
             child: TextField(
               controller: _measureTolerance,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'Sai số chấp nhận', helperText: 'Cùng đơn vị đại lượng đo'),
+              decoration: const InputDecoration(labelText: 'Sai số chấp nhận', helperText: 'Cùng đơn vị đo'),
             ),
           ),
         ]),
@@ -460,10 +460,10 @@ class _TeacherComposerScreenState extends State<TeacherComposerScreen> {
                             ? null
                             : (v) {
                                 setState(() {
+                                  // a title the teacher did not write follows the simulation
+                                  final untouched = _title.text.trim().isEmpty || _title.text == _selectedSim?.title;
                                   _selectedSim = v;
-                                  if (v != null && _title.text.trim().isEmpty) {
-                                    _title.text = v.title;
-                                  }
+                                  if (v != null && untouched) _title.text = v.title;
                                 });
                                 unawaited(_loadScene(v));
                               },
@@ -598,12 +598,18 @@ class _TeacherComposerScreenState extends State<TeacherComposerScreen> {
                         onTap: _busy ? null : _pickDueDate,
                         borderRadius: BorderRadius.circular(12),
                         child: InputDecorator(
-                          decoration: const InputDecoration(
+                          decoration: InputDecoration(
                             labelText: 'Hạn nộp',
-                            suffixIcon: Icon(
-                              Icons.calendar_today_outlined,
-                              size: 18,
-                            ),
+                            suffixIcon: _dueAt == null
+                                ? const Icon(
+                                    Icons.calendar_today_outlined,
+                                    size: 18,
+                                  )
+                                : IconButton(
+                                    tooltip: 'Bỏ hạn nộp',
+                                    icon: const Icon(Icons.close_rounded, size: 18),
+                                    onPressed: _busy ? null : () => setState(() => _dueAt = null),
+                                  ),
                           ),
                           child: Text(
                             _dueAt == null
@@ -640,11 +646,20 @@ class _TeacherComposerScreenState extends State<TeacherComposerScreen> {
                         enabled: !_busy,
                         minLines: 2,
                         maxLines: 4,
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(alignLabelWithHint: true, 
                           labelText: 'Câu hỏi / Yêu cầu thực hành',
                           hintText:
                               'Ví dụ: Dự đoán quãng đường vật đi được trước khi chạy mô phỏng...',
+                          helperText: 'Để trống: “$_defaultPrompt”',
+                          helperMaxLines: 3,
                         ),
+                      ),
+                      const SizedBox(height: 14),
+                      TextField(
+                        controller: _maxScore,
+                        enabled: !_busy,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: const InputDecoration(labelText: 'Thang điểm'),
                       ),
                       const SizedBox(height: 14),
                       TextField(
@@ -652,7 +667,7 @@ class _TeacherComposerScreenState extends State<TeacherComposerScreen> {
                         enabled: !_busy,
                         minLines: 2,
                         maxLines: 4,
-                        decoration: const InputDecoration(
+                        decoration: const InputDecoration(alignLabelWithHint: true, 
                           labelText: 'Lời dặn thêm',
                           hintText: 'Không bắt buộc',
                         ),

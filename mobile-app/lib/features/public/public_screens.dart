@@ -805,7 +805,7 @@ class _PlanOptionCard extends StatelessWidget {
                             ),
                           ),
                           TextSpan(
-                            text: ' đ / năm',
+                            text: ' ₫ / năm',
                             style: TextStyle(color: p.muted, fontSize: 12.5),
                           ),
                         ],
@@ -936,6 +936,7 @@ class _SchoolSignupScreenState extends State<SchoolSignupScreen> {
     return Scaffold(
       appBar: PublicTopBar(onBack: () => Navigator.of(context).pop()),
       body: Form(
+        autovalidateMode: AutovalidateMode.onUserInteractionIfError,
         key: _form,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(18, 22, 18, 36),
@@ -957,7 +958,7 @@ class _SchoolSignupScreenState extends State<SchoolSignupScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Gói ${widget.plan.name} · ${formatInt(widget.plan.annualPriceVnd)} đ/năm',
+                      'Gói ${widget.plan.name} · ${formatInt(widget.plan.annualPriceVnd)} ₫/năm',
                       style: TextStyle(color: p.ink, fontWeight: FontWeight.w600, fontSize: 13),
                     ),
                   ),

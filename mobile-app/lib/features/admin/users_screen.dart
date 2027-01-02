@@ -143,7 +143,7 @@ class _UsersScreenState extends State<UsersScreen> {
               : null,
       body: RefreshIndicator(
         onRefresh: _restart,
-        child: ListView(controller: _scroll, padding: const EdgeInsets.fromLTRB(16, 14, 16, 28), children: [
+        child: ListView(controller: _scroll, padding: const EdgeInsets.fromLTRB(16, 14, 16, 96), children: [
           if (_counts['total'] != null) ...[
             Pair(
               StatTile(
@@ -321,6 +321,12 @@ class _UserTile extends StatelessWidget {
   }
 }
 
+/// The permissions an account of each role may hold, by the server's codes.
+const _permissionNames = {
+  'STAFF': {'TEACH': 'Giảng dạy', 'DEPARTMENT_HEAD_PHYSICS': 'Tổ trưởng bộ môn Vật lý'},
+  'REVIEWER': {'CONTENT_EDIT': 'Soạn chủ đề và định luật vật lý', 'CONTENT_REVIEW': 'Kiểm duyệt nội dung cộng đồng'},
+};
+
 /// One account: who they are, when they last signed in, and lock or unlock with a reason.
 class _UserSheet extends StatefulWidget {
   const _UserSheet({required this.user, this.schoolId});
@@ -369,11 +375,12 @@ class _UserSheetState extends State<_UserSheet> {
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Huỷ')),
-          FilledButton(
-            onPressed: () {
-              if (pw.text.length >= 8) Navigator.pop(ctx, pw.text);
-            },
-            child: const Text('Cập nhật'),
+          ValueListenableBuilder(
+            valueListenable: pw,
+            builder: (_, value, _) => FilledButton(
+              onPressed: value.text.length < 8 ? null : () => Navigator.pop(ctx, value.text),
+              child: const Text('Cập nhật'),
+            ),
           ),
         ],
       )),
@@ -388,13 +395,11 @@ class _UserSheetState extends State<_UserSheet> {
   Future<void> _editSchoolUser() async {
     final u = widget.user;
     final nameCtrl = TextEditingController(text: u.fullName);
-    final idCtrl = TextEditingController(text: u.institutionId ?? '');
-    final existingPerms = (u.json['permissions'] is List)
-        ? (u.json['permissions'] as List).map((e) => '$e').toSet()
-        : <String>{if (u.role == 'STAFF') 'TEACH'};
+    final choices = _permissionNames[u.role] ?? const <String, String>{};
+    final held = u.permissions;
     final saved = await showDialog<bool>(
       context: context,
-      builder: (ctx) => OwnsFields(fields: [nameCtrl, idCtrl], child: StatefulBuilder(
+      builder: (ctx) => OwnsFields(fields: [nameCtrl], child: StatefulBuilder(
         builder: (ctx, setDlg) => AlertDialog(
           title: const Text('Sửa tài khoản'),
           content: SingleChildScrollView(
@@ -402,57 +407,42 @@ class _UserSheetState extends State<_UserSheet> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Họ và tên')),
-                const SizedBox(height: 10),
-                TextField(controller: idCtrl, decoration: const InputDecoration(labelText: 'Mã định danh (tuỳ chọn)')),
-                if (u.role == 'STAFF') ...[
+                if (choices.isNotEmpty) ...[
                   const SizedBox(height: 12),
-                  const Align(alignment: Alignment.centerLeft, child: Text('Quyền giáo viên', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13))),
-                  CheckboxListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    value: existingPerms.contains('TEACH'),
-                    title: const Text('Giảng dạy (TEACH)'),
-                    onChanged: (v) => setDlg(() => v == true ? existingPerms.add('TEACH') : existingPerms.remove('TEACH')),
-                  ),
-                  CheckboxListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    value: existingPerms.contains('MANAGE_CLASS'),
-                    title: const Text('Tổ bộ môn / Phân công lớp'),
-                    onChanged: (v) => setDlg(() => v == true ? existingPerms.add('MANAGE_CLASS') : existingPerms.remove('MANAGE_CLASS')),
-                  ),
-                  CheckboxListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    value: existingPerms.contains('MODERATE_SCHOOL_LIBRARY'),
-                    title: const Text('Duyệt thư viện trường'),
-                    onChanged: (v) => setDlg(() => v == true ? existingPerms.add('MODERATE_SCHOOL_LIBRARY') : existingPerms.remove('MODERATE_SCHOOL_LIBRARY')),
-                  ),
+                  const Align(alignment: Alignment.centerLeft, child: Text('Quyền của tài khoản', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13))),
+                  for (final choice in choices.entries)
+                    CheckboxListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      value: held.contains(choice.key),
+                      title: Text(choice.value),
+                      onChanged: (v) => setDlg(() => v == true ? held.add(choice.key) : held.remove(choice.key)),
+                    ),
                 ],
               ],
             ),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Huỷ')),
-            FilledButton(
-              onPressed: () {
-                if (nameCtrl.text.trim().isNotEmpty) Navigator.pop(ctx, true);
-              },
-              child: const Text('Lưu'),
+            ListenableBuilder(
+              listenable: nameCtrl,
+              builder: (_, _) => FilledButton(
+                onPressed: nameCtrl.text.trim().isEmpty ? null : () => Navigator.pop(ctx, true),
+                child: const Text('Lưu'),
+              ),
             ),
           ],
         ),
       )),
     );
     final newName = nameCtrl.text.trim();
-    final newInst = idCtrl.text.trim();
     if (saved != true || !mounted) return;
     await _run(
       () => SessionScope.api(context).put(_basePath, {
         'fullName': newName,
         'role': u.role,
-        'institutionId': newInst.isEmpty ? null : newInst,
-        if (u.role == 'STAFF') 'permissions': existingPerms.toList(),
+        'institutionId': u.schoolId,
+        if (choices.isNotEmpty) 'permissions': held.toList(),
       }),
       'Đã cập nhật tài khoản.',
     );
@@ -478,9 +468,12 @@ class _UserSheetState extends State<_UserSheet> {
     final u = widget.user;
     final current = SessionScope.of(context).user;
     final me = current?.id == u.id;
-    final isAdmin = current?.isAdmin ?? false;
-    final canEditProfile = widget.schoolId != null || (isAdmin && (u.role == 'MANAGER' || u.role == 'REVIEWER'));
-    final isAdminSchoolScope = isAdmin && widget.schoolId == null && (u.role == 'STUDENT' || u.role == 'STAFF' || u.role == 'SCHOOL');
+    // the same split as the server: the administrator keeps the managers, a manager everyone else, a school its own people
+    final manages = switch (current?.role) {
+      'ADMIN' => u.role == 'MANAGER',
+      'MANAGER' => u.role != 'ADMIN' && u.role != 'MANAGER',
+      _ => u.role == 'STAFF' || u.role == 'STUDENT',
+    };
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
@@ -502,54 +495,34 @@ class _UserSheetState extends State<_UserSheet> {
           ]),
           const SizedBox(height: 8),
           if (u.schoolName != null) InfoRow(label: 'Trường', value: u.schoolName!),
-          if (u.institutionId != null && u.institutionId!.isNotEmpty) InfoRow(label: 'Mã định danh', value: u.institutionId!),
           InfoRow(label: 'Đăng nhập gần nhất', value: u.lastLogin == null ? 'Chưa đăng nhập' : formatDateTime(u.lastLogin)),
           if (u.suspended && (u.suspensionReason ?? '').isNotEmpty) InfoRow(label: 'Lý do khoá', value: u.suspensionReason!, strong: false),
           const SizedBox(height: 16),
           if (me)
             Text('Đây là tài khoản của bạn.', textAlign: TextAlign.center, style: TextStyle(color: p.muted))
+          else if (!manages)
+            Text('Bạn chỉ xem được tài khoản này.', textAlign: TextAlign.center, style: TextStyle(color: p.muted))
           else ...[
-            if (isAdminSchoolScope) ...[
-              Container(
-                margin: const EdgeInsets.only(bottom: 12),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(color: p.blue.bg, borderRadius: BorderRadius.circular(12)),
-                child: Row(
-                  children: [
-                    Icon(Icons.info_outline_rounded, color: p.blue.fg, size: 18),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Quản lý thông tin giáo viên và học sinh thuộc phạm vi nhà trường.',
-                        style: TextStyle(color: p.blue.fg, fontSize: 12.5, fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                  ],
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _busy ? null : _editSchoolUser,
+                    icon: const Icon(Icons.edit_outlined, size: 17),
+                    label: const Text('Sửa thông tin'),
+                  ),
                 ),
-              ),
-            ],
-            if (canEditProfile) ...[
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _busy ? null : _editSchoolUser,
-                      icon: const Icon(Icons.edit_outlined, size: 17),
-                      label: const Text('Sửa thông tin'),
-                    ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _busy ? null : _resetPassword,
+                    icon: const Icon(Icons.key_rounded, size: 17),
+                    label: const Text('Đặt mật khẩu'),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _busy ? null : _resetPassword,
-                      icon: const Icon(Icons.key_rounded, size: 17),
-                      label: const Text('Đặt mật khẩu'),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-            ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
             if (u.suspended)
               FilledButton.icon(
                 onPressed: _busy ? null : _restore,
@@ -561,7 +534,7 @@ class _UserSheetState extends State<_UserSheet> {
                 style: OutlinedButton.styleFrom(foregroundColor: p.danger, side: BorderSide(color: p.danger.withValues(alpha: 0.4))),
                 onPressed: _busy ? null : _suspend,
                 icon: const Icon(Icons.lock_rounded),
-                label: Text(isAdminSchoolScope ? 'Tạm khoá cấp hệ thống' : 'Tạm khoá tài khoản'),
+                label: const Text('Tạm khoá tài khoản'),
               ),
           ],
         ]),

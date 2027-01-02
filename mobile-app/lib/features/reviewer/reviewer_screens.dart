@@ -528,8 +528,8 @@ class _ModerationScreenState extends State<ModerationScreen> {
     ]);
     final items = results[0] as List<Json>
       ..sort(
-        (a, b) => (asDate(a['createdAt']) ?? DateTime(0)).compareTo(
-          asDate(b['createdAt']) ?? DateTime(0),
+        (a, b) => (_sentAt(a) ?? DateTime(0)).compareTo(
+          _sentAt(b) ?? DateTime(0),
         ),
       );
     final topicMap = <String, String>{};
@@ -590,7 +590,7 @@ class _ModerationScreenState extends State<ModerationScreen> {
               return false;
             if (_status == 'PENDING' && _quickFilter != 'ALL') {
               final assignedId = asInt(i['assignedToId']);
-              final created = asDate(i['createdAt']);
+              final created = _sentAt(i);
               if (_quickFilter == 'MINE' && (me == null || assignedId != me.id))
                 return false;
               if (_quickFilter == 'UNASSIGNED' && assignedId != null)
@@ -719,7 +719,7 @@ class _ModerationScreenState extends State<ModerationScreen> {
                             assignedId != null &&
                             me != null &&
                             assignedId == me.id;
-                        final created = asDate(i['createdAt']);
+                        final created = _sentAt(i);
                         final overdueHours = created != null
                             ? DateTime.now().difference(created).inHours
                             : 0;
@@ -1039,7 +1039,7 @@ class _ModerationSheetState extends State<_ModerationSheet> {
                 InfoRow(label: 'Trường', value: asString(i['schoolName'])!),
               InfoRow(
                 label: 'Gửi lúc',
-                value: formatDateTime(asDate(i['createdAt'])),
+                value: formatDateTime(_sentAt(i)),
               ),
               if ((asString(i['description']) ?? '').isNotEmpty) ...[
                 const SizedBox(height: 8),
@@ -1206,7 +1206,7 @@ class _ModerationSheetState extends State<_ModerationSheet> {
                   minLines: 2,
                   maxLines: 4,
                   maxLength: 4000,
-                  decoration: const InputDecoration(
+                  decoration: const InputDecoration(alignLabelWithHint: true, 
                     labelText: 'Ghi chú kiểm duyệt (không bắt buộc)',
                     hintText:
                         'Ghi nhận điểm tốt hoặc lưu ý nhỏ cho giáo viên...',
@@ -1694,8 +1694,9 @@ class _ComplaintReplySheetState extends State<_ComplaintReplySheet> {
         context,
       ).put('/support/complaints/review/${_item.id}', {
         'status': status,
-        if (text.isNotEmpty) 'adminResponse': text,
+        if (text.isNotEmpty) 'response': text,
         'expectedStatus': _item.status,
+        if (_item.json['respondedAt'] != null) 'expectedRespondedAt': _item.json['respondedAt'],
       });
       if (!mounted) return;
       Navigator.of(context).pop(true);
@@ -1828,6 +1829,7 @@ class _ComplaintReplySheetState extends State<_ComplaintReplySheet> {
                       builder: (_) => SimulationScreen(
                         item: LibraryItem({'title': i.subject}),
                         initialScene: SimulationScene(i.simulationSnapshot!),
+                        computePath: '/support/complaints/review/${i.id}/compute',
                       ),
                     ),
                   ),
@@ -1956,6 +1958,9 @@ class _ComplaintReplySheetState extends State<_ComplaintReplySheet> {
     );
   }
 }
+
+/// When a simulation was sent to review; a server that does not tell yet gives the day it was saved.
+DateTime? _sentAt(Json item) => asDate(item['submittedAt']) ?? asDate(item['createdAt']);
 
 String _waited(DateTime from) {
   final d = DateTime.now().difference(from);

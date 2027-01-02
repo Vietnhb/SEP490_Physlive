@@ -44,12 +44,7 @@ class User {
   bool get isStudent => role == 'STUDENT';
   bool get isTeacher => role == 'STAFF' && permissions.contains('TEACH');
   bool get isDepartmentHead =>
-      role == 'STAFF' &&
-      permissions.any((p) =>
-          p == 'MANAGE_CLASS' ||
-          p == 'MODERATE_SCHOOL_LIBRARY' ||
-          p == 'VIEW_SCHOOL_REPORTS' ||
-          p == 'MANAGE_DEPARTMENT');
+      role == 'STAFF' && permissions.contains('DEPARTMENT_HEAD_PHYSICS');
   bool get isDepartmentHeadOnly => isDepartmentHead && !isTeacher;
   bool get isManager => role == 'MANAGER';
   bool get isSchool => role == 'SCHOOL';
@@ -65,7 +60,7 @@ class User {
   String get roleLabel => switch (role) {
         'STUDENT' => 'Học sinh',
         'STAFF' => isTeacher ? 'Giáo viên' : (isDepartmentHead ? 'Tổ trưởng bộ môn' : 'Cán bộ trường'),
-        'SCHOOL' => 'Quản trị trường',
+        'SCHOOL' => 'Quản lý trường',
         'MANAGER' => 'Vận hành',
         'REVIEWER' => 'Kiểm duyệt',
         'ADMIN' => 'Quản trị hệ thống',
@@ -362,7 +357,9 @@ class ManagedUser {
   String get role => asString(json['role']) ?? '';
   String? get schoolName => asString(json['schoolName']);
   String? get avatarUrl => asString(json['avatarUrl']);
-  String? get institutionId => asString(json['institutionId']);
+  /// The id of the account's school; a platform account has none.
+  String? get schoolId => asString(json['schoolId']) ?? asString(json['institutionId']);
+  Set<String> get permissions => {if (json['permissions'] is List) for (final code in json['permissions'] as List) '$code'};
   DateTime? get lastLogin => asDate(json['lastLogin']);
   String? get suspensionReason => asString(json['suspensionReason']);
   bool get suspended => json['active'] == false || json['accountStatus'] == 'SUSPENDED_READ_ONLY';

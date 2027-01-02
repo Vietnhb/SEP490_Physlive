@@ -8,6 +8,7 @@ import 'package:physlive_mobile/ui/theme.dart';
 import 'package:physlive_mobile/ui/widgets.dart';
 import 'package:physlive_mobile/features/account/account_screens.dart';
 import 'package:physlive_mobile/features/library/library_screen.dart';
+import 'package:physlive_mobile/features/library/simulation_screen.dart';
 import 'package:physlive_mobile/features/school/school_classes_screen.dart';
 import 'package:physlive_mobile/features/teacher/teacher_assignment_screen.dart';
 import 'package:physlive_mobile/features/teacher/teacher_assignments_screen.dart';
@@ -552,13 +553,6 @@ class TeacherMoreScreen extends StatelessWidget {
     final p = context.palette;
     final user = SessionScope.of(context).user;
     if (user == null) return const Scaffold();
-    final isDepartmentLead = user.permissions.any(
-      (perm) =>
-          perm == 'MANAGE_CLASS' ||
-          perm == 'MODERATE_SCHOOL_LIBRARY' ||
-          perm == 'VIEW_SCHOOL_REPORTS' ||
-          perm == 'MANAGE_DEPARTMENT',
-    );
 
     return Scaffold(
       appBar: const RoleTopBar(subtitle: 'Giảng dạy'),
@@ -626,7 +620,7 @@ class TeacherMoreScreen extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (isDepartmentLead) ...[
+                if (user.isDepartmentHead) ...[
                   Divider(height: 1, indent: 68, color: p.line),
                   _MoreTile(
                     icon: Icons.groups_2_outlined,
@@ -792,9 +786,7 @@ class _TeacherDepartmentScreenState extends State<TeacherDepartmentScreen> {
               TextField(
                 controller: ctrl,
                 maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'Lý do (người chia sẻ sẽ thấy)',
-                ),
+                decoration: const InputDecoration(alignLabelWithHint: true, labelText: 'Lý do gửi người chia sẻ'),
               ),
             ],
           ),
@@ -803,12 +795,12 @@ class _TeacherDepartmentScreenState extends State<TeacherDepartmentScreen> {
               onPressed: () => Navigator.of(ctx).pop(),
               child: const Text('Hủy'),
             ),
-            FilledButton(
-              onPressed: () {
-                if (ctrl.text.trim().isEmpty) return;
-                Navigator.of(ctx).pop(ctrl.text.trim());
-              },
-              child: Text(status == 'REJECTED' ? 'Từ chối' : 'Gỡ nội dung'),
+            ListenableBuilder(
+              listenable: ctrl,
+              builder: (_, _) => FilledButton(
+                onPressed: ctrl.text.trim().isEmpty ? null : () => Navigator.of(ctx).pop(ctrl.text.trim()),
+                child: Text(status == 'REJECTED' ? 'Từ chối' : 'Gỡ nội dung'),
+              ),
             ),
           ],
         )),
@@ -1001,7 +993,7 @@ class _TeacherDepartmentScreenState extends State<TeacherDepartmentScreen> {
                                 subtitle:
                                     'Khối ${asInt(c['gradeLevel']) ?? '—'} · ${asString(c['schoolYear']) ?? ''} · $studentCount HS',
                                 trailing: Pill(
-                                  active ? 'Hoạt động' : 'Đã lưu trữ',
+                                  active ? 'Hoạt động' : 'Đã kết thúc',
                                   tone: active ? Tone.success : Tone.neutral,
                                 ),
                                 footer: MetaLine(
@@ -1010,7 +1002,7 @@ class _TeacherDepartmentScreenState extends State<TeacherDepartmentScreen> {
                                       ? 'Chưa phân công giáo viên'
                                       : teachers,
                                   trailing: Text(
-                                    'Phân công',
+                                    active ? 'Phân công' : 'Xem lớp',
                                     style: TextStyle(
                                       color: p.accent,
                                       fontWeight: FontWeight.w700,
@@ -1069,7 +1061,6 @@ class _TeacherDepartmentScreenState extends State<TeacherDepartmentScreen> {
                               final st =
                                   asString(item['schoolModerationStatus']) ??
                                   _libStatus;
-                              final own = asInt(item['sharedById']) == user.id;
                               return Card(
                                 child: Padding(
                                   padding: const EdgeInsets.all(14),
@@ -1130,9 +1121,17 @@ class _TeacherDepartmentScreenState extends State<TeacherDepartmentScreen> {
                                       ],
                                       const SizedBox(height: 10),
                                       Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.end,
                                         children: [
+                                          TextButton.icon(
+                                            onPressed: () => Navigator.of(context).push(
+                                              MaterialPageRoute(
+                                                builder: (_) => SimulationScreen(item: LibraryItem(item)),
+                                              ),
+                                            ),
+                                            icon: const Icon(Icons.play_circle_outline_rounded, size: 18),
+                                            label: const Text('Xem'),
+                                          ),
+                                          const Spacer(),
                                           if (st != 'REJECTED' &&
                                               st != 'REMOVED')
                                             OutlinedButton(
@@ -1152,16 +1151,12 @@ class _TeacherDepartmentScreenState extends State<TeacherDepartmentScreen> {
                                           if (st != 'APPROVED') ...[
                                             const SizedBox(width: 8),
                                             FilledButton(
-                                              onPressed: own
-                                                  ? null
-                                                  : () => _decide(
-                                                      schoolId,
-                                                      item,
-                                                      'APPROVED',
-                                                    ),
-                                              child: Text(
-                                                own ? 'Của bạn' : 'Duyệt',
+                                              onPressed: () => _decide(
+                                                schoolId,
+                                                item,
+                                                'APPROVED',
                                               ),
+                                              child: const Text('Duyệt'),
                                             ),
                                           ],
                                         ],

@@ -406,6 +406,7 @@ class _SimulationPlayerState extends State<SimulationPlayer> with WidgetsBinding
         final exact = tick.exact != null && _scene.presentation != null;
         final values = exact ? tick.exact! : _scene.sample(tick.time);
         final first = _scene.moved == null ? null : _scene.sampleFirst(tick.time);
+        final over = first != null && _scene.pastAnEnd(tick.time);
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       // two cards a row, equally tall: a long name wraps above while the numbers stay on one line across the row
       for (var i = 0; i < keys.length; i += 2)
@@ -413,9 +414,9 @@ class _SimulationPlayerState extends State<SimulationPlayer> with WidgetsBinding
           padding: EdgeInsets.only(top: i == 0 ? 0 : 8),
           child: IntrinsicHeight(
             child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Expanded(child: _readoutCard(p, keys[i], values[keys[i]], first?[keys[i]])),
+              Expanded(child: _readoutCard(p, keys[i], values[keys[i]], first?[keys[i]], over)),
               const SizedBox(width: 8),
-              Expanded(child: i + 1 < keys.length ? _readoutCard(p, keys[i + 1], values[keys[i + 1]], first?[keys[i + 1]]) : const SizedBox.shrink()),
+              Expanded(child: i + 1 < keys.length ? _readoutCard(p, keys[i + 1], values[keys[i + 1]], first?[keys[i + 1]], over) : const SizedBox.shrink()),
             ]),
           ),
         ),
@@ -447,13 +448,16 @@ class _SimulationPlayerState extends State<SimulationPlayer> with WidgetsBinding
     );
   }
 
-  String _comparison(Set<String> moved, String key, double? value, double? first) {
-    if (!moved.contains(key)) return 'không đổi';
+  /// [over]: one of the two runs has ended, so the readings themselves tell: the same motion that lasts longer
+  /// ends elsewhere.
+  String _comparison(Set<String> moved, String key, double? value, double? first, bool over) {
+    if (!moved.contains(key) && !over) return 'không đổi';
     final field = _scene.fields[key]!;
-    return field.read(value) == field.read(first) ? 'bằng ban đầu' : 'ban đầu ${field.read(first)}';
+    if (field.read(value) != field.read(first)) return 'ban đầu ${field.read(first)}';
+    return moved.contains(key) ? 'bằng ban đầu' : 'không đổi';
   }
 
-  Widget _readoutCard(Palette p, String key, double? value, double? first) => Container(
+  Widget _readoutCard(Palette p, String key, double? value, double? first, bool over) => Container(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
         decoration: BoxDecoration(
           color: p.surface,
@@ -474,9 +478,10 @@ class _SimulationPlayerState extends State<SimulationPlayer> with WidgetsBinding
                     fontFeatures: const [FontFeature.tabularFigures()])),
           ),
           if (_scene.moved case final moved?)
-            Text(_comparison(moved, key, value, first),
-                maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: moved.contains(key) ? p.accent : p.muted, fontSize: 12)),
+            if (_comparison(moved, key, value, first, over) case final note)
+              Text(note,
+                  maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: note == 'không đổi' ? p.muted : p.accent, fontSize: 12)),
         ]),
       );
 

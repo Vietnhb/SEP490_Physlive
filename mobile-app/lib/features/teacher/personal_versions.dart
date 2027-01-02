@@ -355,21 +355,38 @@ class _PersonalVersionsCardState extends State<PersonalVersionsCard> {
     if (saved == true) _changed(d);
   }
 
+  /// Every version asks for the same number: the spread is only the solver's rounding.
+  static bool _sameAnswer(Iterable<double> answers) {
+    final low = answers.reduce((a, b) => a < b ? a : b), high = answers.reduce((a, b) => a > b ? a : b);
+    return high - low <= 1e-3 * (low.abs() > high.abs() ? low.abs() : high.abs());
+  }
+
   Widget _rangeRow(PersonalDraft d, BoundedParameter p, PersonalRange r, {bool mystery = false}) {
-    Widget field(String label, double value, void Function(double) apply) => Expanded(
-          child: TextFormField(
-            key: ValueKey('${p.name}-$label-$value'),
-            initialValue: plainNumber(value),
-            keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-            decoration: InputDecoration(labelText: label, isDense: true),
-            onFieldSubmitted: (raw) {
-              final v = readNumber(raw);
-              if (v == null) return;
-              apply(v);
-              _changed(d);
-            },
-          ),
-        );
+    Widget field(String label, double value, void Function(double) apply) {
+      var raw = plainNumber(value);
+      void commit() {
+        final v = readNumber(raw);
+        if (v == null || v == value) return;
+        apply(v);
+        _changed(d);
+      }
+
+      return Expanded(
+        child: TextFormField(
+          key: ValueKey('${p.name}-$label-$value'),
+          initialValue: raw,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+          decoration: InputDecoration(labelText: label, isDense: true),
+          onChanged: (text) => raw = text,
+          onFieldSubmitted: (_) => commit(),
+          // the next tap is often on "Tính & kiểm tra đáp án": a number typed just before it counts
+          onTapOutside: (_) {
+            FocusManager.instance.primaryFocus?.unfocus();
+            commit();
+          },
+        ),
+      );
+    }
     return Container(
       margin: const EdgeInsets.only(top: 10),
       padding: const EdgeInsets.all(10),
@@ -500,6 +517,9 @@ class _PersonalVersionsCardState extends State<PersonalVersionsCard> {
         const SizedBox(height: 6),
         Text(repeats > 0 ? '$repeats em đang trùng đề — chạm vào dòng để đổi hoặc bốc thăm lại.' : 'Không em nào trùng đề.',
             style: TextStyle(color: p.muted, fontSize: 12)),
+        if (solved != null && solved.length > 1 && _sameAnswer(solved.values))
+          Text('Mọi đề cho cùng một đáp án: thông số đang đổi không ảnh hưởng tới đại lượng cần đo. Hãy chọn thông số khác.',
+              style: TextStyle(color: p.danger, fontSize: 12.5)),
         if (_error != null) Text(_error!, style: TextStyle(color: p.danger, fontSize: 12.5)),
         const SizedBox(height: 8),
         for (var i = 0; i < widget.students.length; i++)

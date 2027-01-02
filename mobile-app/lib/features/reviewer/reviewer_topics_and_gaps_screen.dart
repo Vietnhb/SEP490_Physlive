@@ -945,7 +945,7 @@ class _ReviewerLawGapsScreenState extends State<ReviewerLawGapsScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Các trường hợp định luật chưa kiểm được mô phỏng. Mục "Đã bổ sung" tự mở lại nếu lỗi tái diễn.',
+                  'Các trường hợp định luật chưa kiểm được mô phỏng. Mục “Đã bổ sung” tự mở lại nếu lỗi tái diễn.',
                   style: TextStyle(color: p.muted, fontSize: 13),
                 ),
                 const SizedBox(height: 12),
@@ -1322,7 +1322,7 @@ class _LawGapSheetState extends State<_LawGapSheet> {
                 enabled: !_busy,
                 minLines: 2,
                 maxLines: 4,
-                decoration: const InputDecoration(
+                decoration: const InputDecoration(alignLabelWithHint: true, 
                   labelText: 'Ghi chú xử lý (không bắt buộc)',
                   hintText: 'Ví dụ: Đã thêm định luật ... vào chủ đề ...',
                 ),

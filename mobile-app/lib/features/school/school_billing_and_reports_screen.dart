@@ -1029,7 +1029,7 @@ class _SchoolTokenAuditCardState extends State<_SchoolTokenAuditCard> {
                             ),
                             const SizedBox(width: 8),
                             Pill(
-                              '${groupDigits(asInt(items[i]['tokens']) ?? 0)} tok',
+                              '${groupDigits(asInt(items[i]['tokens']) ?? 0)} token',
                               tone: Tone.info,
                             ),
                           ],
@@ -1141,6 +1141,7 @@ class _SchoolCreateUserScreenState extends State<SchoolCreateUserScreen> {
     return Scaffold(
       appBar: const RoleTopBar(subtitle: 'Quản lý trường', showBack: true),
       body: Form(
+        autovalidateMode: AutovalidateMode.onUserInteractionIfError,
         key: _form,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 18, 16, 32),

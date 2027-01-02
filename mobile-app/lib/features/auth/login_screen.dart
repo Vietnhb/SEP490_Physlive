@@ -77,6 +77,7 @@ class _LoginScreenState extends State<LoginScreen> {
     return Scaffold(
       appBar: PublicTopBar(onBack: widget.onBackToLanding),
       body: Form(
+        autovalidateMode: AutovalidateMode.onUserInteractionIfError,
         key: _form,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(18, 22, 18, 28),

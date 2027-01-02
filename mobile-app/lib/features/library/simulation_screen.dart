@@ -9,12 +9,23 @@ import 'package:physlive_mobile/features/simulation/export.dart';
 import 'package:physlive_mobile/features/simulation/player.dart';
 import 'package:physlive_mobile/features/simulation/scene.dart';
 
-/// A library simulation as its author saved it. A teacher can change its
+/// A library simulation as its author saved it. Anyone signed in can change its
 /// parameters; the backend computes the new run, the app only draws it.
 class SimulationScreen extends StatelessWidget {
-  const SimulationScreen({required this.item, super.key, this.initialScene});
+  const SimulationScreen({required this.item, super.key, this.initialScene, this.computePath});
   final LibraryItem item;
   final SimulationScene? initialScene;
+
+  /// Where new slider values are solved, for a scene that is not read from the library.
+  final String? computePath;
+
+  /// A teacher's run goes with the whole plan; everyone else names the shared simulation and the server opens it.
+  Recompute? _solver(ApiClient api, User? user) {
+    if (user == null) return null;
+    if (user.isTeacher) return (scene, values) => _recompute(api, scene, values);
+    final path = computePath ?? (initialScene == null ? '/simulations/shared/${item.simulationId}/compute' : null);
+    return path == null ? null : (_, values) async => asJson(await api.post(path, values, const Duration(seconds: 45)));
+  }
 
   Future<SimulationScene> _load(ApiClient api) async {
     if (initialScene != null) return initialScene!;
@@ -78,9 +89,7 @@ class SimulationScreen extends StatelessWidget {
           children: [
             SimulationPlayer(
               scene: scene,
-              recompute: (session.user?.isTeacher ?? false)
-                  ? (scene, values) => _recompute(api, scene, values)
-                  : null,
+              recompute: _solver(api, session.user),
             ),
             const SizedBox(height: 12),
             _ExportBar(scene: scene, title: item.title),
@@ -197,7 +206,7 @@ class _TeacherSimulationActionsState extends State<_TeacherSimulationActions> {
                 minLines: 3,
                 maxLines: 8,
                 maxLength: 10000,
-                decoration: const InputDecoration(labelText: 'Mô tả lỗi'),
+                decoration: const InputDecoration(alignLabelWithHint: true, labelText: 'Mô tả lỗi'),
               ),
             ],
           ),
@@ -207,13 +216,12 @@ class _TeacherSimulationActionsState extends State<_TeacherSimulationActions> {
             onPressed: () => Navigator.pop(ctx, false),
             child: const Text('Hủy'),
           ),
-          FilledButton(
-            onPressed: () {
-              if (subject.text.trim().isNotEmpty &&
-                  content.text.trim().isNotEmpty)
-                Navigator.pop(ctx, true);
-            },
-            child: const Text('Gửi báo lỗi'),
+          ListenableBuilder(
+            listenable: Listenable.merge([subject, content]),
+            builder: (_, _) => FilledButton(
+              onPressed: subject.text.trim().isEmpty || content.text.trim().isEmpty ? null : () => Navigator.pop(ctx, true),
+              child: const Text('Gửi báo lỗi'),
+            ),
           ),
         ],
       )),

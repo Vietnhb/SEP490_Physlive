@@ -37,16 +37,6 @@ class _ManagerSupportScreenState extends State<ManagerSupportScreen> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: const Text('Hỗ trợ'),
-      actions: [
-        IconButton(
-          tooltip: 'Yêu cầu mở khóa tài khoản',
-          onPressed: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const AppealInboxScreen()),
-          ),
-          icon: const Icon(Icons.lock_open),
-        ),
-      ],
     ),
     body: Loader<List<SupportItem>>(
       load: _load,

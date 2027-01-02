@@ -159,7 +159,7 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
                         items: [
                           const DropdownMenuItem<int?>(
                             child: Text(
-                              'Tất cả năm',
+                              'Tất cả',
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
@@ -188,7 +188,7 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
                         items: [
                           const DropdownMenuItem<int?>(
                             child: Text(
-                              'Tất cả tháng',
+                              'Tất cả',
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
@@ -221,7 +221,7 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
                         items: [
                           const DropdownMenuItem<String?>(
                             child: Text(
-                              'Tất cả gói',
+                              'Tất cả',
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),

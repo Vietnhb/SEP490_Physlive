@@ -4,9 +4,16 @@ import 'package:physlive_mobile/core/format.dart';
 import 'package:physlive_mobile/core/models.dart';
 import 'package:physlive_mobile/core/session.dart';
 import 'package:physlive_mobile/core/live_updates.dart';
+import 'package:physlive_mobile/ui/theme.dart';
 import 'package:physlive_mobile/ui/widgets.dart';
 
 /// Where a request to unlock an account stands, in the words of the filter above the list.
+Tone _appealTone(Object? status) => switch (status) {
+  'APPROVED' => Tone.success,
+  'REJECTED' => Tone.danger,
+  _ => Tone.warning,
+};
+
 String _appealStatus(Object? status) => switch ('$status') {
       'PENDING' => 'Chờ xử lý',
       'APPROVED' => 'Đã chấp nhận',
@@ -106,14 +113,15 @@ class _AppealComposeScreenState extends State<AppealComposeScreen> {
           minLines: 5,
           maxLines: 12,
           maxLength: 10000,
-          decoration: const InputDecoration(labelText: 'Giải trình *'),
+          decoration: const InputDecoration(alignLabelWithHint: true, labelText: 'Giải trình *'),
         ),
         OutlinedButton.icon(
           onPressed: _busy || _files.length == 3 ? null : _pick,
           icon: const Icon(Icons.image_outlined),
           label: Text('Ảnh minh chứng (${_files.length}/3)'),
         ),
-        const Text('JPG / PNG · tối đa 2 MB mỗi ảnh'),
+        const SizedBox(height: 6),
+        Text('JPG / PNG · tối đa 2 MB mỗi ảnh', style: TextStyle(color: context.palette.muted, fontSize: 13)),
         for (final file in _files)
           ListTile(
             title: Text(file.name),
@@ -125,11 +133,13 @@ class _AppealComposeScreenState extends State<AppealComposeScreen> {
               icon: const Icon(Icons.close),
             ),
           ),
-        if (_error != null)
+        if (_error != null) ...[
+          const SizedBox(height: 10),
           Text(
             _error!,
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
+        ],
         const SizedBox(height: 16),
         FilledButton(
           onPressed: _busy ? null : _send,
@@ -191,36 +201,59 @@ class _AppealDetailScreenState extends State<AppealDetailScreen> {
       builder: (context, evidence, reload) => ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          Text(
-            asString(_item['reason']) ?? 'Yêu cầu mở khóa',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: 12),
-          Text('${_item['userName'] ?? ''} · ${_item['userEmail'] ?? ''}'),
-          Text(formatDateTime(asDate(_item['createdAt']))),
-          const SizedBox(height: 12),
-          Text(
-            '${_appealStatus(_item['status'])} · ${_item['authority'] == 'SCHOOL' ? 'Nhà trường xử lý' : 'Cấp hệ thống'}',
-          ),
-          const Divider(),
-          SelectableText(asString(_item['content']) ?? ''),
-          for (final image in evidence)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              child: Image.network(
-                '${SessionScope.api(context).base}/appeals/${_item['id']}/evidence/${image['id']}',
-                headers: {
-                  'Authorization': 'Bearer ${SessionScope.api(context).token}',
-                },
-                fit: BoxFit.contain,
-                errorBuilder: (_, _, _) => const Text(
-                  'Không tải được ảnh minh chứng. Hãy thử làm mới.',
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  asString(_item['reason']) ?? 'Yêu cầu mở khóa',
+                  style: Theme.of(context).textTheme.titleLarge,
                 ),
               ),
+              const SizedBox(width: 8),
+              Pill(_appealStatus(_item['status']), tone: _appealTone(_item['status'])),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '${_item['userName'] ?? ''} · ${_item['userEmail'] ?? ''}',
+            style: TextStyle(color: context.palette.muted),
+          ),
+          Text(
+            'Gửi lúc ${formatDateTime(asDate(_item['createdAt']))} · ${_item['authority'] == 'SCHOOL' ? 'Nhà trường xử lý' : 'Cấp hệ thống'}',
+            style: TextStyle(color: context.palette.muted, fontSize: 13),
+          ),
+          const SizedBox(height: 14),
+          Section(
+            title: 'Nội dung',
+            icon: Icons.notes_rounded,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SelectableText(asString(_item['content']) ?? ''),
+                for (final image in evidence)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Image.network(
+                      '${SessionScope.api(context).base}/appeals/${_item['id']}/evidence/${image['id']}',
+                      headers: {
+                        'Authorization': 'Bearer ${SessionScope.api(context).token}',
+                      },
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, _, _) => const Text(
+                        'Không tải được ảnh minh chứng. Hãy thử làm mới.',
+                      ),
+                    ),
+                  ),
+              ],
             ),
+          ),
           if (_item['resolutionNote'] != null) ...[
-            const Divider(),
-            Text('Phản hồi: ${_item['resolutionNote']}'),
+            const SizedBox(height: 12),
+            Section(
+              title: 'Phản hồi',
+              icon: Icons.reply_rounded,
+              child: SelectableText('${_item['resolutionNote']}'),
+            ),
           ],
           if (_item['status'] == 'PENDING' && _item['canResolve'] == true) ...[
             const SizedBox(height: 20),
@@ -230,12 +263,14 @@ class _AppealDetailScreenState extends State<AppealDetailScreen> {
               minLines: 3,
               maxLines: 8,
               maxLength: 10000,
-              decoration: const InputDecoration(labelText: 'Phản hồi *'),
+              decoration: const InputDecoration(alignLabelWithHint: true, labelText: 'Phản hồi *'),
             ),
+            const SizedBox(height: 10),
             FilledButton(
               onPressed: _busy ? null : () => _resolve(true),
               child: const Text('Duyệt mở khóa'),
             ),
+            const SizedBox(height: 10),
             OutlinedButton(
               onPressed: _busy ? null : () => _resolve(false),
               child: const Text('Từ chối'),

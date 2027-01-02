@@ -704,7 +704,7 @@ class _GradeSheetState extends State<_GradeSheet> {
                 maxLength: 1000,
                 minLines: 2,
                 maxLines: 4,
-                decoration: const InputDecoration(
+                decoration: const InputDecoration(alignLabelWithHint: true, 
                   labelText: 'Lý do sửa điểm / trả bài *',
                 ),
               ),

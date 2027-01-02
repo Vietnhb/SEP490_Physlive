@@ -705,7 +705,7 @@ class _TeacherStudentProfileScreenState
                           const SizedBox(height: 14),
                           Divider(height: 1, color: p.line),
                           const SizedBox(height: 10),
-                          if (dob != null) _KvRow('Ngày sinh', dob),
+                          if (dob != null) _KvRow('Ngày sinh', formatDate(DateTime.tryParse(dob))),
                           if (school != null) ...[
                             const SizedBox(height: 6),
                             _KvRow('Trường', school),

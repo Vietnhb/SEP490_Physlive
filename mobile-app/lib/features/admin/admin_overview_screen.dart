@@ -649,7 +649,7 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
   }
 }
 
-/// Tạo tài khoản vận hành (Manager / Reviewer) cho Admin (POST /admin/users).
+/// Tạo tài khoản Manager cho Admin (POST /admin/users); máy chủ không cho Admin tạo vai trò khác.
 class AdminCreateManagerScreen extends StatefulWidget {
   const AdminCreateManagerScreen({super.key});
 
@@ -662,7 +662,6 @@ class _AdminCreateManagerScreenState extends State<AdminCreateManagerScreen> {
   final _name = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
-  String _role = 'MANAGER';
   bool _busy = false;
   String? _error;
 
@@ -686,10 +685,10 @@ class _AdminCreateManagerScreenState extends State<AdminCreateManagerScreen> {
         'fullName': _name.text.trim(),
         'email': _email.text.trim(),
         'password': _password.text,
-        'role': _role,
+        'role': 'MANAGER',
       });
       if (!mounted) return;
-      showMessage(context, 'Đã tạo tài khoản ${roleName(_role)}.');
+      showMessage(context, 'Đã tạo tài khoản Manager.');
       Navigator.of(context).pop(true);
     } catch (error) {
       if (mounted) setState(() => _error = errorText(error));
@@ -704,12 +703,13 @@ class _AdminCreateManagerScreenState extends State<AdminCreateManagerScreen> {
     return Scaffold(
       appBar: const RoleTopBar(subtitle: 'Quản trị hệ thống', showBack: true),
       body: Form(
+        autovalidateMode: AutovalidateMode.onUserInteractionIfError,
         key: _form,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 18, 16, 32),
           children: [
             Text(
-              'Tạo tài khoản quản trị / vận hành',
+              'Tạo tài khoản Manager',
               style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontSize: 22, fontWeight: FontWeight.w800, color: p.brand),
             ),
             const SizedBox(height: 16),
@@ -719,20 +719,6 @@ class _AdminCreateManagerScreenState extends State<AdminCreateManagerScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    DropdownButtonFormField<String>(
-                      isExpanded: true,
-                      initialValue: _role,
-                      borderRadius: BorderRadius.circular(14),
-                      dropdownColor: p.surface,
-                      elevation: 4,
-                      decoration: const InputDecoration(labelText: 'Vai trò'),
-                      items: const [
-                        DropdownMenuItem(value: 'MANAGER', child: Text('Vận hành (Manager)')),
-                        DropdownMenuItem(value: 'REVIEWER', child: Text('Kiểm duyệt vật lý (Reviewer)')),
-                      ],
-                      onChanged: _busy ? null : (v) => setState(() => _role = v ?? 'MANAGER'),
-                    ),
-                    const SizedBox(height: 14),
                     TextFormField(
                       controller: _name,
                       enabled: !_busy,

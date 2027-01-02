@@ -279,9 +279,12 @@ function SceneReadouts({ scene, values, theme, exact = false, timeline, referenc
   const ended = time >= timeline.durationSeconds * (1 - 1e-9);
   const first = reference && sampleTimeline(reference, ended ? reference.durationSeconds : Math.min(time, reference.durationSeconds));
   const comparison = (key: string) => {
-    if (!moved?.has(key) || !first) return "không đổi";
+    // past the end of either run the readings themselves tell: the same motion that lasts longer ends elsewhere
+    const over = ended || (reference && time > reference.durationSeconds);
+    if (!first || !(moved?.has(key) || over)) return "không đổi";
     const before = reading(key, 4, first);
-    return before === reading(key, 4) ? "bằng ban đầu" : `ban đầu ${before}`;
+    if (before !== reading(key, 4)) return `ban đầu ${before}`;
+    return moved?.has(key) ? "bằng ban đầu" : "không đổi";
   };
   if (!scene.participants.length) return null;
   const focus = scene.observables.map(key => {
@@ -298,7 +301,7 @@ function SceneReadouts({ scene, values, theme, exact = false, timeline, referenc
   return <section className="sim-measurements" aria-label="Số liệu mô phỏng">
     {focus.length > 0 && <dl className="sim-focus-readouts">
       {focus.map(item => <div key={item.key}><dt>{sentenceCase(item.label)}</dt><dd title={reading(item.key, full)}>{reading(item.key, 4)}
-        {first && moved && <small data-moved={moved.has(item.key) || undefined}>{comparison(item.key)}</small>}</dd></div>)}
+        {first && moved && <small data-moved={comparison(item.key) !== "không đổi" || undefined}>{comparison(item.key)}</small>}</dd></div>)}
     </dl>}
     <details className="sim-data-details" onToggle={event => setListed(event.currentTarget.open)}>
       <summary>Toàn bộ đại lượng và kết quả tính ({Object.keys(scene.fields).length})</summary>

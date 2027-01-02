@@ -209,7 +209,7 @@ class _SchoolClassesScreenState extends State<SchoolClassesScreen> {
                 EmptyState(
                   art: Art.classes,
                   title: _query.isEmpty ? 'Trường chưa có lớp nào' : 'Không tìm thấy lớp phù hợp',
-                  message: _query.isEmpty ? 'Bấm "Tạo lớp học" để thêm lớp mới.' : null,
+                  message: _query.isEmpty ? 'Bấm “Tạo lớp học” để thêm lớp mới.' : null,
                 )
               else
                 for (final c in shown) ...[
@@ -323,8 +323,9 @@ class _SchoolClassCard extends StatelessWidget {
             const SizedBox(height: 10),
             Row(
               children: [
-                Expanded(child: Text('Giáo viên', style: TextStyle(color: p.muted, fontSize: 13))),
-                Flexible(
+                Text('Giáo viên', style: TextStyle(color: p.muted, fontSize: 13)),
+                const SizedBox(width: 12),
+                Expanded(
                   child: Text(
                     teachers.isEmpty ? 'Chưa phân công' : teachers.join(', '),
                     textAlign: TextAlign.end,
@@ -360,7 +361,7 @@ class _SchoolClassCard extends StatelessWidget {
                     child: FilledButton.tonalIcon(
                       onPressed: onEdit,
                       icon: const Icon(Icons.tune_rounded, size: 16),
-                      label: const Text('Chỉnh sửa'),
+                      label: const Text('Sửa lớp'),
                     ),
                   ),
                 ],
@@ -452,6 +453,7 @@ class _SchoolClassFormScreenState extends State<SchoolClassFormScreen> {
     return Scaffold(
       appBar: const RoleTopBar(subtitle: 'Quản lý trường', showBack: true),
       body: Form(
+        autovalidateMode: AutovalidateMode.onUserInteractionIfError,
         key: _form,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 18, 16, 32),
@@ -583,37 +585,9 @@ class _SchoolClassDetailScreenState extends State<SchoolClassDetailScreen> {
         context: context,
         isScrollControlled: true,
         showDragHandle: true,
-        builder: (ctx) => SafeArea(
-          child: SizedBox(
-            height: MediaQuery.of(ctx).size.height * 0.6,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
-                  child: Text(
-                    replacing != null ? 'Chọn giáo viên thay thế' : (isTeacher ? 'Phân công giáo viên' : 'Thêm học sinh vào lớp'),
-                    style: Theme.of(ctx).textTheme.titleLarge,
-                  ),
-                ),
-                Expanded(
-                  child: ListView.separated(
-                    itemCount: candidates.length,
-                    separatorBuilder: (_, _) => const Divider(height: 1, indent: 72),
-                    itemBuilder: (ctx, i) {
-                      final u = candidates[i];
-                      return ListTile(
-                        leading: Avatar(name: asString(u['fullName']) ?? '?', url: asString(u['avatarUrl'])),
-                        title: Text(asString(u['fullName']) ?? asString(u['email']) ?? ''),
-                        subtitle: Text(asString(u['email']) ?? ''),
-                        onTap: () => Navigator.of(ctx).pop(asInt(u['id'])),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
+        builder: (_) => _MemberPicker(
+          title: replacing != null ? 'Chọn giáo viên thay thế' : (isTeacher ? 'Phân công giáo viên' : 'Thêm học sinh vào lớp'),
+          people: candidates,
         ),
       );
 
@@ -650,8 +624,11 @@ class _SchoolClassDetailScreenState extends State<SchoolClassDetailScreen> {
     final schoolId = SessionScope.read(context).user!.schoolId!;
     final api = SessionScope.api(context);
     try {
-      final allClasses = asJsonList(await api.get('/schools/$schoolId/classes'))
-          .where((c) => asString(c['id']) != widget.classId && c['active'] != false)
+      final classes = asJsonList(await api.get('/schools/$schoolId/classes'));
+      final year = classes.where((c) => asString(c['id']) == widget.classId).map((c) => asString(c['schoolYear'])).firstOrNull;
+      // the server moves a student only between classes of one school year
+      final allClasses = classes
+          .where((c) => asString(c['id']) != widget.classId && c['active'] != false && asString(c['schoolYear']) == year)
           .toList();
       if (!mounted) return;
       if (allClasses.isEmpty) {
@@ -692,6 +669,13 @@ class _SchoolClassDetailScreenState extends State<SchoolClassDetailScreen> {
       );
       if (target == null || !mounted) return;
       final targetId = asString(target['id']);
+      final ok = await confirm(
+        context,
+        title: 'Xác nhận chuyển lớp',
+        message: 'Chuyển $studentName sang lớp ${asString(target['name']) ?? ''}? Điểm và bài nộp ở lớp cũ được giữ nguyên.',
+        action: 'Chuyển lớp',
+      );
+      if (!ok || !mounted) return;
       await api.put('/schools/$schoolId/classes/$targetId/students/$studentId/transfer');
       if (!mounted) return;
       showMessage(context, 'Đã chuyển $studentName sang lớp ${asString(target['name']) ?? ''}.');
@@ -835,6 +819,7 @@ class _SchoolClassDetailScreenState extends State<SchoolClassDetailScreen> {
                         trailing = const Pill('Chưa nộp');
                       }
                     }
+                    if (st['current'] == false) subtitle = 'Đã rời lớp · $subtitle';
                     return ListTile(
                       leading: Avatar(name: asString(st['fullName']) ?? '?'),
                       title: Text(asString(st['fullName']) ?? 'Học sinh', style: const TextStyle(fontWeight: FontWeight.w600)),
@@ -908,7 +893,7 @@ class _SchoolClassDetailScreenState extends State<SchoolClassDetailScreen> {
                       SearchBox(hint: 'Tìm học sinh...', onChanged: (v) => setState(() => _query = v)),
                       const SizedBox(height: 12),
                       if (shownStudents.isEmpty)
-                        const EmptyState(art: Art.users, title: 'Chưa có học sinh trong lớp')
+                        EmptyState(art: Art.users, title: _query.isEmpty ? 'Chưa có học sinh trong lớp' : 'Không tìm thấy học sinh phù hợp')
                       else
                         Card(
                           clipBehavior: Clip.antiAlias,
@@ -922,7 +907,7 @@ class _SchoolClassDetailScreenState extends State<SchoolClassDetailScreen> {
                                     url: asString(shownStudents[i]['avatarUrl']),
                                   ),
                                   title: Text(asString(shownStudents[i]['fullName']) ?? 'Học sinh', style: const TextStyle(fontWeight: FontWeight.w600)),
-                                  subtitle: Text(asString(shownStudents[i]['email']) ?? '', style: TextStyle(color: p.muted, fontSize: 12)),
+                                  subtitle: Text(asString(shownStudents[i]['email']) ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: p.muted, fontSize: 12)),
                                   trailing: !open ? null : Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
@@ -1011,6 +996,66 @@ class _SchoolClassDetailScreenState extends State<SchoolClassDetailScreen> {
               ],
             );
           },
+        ),
+      ),
+    );
+  }
+}
+
+/// The people who can be put in the class, found by name or email: a school has hundreds.
+class _MemberPicker extends StatefulWidget {
+  const _MemberPicker({required this.title, required this.people});
+  final String title;
+  final List<Json> people;
+
+  @override
+  State<_MemberPicker> createState() => _MemberPickerState();
+}
+
+class _MemberPickerState extends State<_MemberPicker> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final q = _query.trim().folded;
+    final shown = widget.people
+        .where((u) => '${asString(u['fullName']) ?? ''} ${asString(u['email']) ?? ''}'.folded.contains(q))
+        .toList();
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SafeArea(
+        child: SizedBox(
+          height: MediaQuery.sizeOf(context).height * 0.6,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+                child: Text(widget.title, style: Theme.of(context).textTheme.titleLarge),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: SearchBox(hint: 'Tìm theo tên hoặc email', onChanged: (v) => setState(() => _query = v)),
+              ),
+              Expanded(
+                child: shown.isEmpty
+                    ? const Center(child: Text('Không tìm thấy ai phù hợp.'))
+                    : ListView.separated(
+                        itemCount: shown.length,
+                        separatorBuilder: (_, _) => const Divider(height: 1, indent: 72),
+                        itemBuilder: (context, i) {
+                          final u = shown[i];
+                          return ListTile(
+                            leading: Avatar(name: asString(u['fullName']) ?? '?', url: asString(u['avatarUrl'])),
+                            title: Text(asString(u['fullName']) ?? asString(u['email']) ?? ''),
+                            subtitle: Text(asString(u['email']) ?? ''),
+                            onTap: () => Navigator.of(context).pop(asInt(u['id'])),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
         ),
       ),
     );

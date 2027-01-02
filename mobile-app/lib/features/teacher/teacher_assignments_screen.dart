@@ -95,7 +95,7 @@ class _TeacherAssignmentsScreenState extends State<TeacherAssignmentsScreen> {
           final waiting = items.fold<int>(0, (sum, a) => sum + awaiting(a));
           return RefreshIndicator(
             onRefresh: reload,
-            child: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 28), children: [
+            child: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 96), children: [
               Pair(
                 StatTile(
                   label: 'Bài đang mở',

@@ -326,7 +326,7 @@ void _show(
                         onEdit();
                       },
                       icon: const Icon(Icons.edit_outlined, size: 18),
-                      label: const Text('Sửa & gia hạn'),
+                      label: const Text('Sửa thông tin'),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -398,7 +398,7 @@ class _SchoolFormScreenState extends State<_SchoolFormScreen> {
   late final _address = TextEditingController(
     text: widget.school?.address ?? '',
   );
-  final _start = TextEditingController(text: _isoDate(DateTime.now()));
+  DateTime _start = DateTime.now();
   List<Json> _plans = const [];
   String? _plan;
   late bool _active = widget.school?.active ?? true;
@@ -413,9 +413,8 @@ class _SchoolFormScreenState extends State<_SchoolFormScreen> {
   Json? get _chosen => _plans.where((plan) => asString(plan['code']) == _plan).firstOrNull;
 
   /// A plan runs for a year; the server counts the same last day.
-  DateTime? get _lastDay {
-    final start = DateTime.tryParse(_start.text);
-    if (start == null) return null;
+  DateTime get _lastDay {
+    final start = _start;
     final sameMonth = DateTime(start.year + 1, start.month + 1, 0).day;
     return DateTime(start.year + 1, start.month, (start.day < sameMonth ? start.day : sameMonth) - 1);
   }
@@ -440,21 +439,17 @@ class _SchoolFormScreenState extends State<_SchoolFormScreen> {
     _code.dispose();
     _name.dispose();
     _address.dispose();
-    _start.dispose();
     super.dispose();
   }
 
-  Future<void> _pickDate(TextEditingController ctrl) async {
-    final initial = DateTime.tryParse(ctrl.text) ?? DateTime.now();
+  Future<void> _pickStart() async {
     final picked = await showDatePicker(
       context: context,
-      initialDate: initial,
+      initialDate: _start,
       firstDate: DateTime(2020),
       lastDate: DateTime(2035),
     );
-    if (picked != null && mounted) {
-      setState(() => ctrl.text = _isoDate(picked));
-    }
+    if (picked != null && mounted) setState(() => _start = picked);
   }
 
   Future<void> _save() async {
@@ -472,7 +467,7 @@ class _SchoolFormScreenState extends State<_SchoolFormScreen> {
         'active': _active,
         if (_choosing && _plan != null) ...{
           'planCode': _plan,
-          'licenseStart': _start.text.trim(),
+          'licenseStart': _isoDate(_start),
         },
       };
       if (_editing) {
@@ -501,6 +496,7 @@ class _SchoolFormScreenState extends State<_SchoolFormScreen> {
     return Scaffold(
       appBar: const RoleTopBar(subtitle: 'Vận hành', showBack: true),
       body: Form(
+        autovalidateMode: AutovalidateMode.onUserInteractionIfError,
         key: _form,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 18, 16, 32),
@@ -559,9 +555,10 @@ class _SchoolFormScreenState extends State<_SchoolFormScreen> {
                       ),
                       const SizedBox(height: 12),
                       TextFormField(
-                        controller: _start,
+                        key: ValueKey(_start),
+                        initialValue: formatDate(_start),
                         readOnly: true,
-                        onTap: _busy ? null : () => _pickDate(_start),
+                        onTap: _busy ? null : _pickStart,
                         decoration: const InputDecoration(
                           labelText: 'Ngày bắt đầu gói',
                           suffixIcon: Icon(Icons.calendar_today_rounded, size: 18),

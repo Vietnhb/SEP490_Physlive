@@ -373,17 +373,20 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         children: [
           if (planEnded) _PlanEnded(startsOn: startsOn),
           Expanded(
-            child: MediaQuery.removePadding(
-              context: context,
-              removeTop: planEnded,
-              child: IndexedStack(
-                index: index,
-                children: [
-                  for (var i = 0; i < tabs.length; i++)
-                    _visited.contains(i)
-                        ? KeyedSubtree(key: ValueKey('tab-$i'), child: tabs[i].page)
-                        : const SizedBox.shrink(),
-                ],
+            // the context inside the scaffold: the outer one would count the keyboard a second time
+            child: Builder(
+              builder: (context) => MediaQuery.removePadding(
+                context: context,
+                removeTop: planEnded,
+                child: IndexedStack(
+                  index: index,
+                  children: [
+                    for (var i = 0; i < tabs.length; i++)
+                      _visited.contains(i)
+                          ? KeyedSubtree(key: ValueKey('tab-$i'), child: tabs[i].page)
+                          : const SizedBox.shrink(),
+                  ],
+                ),
               ),
             ),
           ),

@@ -167,6 +167,9 @@ class SimulationScene {
   /// The first run at the same instant; its end once this run has ended, for an end is compared with an end.
   Map<String, double> sampleFirst(double t) => _sample(_firstTimeline, t >= duration - 1e-9 * duration ? double.infinity : t);
 
+  /// One of the two compared runs has ended at this instant.
+  bool pastAnEnd(double t) => t >= duration - 1e-9 * duration || t > _length(_firstTimeline);
+
   static double _length(Json timeline) => asDouble(timeline['durationSeconds']) ?? 0;
 
   void _compare() {

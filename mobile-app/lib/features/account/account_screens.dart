@@ -577,7 +577,7 @@ class ProfileEditScreen extends StatefulWidget {
 class _ProfileEditScreenState extends State<ProfileEditScreen> {
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
-  final _dob = TextEditingController();
+  DateTime? _birth;
   bool _initialized = false;
   String? _avatarUrl;
   bool _busy = false;
@@ -589,7 +589,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     if (!_initialized) {
       final user = SessionScope.read(context).user!;
       _name.text = user.fullName;
-      _dob.text = user.dateOfBirth ?? '';
+      _birth = DateTime.tryParse(user.dateOfBirth ?? '');
       _avatarUrl = user.avatarUrl;
       _initialized = true;
     }
@@ -598,7 +598,6 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
   @override
   void dispose() {
     _name.dispose();
-    _dob.dispose();
     super.dispose();
   }
 
@@ -667,19 +666,14 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
   }
 
   Future<void> _pickDate() async {
-    final initial = DateTime.tryParse(_dob.text) ?? DateTime(2010, 9, 15);
+    final initial = _birth ?? DateTime(2010, 9, 15);
     final picked = await showDatePicker(
       context: context,
       initialDate: initial,
       firstDate: DateTime(1940),
       lastDate: DateTime.now(),
     );
-    if (picked != null) {
-      final y = picked.year.toString().padLeft(4, '0');
-      final m = picked.month.toString().padLeft(2, '0');
-      final d = picked.day.toString().padLeft(2, '0');
-      setState(() => _dob.text = '$y-$m-$d');
-    }
+    if (picked != null && mounted) setState(() => _birth = picked);
   }
 
   Future<void> _save() async {
@@ -692,7 +686,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     try {
       await SessionScope.read(context).updateProfile(
         fullName: _name.text,
-        dateOfBirth: _dob.text,
+        dateOfBirth: _birth?.toIso8601String().substring(0, 10),
         avatarUrl: _avatarUrl,
       );
       if (!mounted) return;
@@ -724,6 +718,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
             )
           : _AccountTopBar(subtitle: user.roleLabel, showBack: true),
       body: Form(
+        autovalidateMode: AutovalidateMode.onUserInteractionIfError,
         key: _form,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(18, 20, 18, 32),
@@ -769,13 +764,14 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                     ),
                     const SizedBox(height: 14),
                     TextFormField(
-                      controller: _dob,
+                      key: ValueKey(_birth),
+                      initialValue: _birth == null ? '' : formatDate(_birth),
                       readOnly: true,
                       enabled: !_busy,
                       onTap: _pickDate,
                       decoration: const InputDecoration(
                         labelText: 'Ngày sinh',
-                        hintText: 'YYYY-MM-DD',
+                        hintText: 'Chọn ngày',
                         suffixIcon: Icon(
                           Icons.calendar_today_outlined,
                           size: 18,
@@ -1149,7 +1145,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                         const SizedBox(height: 2),
                                         Text(
                                           [
-                                                shown[i].subtitle,
+                                                shown[i].subtitle.replaceFirst(RegExp(r'\.$'), ''),
                                                 if (shown[i].at != null)
                                                   formatDateTime(shown[i].at),
                                               ]
@@ -1165,10 +1161,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                       ],
                                     ),
                                   ),
-                                  if (shown[i].unread) ...[
-                                    const SizedBox(width: 6),
-                                    const Pill('Mới', tone: Tone.danger),
-                                  ],
                                   const SizedBox(width: 4),
                                   Icon(
                                     Icons.chevron_right_rounded,
@@ -1380,7 +1372,7 @@ class _MySupportScreenState extends State<MySupportScreen> {
                 controller: content,
                 enabled: !busy,
                 maxLines: 4,
-                decoration: const InputDecoration(
+                decoration: const InputDecoration(alignLabelWithHint: true, 
                   labelText: 'Nội dung chi tiết',
                   hintText: 'Mô tả rõ để đội ngũ hỗ trợ nhanh hơn',
                 ),
@@ -1594,7 +1586,7 @@ class _MySupportScreenState extends State<MySupportScreen> {
                         ? 'Không tìm thấy mục phù hợp.'
                         : widget.reportsOnly
                         ? 'Mở một mô phỏng và chọn báo lỗi khi thấy kết quả chưa đúng.'
-                        : 'Bấm "Gửi yêu cầu" khi bạn cần hỗ trợ hoặc góp ý.',
+                        : 'Bấm “Gửi yêu cầu” khi bạn cần hỗ trợ hoặc góp ý.',
                   )
                 else
                   for (final item in shown) ...[
@@ -1862,6 +1854,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
         ],
       ),
       body: Form(
+        autovalidateMode: AutovalidateMode.onUserInteractionIfError,
         key: _form,
         child: ListView(
           padding: const EdgeInsets.all(20),

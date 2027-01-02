@@ -620,7 +620,7 @@ class _StudentAssignmentScreenState extends State<StudentAssignmentScreen> {
           Text(code, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: p.accent)),
         ]),
         const SizedBox(height: 4),
-        Text('Cả lớp làm cùng một thí nghiệm nhưng mỗi bạn một bộ số — đáp số của bạn là duy nhất.',
+        Text('Cả lớp làm cùng một thí nghiệm, mỗi bạn một bộ số riêng.',
             style: TextStyle(color: p.muted, fontSize: 12.5, height: 1.35)),
         for (final range in own.varied)
           if (own.values[range.name] != null)
