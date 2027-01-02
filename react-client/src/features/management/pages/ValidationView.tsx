@@ -134,7 +134,7 @@ export function ValidationView() {
       <section className={styles.card}>
         <div className={styles.panelHead}>
           <h2>Lỗi theo chủ đề</h2>
-          <span>{knownMetrics ? `${failedRuns.toLocaleString("vi-VN")} lượt không đạt` : "—"}</span>
+          <span>{knownMetrics ? `${failedRuns.toLocaleString("vi-VN")} lượt cần kiểm tra lại` : "—"}</span>
         </div>
         <div className={styles.panelBody}>
           {failedBreakdown.length === 0 ? (
@@ -182,9 +182,9 @@ export function ValidationView() {
 
   const renderStats = () => (
     <Figures label="Chỉ số kiểm định" loading={metricsResource.loading || failedSampleResource.loading} items={[
-      { art: "run", label: "Lượt chạy", value: knownMetrics ? totalRuns : null },
-      { art: "done", label: "Tỉ lệ đạt", value: renderKnownMetrics() },
-      { art: "fail", label: "Không đạt", value: knownMetrics ? failedRuns : null, attention: failedRuns > 0 },
+      { art: "run", label: "Lượt đã kiểm định", value: knownMetrics ? totalRuns : null },
+      { art: "done", label: "Không vi phạm định luật", value: renderKnownMetrics() },
+      { art: "fail", label: "Cần kiểm tra lại", value: knownMetrics ? failedRuns : null, attention: failedRuns > 0 },
       ...(weekFailedTopicNames.length ? [{ art: "alert" as const, label: "Chủ đề có lỗi tuần này", value: weekFailedTopicNames.length, note: weekFailedTopicNames.slice(0, 2).join(", "), attention: true }] : []),
     ]} />
   );
@@ -216,7 +216,7 @@ export function ValidationView() {
               <Table.Cell>
                 <span className={`${styles.statusBadge} ${item.passed ? styles.statusPass : styles.statusFail}`}>
                   <StatusIcon passed={item.passed} />
-                  {item.passed ? "Đạt" : "Không đạt"}
+                  {item.passed ? "Đạt" : "Cần kiểm tra lại"}
                 </span>
               </Table.Cell>
               <Table.Cell className={`${styles.errorCell} ${item.errorMessage ? styles.errorCellFail : ""}`}>
@@ -271,7 +271,7 @@ export function ValidationView() {
                   <Select.Content>
                     <Select.Item value="ALL">Tất cả trạng thái</Select.Item>
                     <Select.Item value="PASS">Đạt</Select.Item>
-                    <Select.Item value="FAIL">Không đạt</Select.Item>
+                    <Select.Item value="FAIL">Cần kiểm tra lại</Select.Item>
                   </Select.Content>
                 </Select.Root>
               </label>

@@ -1069,13 +1069,7 @@ class _ReviewerLawGapsScreenState extends State<ReviewerLawGapsScreen> {
                       builder: (context) {
                         final kind = (asString(g['kind']) ?? '').toUpperCase();
                         final kindLabel = _gapKinds[kind]?.short ?? kind;
-                        final roleOrLabel = kind == 'UNCHECKED'
-                            ? (asString(g['role']) ??
-                                  asString(g['label']) ??
-                                  '')
-                            : (asString(g['label']) ??
-                                  asString(g['role']) ??
-                                  '');
+                        final roleOrLabel = asString(g['label']) ?? asString(g['role']) ?? '';
                         final unit = asString(g['unit']);
                         final assignedId = asInt(g['assignedToId']);
                         final claimedByMe =

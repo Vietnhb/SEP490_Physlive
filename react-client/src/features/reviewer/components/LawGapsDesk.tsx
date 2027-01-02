@@ -126,9 +126,9 @@ function topicLinkOf(gap: Gap) {
   return "/reviewer/topics";
 }
 
-/** What the gap is about: the quantity's role for an unchecked one, otherwise its label, with the unit when known. */
-function gapCaption(gap: Pick<Gap, "kind" | "role" | "label" | "unit">) {
-  const name = gap.kind === "UNCHECKED" ? gap.role : gap.label;
+/** What the gap is about: the quantity by its name, or by its role when it has none, with the unit when known. */
+function gapCaption(gap: Pick<Gap, "role" | "label" | "unit">) {
+  const name = gap.label || gap.role;
   return [name, gap.unit ? `(${gap.unit})` : ""].filter(Boolean).join(" ");
 }
 
@@ -456,7 +456,7 @@ export function LawGapsDesk() {
                         {isClaimByOther ? (
                           <div style={{ fontWeight: 600, fontSize: 13.5 }}>
                             {KIND[entry.kind]?.short ?? entry.kind}
-                            {(entry.role || entry.label) && <span className={s.roleCode}>{entry.role || entry.label}</span>}
+                            {(entry.role || entry.label) && <span className={s.roleCode}>{entry.label || entry.role}</span>}
                           </div>
                         ) : (
                           <button
@@ -466,7 +466,7 @@ export function LawGapsDesk() {
                             title={`Nhấn để tới mục này trong tab ${targetStatusLabel}`}
                           >
                             {KIND[entry.kind]?.short ?? entry.kind}
-                            {(entry.role || entry.label) && <span className={s.roleCode}>{entry.role || entry.label}</span>}
+                            {(entry.role || entry.label) && <span className={s.roleCode}>{entry.label || entry.role}</span>}
                           </button>
                         )}
                         <span className={ts.codeMono}>{entry.topic ? topicName(entry.topic) : entry.schemaId || "Chưa gắn chủ đề"}</span>

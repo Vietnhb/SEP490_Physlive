@@ -104,7 +104,7 @@ class OpsOverviewScreen extends StatelessWidget {
                       : null,
                 ),
                 StatTile(
-                  label: 'Không đạt',
+                  label: 'Cần kiểm tra lại',
                   value: groupDigits(asInt(validation['failed']) ?? 0),
                   icon: Icons.report_gmailerrorred_rounded,
                   tint: p.rose,

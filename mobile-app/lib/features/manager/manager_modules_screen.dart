@@ -1851,14 +1851,14 @@ class _ManagerValidationScreenState extends State<ManagerValidationScreen> {
                 const SizedBox(height: 12),
                 Pair(
                   StatTile(
-                    label: 'Lượt chạy',
+                    label: 'Lượt đã kiểm định',
                     value: groupDigits(total),
                     detail: 'Tổng lượt đã ghi nhận',
                     icon: Icons.verified_outlined,
                     tint: p.teal,
                   ),
                   StatTile(
-                    label: 'Tỉ lệ đạt',
+                    label: 'Không vi phạm định luật',
                     value: '$passRate%',
                     detail: '${groupDigits(passedCount)} lượt đạt chuẩn',
                     icon: Icons.check_circle_outline_rounded,
@@ -1868,7 +1868,7 @@ class _ManagerValidationScreenState extends State<ManagerValidationScreen> {
                 const SizedBox(height: 10),
                 Pair(
                   StatTile(
-                    label: 'Không đạt',
+                    label: 'Cần kiểm tra lại',
                     value: groupDigits(failed),
                     detail: failed == 0
                         ? 'Không có lỗi ghi nhận'
@@ -1897,7 +1897,7 @@ class _ManagerValidationScreenState extends State<ManagerValidationScreen> {
                   options: const [
                     ('ALL', 'Tất cả', null),
                     ('PASS', 'Đạt', null),
-                    ('FAIL', 'Không đạt', null),
+                    ('FAIL', 'Cần kiểm tra lại', null),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -1954,7 +1954,7 @@ class _ManagerValidationScreenState extends State<ManagerValidationScreen> {
                                 passed
                                     ? 'Đạt'
                                     : isFailed
-                                    ? 'Không đạt'
+                                    ? 'Cần kiểm tra lại'
                                     : st == 'UNVERIFIED'
                                     ? 'Chưa xác minh'
                                     : 'Cảnh báo',

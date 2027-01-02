@@ -97,7 +97,7 @@ export default function AdminOverviewPage() {
     </div>
     <Figures flush label="Hoạt động trong kỳ" loading={analytics.loading} items={[
       { art: "sim", label: "Mô phỏng mới", value: weekly ? data?.postsThisWeek : data?.postsThisMonth },
-      { art: "run", label: "Lượt chạy", value: done?.simulationRuns },
+      { art: "run", label: "Lượt mô phỏng đã lưu", value: done?.simulationRuns },
       { art: "handed", label: "Bài đã nộp", value: done?.submissions },
       { art: "grade", label: "Bài đã chấm", value: done?.gradedSubmissions },
       { art: "money", label: "Doanh thu", value: revenue && compactMoney(weekly ? revenue.weeklyVnd : revenue.monthlyVnd) },
