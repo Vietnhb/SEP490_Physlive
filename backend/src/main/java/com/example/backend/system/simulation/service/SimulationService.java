@@ -91,6 +91,7 @@ public class SimulationService {
         try {
             if (kept != null) return json.readTree(kept);
             JsonNode result = runs.findById(run.getId()).map(SimulationRun::getResult).orElse(null);
+            if (ai != null && result instanceof ObjectNode stored) result = ai.withFormulas(stored);
             if (result != null) storedResults.put(key, json.writeValueAsBytes(result));
             return result;
         } catch (java.io.IOException unreadable) {

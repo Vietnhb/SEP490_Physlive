@@ -639,12 +639,20 @@ public class AIService {
         JsonNode checks = opened.path(VALIDATION).path(LAW_CHECKS);
         if (checks.isArray() && !checks.isEmpty() && !checks.get(0).has("relation"))
             LawChecks.explain(checks, catalogue(), spec.path(MODEL).path("quantities"));
-        // the formulas are the model's own equations, so a run saved without them still shows them
-        if (opened.path("formulas").isEmpty() && written(spec)) opened.set("formulas", models.formulas(spec));
+        opened = withFormulas(opened);
         if (spec.path(SOLVER_TIMELINE).path(FRAMES).isArray() && !spec.path(SOLVER_TIMELINE).path(FRAMES).isEmpty())
             opened.set(PRESENTATION, TeacherSimulationPresentation.create((ObjectNode) spec.path(SOLVER_TIMELINE), spec,
                     perMember(spec.path(SOLVER_FIELD_META)), opened.path("savedParameters").isObject() ? opened.path("savedParameters") : null));
         return opened;
+    }
+
+    /** The formulas are the model's own equations, so a run saved without them still shows them to everyone who opens it. */
+    ObjectNode withFormulas(ObjectNode stored) {
+        JsonNode spec = stored.path(SIMULATION_SPEC);
+        if (!stored.path("formulas").isEmpty() || !written(spec)) return stored;
+        ObjectNode shown = json.createObjectNode().setAll(stored);
+        shown.set("formulas", models.formulas(spec));
+        return shown;
     }
 
     public void updateSavedVisual(UUID id, ObjectNode generated) {
