@@ -398,6 +398,9 @@ public class AIService {
     /** The same for a request the server itself put together from a stored plan, with the sliders already in it. */
     public ObjectNode computeStored(JsonNode request) { return computePlan(request); }
 
+    /** The same for a still picture: it waits its turn beside the run on the student's page instead of replacing it. */
+    public ObjectNode computePicture(JsonNode request) { return computePlan(request, null); }
+
     /**
      * Signs a plan read from PhysLive's own storage again, so its sliders keep working after the signing key changed or
      * when the plan was saved by a server with another key. Client JSON must never be passed here.
@@ -407,7 +410,9 @@ public class AIService {
             storedPlan.put(PLAN_SIGNATURE, signPlan(storedPlan, true));
     }
 
-    private ObjectNode computePlan(JsonNode request) {
+    private ObjectNode computePlan(JsonNode request) { return computePlan(request, askerOf(request)); }
+
+    private ObjectNode computePlan(JsonNode request, String asker) {
         Rules rules = rules();
         SchemaVersion schema = recordedSchema(request, rules.approved());
         String key = computeKey(request, schema, rules);
@@ -415,7 +420,7 @@ public class AIService {
         if (kept != null) {
             try { return (ObjectNode) json.readTree(kept); } catch (java.io.IOException ignored) { /* solved again below */ }
         }
-        ObjectNode result = presented(request, request.path(PARAMETERS), schema, rules, askerOf(request));
+        ObjectNode result = presented(request, request.path(PARAMETERS), schema, rules, asker);
         if (key != null) {
             try { resultCache.put(key, json.writeValueAsBytes(result)); } catch (java.io.IOException ignored) { /* not kept */ }
         }

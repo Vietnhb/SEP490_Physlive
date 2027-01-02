@@ -29,9 +29,10 @@ export const assignedSimulation = (assignmentId: string) =>
   axiosClient.get<BackendSimulation>(`/assignments/${assignmentId}/simulation`).then(r => normalizeSimulation(r.data));
 
 /** Solves the assigned simulation again with the student's slider values (the solver only, never an AI call). */
-export const computeAssignedSimulation = (assignmentId: string, parameters: Record<string, number>, signal: AbortSignal) =>
+/** `picture`: a still beside the page's own run, so the server must not drop either for the other. */
+export const computeAssignedSimulation = (assignmentId: string, parameters: Record<string, number>, signal: AbortSignal, picture = false) =>
   axiosClient.post<{ solverTimeline: SolverTimeline; validation: SimulationValidation; presentation: TeacherPresentation }>(
-    `/assignments/${assignmentId}/simulation/compute`, { parameters }, { signal, timeout: 30000 }).then(r => r.data);
+    `/assignments/${assignmentId}/simulation/compute`, { parameters, ...(picture ? { picture } : {}) }, { signal, timeout: 30000 }).then(r => r.data);
 
 export const adjustAssignedSimulation = (
   assignmentId: string,

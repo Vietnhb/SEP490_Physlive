@@ -22,7 +22,7 @@ export function AssignmentCover({ item, ...look }: Readonly<{ item: Assignment }
     if (!hasSavedScene(result)) return null;
     if (!version) return { scene: result };
     const parameters = { ...(result.savedParameters ?? Object.fromEntries(result.parameters.map(parameter => [parameter.name, parameter.value]))), ...version.values };
-    return { scene: result, run: { ...await computeAssignedSimulation(item.id, parameters, AbortSignal.timeout(30_000)), parameters } };
+    return { scene: result, run: { ...await computeAssignedSimulation(item.id, parameters, AbortSignal.timeout(30_000), true), parameters } };
   } }, [secret, item.id, version]);
   return <SceneCover source={source} kind={assignmentKind(item)} {...look} />;
 }

@@ -23,6 +23,7 @@ public class StudentSimulationController {
     /** Solves the assigned simulation again with the student's slider values (the solver only, no AI call). */
     @PostMapping("/{id}/simulation/compute")
     public ObjectNode compute(@PathVariable UUID id, @RequestBody JsonNode request) {
-        return simulations.computeStored(assignments.studentComputeRequest(id, request.path("parameters")));
+        ObjectNode asked = assignments.studentComputeRequest(id, request.path("parameters"));
+        return request.path("picture").asBoolean() ? simulations.computePicture(asked) : simulations.computeStored(asked);
     }
 }
