@@ -141,7 +141,7 @@ public class JwtFilter extends OncePerRequestFilter {
     private static boolean changesSchoolWork(String path) {
         return path.startsWith("/api/") && !path.startsWith("/api/auth/") && !path.startsWith("/api/user/me/")
                 && !path.startsWith("/api/notifications/read") && !path.startsWith("/api/support/")
-                && !path.startsWith("/api/school/billing/") && !path.endsWith("/compute");
+                && !path.startsWith("/api/school/billing/") && !path.endsWith("/compute") && !path.endsWith("/compute/runs");
     }
 
     private static boolean isSuspendedPortalPath(String method, String path) {

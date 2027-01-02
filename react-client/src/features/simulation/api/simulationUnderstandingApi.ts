@@ -140,9 +140,14 @@ function planOf(simulation: GeneratedSimulationResult) {
   delete spec.visualProgram;
   return spec;
 }
+type SolvedRun = { solverTimeline: SolverTimeline; validation: SimulationValidation; presentation: TeacherPresentation };
+/** The signed plan as the server takes it to solve, without the run and the drawing it does not read. */
+const solvable = (simulation: GeneratedSimulationResult) => ({
+  schemaId: simulation.schemaId, schemaVersion: simulation.schemaVersion,
+  description: simulation.description, planSignature: simulation.planSignature, simulationSpec: planOf(simulation),
+});
 export const recomputeSimulation = (simulation: GeneratedSimulationResult, parameters: Record<string, number>, signal: AbortSignal) =>
-  axiosClient.post<{ solverTimeline: SolverTimeline; validation: SimulationValidation; presentation: TeacherPresentation }>("/simulation/compute", {
-    schemaId: simulation.schemaId, schemaVersion: simulation.schemaVersion,
-    description: simulation.description, planSignature: simulation.planSignature,
-    simulationSpec: planOf(simulation), parameters,
-  }, { signal }).then(response => response.data);
+  axiosClient.post<SolvedRun>("/simulation/compute", { ...solvable(simulation), parameters }, { signal }).then(response => response.data);
+/** The first of the wanted runs, as many as the server solves in a few seconds; null where the plan has no answer for the values. */
+export const computeSimulationRuns = (simulation: GeneratedSimulationResult, runs: Array<Record<string, number>>, signal: AbortSignal) =>
+  axiosClient.post<{ runs: Array<SolvedRun | null> }>("/simulation/compute/runs", { ...solvable(simulation), runs }, { signal, timeout: 90_000 }).then(response => response.data.runs);

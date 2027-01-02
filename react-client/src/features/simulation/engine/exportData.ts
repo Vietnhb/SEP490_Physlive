@@ -19,10 +19,6 @@ export function timelineCsv(timeline: SolverTimeline, names?: FieldNames): strin
     .map(row => row.map(cell).join(",")).join("\r\n");
 }
 
-export function scriptJson(value: unknown): string {
-  return JSON.stringify(value).replaceAll("<", String.raw`\u003c`).replaceAll("\u2028", String.raw`\u2028`).replaceAll("\u2029", String.raw`\u2029`);
-}
-
 export function downloadFile(name: string, content: string, type: string) {
   saveFile(name, new Blob([content], { type }));
 }

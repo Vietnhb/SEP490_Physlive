@@ -1,0 +1,16 @@
+/* The exported page: the teacher's workspace without the application around it. */
+html:has(.offline-page) { scrollbar-gutter: auto; }
+.offline-page { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+.offline-page > .learn-workspace { height: auto; min-height: 0; display: flex; flex-direction: column; min-width: 0; }
+.offline-page > .learn-workspace > .learn-layout { flex: 1; min-height: 0; }
+.offline-head { display: flex; align-items: center; gap: 12px; padding: 8px 16px; color: var(--muted); font-size: 13px; }
+.offline-head strong { color: var(--ink); font-size: 16px; }
+.offline-head button { margin-left: auto; }
+
+@media print {
+  .offline-page, .offline-page > .learn-workspace, .offline-page .learn-layout, .offline-page .learn-exploration, .offline-page .learn-stage,
+  .offline-page .learn-inspector, .offline-page .learn-inspector-body { display: block !important; height: auto !important; overflow: visible !important; }
+  .offline-page .offline-part[hidden] { display: block !important; }
+  .offline-page .offline-part { margin-bottom: 20px; }
+  .offline-head button, .offline-page .learn-inspector-nav, .offline-page .learn-mobile-nav, .offline-page .sim-transport, .offline-page .simulation-control__track { display: none !important; }
+}

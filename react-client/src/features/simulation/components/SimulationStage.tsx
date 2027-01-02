@@ -37,7 +37,7 @@ export default function SimulationStage({ input, preview, complaint, readoutsTar
   const phase: BuildPhase = intent?.stage === "EXPLAIN" ? "build" : "analyse";
   // "Báo lỗi" and "Dựng lại" live in the authored player's toolbar.
   const stageActions = <>
-    <SimulationExport preview={preview} />
+    <SimulationExport preview={preview} intent={intent} />
     {complaint && <button type="button" className="sim-action" title="Báo lỗi khi mô phỏng sai" onClick={() => setComplaintOpen(true)}><Icon name="message" />Báo lỗi</button>}
     <button type="button" className="sim-action" title="Dựng lại cảnh và phát từ đầu" onClick={restartPreview}><Icon name="reset" />Dựng lại</button>
     <button type="button" className="sim-action" title="Phóng to mô phỏng (Esc để thoát)" aria-label="Phóng to mô phỏng toàn màn hình"

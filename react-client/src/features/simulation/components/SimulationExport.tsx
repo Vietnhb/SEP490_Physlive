@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DropdownMenu } from "radix-ui";
 import Icon from "../../../shared/ui/LearningIcon";
 import type { SimulationWorkspaceModel } from "../hooks/useSimulationWorkspace";
 import { downloadFile, timelineCsv } from "../engine/exportData";
 import { namedFields, type FieldNames } from "../model/sceneModel";
+import { apiMessage } from "../../../shared/lib/apiError";
 import { textOf } from "../../../shared/lib/textOf";
 import { tableBlob } from "../../../shared/lib/spreadsheet";
 import { saveFile } from "../../../shared/lib/saveFile";
@@ -16,11 +17,14 @@ function fileStem(text: unknown) {
 }
 
 /**
- * Exports what is on screen: the data as CSV or Excel, the whole run as JSON, or a page that replays it offline (and prints to
- * PDF). The workspace has no Radix Theme, so the menu is the unstyled primitive with its own styles.
+ * Exports what is on screen: the data as CSV or Excel, the whole run as JSON, or a page with the scene, its sliders, tables and
+ * explanation that works offline (and prints to PDF). The workspace has no Radix Theme, so the menu is the unstyled primitive with its own styles.
  */
-export default function SimulationExport({ preview }: Readonly<Pick<SimulationWorkspaceModel, "preview">>) {
-  const [busy, setBusy] = useState(false), [error, setError] = useState("");
+export default function SimulationExport({ preview, intent }: Readonly<Pick<SimulationWorkspaceModel, "preview"> & Pick<SimulationWorkspaceModel["explanation"], "intent">>) {
+  /** How much of the offline page is solved, in words; empty while nothing is being made. */
+  const [working, setWorking] = useState(""), [error, setError] = useState("");
+  const making = useRef<AbortController>(null);
+  useEffect(() => () => making.current?.abort(), []);
   const simulation = preview.simulation, timeline = preview.liveTimeline ?? simulation?.simulationSpec.solverTimeline;
   if (!simulation || !timeline) return null;
   const snapshot = { ...simulation, presentation: preview.presentation,
@@ -29,20 +33,25 @@ export default function SimulationExport({ preview }: Readonly<Pick<SimulationWo
   const { solverFieldMeta, observables } = simulation.simulationSpec;
   const table = () => timelineCsv(timeline, namedFields((solverFieldMeta ?? {}) as FieldNames, observables));
   const stem = fileStem((simulation as { description?: unknown }).description);
-  const replay = async () => {
-    setBusy(true); setError("");
+  const offline = async () => {
+    if (!preview.liveTimeline || !preview.presentation || !preview.validation) { setError("Mô phỏng chưa tính xong. Hãy thử lại sau vài giây."); return; }
+    const controller = new AbortController();
+    making.current = controller;
+    setWorking("Đang chuẩn bị…"); setError("");
     try {
-      const { offlineReplay } = await import("../engine/offlineReplay");
-      downloadFile(stem + "-phat-lai.html", offlineReplay(snapshot, timeline, preview.runValues), "text/html;charset=utf-8");
-    } catch (error_) { setError(error_ instanceof Error ? error_.message : "Không thể xuất mô phỏng."); }
-    finally { setBusy(false); }
+      const { offlinePage } = await import("../engine/offlinePage");
+      const page = await offlinePage(simulation, intent, { timeline: preview.liveTimeline, presentation: preview.presentation, validation: preview.validation, parameters: preview.runValues },
+        (done, all) => setWorking(all ? `Đang tính ${done}/${all}` : "Đang xuất…"), controller.signal);
+      if (!controller.signal.aborted) downloadFile(stem + ".html", page, "text/html;charset=utf-8");
+    } catch (cause) { if (!controller.signal.aborted) { controller.abort(); setError(apiMessage(cause, "Không xuất được trang này. Hãy thử lại.")); } }
+    finally { setWorking(""); }
   };
   const item = "sim-export-menu__item";
   return <>
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
-        <button type="button" className="sim-action" disabled={busy || preview.recomputing} title="Tải mô phỏng và số liệu về máy">
-          <Icon name="download" />{busy ? "Đang xuất…" : "Xuất"}
+        <button type="button" className="sim-action" disabled={Boolean(working) || preview.recomputing} title="Tải mô phỏng và số liệu về máy">
+          <Icon name="download" />{working || "Xuất"}
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
@@ -53,7 +62,7 @@ export default function SimulationExport({ preview }: Readonly<Pick<SimulationWo
           <DropdownMenu.Item className={item} onSelect={() => saveFile(stem + ".xlsx", tableBlob(table(), "xlsx"))}>
             Số liệu theo thời gian (Excel)
           </DropdownMenu.Item>
-          <DropdownMenu.Item className={item} onSelect={() => void replay()}>Trang phát lại ngoại tuyến (HTML, in ra PDF)</DropdownMenu.Item>
+          <DropdownMenu.Item className={item} onSelect={() => void offline()}>Trang dùng khi không có mạng (HTML, in ra PDF)</DropdownMenu.Item>
           <DropdownMenu.Item className={item} onSelect={() => downloadFile(stem + ".json", JSON.stringify(snapshot, null, 2), "application/json")}>
             Toàn bộ mô phỏng (JSON)
           </DropdownMenu.Item>

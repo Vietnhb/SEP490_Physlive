@@ -23,7 +23,7 @@ public class RealtimeMutationFilter extends OncePerRequestFilter {
      */
     private static final java.util.regex.Pattern CHANGES_NOTHING = java.util.regex.Pattern.compile("/api/(?:"
             + "assignments/(?:personal-preview|[^/]+/simulation/(?:compute|adjust))"
-            + "|simulation/(?:compute|render-diagnostics)"
+            + "|simulation/(?:compute(?:/runs)?|render-diagnostics)"
             + "|simulations/shared/[^/]+/compute"
             + "|auth/(?:login|google|logout|school-checkout/check|payments/[^/]+/confirm)"
             + "|jobs/.*"

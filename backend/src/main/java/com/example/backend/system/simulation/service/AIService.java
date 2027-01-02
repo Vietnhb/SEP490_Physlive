@@ -415,16 +415,52 @@ public class AIService {
         if (kept != null) {
             try { return (ObjectNode) json.readTree(kept); } catch (java.io.IOException ignored) { /* solved again below */ }
         }
-        JsonNode spec = request.path(SIMULATION_SPEC);
-        ObjectNode result = solvedInTurn(request, schema, rules);
-        JsonNode fieldMeta = written(spec) ? models.fieldMeta(spec) : solverFieldMeta(definition(request, schema, true), spec);
-        settle(result.path(SOLVER_TIMELINE), fieldMeta);
-        shorten(result.path(SOLVER_TIMELINE));
-        result.set(PRESENTATION, TeacherSimulationPresentation.create((ObjectNode) result.path(SOLVER_TIMELINE), spec, perMember(fieldMeta), request.path(PARAMETERS)));
+        ObjectNode result = presented(request, request.path(PARAMETERS), schema, rules, askerOf(request));
         if (key != null) {
             try { resultCache.put(key, json.writeValueAsBytes(result)); } catch (java.io.IOException ignored) { /* not kept */ }
         }
         return result;
+    }
+
+    /** A run ready for a page: solved in turn, its rounding noise and spare digits gone, with what the page shows beside it. */
+    private ObjectNode presented(JsonNode request, JsonNode parameters, SchemaVersion schema, Rules rules, String asker) {
+        JsonNode spec = request.path(SIMULATION_SPEC);
+        ObjectNode result = solvedInTurn(request, parameters, schema, rules, asker);
+        JsonNode fieldMeta = written(spec) ? models.fieldMeta(spec) : solverFieldMeta(definition(request, schema, true), spec);
+        settle(result.path(SOLVER_TIMELINE), fieldMeta);
+        shorten(result.path(SOLVER_TIMELINE));
+        result.set(PRESENTATION, TeacherSimulationPresentation.create((ObjectNode) result.path(SOLVER_TIMELINE), spec, perMember(fieldMeta), parameters));
+        return result;
+    }
+
+    private static final int MOST_RUNS = 100;
+    private static final long RUNS_NANOS = java.time.Duration.ofSeconds(8).toNanos();
+
+    /**
+     * One plan solved for many slider values, for a page that will have no server to ask. Each run takes its own turn, so a
+     * class moving sliders is not kept waiting, and after a few seconds the runs solved so far are returned: the caller asks
+     * again for the rest. A run is null where the plan has no answer for those values.
+     */
+    public ObjectNode computeRuns(JsonNode request) {
+        requireSignedPlan(request);
+        JsonNode wanted = request.path("runs");
+        if (!wanted.isArray() || wanted.isEmpty() || wanted.size() > MOST_RUNS) throw ApiException.badRequest("Mỗi lần tính từ 1 đến " + MOST_RUNS + " bộ giá trị.");
+        Rules rules = rules();
+        SchemaVersion schema = recordedSchema(request, rules.approved());
+        ObjectNode answer = json.createObjectNode();
+        com.fasterxml.jackson.databind.node.ArrayNode runs = answer.putArray("runs");
+        long started = System.nanoTime();
+        for (JsonNode parameters : wanted) {
+            if (!runs.isEmpty() && System.nanoTime() - started > RUNS_NANOS) break;
+            try { runs.add(presented(request, parameters, schema, rules, null)); }
+            catch (ApiException refused) {
+                // a busy solver ends this answer early; what is solved already is not thrown away
+                if (refused.getStatus() == HttpStatus.SERVICE_UNAVAILABLE && !runs.isEmpty()) break;
+                if (refused.getStatus() != HttpStatus.UNPROCESSABLE_ENTITY && refused.getStatus() != HttpStatus.BAD_REQUEST) throw refused;
+                runs.addNull();
+            }
+        }
+        return answer;
     }
 
     private static final double ROUNDING = 1e-12;
@@ -476,8 +512,9 @@ public class AIService {
         return Double.isFinite(value) ? com.fasterxml.jackson.databind.node.DoubleNode.valueOf(java.math.BigDecimal.valueOf(value).round(SENT_DIGITS).doubleValue()) : number;
     }
 
-    private ObjectNode solvedInTurn(JsonNode request, SchemaVersion schema, Rules rules) {
-        try { return solves.solve(askerOf(request), () -> solve(request, schema, request.path(PARAMETERS), rules)); }
+    /** {@code asker}: see {@link SolverQueue#solve}; null for a run no later question replaces. */
+    private ObjectNode solvedInTurn(JsonNode request, JsonNode parameters, SchemaVersion schema, Rules rules, String asker) {
+        try { return solves.solve(asker, () -> solve(request, schema, parameters, rules)); }
         catch (ApiException refused) {
             // the plan was solved at its own values before it was signed; what the solver says is for whoever writes equations,
             // except the limits a topic's own equations put on a slider, which are written for its reader
@@ -491,7 +528,7 @@ public class AIService {
     /** The bare run of a stored plan, for a caller that reads a number from it: nothing is prepared for a page or kept. */
     public ObjectNode runStored(JsonNode request) {
         Rules rules = rules();
-        return solvedInTurn(request, recordedSchema(request, rules.approved()), rules);
+        return solvedInTurn(request, request.path(PARAMETERS), recordedSchema(request, rules.approved()), rules, askerOf(request));
     }
 
     /** Who asks about which plan, or null outside a signed-in request. */
@@ -597,6 +634,8 @@ public class AIService {
         JsonNode checks = opened.path(VALIDATION).path(LAW_CHECKS);
         if (checks.isArray() && !checks.isEmpty() && !checks.get(0).has("relation"))
             LawChecks.explain(checks, catalogue(), spec.path(MODEL).path("quantities"));
+        // the formulas are the model's own equations, so a run saved without them still shows them
+        if (opened.path("formulas").isEmpty() && written(spec)) opened.set("formulas", models.formulas(spec));
         if (spec.path(SOLVER_TIMELINE).path(FRAMES).isArray() && !spec.path(SOLVER_TIMELINE).path(FRAMES).isEmpty())
             opened.set(PRESENTATION, TeacherSimulationPresentation.create((ObjectNode) spec.path(SOLVER_TIMELINE), spec,
                     perMember(spec.path(SOLVER_FIELD_META)), opened.path("savedParameters").isObject() ? opened.path("savedParameters") : null));

@@ -42,7 +42,7 @@ export function affectedBy(read: string, write?: string) {
   return read.split("?")[0] === write.split("?")[0];
 }
 /** Sent as POST, but they only solve, check or sign in; the server announces none of them either. */
-const CHANGES_NOTHING = /\/simulation\/(compute|adjust|render-diagnostics)$|^\/jobs\/|\/compute$|\/(personal-preview|imports\/preview|dry-run|auth\/login|auth\/google|billing\/quote|school-checkout\/check)$/;
+const CHANGES_NOTHING = /\/simulation\/(compute|compute\/runs|adjust|render-diagnostics)$|^\/jobs\/|\/compute$|\/(personal-preview|imports\/preview|dry-run|auth\/login|auth\/google|billing\/quote|school-checkout\/check)$/;
 export const changesData = (write?: string) => !write || !CHANGES_NOTHING.test(write.split("?")[0]);
 export function invalidateServerData(path?: string) { invalidateChanges([path]); }
 /** Several changes at once: a page affected by many of them is read again once. */

@@ -264,6 +264,17 @@ function SceneReadouts({ scene, values, theme, exact = false, timeline, referenc
   timeline: SolverTimeline; reference?: SolverTimeline; time: number;
 }>) {
   const moved = useMemo(() => reference && changedFields(reference, timeline), [reference, timeline]);
+  // a run of many bodies has thousands of readings: the full list is written only while it is open
+  const [listed, setListed] = useState(false);
+  const fieldsOf = useMemo(() => {
+    if (!listed) return null;
+    const groups = new Map<string, SceneDescriptor["fields"][string][]>();
+    for (const meta of Object.values(scene.fields)) {
+      const group = groups.get(meta.participantId);
+      if (group) group.push(meta); else groups.set(meta.participantId, [meta]);
+    }
+    return groups;
+  }, [listed, scene]);
   // the same instant of the first run; its end once this run has ended, for an end is compared with an end
   const ended = time >= timeline.durationSeconds * (1 - 1e-9);
   const first = reference && sampleTimeline(reference, ended ? reference.durationSeconds : Math.min(time, reference.durationSeconds));
@@ -289,15 +300,15 @@ function SceneReadouts({ scene, values, theme, exact = false, timeline, referenc
       {focus.map(item => <div key={item.key}><dt>{sentenceCase(item.label)}</dt><dd title={reading(item.key, full)}>{reading(item.key, 4)}
         {first && moved && <small data-moved={moved.has(item.key) || undefined}>{comparison(item.key)}</small>}</dd></div>)}
     </dl>}
-    <details className="sim-data-details">
+    <details className="sim-data-details" onToggle={event => setListed(event.currentTarget.open)}>
       <summary>Toàn bộ đại lượng và kết quả tính ({Object.keys(scene.fields).length})</summary>
-      <dl className="sim-readouts">
+      {fieldsOf && <dl className="sim-readouts">
         {scene.participants.map(participant => <div className="sim-readouts__row" key={participant.id}>
           <dt><span className="sim-readouts__dot" style={{ background: seriesColor(theme, participant.colorIndex) }} />{participant.label}</dt>
-          {Object.values(scene.fields).filter(meta => meta.participantId === participant.id).map(meta =>
+          {fieldsOf.get(participant.id)?.map(meta =>
             <dd key={meta.key}><span title={meta.label}>{meta.symbol}</span>{reading(meta.key, full)}</dd>)}
         </div>)}
-      </dl>
+      </dl>}
     </details>
   </section>;
 }

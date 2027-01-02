@@ -64,6 +64,9 @@ public class AIController {
     @PostMapping(path = "/compute", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ObjectNode compute(@RequestBody JsonNode request) { return ai.compute(request); }
 
+    @PostMapping(path = "/compute/runs", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ObjectNode computeRuns(@RequestBody JsonNode request) { return ai.computeRuns(request); }
+
     @PostMapping(path = "/saved", consumes = MediaType.APPLICATION_JSON_VALUE)
     public LibraryItemResponse save(@Valid @RequestBody SimulationRequests.Save request) { return ai.save(request); }
 
