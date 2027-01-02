@@ -28,7 +28,7 @@ function rateNoteOf(effectiveRate: number) {
   return "";
 }
 
-export default function SvgPixiScene({ program, timeline, parameters, parameterInfo, verificationStatus, models, fieldMeta, observables, onRenderError, toolbarActions, cover = false, coverPlaying = false, onCoverFailed, onStill, readoutsTarget, chartsTarget, presentation, playToTime, reference }: Readonly<{
+export default function SvgPixiScene({ program, timeline, parameters, parameterInfo, verificationStatus, models, fieldMeta, observables, onRenderError, toolbarActions, cover = false, coverPlaying = false, onCoverFailed, onStill, pictureAsked, readoutsTarget, chartsTarget, presentation, playToTime, reference }: Readonly<{
   program: PixiVisualProgram; timeline: SolverTimeline; parameters: Record<string, number>; verificationStatus: string;
   presentation?: TeacherPresentation;
   models?: readonly SimulationModelRef[]; fieldMeta?: BackendFieldMeta; onRenderError?: (message: string) => void;
@@ -48,8 +48,10 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
   coverPlaying?: boolean;
   /** In cover mode, called when the authored scene cannot be drawn. */
   onCoverFailed?: () => void;
-  /** In cover mode, called with a picture of the scene once it is drawn. */
+  /** In cover mode, called with a picture of the scene once it is drawn; otherwise with the one asked for. */
   onStill?: (picture: Blob) => void;
+  /** Each new number asks for a picture of the scene. */
+  pictureAsked?: number;
   /** External replay command: restart at zero, play, then pause exactly at target. */
   playToTime?: { target: number; revision: number };
   /** The run this one is compared with after a slider moved: what the scene was first drawn for. */
@@ -171,6 +173,19 @@ export default function SvgPixiScene({ program, timeline, parameters, parameterI
     setPlaying(shouldPlay);
     send({ type: "play", playing: shouldPlay });
   }, [cover, playToTime, ready, send, timeline.durationSeconds]);
+
+  const moving = useRef(playing);
+  useEffect(() => { moving.current = playing; }, [playing]);
+  useEffect(() => {
+    if (!pictureAsked || cover || !ready) return;
+    // a run on the move is shown at its end, with the whole of it drawn; one the reader stopped stays where it is
+    if (moving.current) {
+      setPlaying(false); setTime(timeline.durationSeconds);
+      send({ type: "play", playing: false }); send({ type: "seek", t: timeline.durationSeconds });
+    }
+    const timer = window.setTimeout(send, STILL_AFTER_MS, { type: "still" });
+    return () => clearTimeout(timer);
+  }, [pictureAsked, cover, ready, send, timeline.durationSeconds]);
 
   const start = () => {
     if (!code) {

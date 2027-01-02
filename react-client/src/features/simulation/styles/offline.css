@@ -3,14 +3,28 @@ html:has(.offline-page) { scrollbar-gutter: auto; }
 .offline-page { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
 .offline-page > .learn-workspace { height: auto; min-height: 0; display: flex; flex-direction: column; min-width: 0; }
 .offline-page > .learn-workspace > .learn-layout { flex: 1; min-height: 0; }
-.offline-head { display: flex; align-items: center; gap: 12px; padding: 8px 16px; color: var(--muted); font-size: 13px; }
-.offline-head strong { color: var(--ink); font-size: 16px; }
-.offline-head button { margin-left: auto; }
+.offline-head { display: flex; align-items: center; gap: 20px; padding: 10px 16px; }
+.offline-head h1 { margin: 0; color: var(--ink); font-size: 16px; font-weight: 650; line-height: 1.4; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.offline-head p { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; }
+.offline-head button { margin-left: auto; flex: none; }
+.offline-picture { display: none; }
 
 @media print {
+  @page { margin: 14mm; }
   .offline-page, .offline-page > .learn-workspace, .offline-page .learn-layout, .offline-page .learn-exploration, .offline-page .learn-stage,
   .offline-page .learn-inspector, .offline-page .learn-inspector-body { display: block !important; height: auto !important; overflow: visible !important; }
+  html, body, .offline-page, .offline-page > .learn-workspace, .offline-page .learn-layout, .offline-page .learn-exploration, .offline-page .learn-stage,
+  .offline-page .learn-inspector, .offline-page .learn-inspector-body { background: #fff !important; box-shadow: none !important; }
+  .offline-page .learn-stage, .offline-page .learn-inspector, .offline-page .learn-inspector-body, .offline-page .learn-exploration { border: 0 !important; padding: 0 !important; margin: 0 !important; }
+  .offline-head { padding: 0 0 12px; }
+  .offline-head h1 { display: block; overflow: visible; }
+  .offline-picture { display: block; width: 100%; max-height: 105mm; object-fit: contain; border-radius: 8px; break-inside: avoid; }
+  .offline-picture ~ .sim-player .sim-stage { display: none; }
   .offline-page .offline-part[hidden] { display: block !important; }
-  .offline-page .offline-part { margin-bottom: 20px; }
-  .offline-head button, .offline-page .learn-inspector-nav, .offline-page .learn-mobile-nav, .offline-page .sim-transport, .offline-page .simulation-control__track { display: none !important; }
+  .offline-page .offline-part { margin: 18px 0 0; }
+  .offline-page :is(h3, h4, thead, .learn-section-title) { break-after: avoid; }
+  .offline-page :is(tr, li, .simulation-control, .katex-display, .simulation-facts) { break-inside: avoid; }
+  .offline-head button, .offline-page .offline-hint, .offline-page .learn-inspector-nav, .offline-page .learn-mobile-nav, .offline-page .sim-transport,
+  .offline-page .simulation-control__track, .offline-page .simulation-control__scale, .offline-page .simulation-reset,
+  .offline-page [role="tablist"], .offline-page .sim-analysis__hint, .offline-page details:not([open]):not(li > details) { display: none !important; }
 }

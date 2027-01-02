@@ -137,7 +137,10 @@ String inSentence(String text) => text.isEmpty ? text : text[0].toLowerCase() + 
 /// "Động lượng · Xe 1": a quantity named with its object, unless its name already says whose it is.
 String quantityName(String name, [String object = '']) {
   final label = sentenceCase(name);
-  return object.isEmpty || label.toLowerCase().contains(object.toLowerCase()) ? label : '$label · $object';
+  if (object.isEmpty || label.toLowerCase().contains(object.toLowerCase())) return label;
+  // what sets an object apart from the others of its kind, the "R1" of "Điện trở R1", may already be in the name
+  final mark = RegExp(r'(?:^|\s)(\p{L}*\d+|\p{Lu})$', unicode: true).firstMatch(object)?.group(1);
+  return mark != null && label.split(RegExp(r'\s+')).skip(1).contains(mark) ? label : '$label · $object';
 }
 
 /// A task's stored name for a quantity: work given before names were tidied may still end with "· Ô tô" a second time.

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
 
 /// The Excel workbook type, for the share sheet.
@@ -65,34 +66,52 @@ String _column(int index) {
   return name;
 }
 
-String _sheet(List<List<String>> rows) {
+/// One sheet of a workbook: the rows named in [heads] are bold, and a sheet whose first row is its only head keeps it in
+/// view.
+typedef Sheet = ({String name, List<List<String>> rows, List<int> heads});
+
+/// Columns as wide as what they hold, within reason; a longer head or text wraps.
+String _columns(List<List<String>> rows) {
+  final widths = <int>[];
+  for (final row in rows) {
+    for (var c = 0; c < row.length; c++) {
+      if (widths.length <= c) widths.add(9);
+      widths[c] = max(widths[c], min(row.length == 2 && c == 1 ? 60 : 24, row[c].length + 2));
+    }
+  }
+  if (widths.isEmpty) return '';
+  return '<cols>${[for (var c = 0; c < widths.length; c++) '<col min="${c + 1}" max="${c + 1}" width="${widths[c]}" customWidth="1"/>'].join()}</cols>';
+}
+
+String _sheet(Sheet sheet) {
+  final rows = sheet.rows, heads = sheet.heads;
   final body = StringBuffer();
   for (var r = 0; r < rows.length; r++) {
     body.write('<row r="${r + 1}">');
     for (var c = 0; c < rows[r].length; c++) {
       final value = rows[r][c];
       final ref = '${_column(c)}${r + 1}';
-      if (r > 0 && _number.hasMatch(value)) {
-        body.write('<c r="$ref"><v>$value</v></c>');
+      if (!heads.contains(r) && _number.hasMatch(value)) {
+        body.write('<c r="$ref" s="2"><v>$value</v></c>');
       } else {
-        body.write('<c r="$ref" t="inlineStr"${r == 0 ? ' s="1"' : ''}><is><t xml:space="preserve">${_escape(value)}</t></is></c>');
+        body.write('<c r="$ref" t="inlineStr" s="${heads.contains(r) ? 1 : 2}"><is><t xml:space="preserve">${_escape(value)}</t></is></c>');
       }
     }
     body.write('</row>');
   }
-  final freeze = rows.isEmpty
+  final freeze = rows.isEmpty || heads.length != 1 || heads.single != 0
       ? ''
       : '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>';
-  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">$freeze<sheetData>$body</sheetData></worksheet>';
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">$freeze${_columns(rows)}<sheetData>$body</sheetData></worksheet>';
 }
 
-List<(String, String)> _files(String sheet) => [
-      ('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'),
+List<(String, String)> _files(List<Sheet> sheets) => [
+      ('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${[for (var i = 1; i <= sheets.length; i++) '<Override PartName="/xl/worksheets/sheet$i.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'].join()}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'),
       ('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'),
-      ('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Dữ liệu" sheetId="1" r:id="rId1"/></sheets></workbook>'),
-      ('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'),
-      ('xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs></styleSheet>'),
-      ('xl/worksheets/sheet1.xml', sheet),
+      ('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${[for (var i = 1; i <= sheets.length; i++) '<sheet name="${_escape(sheets[i - 1].name)}" sheetId="$i" r:id="rId$i"/>'].join()}</sheets></workbook>'),
+      ('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${[for (var i = 1; i <= sheets.length; i++) '<Relationship Id="rId$i" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet$i.xml"/>'].join()}<Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'),
+      ('xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>${[for (final font in [1, 0]) '<xf numFmtId="0" fontId="$font" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>'].join()}</cellXfs></styleSheet>'),
+      for (var i = 1; i <= sheets.length; i++) ('xl/worksheets/sheet$i.xml', _sheet(sheets[i - 1])),
     ];
 
 final List<int> _crcTable = List<int>.generate(256, (n) {
@@ -161,4 +180,7 @@ Uint8List _zip(List<(String, String)> entries) {
 }
 
 /// The rows as an Excel workbook: one sheet, the first row bold and frozen, plain numbers as number cells.
-Uint8List xlsxBytes(List<List<String>> rows) => _zip(_files(_sheet(rows)));
+Uint8List xlsxBytes(List<List<String>> rows) => workbookBytes([(name: 'Dữ liệu', rows: rows, heads: const [0])]);
+
+/// The sheets as an Excel workbook, plain numbers as number cells.
+Uint8List workbookBytes(List<Sheet> sheets) => _zip(_files(sheets));

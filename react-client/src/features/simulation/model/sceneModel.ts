@@ -156,10 +156,15 @@ export function stripTrailingUnit(label: string, unit = "") {
   return note && note.index > 0 && prettyUnit(note[1]) === prettyUnit(unit) ? label.slice(0, note.index) : label;
 }
 
-/** "Động lượng · Xe 1": a quantity named with its object, unless its name already says whose it is. */
+/** What sets an object apart from the others of its kind: the "R1" of "Điện trở R1", the "A" of "Xe A". */
+const MARK = /(?:^|\s)(\p{L}*\d+|\p{Lu})$/u;
+
+/** "Động lượng · Xe 1": a quantity named with its object, unless its name already says whose it is ("… qua R1"). */
 export function quantityName(name: string, object?: string) {
   const label = sentenceCase(name);
-  return object && !label.toLocaleLowerCase("vi").includes(object.toLocaleLowerCase("vi")) ? `${label} · ${object}` : label;
+  if (!object || label.toLocaleLowerCase("vi").includes(object.toLocaleLowerCase("vi"))) return label;
+  const mark = MARK.exec(object)?.[1];
+  return mark && label.split(/\s+/).slice(1).includes(mark) ? label : `${label} · ${object}`;
 }
 
 export function formatNumber(value: number, significant = 4, scale = 0) {
