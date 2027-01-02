@@ -99,8 +99,22 @@ export function packRun({ solverTimeline, validation, presentation }: OfflineRun
     columns: Object.fromEntries(keys.map(key => [key, kept.map(frame => short(frame.values[key]))])) } };
 }
 
+/** How many even steps a run is opened in: the clock and the readings then stop where the slider is put. */
+const OPENED = 400;
+
+/** The run with its left-out instants back on the lines between the kept ones; a value that jumps keeps its last one. */
 export function unpackRun({ solverTimeline, validation, presentation }: PackedRun): OfflineRun {
-  const { t, columns, ...rest } = solverTimeline, keys = Object.keys(columns);
-  return { validation, presentation, solverTimeline: { ...rest,
-    frames: t.map((instant, index) => ({ t: instant, values: Object.fromEntries(keys.map(key => [key, columns[key][index]])) })) } };
+  const { t, columns, ...rest } = solverTimeline, keys = Object.keys(columns), last = t.length - 1;
+  const even = last < 1 ? [] : Array.from({ length: OPENED - 1 }, (_, index) => t[0] + (t[last] - t[0]) * (index + 1) / OPENED);
+  const held = new Set(rest.held);
+  let from = 0;
+  const frames = [...new Set([...t, ...even])].sort((a, b) => a - b).map(instant => {
+    while (from < last && t[from + 1] <= instant) from++;
+    const share = from < last ? (instant - t[from]) / (t[from + 1] - t[from]) : 0;
+    return { t: instant, values: Object.fromEntries(keys.map(key => {
+      const value = columns[key][from];
+      return [key, share > 0 && !held.has(key) ? value + (columns[key][from + 1] - value) * share : value];
+    })) };
+  });
+  return { validation, presentation, solverTimeline: { ...rest, frames } };
 }
