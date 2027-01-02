@@ -39,6 +39,14 @@ public class SchoolManagementController {
         return adminService.usersPage(schoolId, page, size, query, role, "ALL", "");
     }
 
+    /** {@code id} is null while the school has no department head. */
+    public record DepartmentHead(Integer id) { }
+
+    @GetMapping("/department-head")
+    public DepartmentHead departmentHead(@PathVariable UUID schoolId) {
+        return new DepartmentHead(adminService.departmentHead(schoolId));
+    }
+
     @GetMapping
     public List<UserStatusResponse> list(@PathVariable UUID schoolId) {
         return adminService.usersForSchool(schoolId);

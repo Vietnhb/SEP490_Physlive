@@ -19,9 +19,9 @@ export function accountDetails(user: User): AccountDetails {
   return { dateOfBirth: user.dateOfBirth ?? "", avatarUrl: user.avatarUrl ?? "", permissions: [...own, ...others] };
 }
 
-/** Permissions selected for the given role, in catalog order. */
+/** Permissions selected for the given role, in catalog order; every teacher teaches, so that one is not asked. */
 function selectedPermissions(details: AccountDetails, role: string): PermissionCode[] {
-  return permissionsForRole(role).filter(code => details.permissions.includes(code));
+  return permissionsForRole(role).filter(code => code === "TEACH" || details.permissions.includes(code));
 }
 
 /** True when the role needs a permission and none is selected. */

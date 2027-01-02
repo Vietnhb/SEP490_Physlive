@@ -21,7 +21,7 @@ import type { User } from "../../../shared/auth/types";
 import { apiMessage } from "../../../shared/lib/apiError";
 import { AccountAvatarField, AccountBirthField, AccountPermissionFields, ResetManagedPasswordDialog } from "./ManagedAccountFields";
 import { accountDetails, accountDetailsPayload, blankAccountDetails, missingPermission, type AccountDetails } from "../model/accountDetailsModel";
-import { permissionSummary, permissionsForRole } from "../../../shared/auth/permissions";
+import { isDepartmentHead, permissionSummary, permissionsForRole } from "../../../shared/auth/permissions";
 import { Loading, ErrorNotice, FormField } from "../../../shared/ui/ManagementUI";
 import modal from "../../../shared/ui/ModalScroll.module.css";
 import tableScroll from "../../../shared/ui/TableScroll.module.css";
@@ -154,12 +154,19 @@ export function UsersView({ schoolId, schoolName }: Readonly<{ schoolId?: string
   const visibleItems = items;
   const updateDetails = (details: Partial<AccountDetails>) => setForm(current => ({ ...current, ...details }));
 
+  // a school has one department head; whoever holds the post keeps it until it is taken from them
+  const [wasHead, setWasHead] = useState(false);
+  const takesPost = showForm && form.role === "STAFF" && !wasHead && form.permissions.includes("DEPARTMENT_HEAD_PHYSICS");
+  const head = useResource<{ id: number | null }>(`/schools/${form.institutionId}/users/department-head`, takesPost && Boolean(form.institutionId));
+  const headTaken = takesPost && head.data?.id != null && head.data.id !== editing ? "Hiện tại đã có tổ trưởng bộ môn." : undefined;
+
   const planEnded = usePlanEnded();
   const openCreate = () => {
     setError("");
     setNotice("");
     setEditing(null);
     setForm(newUser());
+    setWasHead(false);
     setOpenActions(null);
     setShowForm(true);
   };
@@ -197,6 +204,7 @@ export function UsersView({ schoolId, schoolName }: Readonly<{ schoolId?: string
     setError("");
     setNotice("");
     setEditing(item.id);
+    setWasHead(isDepartmentHead(item));
     setForm({ email: item.email, password: "", fullName: item.fullName, role: item.role, institutionId: item.schoolId ?? item.institutionId ?? "", ...accountDetails(item) });
     setShowForm(true);
   };
@@ -386,11 +394,11 @@ export function UsersView({ schoolId, schoolName }: Readonly<{ schoolId?: string
             <FormField label="Họ và tên" htmlFor="managed-user-name"><TextField.Root id="managed-user-name" name="fullName" size="3" value={form.fullName} disabled={busy} maxLength={120} required onChange={event => setForm({ ...form, fullName: event.target.value })} /></FormField>
             <AccountBirthField idPrefix="managed-user" value={form} disabled={busy} onChange={updateDetails} />
             <FormField label="Vai trò" htmlFor="managed-user-role"><Select.Root size="3" name="role" value={form.role} disabled={busy} onValueChange={role => setForm({ ...form, role, institutionId: ["ADMIN", "MANAGER", "REVIEWER"].includes(role) ? "" : form.institutionId })}><Select.Trigger id="managed-user-role" /><Select.Content>{assignableRoles(actorRole, items.find(item => item.id === editing)?.role).filter(role => !schoolScoped || !isPlatformRole(role)).map(role => <Select.Item key={role} value={role}>{getRoleLabel(role)}</Select.Item>)}</Select.Content></Select.Root></FormField>
-            <AccountPermissionFields idPrefix="managed-user" role={form.role} value={form} disabled={busy} onChange={updateDetails} />
+            <AccountPermissionFields idPrefix="managed-user" role={form.role} value={form} disabled={busy} onChange={updateDetails} problem={headTaken} />
             {!schoolId && ["STAFF", "STUDENT", "SCHOOL"].includes(form.role) && <FormField label="Trường" htmlFor="managed-user-school"><Select.Root size="3" name="institutionId" required value={form.institutionId} onValueChange={institutionId => setForm({ ...form, institutionId })}><Select.Trigger id="managed-user-school" placeholder="Chọn trường" /><Select.Content>{availableSchools.filter(item => item.active).map(item => <Select.Item key={item.id} value={item.id}>{item.name}</Select.Item>)}</Select.Content></Select.Root></FormField>}
             {editing === null && <FormField label="Mật khẩu ban đầu" htmlFor="managed-user-password"><TextField.Root id="managed-user-password" name="password" size="3" type="password" autoComplete="new-password" minLength={8} maxLength={120} disabled={busy} required value={form.password} onChange={event => setForm({ ...form, password: event.target.value })} /></FormField>}
             {editing === null && <Text size="2" color="gray" style={{ gridColumn: "1 / -1" }}>Tài khoản phải đổi mật khẩu khi đăng nhập lần đầu.</Text>}
-            <div className="admin-form-actions"><ThemeButton type="button" size="3" variant="soft" color="gray" disabled={busy} onClick={() => { setShowForm(false); setError(""); }}>Hủy</ThemeButton><ThemeButton type="submit" size="3" disabled={busy || missingPermission(form, form.role)} loading={busy}>{busy ? "Đang lưu…" : "Lưu tài khoản"}</ThemeButton></div>
+            <div className="admin-form-actions"><ThemeButton type="button" size="3" variant="soft" color="gray" disabled={busy} onClick={() => { setShowForm(false); setError(""); }}>Hủy</ThemeButton><ThemeButton type="submit" size="3" disabled={busy || Boolean(headTaken) || missingPermission(form, form.role)} loading={busy}>{busy ? "Đang lưu…" : "Lưu tài khoản"}</ThemeButton></div>
           </form>
         </div>
       </Dialog.Content>

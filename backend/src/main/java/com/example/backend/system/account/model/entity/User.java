@@ -107,7 +107,7 @@ public class User {
 
     /**
      * Permissions granted to this account (N-N through user_permissions).
-     * STAFF: TEACH and/or DEPARTMENT_HEAD_PHYSICS, granted by the school. REVIEWER: CONTENT_EDIT and/or
+     * STAFF: always TEACH; one of them per school also DEPARTMENT_HEAD_PHYSICS, granted by the school. REVIEWER: CONTENT_EDIT and/or
      * CONTENT_REVIEW, granted by a manager. Other roles hold none.
      */
     @ElementCollection(fetch = FetchType.EAGER)

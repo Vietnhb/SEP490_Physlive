@@ -38,6 +38,7 @@ public class LibraryService {
     private final SimulationRepository simulationRepository;
     private final LessonRepository lessonRepository;
     private final CurrentUserService currentUserService;
+    private final com.example.backend.system.account.repository.UserRepository userRepository;
     private final com.example.backend.system.simulation.service.SimulationCopier copier;
 
     @Transactional
@@ -200,6 +201,10 @@ public class LibraryService {
                 .filter(value -> value.isActive() && value.getOwner().getId().equals(user.getId()))
                 .orElseThrow(() -> ApiException.notFound(LIBRARY_ITEM_NOT_FOUND));
         if (school || community) requireShareable(item, user, school);
+        // without a head the share would wait with nobody to review it
+        if (school && (!item.isSchoolShared() || resubmitted(item.getSchoolModerationStatus()))
+                && !userRepository.hasWorkingDepartmentHead(user.getSchool().getId()))
+            throw ApiException.conflict("Trường chưa có tổ trưởng bộ môn để duyệt.");
         applyShare(item, user, school, community);
         return toResponse(libraryRepository.save(item));
     }

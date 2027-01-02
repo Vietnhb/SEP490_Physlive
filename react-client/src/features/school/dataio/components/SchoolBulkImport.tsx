@@ -251,7 +251,7 @@ export function SchoolImportWorkflow({ schoolId, kind, onImported, onPendingChan
     finally { setTemplateBusy(false); }
   };
 
-  const selectOptions = (column: string, row: Record<string, string>) => { if (column === "role") { return [{ value: "STAFF", label: "Giáo viên" }, { value: "STUDENT", label: "Học sinh" }]; } if (column === "permissions" && row.role === "STAFF") { return [{ value: "TEACH", label: "Giáo viên" }, { value: "DEPARTMENT_HEAD_PHYSICS", label: "Tổ trưởng bộ môn" }, { value: "TEACH|DEPARTMENT_HEAD_PHYSICS", label: "Giáo viên + Tổ trưởng bộ môn" }]; } if (column === "gradeLevel") { return [10, 11, 12].map(value => ({ value: String(value), label: String(value) })); } return null; };
+  const selectOptions = (column: string, row: Record<string, string>) => { if (column === "role") { return [{ value: "STAFF", label: "Giáo viên" }, { value: "STUDENT", label: "Học sinh" }]; } if (column === "permissions" && row.role === "STAFF") { return [{ value: "TEACH", label: "Giáo viên" }, { value: "TEACH|DEPARTMENT_HEAD_PHYSICS", label: "Giáo viên kiêm tổ trưởng bộ môn" }]; } if (column === "gradeLevel") { return [10, 11, 12].map(value => ({ value: String(value), label: String(value) })); } return null; };
 
   // Excel's plain "CSV" has no letters like ễ or ầ and writes a question mark in their place
   const lostAccents = preview?.rows.some(row => row.data.fullName?.includes("?")) ?? false;

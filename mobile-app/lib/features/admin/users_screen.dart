@@ -321,9 +321,10 @@ class _UserTile extends StatelessWidget {
   }
 }
 
-/// The permissions an account of each role may hold, by the server's codes.
+/// The permissions an account of each role may be given, by the server's codes; every teacher teaches, so that one is not
+/// asked.
 const _permissionNames = {
-  'STAFF': {'TEACH': 'Giảng dạy', 'DEPARTMENT_HEAD_PHYSICS': 'Tổ trưởng bộ môn Vật lý'},
+  'STAFF': {'DEPARTMENT_HEAD_PHYSICS': 'Tổ trưởng bộ môn Vật lý'},
   'REVIEWER': {'CONTENT_EDIT': 'Soạn chủ đề và định luật vật lý', 'CONTENT_REVIEW': 'Kiểm duyệt nội dung cộng đồng'},
 };
 

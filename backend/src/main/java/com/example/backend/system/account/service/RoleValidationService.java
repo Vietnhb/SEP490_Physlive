@@ -2,7 +2,6 @@ package com.example.backend.system.account.service;
 
 import com.example.backend.exception.ApiException;
 import com.example.backend.system.account.model.entity.User;
-import com.example.backend.system.account.model.enums.PermissionCode;
 import com.example.backend.system.account.model.enums.RoleName;
 import com.example.backend.system.account.repository.UserRepository;
 import com.example.backend.system.school.model.entity.ClassEnrollment;
@@ -25,6 +24,7 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class RoleValidationService {
+    public static final String HEAD_TAKEN = "Hiện tại đã có tổ trưởng bộ môn.";
     
     private final UserRepository userRepository;
     private final ClassTeacherAssignmentRepository classTeachers;
@@ -95,9 +95,9 @@ public class RoleValidationService {
         String role = user.getRole().getName();
         UUID school = user.getSchool() == null ? null : user.getSchool().getId();
         String taught = classNames(classTeachers.findActiveByTeacherId(user.getId()).stream().map(ClassTeacherAssignment::getSchoolClass)
-                .filter(item -> !RoleName.STAFF.matches(role) || !user.hasPermission(PermissionCode.TEACH) || !item.getSchool().getId().equals(school)));
+                .filter(item -> !RoleName.STAFF.matches(role) || !item.getSchool().getId().equals(school)));
         if (!taught.isEmpty())
-            throw ApiException.conflict("Tài khoản đang phụ trách lớp " + taught + ". Hãy giao lớp cho giáo viên khác trước khi thay đổi vai trò, quyền hoặc trường.");
+            throw ApiException.conflict("Tài khoản đang phụ trách lớp " + taught + ". Hãy giao lớp cho giáo viên khác trước khi thay đổi vai trò hoặc trường.");
         String joined = classNames(enrollments.findActiveEnrollmentsByStudentId(user.getId()).stream().map(ClassEnrollment::getSchoolClass)
                 .filter(item -> !RoleName.STUDENT.matches(role) || !item.getSchool().getId().equals(school)));
         if (!joined.isEmpty())

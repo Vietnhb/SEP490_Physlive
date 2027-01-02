@@ -56,18 +56,21 @@ export function AccountAvatarField({ value, onChange, name, disabled, idPrefix }
   </div>;
 }
 
-export function AccountPermissionFields({ role, value, onChange, disabled, idPrefix }: Readonly<{
+export function AccountPermissionFields({ role, value, onChange, disabled, idPrefix, problem }: Readonly<{
+  /** Why the chosen permissions cannot be saved. */
+  problem?: string;
   role: string; value: AccountDetails; onChange: (value: Partial<AccountDetails>) => void; disabled?: boolean; idPrefix: string;
 }>) {
-  const available = permissionsForRole(role);
+  const available = permissionsForRole(role).filter(code => code !== "TEACH");
   if (available.length === 0) return null;
   const toggle = (code: PermissionCode, checked: boolean) =>
     onChange({ permissions: checked ? [...value.permissions.filter(item => item !== code), code] : value.permissions.filter(item => item !== code) });
   return <fieldset id={`${idPrefix}-permissions`} style={{ display: "grid", gap: 12, gridColumn: "1 / -1", border: "1px solid var(--gray-5)", borderRadius: 10, padding: 16, margin: 0 }}>
     <Text asChild size="2" weight="medium"><legend>{role === "STAFF" ? "Quyền trong trường" : "Quyền reviewer"}</legend></Text>
     {available.map(code => <Text as="label" size="2" key={code}><Flex gap="2" align="center"><Checkbox checked={value.permissions.includes(code)} disabled={disabled} onCheckedChange={checked => toggle(code, checked === true)} /><span><strong>{PERMISSION_LABELS[code]}</strong> — {PERMISSION_HINTS[code]}</span></Flex></Text>)}
-    <Text size="1" color="gray">{role === "STAFF" ? "Một tài khoản có thể vừa là giáo viên vừa là tổ trưởng bộ môn." : "Một reviewer có thể soạn chủ đề, kiểm duyệt hoặc cả hai."}</Text>
+    {role === "REVIEWER" && <Text size="1" color="gray">Một reviewer có thể soạn chủ đề, kiểm duyệt hoặc cả hai.</Text>}
     {missingPermission(value, role) && <Text size="2" color="red" role="alert">Cần chọn ít nhất một quyền.</Text>}
+    {problem && <Text size="2" color="red" role="alert">{problem}</Text>}
   </fieldset>;
 }
 

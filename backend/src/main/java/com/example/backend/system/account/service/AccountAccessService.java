@@ -69,10 +69,9 @@ public class AccountAccessService {
                 throw ApiException.badRequest("Quyền " + code.name() + " chỉ áp dụng cho tài khoản " + code.role().name() + ".");
             target.add(code);
         }
-        if (target.isEmpty())
-            throw ApiException.badRequest(role == RoleName.STAFF
-                    ? "STAFF cần ít nhất một quyền: giáo viên hoặc tổ trưởng bộ môn."
-                    : "REVIEWER cần ít nhất một quyền chỉnh sửa hoặc kiểm duyệt.");
+        // whoever works at a school teaches; leading the department comes on top of it
+        if (role == RoleName.STAFF) target.add(PermissionCode.TEACH);
+        if (target.isEmpty()) throw ApiException.badRequest("REVIEWER cần ít nhất một quyền chỉnh sửa hoặc kiểm duyệt.");
         return target;
     }
 

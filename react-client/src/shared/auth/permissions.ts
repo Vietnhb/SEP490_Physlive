@@ -2,7 +2,7 @@
  * Account permissions (users N-N permissions through user_permissions).
  *
  * The role is the account type; permissions say what an individual STAFF or REVIEWER account may do:
- * - STAFF: TEACH and/or DEPARTMENT_HEAD_PHYSICS, granted by the school.
+ * - STAFF: always TEACH; one of them per school also DEPARTMENT_HEAD_PHYSICS, granted by the school.
  * - REVIEWER: CONTENT_EDIT and/or CONTENT_REVIEW, granted by a manager.
  * An account of either role holds at least one permission; other roles hold none.
  */

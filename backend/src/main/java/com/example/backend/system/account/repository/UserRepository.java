@@ -26,6 +26,14 @@ public interface UserRepository extends JpaRepository<User, Integer>, org.spring
     @Query("select u from User u where lower(u.email) in :emails and u.school.id = :schoolId order by u.id")
     List<User> findByEmailsForUpdate(@Param("schoolId") UUID schoolId, @Param("emails") java.util.Collection<String> emails);
 
+    /** Who leads the physics department of a school: one account at most is meant to, a locked one still does. */
+    @Query("select u.id from User u join u.permissions p where u.school.id = :schoolId and p.permission.code = 'DEPARTMENT_HEAD_PHYSICS' order by u.id")
+    List<Integer> findDepartmentHeads(@Param("schoolId") UUID schoolId);
+
+    /** Whether someone can review what teachers share inside the school now: a suspended head cannot. */
+    @Query("select count(u) > 0 from User u join u.permissions p where u.school.id = :schoolId and u.active = true and p.permission.code = 'DEPARTMENT_HEAD_PHYSICS'")
+    boolean hasWorkingDepartmentHead(@Param("schoolId") UUID schoolId);
+
     @Query("select count(u) from User u where u.school.id = :schoolId and u.role.name = 'STUDENT' and (u.active = true or u.active is null)")
     long countActiveStudents(@Param("schoolId") UUID schoolId);
 
@@ -63,6 +71,19 @@ public interface UserRepository extends JpaRepository<User, Integer>, org.spring
         @Param("roleName") String roleName,
         @Param("active") Boolean active
     );
+
+    /** Hands back the shares, complaints and law gaps a reviewer had taken and not finished, for another one to take. */
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("update LibraryItem i set i.assignedTo = null where i.assignedTo.id = :userId")
+    void releaseShares(@Param("userId") Integer userId);
+
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("update SupportItem s set s.assignedTo = null where s.assignedTo.id = :userId and s.status <> com.example.backend.system.support.model.enums.SupportStatus.RESOLVED")
+    void releaseComplaints(@Param("userId") Integer userId);
+
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("update LawGap g set g.assignedToId = null, g.assignedAt = null where g.assignedToId = :userId and g.status = 'OPEN'")
+    void releaseLawGaps(@Param("userId") Long userId);
 
     /** Closes the appeals still waiting against a suspension that is being lifted. */
     @org.springframework.data.jpa.repository.Modifying

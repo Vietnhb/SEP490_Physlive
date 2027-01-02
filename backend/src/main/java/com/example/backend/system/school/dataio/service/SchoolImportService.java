@@ -285,7 +285,8 @@ public class SchoolImportService {
         long incomingEnrollments = incomingEnrollments(request.kind(), normalized);
         boolean enrollmentQuotaExceeded = incomingEnrollments > 0 && school.getStudentQuota() != null
                 && enrollments.countActiveStudentsBySchoolId(schoolId) + incomingEnrollments > school.getStudentQuota();
-        Batch batch = new Batch(request.kind(), schoolId, schoolClasses, schoolUsers, existing, counts, userQuotaExceeded, enrollmentQuotaExceeded);
+        Batch batch = new Batch(request.kind(), schoolId, schoolClasses, schoolUsers, existing, counts, userQuotaExceeded, enrollmentQuotaExceeded,
+                request.kind() == SchoolImport.Kind.USERS && counts.heads() > 0 && !users.findDepartmentHeads(schoolId).isEmpty());
         List<SchoolImport.PreviewRow> result = new ArrayList<>();
         for (SchoolImport.Row row : normalized) result.add(previewRow(batch, row));
         int invalid = (int) result.stream().filter(row -> !row.errors().isEmpty()).count();
@@ -293,8 +294,8 @@ public class SchoolImportService {
         return new SchoolImport.Preview(request.kind(), columns(request.kind()), List.copyOf(result), result.size() - invalid, invalid, invalid == 0, token);
     }
 
-    /** How often each email (or email and class), identity, class and taught class occurs in the file. */
-    private record Counts(Map<String, Long> emails, Map<String, Long> identities, Map<String, Long> classes, Map<String, Long> teacherClasses) { }
+    /** How often each email (or email and class), identity, class and taught class occurs in the file, and how many heads it names. */
+    private record Counts(Map<String, Long> emails, Map<String, Long> identities, Map<String, Long> classes, Map<String, Long> teacherClasses, long heads) { }
 
     /**
      * What is stored already about the people and classes a file names, read once for the whole file: accounts by
@@ -340,7 +341,7 @@ public class SchoolImportService {
 
     /** What every row of one preview is checked against. */
     private record Batch(SchoolImport.Kind kind, UUID schoolId, List<SchoolClass> schoolClasses, List<User> schoolUsers, Existing existing, Counts counts,
-                         boolean userQuotaExceeded, boolean enrollmentQuotaExceeded) { }
+                         boolean userQuotaExceeded, boolean enrollmentQuotaExceeded, boolean headTaken) { }
 
     private static Counts count(SchoolImport.Kind kind, List<SchoolImport.Row> normalized) {
         Map<String, Long> emailCounts = new HashMap<>();
@@ -363,7 +364,8 @@ public class SchoolImportService {
                 teacherClassCounts.merge(classKey(data.get(CLASS_CODE), data.get(SCHOOL_YEAR)), 1L, Long::sum);
             }
         }
-        return new Counts(emailCounts, identityCounts, classCounts, teacherClassCounts);
+        return new Counts(emailCounts, identityCounts, classCounts, teacherClassCounts,
+                kind == SchoolImport.Kind.USERS ? normalized.stream().filter(row -> leads(row.data())).count() : 0);
     }
 
     private SchoolImport.PreviewRow previewRow(Batch batch, SchoolImport.Row row) {
@@ -390,6 +392,8 @@ public class SchoolImportService {
         try { PasswordPolicy.requireValid(data.get(INITIAL_PASSWORD)); }
         catch (ApiException ex) { errors.add("Mật khẩu ban đầu cần ít nhất 8 ký tự và tối đa 72 byte UTF-8."); }
         checkPermissionsAndAvatar(data, errors);
+        if (leads(data) && batch.headTaken()) errors.add(com.example.backend.system.account.service.RoleValidationService.HEAD_TAKEN);
+        else if (leads(data) && batch.counts().heads() > 1) errors.add("Tệp có nhiều tổ trưởng bộ môn, mỗi trường chỉ có một.");
         if (dob != null) matches.addAll(sameIdentity(batch.schoolUsers(), data.get(FULL_NAME), dob));
         if (!matches.isEmpty()) warnings.add("Trùng họ tên và ngày sinh với tài khoản trong trường; vẫn tạo tài khoản mới khi email khác.");
         if (batch.counts().identities().get(identity(data.get(FULL_NAME), data.get(DATE_OF_BIRTH))) > 1) warnings.add("Có dòng khác trong tệp cùng họ tên và ngày sinh.");
@@ -397,10 +401,14 @@ public class SchoolImportService {
         if (data.get(CLASS_CODE).isBlank() != data.get(SCHOOL_YEAR).isBlank()) errors.add("Nhập cả mã lớp và năm học để xếp lớp hoặc phân công.");
     }
 
+    private static boolean leads(Map<String, String> data) {
+        return RoleName.STAFF.matches(data.get("role")) && permissionCodes(data.get(PERMISSIONS)).orElse(List.of()).contains(PermissionCode.DEPARTMENT_HEAD_PHYSICS.name());
+    }
+
     private static void checkPermissionsAndAvatar(Map<String, String> data, List<String> errors) {
         if (RoleName.STAFF.matches(data.get("role"))) {
             java.util.Optional<List<String>> codes = permissionCodes(data.get(PERMISSIONS));
-            if (codes.isEmpty() || !STAFF_PERMISSIONS.containsAll(codes.get())) errors.add("permissions phải là TEACH, DEPARTMENT_HEAD_PHYSICS hoặc TEACH|DEPARTMENT_HEAD_PHYSICS.");
+            if (codes.isEmpty() || !STAFF_PERMISSIONS.containsAll(codes.get())) errors.add("permissions phải là TEACH hoặc TEACH|DEPARTMENT_HEAD_PHYSICS.");
         } else if (!data.get(PERMISSIONS).isBlank()) errors.add("permissions chỉ áp dụng cho STAFF.");
     }
 
@@ -506,7 +514,9 @@ public class SchoolImportService {
             data.put("role", data.get("role").toUpperCase(Locale.ROOT));
             java.util.Optional<List<String>> codes = permissionCodes(data.get(PERMISSIONS));
             data.put(PERMISSIONS, codes.map(written -> String.join("|", written)).orElse(""));
-            if (RoleName.STAFF.matches(data.get("role")) && codes.isEmpty()) data.put(PERMISSIONS, PermissionCode.TEACH.name());
+            // every teacher teaches, so a cell that only names the department head means both
+            if (RoleName.STAFF.matches(data.get("role")) && !codes.orElse(List.of()).contains(PermissionCode.TEACH.name()))
+                data.put(PERMISSIONS, PermissionCode.TEACH.name() + codes.map(written -> "|" + String.join("|", written)).orElse(""));
             if (data.get(INITIAL_PASSWORD).isBlank()) data.put(INITIAL_PASSWORD, "Pl!" + Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes(12)));
         }
         return new SchoolImport.Row(row.row(), data);

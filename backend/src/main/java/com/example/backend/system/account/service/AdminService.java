@@ -225,6 +225,7 @@ public class AdminService {
         user.setDateOfBirth(InputRules.birthDate(request.dateOfBirth()));
         user.setAvatarUrl(normalizeAvatar(request.avatarUrl()));
         accountAccessService.applyPermissions(user, role.getName(), request.permissions(), actor);
+        if (user.hasPermission(PermissionCode.DEPARTMENT_HEAD_PHYSICS)) requireNoOtherHead(user);
         if (RoleName.SCHOOL.matches(role.getName()))
             roleValidationService.validateSingleSchoolManager(school.getId(), null);
         user.setActive(true);
@@ -269,8 +270,16 @@ public class AdminService {
             if (user.isSuspendedReadOnly() && java.util.Objects.equals(user.getSuspensionScope(), actorScope))
                 throw ApiException.conflict("Tài khoản đã bị khóa ở cấp quản lý này.");
             suspend(user, reason, actorScope);
+            releaseReviews(user);
         }
         return toUser(userRepository.save(user));
+    }
+
+    /** Only who took a piece of review work can hand it back, so it is taken from an account that can no longer do it. */
+    private void releaseReviews(User user) {
+        userRepository.releaseShares(user.getId());
+        userRepository.releaseComplaints(user.getId());
+        userRepository.releaseLawGaps(user.getId().longValue());
     }
 
     /** A suspension is changed only at the level that made it: the school for its own, the system for the rest. */
@@ -361,15 +370,17 @@ public class AdminService {
             roleValidationService.validateSingleSchoolManager(school.getId(), user.getId());
         String formerRole = user.getRole().getName();
         var formerSchool = user.getSchool();
-        boolean taught = user.hasPermission(PermissionCode.TEACH);
+        List<String> held = List.copyOf(user.permissionCodes());
+        boolean led = user.hasPermission(PermissionCode.DEPARTMENT_HEAD_PHYSICS);
         user.setFullName(request.fullName().trim()); user.setRole(role); user.setSchool(school);
         if (request.dateOfBirth() != null) user.setDateOfBirth(InputRules.birthDate(request.dateOfBirth()));
         if (request.avatarUrl() != null) user.setAvatarUrl(normalizeAvatar(request.avatarUrl()));
         // Permissions of the former role are dropped; a new STAFF/REVIEWER gets the role defaults unless narrowed.
         accountAccessService.applyPermissions(user, role.getName(), request.permissions(), currentUserService.requireCurrentUser());
-        if (!formerRole.equals(role.getName()) || taught && !user.hasPermission(PermissionCode.TEACH)
-                || !java.util.Objects.equals(formerSchool == null ? null : formerSchool.getId(), school == null ? null : school.getId()))
-            roleValidationService.validateNoClassLeftBehind(user);
+        if (RoleName.REVIEWER.matches(formerRole) && !user.permissionCodes().containsAll(held)) releaseReviews(user);
+        boolean moved = !java.util.Objects.equals(formerSchool == null ? null : formerSchool.getId(), school == null ? null : school.getId());
+        if (!formerRole.equals(role.getName()) || moved) roleValidationService.validateNoClassLeftBehind(user);
+        if (user.hasPermission(PermissionCode.DEPARTMENT_HEAD_PHYSICS) && (!led || moved)) requireNoOtherHead(user);
         return toUser(userRepository.save(user));
     }
 
@@ -406,6 +417,21 @@ public class AdminService {
         if (!departmentHead && !roleValidationService.canManageSchool(actor, schoolId)) {
             throw ApiException.forbidden("Bạn không có quyền truy cập trường này");
         }
+    }
+
+    /** The account that leads the school's physics department, or null. */
+    @Transactional(readOnly = true)
+    public Integer departmentHead(java.util.UUID schoolId) {
+        requireSchoolAccess(schoolId);
+        return userRepository.findDepartmentHeads(schoolId).stream().findFirst().orElse(null);
+    }
+
+    /** A school has one department head. The school is held meanwhile, so two accounts cannot be given the post at once. */
+    private void requireNoOtherHead(User user) {
+        java.util.UUID schoolId = user.getSchool().getId();
+        schoolRepository.findByIdForUpdate(schoolId).orElseThrow(() -> ApiException.notFound("Không tìm thấy trường"));
+        if (userRepository.findDepartmentHeads(schoolId).stream().anyMatch(id -> !id.equals(user.getId())))
+            throw ApiException.conflict(RoleValidationService.HEAD_TAKEN);
     }
 
     private void requireStudentSeat(String role, com.example.backend.system.school.model.entity.School school) {
